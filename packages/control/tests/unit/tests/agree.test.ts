@@ -11,6 +11,7 @@ import {
   restock,
   sent,
   tick,
+  withdrawal,
 } from '../fixtures/supervision';
 
 type History = Parameters<typeof historyOf>[0];
@@ -32,6 +33,8 @@ const WRONG: [string, JsonValue | undefined][] = [
   ['readings/0/stream_seq', 1.5],
   ['readings/0/note', 1],
   ['readings/0/causation', undefined],
+  ['readings/0/withdrawn_by', withdrawal(1)],
+  ['readings/0/redacted', undefined],
   ['readings/0/observer/note', 'x'],
   ['readings/0/observer/identity', undefined],
   ['readings/0/observer/kind', 'alien'],
@@ -53,7 +56,8 @@ const ODD: [string, JsonValue | undefined][] = [
   ['readings/0/value', null],
   ['readings/0/subject', 'other'],
   ['readings/0/revision', 'r1'],
-  ['readings/0/withdrawn_by', 'obs_w'],
+  ['readings/0/withdrawn_by', withdrawal(2)],
+  ['readings/0/redacted', true],
   ['readings/0/valid_until', at(3)],
   ['readings/0/observed_at', at(900)],
   ['stop', { id: 'stop_1' }],

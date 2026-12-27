@@ -1,7 +1,10 @@
 import type { JsonObject, JsonValue } from '../json';
 
 /** The rules that admit a kind and decide by it. */
-export const EVALUATOR = 'control/2';
+export const EVALUATOR = 'control/3';
+
+/** The shape of a kind. */
+export const FORMAT = 'kind/3';
 
 export const PRINCIPAL_KINDS = ['agent', 'human', 'service'] as const;
 
@@ -21,6 +24,7 @@ type Word<Name extends keyof typeof WORDS> = (typeof WORDS)[Name][number];
 export type Role = {
   class: Word<'role'>;
   events?: string[];
+  /** What it takes: every role says so, but for the executor. */
   principal_kind?: PrincipalKind[];
 };
 
@@ -70,10 +74,10 @@ export type State = {
 };
 
 /**
- * The rule of a supervision, as data: a state machine in the format `kind/2`.
+ * The rule of a supervision, as data: a state machine.
  */
 export type Kind = {
-  format: 'kind/2';
+  format: typeof FORMAT;
   key: string;
   version: number;
   evaluator: typeof EVALUATOR;

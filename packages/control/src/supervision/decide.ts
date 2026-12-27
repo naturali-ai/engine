@@ -24,6 +24,14 @@ export type Decision = {
   memory: Memory;
 };
 
+/** A decision that leaves the supervision as it was. */
+export const keeping = (
+  { memory }: Supervision,
+  said: Pick<Decision, 'reason' | 'rule_id' | 'status'>
+): Decision => {
+  return { ...said, effect: 'keeps', action: null, memory };
+};
+
 type Deciding = {
   kind: Kind;
   supervision: Supervision;
@@ -138,14 +146,8 @@ const decideRow = (deciding: Deciding, row: Row): Decision => {
   const { status, reason, id: rule_id } = row;
   const { scope, isStopped, supervision } = deciding;
   if (row.action && isStopped) {
-    return {
-      status: 'HELD',
-      reason: 'stopped' satisfies CoreReason,
-      rule_id,
-      effect: 'keeps',
-      action: null,
-      memory: supervision.memory,
-    };
+    const held: CoreReason = 'stopped';
+    return keeping(supervision, { status: 'HELD', reason: held, rule_id });
   }
   return attempt({
     rule_id,
@@ -162,11 +164,8 @@ const decideRow = (deciding: Deciding, row: Row): Decision => {
 const decideTimeout = (deciding: Deciding, state: State): Decision | null => {
   const { kind, supervision, now } = deciding;
   if (!state.timeout) return null;
-  const due = dueAt({
-    kind,
-    config: supervision.config,
-    memory: supervision.memory,
-  });
+  const { config, memory } = supervision;
+  const due = dueAt({ kind, config, memory });
   if (due === null || now < due) return null;
   return decideAs({ deciding, outcome: state.timeout });
 };

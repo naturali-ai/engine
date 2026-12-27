@@ -4,6 +4,7 @@ import {
   type AuditHeader,
   type AuditVerdict,
   commit,
+  commitPrincipal,
   digest,
   type JsonObject,
   type JsonValue,
@@ -75,14 +76,30 @@ export const listRecords = async (args: {
   });
 };
 
-const headerOf = (supervision: SupervisionRow): AuditHeader => {
+/** Who opened it, as its genesis commits to them. */
+const creatorOf = ({ creator, creatorSalt }: SupervisionRow) => {
+  if (!creator || !creatorSalt) return null;
+  const principal = creator as Sender;
+  const salt = Buffer.from(creatorSalt, 'hex');
+  const commitment = commitPrincipal({ principal, salt });
   return {
-    format: 'supervision/2',
+    creator: { kind: principal.kind, commitment },
+    content: { creator: principal },
+    salts: { creator: creatorSalt },
+  };
+};
+
+/** In the format of its evaluator: one that names no creator says so. */
+const headerOf = (supervision: SupervisionRow) => {
+  const kind = supervision.kind.content as Kind;
+  return {
+    format: kind.evaluator.replace('control/', 'supervision/'),
     supervision_id: supervision.publicId,
     created_at: supervision.createdAt.toISOString(),
-    kind: supervision.kind.content as Kind,
+    kind,
     config: supervision.config as JsonObject,
     config_salt: supervision.configSalt,
+    ...creatorOf(supervision),
     head: supervision.head,
   };
 };
@@ -90,8 +107,10 @@ const headerOf = (supervision: SupervisionRow): AuditHeader => {
 const namedBy = (row: RecordRow): string[] => {
   const { inputs } = row.record as SupervisionRecord;
   return inputs.flatMap(({ candidates }) => {
-    return candidates.map(({ observation_id }) => {
-      return observation_id;
+    return candidates.flatMap(({ observation_id, withdrawn_by }) => {
+      return withdrawn_by
+        ? [observation_id, withdrawn_by.observation_id]
+        : [observation_id];
     });
   });
 };
@@ -136,28 +155,37 @@ const readEntries = async function* (args: {
   if (remains === 0) throw supervisionNotFound(publicId);
 };
 
+const isSalt = (hex: string): boolean => {
+  const salt = Buffer.from(hex, 'hex');
+  return salt.length === SALT_BYTES && salt.toString('hex') === hex;
+};
+
 /** The core refuses to audit from a kind or a config it cannot open. */
 const hasItsHeader = (supervision: SupervisionRow): boolean => {
-  const { kind, config, configSalt, configDigest } = supervision;
+  const { kind, config, configSalt, configDigest, creatorSalt } = supervision;
   const salt = Buffer.from(configSalt, 'hex');
   return (
-    salt.length === SALT_BYTES &&
-    salt.toString('hex') === configSalt &&
+    [configSalt, creatorSalt ?? configSalt].every(isSalt) &&
     digest(kind.content as JsonValue) === kind.digest &&
     commit({ value: config as JsonValue, salt }) === configDigest
   );
 };
 
-/** By the rules of this version, which may be of another evaluator. */
-const isAdmitted = (supervision: SupervisionRow): boolean => {
+/** The header, if the rules of this version admit what it holds. */
+const admittedHeader = (supervision: SupervisionRow): AuditHeader | null => {
   const { kind } = validateKind(supervision.kind.content as JsonValue);
-  if (!kind) return false;
+  const opener = creatorOf(supervision);
+  if (!kind || !opener) return null;
   const config = supervision.config as JsonValue;
-  return validateConfig({ kind, config }).memory !== null;
+  if (validateConfig({ kind, config }).memory === null) return null;
+  return { ...headerOf(supervision), ...opener, format: 'supervision/3' };
 };
 
 /** What the row began with, which it keeps unless a record changes it. */
-const givenOf = (supervision: SupervisionRow): JsonObject => {
+const givenOf = (
+  supervision: SupervisionRow,
+  { creator }: AuditHeader
+): JsonObject => {
   const kind = supervision.kind.content as Kind;
   const config = supervision.config as JsonObject;
   const { supervision: opened } = openSupervision({
@@ -165,6 +193,7 @@ const givenOf = (supervision: SupervisionRow): JsonObject => {
     kind,
     config,
     config_salt: Buffer.from(supervision.configSalt, 'hex'),
+    creator,
     created_at: supervision.createdAt.toISOString(),
   });
   return {
@@ -179,14 +208,17 @@ const givenOf = (supervision: SupervisionRow): JsonObject => {
  * Whether the row, as it is now, is what its records add up to by the function
  * that writes it. One statement, so an event decided meanwhile is in both.
  */
-const isItsRecords = async (supervision: SupervisionRow): Promise<boolean> => {
+const isItsRecords = async (
+  supervision: SupervisionRow,
+  header: AuditHeader
+): Promise<boolean> => {
   const [rows] = await db.sequelize.query(
     `SELECT supervisions_holds(it, :given) AS holds
        FROM supervisions it WHERE id = :id`,
     {
       replacements: {
         id: supervision.id,
-        given: JSON.stringify(givenOf(supervision)),
+        given: JSON.stringify(givenOf(supervision, header)),
       },
     }
   );
@@ -211,6 +243,20 @@ type SupervisionVerdict = Omit<AuditVerdict, 'diverged'> & {
   head: string;
 };
 
+const auditFrom = async (
+  header: AuditHeader,
+  entries: AsyncIterable<AuditEntry>
+): Promise<AuditVerdict> => {
+  try {
+    return await audit({ header, entries });
+  } catch (error) {
+    // The rest of the header was checked, so its creator is nobody.
+    if (!(error instanceof RangeError)) throw error;
+    const diverged = { at: 0, reason: 'input' } as const;
+    return { verified: false, diverged, unverifiable: [] };
+  }
+};
+
 /**
  * deferred: it redoes the whole history in the request, some hundred records a
  * second; past what a client waits for, an export is audited outside.
@@ -222,15 +268,16 @@ export const auditSupervision = async (args: {
   const { generation, head } = supervision;
   log('auditSupervision: id=%s', supervision.publicId);
   const isKept = hasItsHeader(supervision);
-  if (!isKept || !isAdmitted(supervision)) {
+  const header = isKept ? admittedHeader(supervision) : null;
+  if (!header) {
     const diverged = { at: 1, reason: isKept ? 'kind' : 'chain' } as const;
     return { verified: false, diverged, unverifiable: [], generation, head };
   }
-  const verdict = await audit({
-    header: headerOf(supervision),
-    entries: readEntries({ supervision, after: 0 }),
-  });
-  if (verdict.diverged || (await isItsRecords(supervision))) {
+  const verdict = await auditFrom(
+    header,
+    readEntries({ supervision, after: 0 })
+  );
+  if (verdict.diverged || (await isItsRecords(supervision, header))) {
     return { ...verdict, generation, head };
   }
   const diverged = { at: generation, reason: 'supervision' } as const;

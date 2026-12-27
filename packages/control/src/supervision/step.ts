@@ -13,7 +13,7 @@ import { EVALUATOR, type Kind } from '../kind/types';
 import { validateKind } from '../kind/validate';
 import { compileSchema, type Mismatch } from '../schema';
 import { requireTimes } from '../time';
-import { decide, type Decision, dueAt } from './decide';
+import { decide, type Decision, dueAt, keeping } from './decide';
 import { DataFailure, FAILED } from './failure';
 import { type ResolvedInput, resolveInputs, scopeOfInputs } from './inputs';
 import {
@@ -23,7 +23,7 @@ import {
   writeRecord,
 } from './record';
 import { readRequest, type Request } from './shapes';
-import type { Supervision } from './types';
+import type { Committed, Supervision } from './types';
 import { wakeAt } from './wake';
 
 const MAX_INPUT_BYTES = 16 * 1024;
@@ -41,16 +41,18 @@ const digestOf = (kind: Kind): string => {
 
 /**
  * A new supervision. It throws for a kind or a config that `validateKind` or
- * `validateConfig` refuses, so a step need not ask again.
+ * `validateConfig` refuses, so a step need not ask again. Whether the config lets
+ * the creator open it is for the host to ask, with `authorize` of a `close`.
  */
 export const openSupervision = (args: {
   supervision_id: string;
   kind: JsonValue;
   config: JsonValue;
   config_salt: Uint8Array;
+  creator: Committed;
   created_at: string;
 }): { kind: Kind; supervision: Supervision } => {
-  const { supervision_id, config, created_at } = args;
+  const { supervision_id, config, creator, created_at } = args;
   requireTimes([created_at]);
   const { kind, problems } = validateKind(args.kind);
   if (!kind) {
@@ -79,6 +81,7 @@ export const openSupervision = (args: {
       kind_digest,
       evaluator: kind.evaluator,
       config_commitment,
+      creator,
       created_at,
     }),
     memory: {
@@ -190,45 +193,32 @@ const requireReadings = ({ candidates, seen }: StepArgs): void => {
     for (const reading of observations) {
       const { stream_id, stream_seq } = reading;
       const { observed_at, recorded_at, valid_until } = reading;
+      const last = reading.withdrawn_by?.stream_seq ?? stream_seq;
       requireTimes([observed_at, recorded_at, valid_until]);
       // `seen` may lack a stream: a host watches only so many.
-      if (stream_seq > (own(seen, stream_id) ?? stream_seq)) {
+      if (last > (own(seen, stream_id) ?? last)) {
         throw new RangeError(
           `the input "${name}" has a reading past what was seen of its stream`
+        );
+      }
+      if (reading.withdrawn_by && last <= stream_seq) {
+        throw new RangeError(
+          `the input "${name}" has a reading withdrawn before it was made`
         );
       }
     }
   }
 };
 
-const closing = (supervision: Supervision): Decision => {
-  return {
-    status: 'CLOSED',
-    reason: 'closed' satisfies CoreReason,
-    rule_id: null,
-    effect: 'keeps',
-    action: null,
-    memory: supervision.memory,
-  };
-};
-
-const failing = (supervision: Supervision, failure: DataFailure): Decision => {
-  return {
-    status: FAILED,
-    reason: failure.reason,
-    rule_id: failure.rule_id,
-    effect: 'keeps',
-    action: null,
-    memory: supervision.memory,
-  };
-};
-
 const evaluateEvent = (
   args: StepArgs & { inputs: ResolvedInput[] }
 ): { decision: Decision; wake_at: string | null } => {
   const { kind, supervision, event, stop, now, inputs } = args;
-  if (event.type === CLOSE)
-    return { decision: closing(supervision), wake_at: null };
+  if (event.type === CLOSE) {
+    const reason: CoreReason = 'closed';
+    const said = { status: 'CLOSED', reason, rule_id: null };
+    return { decision: keeping(supervision, said), wake_at: null };
+  }
   const { type, input, principal } = event;
   const scope: JsonObject = {
     event: { type, input, principal },
@@ -244,7 +234,8 @@ const evaluateEvent = (
       return decide({ kind, supervision, type, scope, now, isStopped });
     } catch (error) {
       if (!(error instanceof DataFailure)) throw error;
-      return failing(supervision, error);
+      const { reason, rule_id } = error;
+      return keeping(supervision, { status: FAILED, reason, rule_id });
     }
   };
   const decision = decisionOf();

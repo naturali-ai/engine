@@ -3,30 +3,42 @@ import { compileSchema } from '../schema';
 import type { ObservationBody } from '../supervision/commitments';
 import type { Salts, SupervisionRecord } from '../supervision/record';
 import {
+  COMMITTED,
   count,
+  EVIDENCE,
+  FATE,
   list,
-  nature,
   object,
   OBSERVER,
   orNull,
-  place,
   SAID,
   SEEN,
   SENDER,
   STOP,
   text,
 } from '../supervision/shapes';
-import type { Memory, Observation, Sender } from '../supervision/types';
+import type {
+  Committed,
+  Memory,
+  Observation,
+  Sender,
+} from '../supervision/types';
+
+const FORMAT = 'supervision/3';
 
 /** What a supervision starts from, and the digest of its last record. */
 export type AuditHeader = {
-  format: 'supervision/2';
+  format: typeof FORMAT;
   supervision_id: string;
   created_at: string;
   kind: JsonValue;
   config: JsonValue;
   /** In hexadecimal, as every salt here. */
   config_salt: string;
+  creator: Committed;
+  /** Who the creator is. Erased, both are absent. */
+  content: { creator?: Sender };
+  salts: { creator?: string };
   head: string;
 };
 
@@ -53,29 +65,26 @@ export type AuditEntry = {
     memory?: Memory;
   };
   salts: { [Name in keyof Salts]?: string };
-  /** Those its inputs name, once each. */
+  /** Those its inputs name, once each, and those that withdrew them. */
   observations: StoredObservation[];
 };
 
 const salt = { type: 'string', minLength: 32, maxLength: 32 };
 
 const HEADER = object({
-  format: { const: 'supervision/2' },
+  format: { const: FORMAT },
   supervision_id: text,
   created_at: text,
   kind: {},
   config: {},
   config_salt: salt,
+  creator: COMMITTED,
+  content: object({}, { creator: SENDER }),
+  salts: object({}, { creator: salt }),
   head: text,
 });
 
-const CANDIDATE = object({
-  observation_id: text,
-  stream_seq: place,
-  commitment: text,
-  observer: object({ kind: nature, commitment: text }),
-  withdrawn_by: orNull('string'),
-});
+const CANDIDATE = object({ ...EVIDENCE, ...FATE });
 
 /** Every field the core writes, and no other. */
 const RECORD = object({
@@ -87,7 +96,7 @@ const RECORD = object({
     input_commitment: text,
     cause: {},
   }),
-  principal: object({ kind: nature, commitment: text }),
+  principal: COMMITTED,
   evaluated_at: text,
   versions: object({
     evaluator: text,

@@ -993,12 +993,12 @@ components:
           type: object
           additionalProperties: true
           description: >-
-            The kind, in the format `kind/2`, at most 256 KiB: its config, roles,
+            The kind, in the format `kind/3`, at most 256 KiB: its config, roles,
             events, inputs, memory and state machine. The example is cut short: a
-            kind also has `evaluator` (`control/2`), `config`, `roles`, `events`,
+            kind also has `evaluator` (`control/3`), `config`, `roles`, `events`,
             `statuses`, `reasons`, `inputs`, `memory` and `machine`.
           example:
-            format: kind/2
+            format: kind/3
             key: restock
             version: 1
     SupervisionKindSummary:
@@ -1390,16 +1390,16 @@ components:
             at:
               type: integer
               description: >-
-                Its generation, `1` for `kind`, or the last one for
-                `supervision`.
+                Its generation, `0` for the opening, `1` for `kind`, or the last
+                one for `supervision`.
               example: 7
             reason:
               type: string
               description: >-
                 What does not hold. `sequence` is a record out of order; `chain` a
-                digest, at `1` also of the kind or the config; `input` evidence,
-                an event or an action other than the one committed to; `sender`
-                somebody without the role; `decision` another answer of the
+                digest, at `1` also of the kind, the config or who created it; `input` evidence,
+                an event or an action other than the one committed to, or at `0`
+                a malformed creator; `sender` somebody without the role; `decision` another answer of the
                 rule; `memory` another memory than the rule gives, or than the
                 one committed to; `record` a malformed record; `head` a history
                 that ends elsewhere. With `kind` nothing was checked: this version
@@ -1422,7 +1422,8 @@ components:
           type: array
           description: >-
             The generations whose content was erased: their digests hold, and
-            their decisions cannot be taken again.
+            their decisions cannot be taken again. `0` is the opening, when who
+            created it was erased.
           items:
             type: integer
         generation:
@@ -1512,8 +1513,9 @@ components:
     SupervisionRecord:
       type: object
       description: >-
-        The record of one decision. It holds its content by salted digests, so
-        it stays provable once the content is erased.
+        The record of one decision, in the format of its evaluator. It holds its
+        content by salted digests, so it stays provable once the content is
+        erased.
       required:
         - supervision_id
         - generation
@@ -1561,7 +1563,10 @@ components:
           description: The last `stream_seq` of each stream it reads, by `stream_id`.
         inputs:
           type: array
-          description: Each input of the kind, and every observation it had to choose from.
+          description: >-
+            Each input of the kind, and every observation it had to choose from:
+            its place, commitments to it and to who made it, whether it was
+            erased, and the same of the observation that withdrew it.
           items:
             type: object
             additionalProperties: true

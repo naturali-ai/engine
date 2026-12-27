@@ -33,7 +33,7 @@ const kindOf = (args: {
   takes?: string[];
   revision?: string;
 }): JsonObject => {
-  const { name, key, takes, revision } = args;
+  const { name, key, revision } = args;
   const kind = conformanceKind(name) as JsonObject & {
     roles: JsonObject;
     inputs: { observation: JsonObject }[];
@@ -43,10 +43,8 @@ const kindOf = (args: {
     ...input.observation,
     ...(revision === undefined ? {} : { revision }),
   };
-  const meter = {
-    class: 'observer',
-    ...(takes ? { principal_kind: takes } : {}),
-  };
+  const { takes = ['agent', 'human', 'service'] } = args;
+  const meter = { class: 'observer', principal_kind: takes };
   return {
     ...kind,
     key,

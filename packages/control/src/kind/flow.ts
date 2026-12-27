@@ -210,116 +210,74 @@ const endingWaits = (kind: Kind, steps: Steps): Set<string> => {
   return ending;
 };
 
-const exitProblems = (kind: Kind, steps: Steps): KindProblem[] => {
+type Refuse = (code: KindProblem['code'], at: string, message: string) => void;
+
+const refuseExits = (kind: Kind, steps: Steps, refuse: Refuse): void => {
   const ending = endingWaits(kind, steps);
-  return [...steps].flatMap(([state, taken]) => {
-    const problems = taken
-      .filter(({ isStill }) => {
-        return isStill;
-      })
-      .map(({ at }): KindProblem => {
-        return {
-          code: 'no_exit',
-          at: `${at}/to`,
-          message:
-            'an outcome that names its own state neither leaves it nor starts its deadline again',
-        };
-      });
-    if (ending.has(state)) return problems;
-    return [
-      ...problems,
-      {
-        code: 'no_exit',
-        at: `/machine/states/${state}`,
-        message:
-          'the clock may wait forever here, and no deadline or person ends it',
-      },
-    ];
-  });
-};
-
-const actionProblems = (args: {
-  kind: Kind;
-  human: Set<string>;
-  steps: Step[];
-}): KindProblem[] => {
-  const { kind, human, steps } = args;
-  const settles = new Set(
-    Object.keys(kind.events).filter((event) => {
-      return human.has(event) && asksOutcome(kind, event);
-    })
-  );
-  return steps.flatMap((step): KindProblem[] => {
-    const { timeout } = kind.machine.states[step.to];
-    if (step.effect === 'acts' && (step.to === step.from || !timeout)) {
-      return [
-        {
-          code: 'bad_action',
-          at: `${step.at}/to`,
-          message:
-            'an action leads to another state, and that one has a timeout',
-        },
-      ];
+  for (const [state, taken] of steps) {
+    for (const { at, isStill } of taken) {
+      if (!isStill) continue;
+      refuse(
+        'no_exit',
+        `${at}/to`,
+        'an outcome that names its own state neither leaves it nor starts its deadline again'
+      );
     }
-    const { event } = step;
-    if (
-      event !== undefined &&
-      step.effect === 'settles' &&
-      !settles.has(event)
-    ) {
-      return [
-        {
-          code: 'bad_settle',
-          at: `${step.at}/settle`,
-          message:
-            'only people settle, in an event whose input requires `outcome`, done or cancelled',
-        },
-      ];
-    }
-    return [];
-  });
-};
-
-const openProblems = (args: {
-  positions: Position[];
-  steps: Steps;
-}): KindProblem[] => {
-  const settled = settleable([...args.steps.values()].flat());
-  return args.positions.flatMap(({ state, open }): KindProblem[] => {
-    const wrong = (args.steps.get(state) ?? []).flatMap(
-      ({ at, effect }): KindProblem[] => {
-        if (open && effect === 'acts') {
-          return [
-            {
-              code: 'bad_action',
-              at: `${at}/action`,
-              message: 'an action may be decided while another is open',
-            },
-          ];
-        }
-        if (!open && effect === 'settles') {
-          return [
-            {
-              code: 'bad_settle',
-              at: `${at}/settle`,
-              message: 'a settle may be decided with no action open',
-            },
-          ];
-        }
-        return [];
-      }
+    if (ending.has(state)) continue;
+    refuse(
+      'no_exit',
+      `/machine/states/${state}`,
+      'the clock may wait forever here, and no deadline or person ends it'
     );
-    if (!open || settled.has(state)) return wrong;
-    return [
-      ...wrong,
-      {
-        code: 'bad_settle',
-        at: `/machine/states/${state}`,
-        message:
-          'an action may be open here, and no deadline or person leads to a settle',
-      },
-    ];
-  });
+  }
+};
+
+const refuseActions = (
+  { kind, human, steps }: { kind: Kind; human: Set<string>; steps: Step[] },
+  refuse: Refuse
+): void => {
+  for (const { at, event, from, to, effect } of steps) {
+    const { timeout } = kind.machine.states[to];
+    if (effect === 'acts' && (to === from || !timeout)) {
+      refuse(
+        'bad_action',
+        `${at}/to`,
+        'an action leads to another state, and that one has a timeout'
+      );
+    }
+    if (event === undefined || effect !== 'settles') continue;
+    if (human.has(event) && asksOutcome(kind, event)) continue;
+    refuse(
+      'bad_settle',
+      `${at}/settle`,
+      'only people settle, in an event whose input requires `outcome`, done or cancelled'
+    );
+  }
+};
+
+const refuseOpen = (
+  { positions, steps }: { positions: Position[]; steps: Steps },
+  refuse: Refuse
+): void => {
+  const settled = settleable([...steps.values()].flat());
+  for (const { state, open } of positions) {
+    for (const { at, effect } of steps.get(state) ?? []) {
+      if (open && effect === 'acts') {
+        const message = 'an action may be decided while another is open';
+        refuse('bad_action', `${at}/action`, message);
+      }
+      if (!open && effect === 'settles') {
+        const message = 'a settle may be decided with no action open';
+        refuse('bad_settle', `${at}/settle`, message);
+      }
+    }
+    if (!open || settled.has(state)) continue;
+    refuse(
+      'bad_settle',
+      `/machine/states/${state}`,
+      'an action may be open here, and no deadline or person leads to a settle'
+    );
+  }
 };
 
 /** Follows the machine without reading its conditions. */
@@ -332,9 +290,12 @@ export const flowProblems = (kind: Kind): KindProblem[] => {
   );
   const all = [...steps.values()].flat();
   const positions = reach({ initial: kind.machine.initial, steps });
-  return [
-    ...exitProblems(kind, steps),
-    ...actionProblems({ kind, human, steps: all }),
-    ...openProblems({ positions, steps }),
-  ];
+  const problems: KindProblem[] = [];
+  const refuse: Refuse = (code, at, message) => {
+    problems.push({ code, at, message });
+  };
+  refuseExits(kind, steps, refuse);
+  refuseActions({ kind, human, steps: all }, refuse);
+  refuseOpen({ positions, steps }, refuse);
+  return problems;
 };

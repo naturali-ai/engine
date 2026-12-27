@@ -1,4 +1,4 @@
-import type { JsonObject } from '@naturali/control';
+import { digest, type JsonObject } from '@naturali/control';
 import { db } from 'src/db';
 import { findDue } from 'src/lib/supervisionDue';
 
@@ -127,42 +127,66 @@ describe('the format of a kind', () => {
     expect(await read(`${path}/audit`)).toMatchObject({ verified: true });
   });
 
-  test('another evaluator decides nothing, and stays due for who knows it', async () => {
-    const content = conformanceKind('restock');
-    await post('/supervision-kinds', { project_id: projectId, content });
-    const { body: made } = await create('restock');
-    await db.sequelize.transaction(async (transaction) => {
-      await db.sequelize.query(
-        `SET LOCAL session_replication_role = replica;
-         UPDATE supervision_kind_versions SET content = (jsonb_set(
-             content::jsonb, '{evaluator}', '"control/9"'))::json
-          WHERE public_id = '${made.kind.id}'`,
-        { transaction }
-      );
-    });
+  test.each([
+    ['control/2', 'supervision/2'],
+    ['control/9', 'supervision/9'],
+  ])(
+    '%s decides nothing here, and stays due for who knows it',
+    async (evaluator, format) => {
+      const content = conformanceKind('restock');
+      const key = `restock-${evaluator.at(-1)}`;
+      Object.assign(content, { key });
+      const other = { ...content, evaluator };
+      await post('/supervision-kinds', { project_id: projectId, content });
+      const { body: made } = await create(key);
+      await db.sequelize.transaction(async (transaction) => {
+        await db.sequelize.query(
+          `SET LOCAL session_replication_role = replica;
+         UPDATE supervision_kind_versions SET content = :content, digest = :digest
+          WHERE public_id = :kind;
+         UPDATE supervisions SET creator = NULL, creator_salt = NULL
+          WHERE public_id = :id`,
+          {
+            replacements: {
+              content: JSON.stringify(other),
+              digest: digest(other),
+              kind: made.kind.id,
+              id: made.id,
+            },
+            transaction,
+          }
+        );
+      });
 
-    const path = `/supervisions/${made.id}`;
-    const event = { type: 'close' };
-    const answers = [
-      await create('restock'),
-      await post(`${path}/preview`, { event }),
-      await post(`${path}/events`, {
-        event: { id: 'end', ...event },
-        expected_generation: 0,
-      }),
-    ];
-    const refusal = 'SUPERVISION_KIND_UNSUPPORTED';
-    for (const { status, body } of answers) {
-      expect([status, body.error?.code]).toEqual([409, refusal]);
+      const path = `/supervisions/${made.id}`;
+      const event = { type: 'close' };
+      const answers = [
+        await create(key),
+        await post(`${path}/preview`, { event }),
+        await post(`${path}/events`, {
+          event: { id: 'end', ...event },
+          expected_generation: 0,
+        }),
+      ];
+      const refusal = 'SUPERVISION_KIND_UNSUPPORTED';
+      for (const { status, body } of answers) {
+        expect([status, body.error?.code]).toEqual([409, refusal]);
+      }
+      await expect(wake(made.id)).rejects.toMatchObject({ code: refusal });
+      expect(await findDue({ limit: 100 })).toContainEqual(
+        expect.objectContaining({ public_id: made.id })
+      );
+      expect(await read(path)).toMatchObject({ generation: 0 });
+      expect(await read(`${path}/audit`)).toMatchObject({
+        verified: false,
+        diverged: { at: 1, reason: 'kind' },
+      });
+      const { text } = await authenticatedTestClient(adminToken).get(
+        `/api/v1${path}/export`
+      );
+      const header = JSON.parse(text);
+      expect(header).toMatchObject({ format, kind: other });
+      expect(header).not.toHaveProperty('creator');
     }
-    await expect(wake(made.id)).rejects.toMatchObject({ code: refusal });
-    expect(await findDue({ limit: 100 })).toContainEqual(
-      expect.objectContaining({ public_id: made.id })
-    );
-    expect(await read(path)).toMatchObject({ generation: 0 });
-    expect(await read(`${path}/audit`)).toMatchObject({
-      verified: false,
-      diverged: { at: 1, reason: 'chain' },
-    });
-  });
+  );
 });

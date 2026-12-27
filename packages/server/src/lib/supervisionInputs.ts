@@ -45,7 +45,7 @@ const lastWhere = (revision: string): string => {
               AND ${revision}
               AND asked.observers ->> (observer_type || ' ' || observer_id)
                   IS NOT NULL
-              AND (asked.kinds IS NULL OR observer_kind = ANY(asked.kinds))
+              AND observer_kind = ANY(asked.kinds)
             ORDER BY stream_seq DESC LIMIT 1)`;
 };
 
@@ -66,8 +66,13 @@ const READINGS = `
          reading.public_id AS observation_id, reading.stream_seq,
          reading.revision, reading.value, reading.observed_at,
          reading.recorded_at, reading.valid_until, reading.causation,
-         withdrawal.public_id AS withdrawn_by, reading.value_commitment,
-         reading.observer_commitment,
+         CASE WHEN withdrawal.id IS NOT NULL THEN json_build_object(
+           'observation_id', withdrawal.public_id,
+           'stream_seq', withdrawal.stream_seq,
+           'commitment', withdrawal.value_commitment,
+           'observer', json_build_object('kind', withdrawal.observer_kind,
+             'commitment', withdrawal.observer_commitment)) END AS withdrawn_by,
+         reading.value_commitment, reading.observer_commitment,
          json_build_object('type', reading.observer_type,
            'id', reading.observer_id, 'kind', reading.observer_kind,
            'identity', reading.observer_identity) AS observer

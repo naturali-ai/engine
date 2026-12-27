@@ -53,7 +53,7 @@ implementation to run.
 ## Kinds
 
 A kind is the rule of a supervision, as data: a state machine in the format
-`kind/2`. Each state declares the evidence that ends it (`confirm`, a list of rows),
+`kind/3`. Each state declares the evidence that ends it (`confirm`, a list of rows),
 its deadline (`timeout`) and what every event decides (`on`, or `default`). An event
 turns somebody away with a first row whose status waits.
 `src/kind/format.ts` is the whole format, and `src/expr/operators.ts` and
@@ -109,8 +109,8 @@ evidence:
   Deadlines and people alone always lead to such a row, and in that state nothing the
   event evaluates reads an input.
 
-Only an `actor` names `events`, and an `executor` names no `principal_kind`, which nothing
-would read.
+Only an `actor` names `events`. Every role names the `principal_kind` it takes, but for the
+`executor`, where nothing would read it.
 
 A row of a `confirm` has no `set`, and cannot read `event`: what the sender says is
 no evidence. Nor can it read an input whose `revision` reads the event, which would let
@@ -180,14 +180,32 @@ nothing else, so it can always be counted. The seconds of a `time_add` that read
 at most the config are checked the same way. Those that read a config value that
 is absent pass: the rule may test for it first.
 
+What a `var` may read depends on where it is:
+
+| Place                                                                         | Roots                                                      |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `config_invariants`, `memory.initial`, a `timeout`, the `subject` of an input | `config`                                                   |
+| The `revision` of an input                                                    | `config`, `memory`, `generation`, `event`                  |
+| A row of a `confirm`                                                          | `config`, `memory`, `generation`, `now`, `inputs`          |
+| A row of a handler                                                            | `config`, `memory`, `generation`, `now`, `inputs`, `event` |
+
+`event` has `type`, `input` and `principal`, and that has `type`, `id`, `kind`, `identity` and
+`acts_for`.
+
 `authorize({ kind, config, type, principal })` answers `allowed` or `forbidden`.
 Only a provisioner sends `close`, and nobody sends a clock. The host takes
 `principal` from the credential, never from the request.
 
-The `evaluator` of a kind, `control/2`, names the rules that admit it as well as
-those that decide, because an audit admits it again. Within a version they may
-accept more and never less: to refuse what they accepted takes a new version. So does
-the name of a format, `kind/2` or `supervision/2`, when its shape changes.
+The `evaluator` of a kind, `control/3`, names the rules that admit it as well as
+those that decide, because an audit admits it again. Within a version:
+
+- admission may accept more, and never less;
+- what a step answers for a kind it admits never changes: the decision, `wake_at`, each
+  limit (streams, bytes of an action, items of a list) and each failure;
+- a format, `kind/3` or `supervision/3`, keeps its name only while what was written in it
+  still reads the same. A new optional field keeps it.
+
+Anything else takes a new version.
 
 `conformance/kind-refusals.json` holds invalid kinds, each as an edit of one of
 `restock` and `four-eyes` and the problem it has. The two refusals of the whole document,
@@ -201,7 +219,8 @@ any way. The host sends a clock with no input, so it declares none.
 ## Supervisions
 
 A supervision is a kind with a config, from `openSupervision` on, which throws for what
-`validateKind` or `validateConfig` refuses. For each event the host asks
+`validateKind` or `validateConfig` refuses. It commits to its `creator`, and the host asks
+first whether they may open it, with `authorize` of a `close`. For each event the host asks
 `eventProblems` whether it is a request to this kind and `authorize` whether the
 sender may send it, runs `inputQueries` and calls `step`.
 
@@ -231,7 +250,8 @@ first of these that answers:
 A reading stops being `ok` at its deadline: `valid_until`, or its age reaching
 `max_age`. The age counts from `observed_at`, however late the reading was
 recorded. `max_age` is a constant, and cannot read the config. `latest` takes the last observed among the last of each stream, less
-those withdrawn. `all` gives `value` as the list, each with its own status, and
+those withdrawn: `withdrawn_by` is the observation that took it back, later in the same
+stream and by the same identity, with any credential of theirs. `all` gives `value` as the list, each with its own status, and
 is `ok` if one is. A rule reads the `status` of an input and, of the reading taken
 or of each in the list, `status`, `value`, `revision`, `observed_at`, `recorded_at`,
 `deadline`, `observation_id` and `observer`. Only a reading that is `ok` has a `value`. One whose time is
@@ -264,8 +284,8 @@ or whose query fails, is `unreadable` and fails only the decision that reads it.
 `step` throws for whatever the audit of its record would refuse: a kind of another evaluator
 or that is not the one of the supervision, a field too many or too few, a sender with no
 role, a time in another form or before the last decision, an event after the `close`, a salt
-that is not 16 bytes, two readings of one stream in an input, and a reading past what `seen`
-says of its stream. The two read the same shapes, in `src/supervision/shapes.ts`. It keeps
+that is not 16 bytes, two readings of one stream in an input, and a reading, or what withdrew
+it, past what `seen` says of its stream. The two read the same shapes, in `src/supervision/shapes.ts`. It keeps
 the digest of each kind object it is given: one loaded anew is digested again, and one
 changed in place is not noticed.
 
@@ -340,7 +360,8 @@ commits to, calls `step` with the same evidence and compares the whole record. I
 answers `{ verified, diverged, unverifiable }`:
 
 - `diverged` is the first generation that does not hold, and why; the audit ends
-  there. `sequence`: out of place, before the last record or the opening in time, of
+  there. Generation 0 is the opening: `input` if its creator is another, `sender` if the config
+  gives them no role to open it. `sequence`: out of place, before the last record or the opening in time, of
   another supervision, or after the `close`. `chain`:
   a digest. `input`: an evidence, an event or an action that is not the one
   committed to. `sender`: the config gives them no role to send it. `decision`,
@@ -353,9 +374,14 @@ answers `{ verified, diverged, unverifiable }`:
   events and versions of the supervision. Their decision is what the record says.
 - `verified` is true only if every generation was redone.
 
-It proves that the rule gives these decisions for this evidence. It does not prove
-that the evidence is true, nor that the head is the one the host published: compare
-it with a head kept elsewhere. It throws for a header that is no supervision.
+It proves that the rule gives these decisions for this evidence, and that nobody changed what
+the chain commits to. The rest is the word of the host: that it left out no reading and no
+withdrawal, what it says of `seen`, `now`, `cause` and `stop`, which credential sent what, and
+that the evidence is true. Nor can it tell a history written again from its opening: compare the
+head with one kept elsewhere. It throws for a header that is no supervision.
+
+The commitments cover each content whole, and the `kind` of a principal stays beside, in the
+clear. An observation commits to its `withdraws` too, so a withdrawal cannot stand for a reading.
 
 An export is JSON Lines: the header, then one entry a record (`AuditHeader` and
 `AuditEntry`). An absent content was erased; `null` is a content. The audit reads what a
@@ -377,8 +403,12 @@ version refuses its kind or config, and 3 if the chain holds but something was e
 `commit({ value, salt })` puts 16 random bytes first, for what a person wrote or
 is: without the salt, a value with few possibilities is found by trying each.
 `commitObservation` commits an observation, and `commitPrincipal` who sent or observed.
-The first record of a supervision follows the digest of its id, its `created_at`, its
-`evaluator`, its `kind_digest` and its `config_commitment`.
+The first record of a supervision follows the `digest` of its opening, an object with
+`supervision_id`, `kind_digest`, `evaluator`, `config_commitment`, `creator` (`kind` and
+`commitment`) and `created_at`. The `digest` of a record is that of the record without the key
+`digest`. The body of an observation is all that it says, `withdraws` included, and a principal is
+committed without its `kind`. The `causation` of a reading that confirms an action is
+`supervision:<supervision_id>:<generation>`. An id is opaque.
 
 ## Boundary
 

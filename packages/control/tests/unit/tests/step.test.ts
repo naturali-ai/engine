@@ -20,6 +20,7 @@ import {
 } from '../fixtures/kinds';
 import {
   at,
+  COMMITTED_CREATOR,
   decided,
   fourEyes,
   inState,
@@ -35,6 +36,7 @@ import {
   sent,
   start,
   tick,
+  withdrawal,
 } from '../fixtures/supervision';
 
 /** One approval at 2 s orders the change, which has 60 s to be observed. */
@@ -730,7 +732,7 @@ describe('the record', () => {
       }),
     });
     expect(record.versions).toEqual({
-      evaluator: 'control/2',
+      evaluator: 'control/3',
       kind: { key: 'restock', version: 1, digest: supervision.kind_digest },
       config_commitment: supervision.config_commitment,
     });
@@ -743,6 +745,7 @@ describe('the record', () => {
         stream_seq: 1,
         commitment: 'sha256s:value',
         observer: { kind: 'service', commitment: 'sha256s:observer' },
+        redacted: false,
         withdrawn_by: null,
       },
     ]);
@@ -779,8 +782,9 @@ describe('the record', () => {
       genesis({
         supervision_id: supervision.supervision_id,
         kind_digest: supervision.kind_digest,
-        evaluator: 'control/2',
+        evaluator: 'control/3',
         config_commitment: supervision.config_commitment,
+        creator: COMMITTED_CREATOR,
         created_at: OPENED,
       })
     );
@@ -837,7 +841,7 @@ describe('what the host owes', () => {
     const kind = Object.assign({}, restock, { evaluator: 'control/9' });
     expect(() => {
       return eventProblems({ kind, id: null, type: 'tick', input: null });
-    }).toThrow('only control/2');
+    }).toThrow('only control/3');
   });
 
   test('an input it accepted never makes the step throw', () => {
@@ -889,6 +893,26 @@ describe('what the host owes', () => {
       { readings: [level(9, 9, 5)], seen: { stream_m: 4 } },
       'was seen',
     ],
+    [
+      'a reading withdrawn after what was seen of its stream',
+      {
+        readings: [{ ...level(9, 9), withdrawn_by: withdrawal(2) }],
+        seen: { stream_m: 1 },
+      },
+      'was seen',
+    ],
+    [
+      'a reading withdrawn by an id alone',
+      { readings: [Object.assign(level(9, 9), { withdrawn_by: 'obs_w' })] },
+      '/withdrawn_by',
+    ],
+    [
+      'a reading withdrawn at its own place',
+      {
+        readings: [{ ...level(9, 9), withdrawn_by: withdrawal(1) }],
+      },
+      'withdrawn before',
+    ],
     ['an event nobody declared', { event: { ...tick, type: 'x' } }, 'x'],
     [
       'an input the event refuses',
@@ -919,7 +943,7 @@ describe('what the host owes', () => {
     [
       'a kind of another evaluator',
       { kind: Object.assign({}, restock, { evaluator: 'control/9' }) },
-      'control/2',
+      'control/3',
     ],
     [
       'a principal with a field of its own',
@@ -969,6 +993,7 @@ describe('what the host owes', () => {
         kind: restock,
         config: RESTOCK_CONFIG,
         config_salt: SALTS.input,
+        creator: COMMITTED_CREATOR,
         created_at: OPENED,
         ...edit,
       });

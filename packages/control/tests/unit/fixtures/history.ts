@@ -11,11 +11,15 @@ import {
   type Supervision,
 } from 'src/index';
 import type { ObservationBody } from 'src/supervision/commitments';
+import { recordDigest } from 'src/supervision/record';
 import type { SupervisionEvent } from 'src/supervision/types';
 
 import { RESTOCK_CONFIG } from './kinds';
 import {
   at,
+  COMMITTED_CREATOR,
+  CREATOR,
+  CREATOR_SALT,
   level,
   restock,
   run,
@@ -43,18 +47,47 @@ const bodyOf = (observation: Observation): ObservationBody => {
   return { ...body, withdraws: null };
 };
 
+/** The observation that takes a reading back, by who made it. */
+const withdrawalsOf = (observation: Observation): ObservationBody[] => {
+  const { withdrawn_by, observation_id: withdraws } = observation;
+  if (!withdrawn_by) return [];
+  const { observation_id, stream_seq } = withdrawn_by;
+  return [
+    {
+      ...bodyOf(observation),
+      observation_id,
+      stream_seq,
+      value: null,
+      revision: null,
+      valid_until: null,
+      causation: null,
+      withdraws,
+    },
+  ];
+};
+
 /** A reading as the host stores it, with the commitments of its content. */
 export const stored = (observation: Observation): Observation => {
+  const { observer } = observation;
+  const commitment = commitPrincipal({ principal: observer, salt: SALT });
+  const committed = { kind: observer.kind, commitment };
+  const [withdrawn_by = null] = withdrawalsOf(observation).map((body) => {
+    const { observation_id, stream_seq } = body;
+    return {
+      observation_id,
+      stream_seq,
+      commitment: commitObservation({ body, salt: SALT }),
+      observer: committed,
+    };
+  });
   return {
     ...observation,
     value_commitment: commitObservation({
       body: bodyOf(observation),
       salt: SALT,
     }),
-    observer_commitment: commitPrincipal({
-      principal: observation.observer,
-      salt: SALT,
-    }),
+    observer_commitment: commitment,
+    withdrawn_by,
   };
 };
 
@@ -90,14 +123,20 @@ const entryOf = (args: {
       .filter(({ observation_id }) => {
         return named.includes(observation_id);
       })
-      .map((observation) => {
-        return {
-          observation_id: observation.observation_id,
-          body: bodyOf(observation),
-          salt: hex(SALT),
-          observer: observation.observer,
-          observer_salt: hex(SALT),
-        };
+      .flatMap((observation) => {
+        const { observer } = observation;
+        const bodies = [bodyOf(observation), ...withdrawalsOf(observation)];
+        return bodies.map((body) => {
+          const { observation_id } = body;
+          const salt = hex(SALT);
+          return {
+            observation_id,
+            body,
+            salt,
+            observer: { ...observer },
+            observer_salt: salt,
+          };
+        });
       }),
   });
 };
@@ -137,19 +176,33 @@ export const historyOf = (args: {
     supervision = result.supervision;
     return entryOf({ event, readings, result });
   });
-  return {
+  return structuredClone({
     header: {
-      format: 'supervision/2',
+      format: 'supervision/3' as const,
       supervision_id,
       created_at,
       kind,
       config,
       config_salt: hex(new Uint8Array(16).fill(9)),
+      creator: COMMITTED_CREATOR,
+      content: { creator: CREATOR },
+      salts: { creator: hex(CREATOR_SALT) },
       head: supervision.head,
     },
     entries,
     supervision,
-  };
+  });
+};
+
+/** Writes the digests again from there on, as who owns the table could. */
+export const rechain = (entries: AuditEntry[], header: AuditHeader) => {
+  let prev = entries[0].record.prev;
+  for (const { record } of entries) {
+    record.prev = prev;
+    record.digest = recordDigest(record);
+    prev = record.digest;
+  }
+  header.head = prev;
 };
 
 /** Orders, sees it arrive, orders again, runs late and a person settles. */

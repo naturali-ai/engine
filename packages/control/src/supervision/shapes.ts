@@ -20,7 +20,7 @@ export const text = { type: 'string' };
 export const count = { type: 'integer', minimum: 0 };
 /** A stream counts its observations from one. */
 export const place = { type: 'integer', minimum: 1 };
-export const nature = { enum: [...PRINCIPAL_KINDS] };
+const nature = { enum: [...PRINCIPAL_KINDS] };
 
 export const orNull = (type: string) => {
   return { type: [type, 'null'] };
@@ -35,6 +35,21 @@ const who = { type: text, id: text, kind: nature, identity: text };
 export const OBSERVER = object(who);
 
 export const SENDER = object({ ...who, acts_for: {} });
+
+export const COMMITTED = object({ kind: nature, commitment: text });
+
+export const EVIDENCE = {
+  observation_id: text,
+  stream_seq: place,
+  commitment: text,
+  observer: COMMITTED,
+};
+
+/** What became of an observation before the decision. */
+export const FATE = {
+  redacted: { type: 'boolean' },
+  withdrawn_by: { ...object(EVIDENCE), type: ['object', 'null'] },
+};
 
 /** The highest place of each stream, or none yet. */
 export const SEEN = { type: 'object', additionalProperties: count };
@@ -58,8 +73,7 @@ export const SAID = {
 
 const OBSERVATION = object({
   ...SAID,
-  withdrawn_by: orNull('string'),
-  redacted: { type: 'boolean' },
+  ...FATE,
   observer: OBSERVER,
   value_commitment: text,
   observer_commitment: text,

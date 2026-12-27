@@ -1,4 +1,6 @@
 import {
+  commitPrincipal,
+  type Evidence,
   inputQueries,
   type InputQuery,
   type JsonObject,
@@ -6,6 +8,7 @@ import {
   type Kind,
   type Observation,
   openSupervision,
+  type Sender,
   step,
   type StepResult,
   type Supervision,
@@ -33,6 +36,22 @@ export const SALTS = {
   memory: salt(6),
 };
 
+/** Who each config makes the provisioner. */
+export const CREATOR: Sender = {
+  type: 'user',
+  id: 'p',
+  kind: 'human',
+  identity: 'user:p',
+  acts_for: null,
+};
+
+export const CREATOR_SALT = salt(8);
+
+export const COMMITTED_CREATOR = {
+  kind: CREATOR.kind,
+  commitment: commitPrincipal({ principal: CREATOR, salt: CREATOR_SALT }),
+};
+
 export const start = (args: {
   kind: Kind;
   config: JsonObject;
@@ -41,6 +60,7 @@ export const start = (args: {
     ...args,
     supervision_id: 'sup_1',
     config_salt: salt(9),
+    creator: COMMITTED_CREATOR,
     created_at: OPENED,
   });
   return supervision;
@@ -104,6 +124,27 @@ export const reading = (
   };
 };
 
+/** What withdrew a reading, at this place of its stream. */
+export const withdrawal = (
+  stream_seq: number,
+  observation_id = 'obs_w'
+): Evidence => {
+  return {
+    observation_id,
+    stream_seq,
+    commitment: 'sha256s:withdrawal',
+    observer: { kind: 'service', commitment: 'sha256s:observer' },
+  };
+};
+
+/** The last place of its stream that a reading tells of. */
+export const lastPlaceOf = ({
+  stream_seq,
+  withdrawn_by,
+}: Observation): number => {
+  return withdrawn_by?.stream_seq ?? stream_seq;
+};
+
 /**
  * What the host finds: the last reading of each stream that has the revision.
  */
@@ -152,10 +193,10 @@ export const run = (args: {
     Object.fromEntries(
       [...readings]
         .sort((left, right) => {
-          return left.stream_seq - right.stream_seq;
+          return lastPlaceOf(left) - lastPlaceOf(right);
         })
-        .map(({ stream_id, stream_seq }) => {
-          return [stream_id, stream_seq];
+        .map((observation) => {
+          return [observation.stream_id, lastPlaceOf(observation)];
         })
     );
   return step({

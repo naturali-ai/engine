@@ -1,5 +1,6 @@
 import type { JsonObject, JsonValue } from '../json';
 import type { Principal } from '../kind/roles';
+import type { PrincipalKind } from '../kind/types';
 
 /** The highest `stream_seq` of each watched stream, by the id of the stream. */
 export type Seen = Record<string, number>;
@@ -51,6 +52,17 @@ export type SupervisionEvent = {
   principal: Sender;
 };
 
+/** Who somebody is, with only their nature in the clear. */
+export type Committed = { kind: PrincipalKind; commitment: string };
+
+/** An observation as a record names it. */
+export type Evidence = {
+  observation_id: string;
+  stream_seq: number;
+  commitment: string;
+  observer: Committed;
+};
+
 /** One observation, and what happened to it since. */
 export type Observation = {
   observation_id: string;
@@ -64,8 +76,8 @@ export type Observation = {
   recorded_at: string;
   valid_until: string | null;
   causation: string | null;
-  /** The observation that withdrew this one. */
-  withdrawn_by: string | null;
+  /** The observation that withdrew this one, later in the stream. */
+  withdrawn_by: Evidence | null;
   redacted: boolean;
   observer: Principal & { identity: string };
   value_commitment: string;

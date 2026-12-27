@@ -28,6 +28,7 @@ import {
   SALTS,
   start,
   tick,
+  withdrawal,
 } from '../fixtures/supervision';
 
 describe('inputs', () => {
@@ -74,16 +75,13 @@ describe('inputs', () => {
     })
   );
 
-  test.each([
-    ['of the kinds the role names', {}, ['service']],
-    ['of any kind', { remove: ['/roles/meter/principal_kind'] }, null],
-  ])('asks for observers %s', (_, edit, principal_kind) => {
-    const kind = accepted(change({ kind: 'restock', ...edit }));
-    const supervision = start({ kind, config: RESTOCK_CONFIG });
+  test('asks for observers of the kinds the role names', () => {
+    const kind = restock;
+    const supervision = opened();
     expect(inputQueries({ kind, supervision, event: tick })).toEqual({
       level: expect.objectContaining({
         observers: RESTOCK_CONFIG.roles.meter,
-        principal_kind,
+        principal_kind: ['service'],
       }),
     });
   });
@@ -104,7 +102,7 @@ describe('inputs', () => {
           return { revision: 'b' };
         },
         withdrawn: () => {
-          return { withdrawn_by: 'obs_2' };
+          return { withdrawn_by: withdrawal(2) };
         },
         redacted: () => {
           return { redacted: true };
@@ -207,7 +205,11 @@ describe('inputs', () => {
   });
 
   test('a reading taken back is withdrawn, though its value was erased', () => {
-    const both = { ...level(5, 9), withdrawn_by: 'x', redacted: true };
+    const both = {
+      ...level(5, 9),
+      withdrawn_by: withdrawal(2),
+      redacted: true,
+    };
     const supervision = start({ kind: LISTED, config: RESTOCK_CONFIG });
     const { record } = run({
       kind: LISTED,
@@ -516,7 +518,7 @@ describe('inputs', () => {
         ...level(9, 2, 1),
         observation_id: 'c',
         stream_id: 'c',
-        withdrawn_by: 'd',
+        withdrawn_by: withdrawal(2, 'd'),
       },
     ];
     const one = run({ kind: restock, supervision, now: at(10), readings });
@@ -527,7 +529,9 @@ describe('inputs', () => {
       readings: readings.toReversed(),
     });
     expect(one.record.inputs[0].chosen).toEqual(['b']);
-    expect(one.record.inputs[0].candidates[0].withdrawn_by).toBe('d');
+    expect(one.record.inputs[0].candidates[0].withdrawn_by).toEqual(
+      withdrawal(2, 'd')
+    );
     const tied = ['z', 'y'].map((id) => {
       return { ...level(9, 9), observation_id: id, stream_id: id };
     });
@@ -552,7 +556,7 @@ describe('inputs', () => {
         ...edit,
       };
     };
-    const withdrawn = from('c', { withdrawn_by: 'd' });
+    const withdrawn = from('c', { withdrawn_by: withdrawal(2, 'd') });
     const decide = (readings: Observation[]) => {
       return run({ kind, supervision, now: at(10), readings }).record;
     };

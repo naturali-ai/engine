@@ -1,7 +1,13 @@
 import { authorize, evaluate, type StepResult } from 'src/index';
 import type { SupervisionEvent } from 'src/supervision/types';
 
-import { reading, run, tick } from '../fixtures/supervision';
+import {
+  lastPlaceOf,
+  reading,
+  run,
+  tick,
+  withdrawal,
+} from '../fixtures/supervision';
 import { before } from './canonical';
 import {
   type Exploring,
@@ -151,6 +157,20 @@ export const take = <W>(args: {
   };
 };
 
+/** The last place the stream gave, to a reading or to what withdrew one. */
+const lastPlace = <W>(state: State<W>, stream: string): number => {
+  const { last_action, last_settle } = state.supervision;
+  return Math.max(
+    0,
+    ...state.readings.map((other) => {
+      return other.stream_id === stream ? lastPlaceOf(other) : 0;
+    }),
+    ...[last_action, last_settle].map((anchor) => {
+      return anchor?.seen[stream] ?? 0;
+    })
+  );
+};
+
 const record = <W>(
   { kind, config }: Exploring<W>,
   state: State<W>,
@@ -160,16 +180,7 @@ const record = <W>(
     const isSame = revision === (observes.revision ?? null);
     return stream_id !== observes.stream_id || !isSame;
   });
-  const { last_action, last_settle } = state.supervision;
-  const last = Math.max(
-    0,
-    ...state.readings.map((other) => {
-      return other.stream_id === observes.stream_id ? other.stream_seq : 0;
-    }),
-    ...[last_action, last_settle].map((anchor) => {
-      return anchor?.seen[observes.stream_id] ?? 0;
-    })
-  );
+  const last = lastPlace(state, observes.stream_id);
   const observation = reading({
     observation_id: `${observes.stream_id}:${last + 1}`,
     subject: String(config.subject),
@@ -187,11 +198,12 @@ const withdraw = <W>(
   state: State<W>,
   { stream_id, revision }: NonNullable<Move<W>['withdraws']>
 ): State<W> => {
+  const withdrawn_by = withdrawal(lastPlace(state, stream_id) + 1);
   const readings = state.readings.map((observation) => {
     const isRevision =
       revision === undefined || observation.revision === revision;
     return observation.stream_id === stream_id && isRevision
-      ? { ...observation, withdrawn_by: 'obs_w' }
+      ? { ...observation, withdrawn_by }
       : observation;
   });
   return { ...state, readings };

@@ -82,6 +82,8 @@ const NOT_FOLDED = [
   'config',
   'config_salt',
   'config_digest',
+  'creator',
+  'creator_salt',
   'created_at',
   'head',
   'wake_attempted_at',
@@ -752,6 +754,70 @@ describe('Reading supervisions', () => {
       expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
         verified: false,
         diverged: { at: 1, reason: 'chain' },
+      });
+    });
+
+    test.each([
+      [`creator = jsonb_set(creator::jsonb, '{identity}', '"another"')`, 1],
+      [`creator = '{}'`, 0],
+      [`creator_salt = 'x'`, 1],
+    ])('says that who opened it was changed: %s', async (change, at) => {
+      const id = await lived();
+      await behindTheApplication(
+        `UPDATE supervisions SET ${change} WHERE public_id = :id`,
+        id
+      );
+      expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
+        verified: false,
+        diverged: { at, reason: at === 0 ? 'input' : 'chain' },
+      });
+    });
+
+    test('shows the withdrawal that a decision was made without', async () => {
+      const { id, subject } = await lowStore();
+      const [reading] = (
+        await done(get('/observations', { subject }, adminToken))
+      ).data;
+      await done(
+        post(
+          '/observations',
+          {
+            project_id: projectId,
+            subject,
+            name: 'stock.level',
+            withdraws: reading.id,
+            observed_at: new Date().toISOString(),
+          },
+          meterKey
+        )
+      );
+      const { record } = await sendAsHost({ id });
+      const [candidate] = record.record.inputs[0].candidates;
+      const { withdrawn_by } = candidate;
+      expect(candidate).toMatchObject({ redacted: false, stream_seq: 1 });
+      expect(withdrawn_by).toEqual({
+        observation_id: expect.stringMatching(/^obs_/),
+        stream_seq: 2,
+        commitment: expect.stringMatching(/^sha256s:/),
+        observer: {
+          kind: 'service',
+          commitment: expect.stringMatching(/^sha256s:/),
+        },
+      });
+
+      expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
+        verified: true,
+      });
+      const lines = await exported(id);
+      expect(JSON.parse(lines[1]).observations).toHaveLength(2);
+      expect(await auditOutside(lines)).toBe('verified: 1 generations');
+      await behindTheApplication(
+        `UPDATE observations SET stream_seq = 3
+          WHERE public_id = '${withdrawn_by?.observation_id}' AND :id <> ''`,
+        id
+      );
+      expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
+        diverged: { at: 1, reason: 'input' },
       });
     });
 

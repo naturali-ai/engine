@@ -125,6 +125,7 @@ const ROLES = {
     'LedgerTransfer.metadata',
     'IngestionRule.presetParameters',
     'Supervision.config',
+    'Supervision.creator',
     'Supervision.memory',
     'SupervisionKindVersion.content',
     'SupervisionRecord.input',

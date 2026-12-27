@@ -1,10 +1,17 @@
 import { commit, digest } from '../digest';
 import type { JsonObject, JsonValue } from '../json';
 import { CLOSE } from '../kind/authorize';
-import type { Effect, Kind, Meaning, PrincipalKind } from '../kind/types';
+import type { Effect, Kind, Meaning } from '../kind/types';
 import { commitPrincipal } from './commitments';
 import type { ResolvedInput } from './inputs';
-import type { Memory, Seen, Supervision, SupervisionEvent } from './types';
+import type {
+  Committed,
+  Evidence,
+  Memory,
+  Seen,
+  Supervision,
+  SupervisionEvent,
+} from './types';
 
 /** 16 random bytes each: one per content that may be erased by itself. */
 export type Salts = {
@@ -26,7 +33,7 @@ export type SupervisionRecord = {
     input_commitment: string;
     cause: JsonValue;
   };
-  principal: { kind: PrincipalKind; commitment: string };
+  principal: Committed;
   evaluated_at: string;
   versions: {
     evaluator: string;
@@ -39,13 +46,11 @@ export type SupervisionRecord = {
     status: string;
     chosen: string[];
     deadline: string | null;
-    candidates: {
-      observation_id: string;
-      stream_seq: number;
-      commitment: string;
-      observer: { kind: PrincipalKind; commitment: string };
-      withdrawn_by: string | null;
-    }[];
+    /** Each with what became of it before the decision. */
+    candidates: (Evidence & {
+      redacted: boolean;
+      withdrawn_by: Evidence | null;
+    })[];
   }[];
   decision: {
     status: string;
@@ -120,13 +125,15 @@ const inputRecord = (
     chosen,
     deadline,
     candidates: candidates.map((observation) => {
-      const { observation_id, stream_seq, withdrawn_by } = observation;
+      const { observation_id, stream_seq } = observation;
+      const { redacted, withdrawn_by } = observation;
       const { kind } = observation.observer;
       return {
         observation_id,
         stream_seq,
         commitment: observation.value_commitment,
         observer: { kind, commitment: observation.observer_commitment },
+        redacted,
         withdrawn_by,
       };
     }),

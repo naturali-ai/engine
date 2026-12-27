@@ -14,6 +14,7 @@ import {
   run,
   sent,
   start,
+  withdrawal,
 } from '../fixtures/supervision';
 
 const kind = accepted(kindJson('timed-ticket'));
@@ -84,7 +85,9 @@ const CHANGES: Record<
     return [evidence('operation', now, edit)];
   },
   missing: ({ now }) => {
-    return [evidence('manual', now, { stream_seq: 2, withdrawn_by: 'obs_w' })];
+    return [
+      evidence('manual', now, { stream_seq: 2, withdrawn_by: withdrawal(3) }),
+    ];
   },
 };
 

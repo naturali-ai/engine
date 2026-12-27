@@ -26,6 +26,8 @@ export {
   type StepResult,
 } from './supervision/step';
 export type {
+  Committed,
+  Evidence,
   Memory,
   Observation,
   Seen,

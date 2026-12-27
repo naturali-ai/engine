@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import {
   authorize,
   CLOSE,
+  commitPrincipal,
   evaluate,
   ExpressionError,
   type JsonObject,
@@ -169,21 +170,25 @@ const insert = async (
   args: Pick<ProjectRef, 'projectId'> & {
     kindRow: KindRow;
     config: JsonObject;
+    creator: Sender;
     watches: Watch[];
     transaction: Transaction;
   }
 ): Promise<string> => {
-  const { projectId, kindRow, config, watches, transaction } = args;
+  const { projectId, kindRow, config, creator, watches, transaction } = args;
   const subject = String(config.subject);
   await assertReaders({ projectId, watches, transaction });
   const publicId = generatePublicId(PUBLIC_ID_PREFIXES.supervision);
   const createdAt = await databaseNow(transaction);
   const configSalt = randomBytes(16);
+  const salt = randomBytes(16);
+  const commitment = commitPrincipal({ principal: creator, salt });
   const { supervision } = openSupervision({
     supervision_id: publicId,
     kind: kindRow.content as JsonObject,
     config,
     config_salt: configSalt,
+    creator: { kind: creator.kind, commitment },
     created_at: createdAt.toISOString(),
   });
   const { id: supervisionId } = await db.Supervision.create(
@@ -196,6 +201,8 @@ const insert = async (
       config,
       configSalt: configSalt.toString('hex'),
       configDigest: supervision.config_commitment,
+      creator,
+      creatorSalt: salt.toString('hex'),
       createdAt,
       head: supervision.head,
       memory: supervision.memory,
@@ -236,7 +243,7 @@ export const createSupervision = async (
       projectId,
       projectPublicId,
       write: (transaction) => {
-        const accepted = { projectId, kindRow, config, watches };
+        const accepted = { projectId, kindRow, config, creator, watches };
         return insert({ ...accepted, transaction });
       },
     });

@@ -127,6 +127,13 @@ export class Supervision extends Model {
   @Column({ type: DataType.STRING(80), allowNull: false })
   declare configDigest: string;
 
+  /** `null` if its evaluator is older than `control/3`, which commits to it. */
+  @Column({ type: DataType.JSON, allowNull: true })
+  declare creator: object | null;
+
+  @Column({ type: DataType.STRING(32), allowNull: true })
+  declare creatorSalt: string | null;
+
   @Column({ type: DataType.DATE, allowNull: false })
   declare createdAt: Date;
 
