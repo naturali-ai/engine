@@ -628,6 +628,25 @@
     }
   },
   {
+    "name": "a state that the record before did not leave, its memory erased",
+    "supervision": "restock",
+    "generations": 2,
+    "set": {
+      "/0/head": "sha256:909e6c5345ce398f30ff8b3a581216c68326a73c2c1e6549a976db584343b0bc",
+      "/2/record/decision/state_from": "normal",
+      "/2/record/digest": "sha256:909e6c5345ce398f30ff8b3a581216c68326a73c2c1e6549a976db584343b0bc"
+    },
+    "remove": ["/1/content/memory", "/1/salts/memory"],
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 2,
+        "reason": "record"
+      },
+      "unverifiable": [1]
+    }
+  },
+  {
     "name": "a record hidden after an erased one",
     "supervision": "restock",
     "generations": 3,

@@ -132,7 +132,7 @@ describe('validateKind', () => {
     ['/config/required', ['subject'], '{"const":"roles"}'],
     ['/inputs/0/pick', 'first', '["all","latest"]'],
     ['/roles/buyer/events', ['resolve'], 'must not be here'],
-    ['/roles/a b', { class: 'executor' }, 'property name must be valid'],
+    ['/roles/a b', { class: 'executor' }, '"pattern"'],
   ])('one mistake, at %s with %j, is one problem', (at, value, message) => {
     const place = at.replace(/\/\d+$/, '');
     const kind = change({ kind: 'restock', set: { [place]: value } });
