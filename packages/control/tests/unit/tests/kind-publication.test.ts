@@ -1,4 +1,5 @@
-import { dueAt, type JsonObject, type Supervision } from 'src/index';
+import type { JsonObject, Supervision } from 'src/index';
+import { dueAt } from 'src/supervision/decide';
 
 import { describeKind } from '../explorer/holds';
 import { publication } from '../explorer/publication';

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 import {
   authorize,
+  CLOSE,
   eventProblems,
   inputQueries,
   type JsonObject,
@@ -91,7 +92,7 @@ export const assertAccepted = (
       `The config gives you no role that sends '${type}'.`
     );
   }
-  if (type === 'close' && (current.memory as Memory).open_action !== 0) {
+  if (type === CLOSE && (current.memory as Memory).open_action !== 0) {
     throw new DomainError(
       'SUPERVISION_INTERVENTION_OPEN',
       'An action is still open: confirm or settle it before closing.'
@@ -148,7 +149,7 @@ const stateOf = async (args: {
     created_at: current.createdAt.toISOString(),
     kind_digest: args.supervision.kind.digest,
     config: current.config as JsonObject,
-    config_digest: current.configDigest,
+    config_commitment: current.configDigest,
     generation: current.generation,
     head: current.head,
     memory: current.memory as Memory,

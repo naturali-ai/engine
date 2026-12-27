@@ -142,7 +142,7 @@
         "name": "change.applied"
       },
       "observer": "meter",
-      "after": "last_action",
+      "since": "last_action",
       "causation": true,
       "pick": "latest"
     }

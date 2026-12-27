@@ -2,6 +2,7 @@ import { canonicalJson, type JsonValue } from '../json';
 import { CLOSE, isEntitled } from '../kind/authorize';
 import { own, statusesOf } from '../kind/machine';
 import type { Kind } from '../kind/types';
+import { dueAt } from '../supervision/decide';
 import {
   afterRecord,
   recordDigest,
@@ -98,12 +99,14 @@ const candidatesOf = (
   return Object.fromEntries(
     record.inputs.map(({ name, candidates }) => {
       const observations = candidates.flatMap((candidate) => {
-        const { observation_id, value_commitment, withdrawn_by } = candidate;
+        const { observation_id, withdrawn_by } = candidate;
         const { body, observer } = stored.get(observation_id) ?? {};
         if (!body || !observer) return [];
-        const { commitment: observer_commitment } = candidate.observer;
         const { withdraws: _, ...said } = body;
-        const commits = { value_commitment, observer_commitment };
+        const commits = {
+          value_commitment: candidate.commitment,
+          observer_commitment: candidate.observer.commitment,
+        };
         const since = { withdrawn_by, redacted: false };
         return [{ ...said, ...commits, ...since, observer }];
       });
@@ -150,8 +153,8 @@ const PARTS: [DivergenceReason, (record: SupervisionRecord) => JsonValue][] = [
   ],
   [
     'record',
-    (record) => {
-      return record;
+    ({ digest }) => {
+      return digest;
     },
   ],
 ];
@@ -189,13 +192,31 @@ const redo = (course: Course, entry: Checked): Supervision => {
   return redone.supervision;
 };
 
+/** Whether the clear text of a record tells of its action as the kind does. */
+const tellsOfAction = (
+  { kind, supervision }: Course,
+  { decision, evaluated_at, generation }: SupervisionRecord
+): boolean => {
+  const { effect, action_commitment, action_until, state_to } = decision;
+  if (effect !== 'acts') {
+    return action_commitment === null && action_until === null;
+  }
+  const memory = {
+    state: state_to,
+    entered_at: evaluated_at,
+    open_action: generation,
+  };
+  const due = dueAt({ kind, config: supervision.config, memory });
+  return action_commitment !== null && action_until === due;
+};
+
 /**
  * What the clear text of a record says that the supervision and the kind deny.
  */
 const isImpossible = (course: Course, entry: AuditEntry): boolean => {
   const { kind, supervision, knowsMemory } = course;
   const { event, versions, decision } = entry.record;
-  const { state_from, state_to, status, meaning, effect } = decision;
+  const { state_from, state_to, status, meaning } = decision;
   const { memory } = entry.content;
   return (
     canonicalJson(versions) !== canonicalJson(versionsOf(kind, supervision)) ||
@@ -204,7 +225,7 @@ const isImpossible = (course: Course, entry: AuditEntry): boolean => {
     }) ||
     (event.type !== CLOSE && !own(kind.events, event.type)) ||
     meaning !== own(statusesOf(kind), status) ||
-    (effect === 'acts') !== (decision.action_commitment !== null) ||
+    !tellsOfAction(course, entry.record) ||
     (knowsMemory && state_from !== supervision.memory.state) ||
     (memory !== undefined && memory.state !== state_to)
   );

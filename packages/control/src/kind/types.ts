@@ -3,7 +3,9 @@ import type { JsonObject, JsonValue } from '../json';
 /** The rules that admit a kind and decide by it. */
 export const EVALUATOR = 'control/2';
 
-export type PrincipalKind = 'agent' | 'human' | 'service';
+export const PRINCIPAL_KINDS = ['agent', 'human', 'service'] as const;
+
+export type PrincipalKind = (typeof PRINCIPAL_KINDS)[number];
 
 export type Role = {
   class: 'actor' | 'executor' | 'observer' | 'provisioner';
@@ -15,7 +17,7 @@ export type KindInput = {
   name: string;
   observation: { subject: JsonValue; name: string; revision?: JsonValue };
   observer: string;
-  after: 'last_action' | 'last_settle' | 'supervision_opened';
+  since: 'last_action' | 'last_settle' | 'supervision_opened';
   causation?: true;
   max_age?: number;
   pick: 'all' | 'latest';
@@ -81,7 +83,6 @@ export type Kind = {
     states: Record<string, State>;
     default?: Record<string, Handler>;
   };
-  x?: JsonValue;
 };
 
 /** The state, when the supervision entered it, and the open action or 0. */

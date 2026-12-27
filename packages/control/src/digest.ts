@@ -35,8 +35,8 @@ export const commit = (args: {
 export const genesis = (header: {
   supervision_id: string;
   kind_digest: string;
-  control: string;
-  config_digest: string;
+  evaluator: string;
+  config_commitment: string;
   created_at: string;
 }): string => {
   return digest(header);

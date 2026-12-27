@@ -77,12 +77,12 @@ const isDead = (
   reading: Observation
 ): boolean => {
   const cause = `supervision:sup_1:${last_action?.generation}`;
-  return kind.inputs.every(({ observation, after, causation }) => {
+  return kind.inputs.every(({ observation, since, causation }) => {
     if (observation.name !== reading.name) return true;
     if (causation && reading.causation !== cause) return true;
-    const isSettle = after === 'last_settle';
+    const isSettle = since === 'last_settle';
     const anchor = isSettle ? last_settle : last_action;
-    if (after === 'supervision_opened' || !anchor) return false;
+    if (since === 'supervision_opened' || !anchor) return false;
     return isPast({ reading, anchor, isSettle });
   });
 };
@@ -201,15 +201,15 @@ const readsSince = (
   { inputs }: Kind,
   anchor: 'last_action' | 'last_settle'
 ): boolean => {
-  return inputs.some(({ after, causation }) => {
-    return after === anchor || (causation && anchor === 'last_action');
+  return inputs.some(({ since, causation }) => {
+    return since === anchor || (causation && anchor === 'last_action');
   });
 };
 
 /** Whether some input reads it only if it came after an anchor. */
 const isAnchored = (kind: Kind, { name }: Observation): boolean => {
-  return kind.inputs.some(({ observation, after }) => {
-    return observation.name === name && after !== 'supervision_opened';
+  return kind.inputs.some(({ observation, since }) => {
+    return observation.name === name && since !== 'supervision_opened';
   });
 };
 

@@ -1,9 +1,5 @@
-import {
-  authorize,
-  evaluate,
-  type StepResult,
-  type SupervisionEvent,
-} from 'src/index';
+import { authorize, evaluate, type StepResult } from 'src/index';
+import type { SupervisionEvent } from 'src/supervision/types';
 
 import { reading, run, tick } from '../fixtures/supervision';
 import { before } from './canonical';

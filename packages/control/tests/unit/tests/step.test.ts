@@ -1,16 +1,16 @@
+import { genesis } from 'src/digest';
 import {
   commit,
   eventProblems,
-  genesis,
   type JsonObject,
   type JsonValue,
   type Observation,
   openSupervision,
-  recordDigest,
   step,
   type Supervision,
-  type SupervisionEvent,
 } from 'src/index';
+import { recordDigest } from 'src/supervision/record';
+import type { SupervisionEvent } from 'src/supervision/types';
 
 import {
   accepted,
@@ -107,7 +107,36 @@ describe('the course of a supervision', () => {
       state_to: 'normal',
       rule_id: 'restocked',
     });
+    expect(late.record.decision.effect).toBe('confirms');
     expect(late.supervision.memory.open_action).toBe(0);
+  });
+
+  test('evidence with no action open confirms nothing', () => {
+    const supervision = inState(opened(), 'blind');
+    const readings = [level(5, 20)];
+    const back = run({ kind: restock, supervision, now: at(9), readings });
+    expect(back.record.decision).toMatchObject({
+      rule_id: 'back',
+      state_to: 'normal',
+      effect: 'keeps',
+    });
+  });
+
+  test('says until when the action may be done, and only where it decides one', () => {
+    const readings = [level(9, 2)];
+    const acted = run({
+      kind: restock,
+      supervision: opened(),
+      now: at(10),
+      readings,
+    });
+    expect(acted.record.decision.action_until).toBe(at(3610));
+    const { supervision } = acted;
+    const kept = run({ kind: restock, supervision, now: at(11), readings });
+    expect(kept.record.decision).toMatchObject({
+      effect: 'keeps',
+      action_until: null,
+    });
   });
 
   test('the deadline is exclusive, and beats staying on any event', () => {
@@ -631,6 +660,7 @@ describe('close', () => {
       state_to: 'normal',
       rule_id: null,
       action_commitment: null,
+      action_until: null,
       wake_at: null,
     });
     expect(result.supervision.memory).toEqual(supervision.memory);
@@ -700,9 +730,9 @@ describe('the record', () => {
       }),
     });
     expect(record.versions).toEqual({
-      control: 'control/2',
+      evaluator: 'control/2',
       kind: { key: 'restock', version: 1, digest: supervision.kind_digest },
-      config_digest: supervision.config_digest,
+      config_commitment: supervision.config_commitment,
     });
     expect(record.memory_commitment).toBe(
       commit({ value: supervision.memory, salt: SALTS.memory })
@@ -711,7 +741,7 @@ describe('the record', () => {
       {
         observation_id: 'obs_1',
         stream_seq: 1,
-        value_commitment: 'sha256s:value',
+        commitment: 'sha256s:value',
         observer: { kind: 'service', commitment: 'sha256s:observer' },
         withdrawn_by: null,
       },
@@ -734,13 +764,13 @@ describe('the record', () => {
     expect(record.versions.kind.version).toBe(7);
   });
 
-  test('a clock has no event id', () => {
+  test('a clock commits to no event id', () => {
     const { record } = run({
       kind: restock,
       supervision: opened(),
       now: at(1),
     });
-    expect(record.event).not.toHaveProperty('id_commitment');
+    expect(record.event.id_commitment).toBeNull();
   });
 
   test('follows the genesis, then the record before it', () => {
@@ -749,8 +779,8 @@ describe('the record', () => {
       genesis({
         supervision_id: supervision.supervision_id,
         kind_digest: supervision.kind_digest,
-        control: 'control/2',
-        config_digest: supervision.config_digest,
+        evaluator: 'control/2',
+        config_commitment: supervision.config_commitment,
         created_at: OPENED,
       })
     );

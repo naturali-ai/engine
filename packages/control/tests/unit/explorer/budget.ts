@@ -1,4 +1,5 @@
-import type { JsonObject, StepResult, SupervisionEvent } from 'src/index';
+import type { JsonObject, StepResult } from 'src/index';
+import type { SupervisionEvent } from 'src/supervision/types';
 
 /**
  * The attempts spent, counted apart from the supervision, and what is wrong with

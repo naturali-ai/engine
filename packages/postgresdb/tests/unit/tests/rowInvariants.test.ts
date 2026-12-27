@@ -89,7 +89,7 @@ type Supervision = Awaited<ReturnType<typeof openSupervision>>;
 const append = async (supervision: Supervision, row: Row = {}) => {
   await supervision.reload();
   const next = supervision.generation + 1;
-  const { eventId, actionUntil, ...said } = {
+  const { eventId, ...said } = {
     eventId: null,
     actionUntil: null,
     generation: next,
@@ -129,6 +129,7 @@ const append = async (supervision: Supervision, row: Row = {}) => {
         state_from: said.from,
         state_to: said.to,
         action_commitment: said.acts ? 'action' : null,
+        action_until: said.actionUntil,
         wake_at: said.wakeAt,
       },
       prev: said.prev,
@@ -137,7 +138,6 @@ const append = async (supervision: Supervision, row: Row = {}) => {
     principal: {},
     memory: said.memory,
     salts: {},
-    actionUntil,
   });
   return supervision.reload();
 };

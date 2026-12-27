@@ -152,7 +152,7 @@
           "name": "stock.level"
         },
         "observer": "meter",
-        "after": "last_settle",
+        "since": "last_settle",
         "max_age": 3,
         "pick": "latest"
       }

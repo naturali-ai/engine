@@ -499,7 +499,7 @@
         },
         "name": "level",
         "observer": "meter",
-        "after": "supervision_opened",
+        "since": "supervision_opened",
         "pick": "latest"
       }
     },
@@ -7654,6 +7654,156 @@
     "problem": {
       "code": "no_exit",
       "at": "/machine/default/propose/rows/0/to"
+    }
+  },
+  {
+    "name": "a person who only goes round a circle of waits",
+    "kind": "restock",
+    "set": {
+      "/machine/states/pa": {
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          },
+          "resolve": {
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review",
+                "to": "pb"
+              }
+            ]
+          }
+        },
+        "timeout": {
+          "after": 60,
+          "status": "WAIT",
+          "reason": "in_review",
+          "to": "pb"
+        }
+      },
+      "/machine/states/pb": {
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          },
+          "resolve": {
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review",
+                "to": "pa"
+              }
+            ]
+          }
+        },
+        "timeout": {
+          "after": 60,
+          "status": "WAIT",
+          "reason": "in_review",
+          "to": "pa"
+        }
+      }
+    },
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/pa"
+    }
+  },
+  {
+    "name": "a person's wait that the clock takes back",
+    "kind": "restock",
+    "set": {
+      "/machine/states/pa": {
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          },
+          "resolve": {
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review",
+                "to": "pb"
+              }
+            ]
+          }
+        }
+      },
+      "/machine/states/pb": {
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review",
+                "to": "pa"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/pa"
+    }
+  },
+  {
+    "name": "an executor with a kind of principal",
+    "kind": "restock",
+    "set": {
+      "/roles/buyer/principal_kind": ["service"]
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/roles/buyer/principal_kind"
+    }
+  },
+  {
+    "name": "a key the format has not",
+    "kind": "restock",
+    "set": {
+      "/x": {
+        "any": [1]
+      }
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/x"
     }
   }
 ]

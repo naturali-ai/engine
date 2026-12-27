@@ -263,7 +263,7 @@ const SUPERVISION_NEXT = `
     it.last_evaluated_at := at;
     IF decision->>'action_commitment' IS NOT NULL THEN
       it.last_action_generation := it.generation;
-      it.action_until := content.action_until;
+      it.action_until := (decision->>'action_until')::timestamptz;
     ELSIF moved THEN
       it.action_until := NULL;
     END IF;

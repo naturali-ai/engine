@@ -287,8 +287,46 @@ describe('validateKind', () => {
     );
   });
 
-  test('keeps the extension and ignores what is in it', () => {
-    accepted(change({ kind: 'restock', set: { '/x': { any: [1] } } }));
+  test('a wait that a person leads to where a deadline calls', () => {
+    const row = { id: 'o', when: true, status: 'WAIT', reason: 'in_review' };
+    const state = (to: string) => {
+      return {
+        on: {
+          tick: { needs: [], rows: [row] },
+          resolve: { rows: [{ ...row, to }] },
+        },
+      };
+    };
+    const states = '/machine/states';
+    const set = {
+      [`${states}/pa`]: state('pb'),
+      [`${states}/pb`]: state('blind'),
+    };
+    accepted(change({ kind: 'restock', set }));
+  });
+
+  test('a deadline that an agent goes on renewing', () => {
+    const row = { id: 'o', when: true, status: 'WAIT', reason: 'in_review' };
+    const state = (to: string) => {
+      const on = {
+        tick: { needs: [], rows: [row] },
+        ping: { rows: [{ ...row, to }] },
+      };
+      const call = { status: 'REVIEW', reason: 'sensor_silent' };
+      return { timeout: { ...call, after: 60, to: 'review_silent' }, on };
+    };
+    accepted(
+      change({
+        kind: 'restock',
+        set: {
+          '/events/ping': { class: 'actor' },
+          '/roles/bot': { class: 'actor', events: ['ping'] },
+          '/machine/default/ping': { rows: [row] },
+          '/machine/states/pa': state('pb'),
+          '/machine/states/pb': state('pa'),
+        },
+      })
+    );
   });
 
   test('refuses a handler that costs too much', () => {
@@ -484,7 +522,7 @@ describe('validateKind', () => {
   test('refuses a kind over 256 KiB', () => {
     const kind = change({
       kind: 'restock',
-      set: { '/x': 'é'.repeat(130 * 1024) },
+      set: { '/reasons/settled': 'é'.repeat(130 * 1024) },
     });
     expect(found(kind)).toEqual([{ code: 'too_large', at: '' }]);
   });
@@ -500,7 +538,11 @@ describe('validateKind', () => {
 
   test('accepts exactly 256 KiB', () => {
     const sized = (length: number) => {
-      return change({ kind: 'restock', set: { '/x': 'a'.repeat(length) } });
+      const reasons = Array.from({ length: 256 }, (_, index) => {
+        const more = Math.max(0, Math.min(1023, length - index * 1023));
+        return [`/reasons/r${index}`, 'a'.repeat(1 + more)];
+      });
+      return change({ kind: 'restock', set: Object.fromEntries(reasons) });
     };
     const room = 256 * 1024 - canonicalJson(sized(0)).length;
     accepted(sized(room));

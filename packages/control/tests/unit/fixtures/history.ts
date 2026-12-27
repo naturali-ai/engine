@@ -1,17 +1,17 @@
 import {
   type AuditEntry,
   type AuditHeader,
+  commitObservation,
   commitPrincipal,
-  digestObservation,
   type JsonObject,
   type Kind,
   type Observation,
-  type ObservationBody,
   type Seen,
   type StepResult,
   type Supervision,
-  type SupervisionEvent,
 } from 'src/index';
+import type { ObservationBody } from 'src/supervision/commitments';
+import type { SupervisionEvent } from 'src/supervision/types';
 
 import { RESTOCK_CONFIG } from './kinds';
 import {
@@ -47,7 +47,7 @@ const bodyOf = (observation: Observation): ObservationBody => {
 export const stored = (observation: Observation): Observation => {
   return {
     ...observation,
-    value_commitment: digestObservation({
+    value_commitment: commitObservation({
       body: bodyOf(observation),
       salt: SALT,
     }),

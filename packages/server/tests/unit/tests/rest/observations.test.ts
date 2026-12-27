@@ -1,6 +1,6 @@
 import {
   commitPrincipal,
-  digestObservation,
+  commitObservation,
   type Observation,
 } from '@naturali/control';
 import { db } from 'src/db';
@@ -153,7 +153,7 @@ describe('Observations', () => {
         ...body
       } = observation;
       expect(
-        digestObservation({
+        commitObservation({
           body: { observation_id, ...body },
           salt: Buffer.from(row.valueSalt, 'hex'),
         })

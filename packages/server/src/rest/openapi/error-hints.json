@@ -1683,7 +1683,7 @@
     },
     "SUPERVISION_KIND_UNSUPPORTED": {
       "http_status": 409,
-      "hint": "Publish the kind again, by the `evaluator` of this server, with POST /api/v1/supervision-kinds, and supervise the subject by it.",
+      "hint": "Publish the kind under another `key`, by the `evaluator` of this server, with POST /api/v1/supervision-kinds, and supervise the subject by it.",
       "routes": [
         {
           "method": "POST",

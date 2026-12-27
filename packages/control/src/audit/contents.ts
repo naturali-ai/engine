@@ -49,7 +49,7 @@ const eventMatches = ({ record, content, salts }: AuditEntry): Match[] => {
   const { principal, input } = content;
   return [
     matchOfOptional({
-      commitment: event.id_commitment ?? null,
+      commitment: event.id_commitment,
       value: content.event_id,
       salt: salts.event_id,
     }),
@@ -79,7 +79,7 @@ const bodyMatches = (
     body.observation_id === candidate.observation_id &&
     body.stream_seq === candidate.stream_seq;
   return [
-    matchOf({ commitment: candidate.value_commitment, value: body, salt }),
+    matchOf({ commitment: candidate.commitment, value: body, salt }),
     isPlaced ? 'same' : 'differs',
   ];
 };

@@ -2,7 +2,7 @@ import type { JsonObject } from '../json';
 import { compileSchema } from '../schema';
 import { MAX_SECONDS } from '../time';
 import type { KindProblem } from './problem';
-import { EVALUATOR, type Kind } from './types';
+import { EVALUATOR, type Kind, PRINCIPAL_KINDS } from './types';
 
 const NAME = '^[A-Za-z][A-Za-z0-9_-]{0,63}$';
 
@@ -125,8 +125,8 @@ const ROLE = {
       events: { ...listOf({ of: NAMED, max: 64 }), uniqueItems: true },
       principal_kind: {
         ...listOf({
-          of: { type: 'string', enum: ['agent', 'human', 'service'] },
-          max: 3,
+          of: { type: 'string', enum: [...PRINCIPAL_KINDS] },
+          max: PRINCIPAL_KINDS.length,
         }),
         minItems: 1,
         uniqueItems: true,
@@ -135,7 +135,11 @@ const ROLE = {
   }),
   if: { properties: { class: { const: 'actor' } } },
   then: { required: ['events'], properties: { events: { minItems: 1 } } },
-  else: { properties: { events: false } },
+  else: {
+    properties: { events: false },
+    if: { properties: { class: { const: 'executor' } } },
+    then: { properties: { principal_kind: false } },
+  },
 };
 
 /** The host sends a clock, and always with no input. */
@@ -149,7 +153,7 @@ const EVENT = {
 };
 
 const INPUT = record({
-  required: ['name', 'observation', 'observer', 'after', 'pick'],
+  required: ['name', 'observation', 'observer', 'since', 'pick'],
   properties: {
     name: NAMED,
     observation: record({
@@ -161,7 +165,7 @@ const INPUT = record({
       },
     }),
     observer: NAMED,
-    after: { enum: ['last_action', 'last_settle', 'supervision_opened'] },
+    since: { enum: ['last_action', 'last_settle', 'supervision_opened'] },
     causation: { const: true },
     max_age: { type: 'integer', minimum: 1, maximum: MAX_SECONDS },
     pick: { enum: ['all', 'latest'] },
@@ -260,7 +264,6 @@ const KIND: JsonObject = {
           default: mapOf({ of: HANDLER, max: 64 }),
         },
       }),
-      x: ANY,
     },
   }),
   $defs: {

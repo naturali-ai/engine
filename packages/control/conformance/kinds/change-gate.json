@@ -214,7 +214,7 @@
         }
       },
       "observer": "meter",
-      "after": "supervision_opened",
+      "since": "supervision_opened",
       "pick": "latest"
     },
     {
@@ -244,7 +244,7 @@
         }
       },
       "observer": "meter",
-      "after": "supervision_opened",
+      "since": "supervision_opened",
       "pick": "latest"
     },
     {
@@ -256,7 +256,7 @@
         "name": "git.head"
       },
       "observer": "meter",
-      "after": "last_action",
+      "since": "last_action",
       "pick": "latest"
     },
     {
@@ -268,7 +268,7 @@
         "name": "merge.refused"
       },
       "observer": "meter",
-      "after": "last_action",
+      "since": "last_action",
       "causation": true,
       "pick": "latest"
     }

@@ -55,7 +55,7 @@ const asText = (value: JsonValue): string => {
 };
 
 const sinceOf = (
-  after: KindInput['after'],
+  since: KindInput['since'],
   supervision: Supervision
 ): InputQuery['since'] | null => {
   const opened = {
@@ -63,8 +63,8 @@ const sinceOf = (
     observed_at: null,
     seen: {},
   };
-  if (after === 'supervision_opened') return opened;
-  if (after === 'last_action') {
+  if (since === 'supervision_opened') return opened;
+  if (since === 'last_action') {
     if (!supervision.last_action) return null;
     const { evaluated_at, seen } = supervision.last_action;
     return { recorded_at: evaluated_at, observed_at: null, seen };
@@ -77,7 +77,7 @@ const sinceOf = (
 /** `null` when the input counts from an action, and there was none. */
 const queryOf = (args: Asking & { input: KindInput }): InputQuery | null => {
   const { kind, supervision, event, input } = args;
-  const since = sinceOf(input.after, supervision);
+  const since = sinceOf(input.since, supervision);
   if (!since || (input.causation && !supervision.last_action)) return null;
   const { config, memory } = supervision;
   const { type, input: sent, principal } = event;

@@ -9,8 +9,8 @@ import {
   step,
   type StepResult,
   type Supervision,
-  type SupervisionEvent,
 } from 'src/index';
+import type { SupervisionEvent } from 'src/supervision/types';
 
 import { accepted, kindJson, RESTOCK_CONFIG } from './kinds';
 

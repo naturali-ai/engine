@@ -467,7 +467,7 @@ describe('the explorer', () => {
       const aged = {
         ...kind.inputs[0],
         name: 'aged',
-        after: 'supervision_opened',
+        since: 'supervision_opened',
       };
       const inputs = JSON.parse(JSON.stringify([since, aged]));
       walkBoth({ ...restock(), kind: { ...kind, inputs } }, seed);

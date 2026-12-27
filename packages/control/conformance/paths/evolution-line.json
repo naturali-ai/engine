@@ -200,7 +200,7 @@
           }
         },
         "observer": "ci",
-        "after": "supervision_opened",
+        "since": "supervision_opened",
         "pick": "latest"
       },
       {
@@ -215,7 +215,7 @@
           }
         },
         "observer": "analyser",
-        "after": "supervision_opened",
+        "since": "supervision_opened",
         "pick": "latest"
       },
       {
@@ -227,7 +227,7 @@
           "name": "git.ref"
         },
         "observer": "reader",
-        "after": "supervision_opened",
+        "since": "supervision_opened",
         "pick": "latest"
       },
       {
@@ -239,7 +239,7 @@
           "name": "git.ref"
         },
         "observer": "reader",
-        "after": "last_action",
+        "since": "last_action",
         "pick": "latest"
       }
     ],

@@ -106,14 +106,14 @@ const inputsShown = (golden: Golden, { record }: AuditEntry): string[] => {
     return wayShown(golden, entry).includes('settle');
   });
   return record.inputs.flatMap(({ status, candidates }, index) => {
-    const { pick, causation, after } = kind.inputs[index];
+    const { pick, causation, since } = kind.inputs[index];
     if (status !== 'ok') return [`input ${status}`];
     const isMixed = candidates.some(({ withdrawn_by }) => {
       return withdrawn_by !== null;
     });
     return shownIn({
       'input ok': true,
-      [`after ${after}`]: after !== 'last_settle' || isSettled,
+      [`since ${since}`]: since !== 'last_settle' || isSettled,
       [`pick ${pick}`]: true,
       causation,
       'ok beside a withdrawn one': isMixed,
@@ -202,9 +202,9 @@ describe('the published supervisions', () => {
         'input ok',
         'input unreadable',
         'input withdrawn',
-        'after last_action',
-        'after last_settle',
-        'after supervision_opened',
+        'since last_action',
+        'since last_settle',
+        'since supervision_opened',
         'pick all',
         'pick latest',
         'causation',

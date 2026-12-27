@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
-import { commit, digest, genesis } from 'src/index';
+import { genesis } from 'src/digest';
+import { commit, digest } from 'src/index';
 
 const salt = new Uint8Array(16).fill(7);
 
@@ -39,8 +40,8 @@ describe('digests', () => {
     const header = {
       supervision_id: 'l1',
       kind_digest: digest({}),
-      control: 'control/2',
-      config_digest: commit({ value: {}, salt }),
+      evaluator: 'control/2',
+      config_commitment: commit({ value: {}, salt }),
       created_at: '2026-01-01T00:00:00.000Z',
     };
     expect(genesis(header)).toBe(digest(header));

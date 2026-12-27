@@ -144,7 +144,7 @@
         "name": "desk.terms"
       },
       "observer": "desk",
-      "after": "supervision_opened",
+      "since": "supervision_opened",
       "pick": "latest"
     },
     {
@@ -156,7 +156,7 @@
         "name": "desk.standing"
       },
       "observer": "desk",
-      "after": "last_settle",
+      "since": "last_settle",
       "max_age": 86400,
       "pick": "latest"
     },
@@ -169,7 +169,7 @@
         "name": "channel.post"
       },
       "observer": "channel",
-      "after": "last_settle",
+      "since": "last_settle",
       "max_age": 3600,
       "pick": "latest"
     },
@@ -182,7 +182,7 @@
         "name": "desk.standing"
       },
       "observer": "desk",
-      "after": "last_action",
+      "since": "last_action",
       "causation": true,
       "pick": "latest"
     },
@@ -195,7 +195,7 @@
         "name": "channel.post"
       },
       "observer": "channel",
-      "after": "last_action",
+      "since": "last_action",
       "causation": true,
       "pick": "latest"
     }

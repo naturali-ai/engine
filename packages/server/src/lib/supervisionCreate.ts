@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 import {
   authorize,
+  CLOSE,
   evaluate,
   ExpressionError,
   type JsonObject,
@@ -152,7 +153,7 @@ const acceptConfig = async (args: {
   const verdict = authorize({
     kind,
     config,
-    type: 'close',
+    type: CLOSE,
     principal: creator,
   });
   if (verdict === 'forbidden') {
@@ -194,7 +195,7 @@ const insert = async (
       subject,
       config,
       configSalt: configSalt.toString('hex'),
-      configDigest: supervision.config_digest,
+      configDigest: supervision.config_commitment,
       createdAt,
       head: supervision.head,
       memory: supervision.memory,

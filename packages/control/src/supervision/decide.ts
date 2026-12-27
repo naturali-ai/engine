@@ -212,7 +212,9 @@ export const decide = (deciding: Deciding): Decision => {
   const proof = proofOf({ deciding, state, isDue: ended !== null });
   if (proof) {
     const { id: rule_id } = proof;
-    return decideAs({ deciding, outcome: proof, rule_id, effect: 'confirms' });
+    const isOpen = supervision.memory.open_action !== 0;
+    const effect = isOpen ? 'confirms' : 'keeps';
+    return decideAs({ deciding, outcome: proof, rule_id, effect });
   }
   if (ended) return ended;
   const lacks = attempt({

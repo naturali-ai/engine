@@ -72,7 +72,7 @@ const HEADER = object({
 const CANDIDATE = object({
   observation_id: text,
   stream_seq: place,
-  value_commitment: text,
+  commitment: text,
   observer: object({ kind: nature, commitment: text }),
   withdrawn_by: orNull('string'),
 });
@@ -81,16 +81,18 @@ const CANDIDATE = object({
 const RECORD = object({
   supervision_id: text,
   generation: count,
-  event: object(
-    { type: text, input_commitment: text, cause: {} },
-    { id_commitment: text }
-  ),
+  event: object({
+    id_commitment: orNull('string'),
+    type: text,
+    input_commitment: text,
+    cause: {},
+  }),
   principal: object({ kind: nature, commitment: text }),
   evaluated_at: text,
   versions: object({
-    control: text,
+    evaluator: text,
     kind: object({ key: text, version: count, digest: text }),
-    config_digest: text,
+    config_commitment: text,
   }),
   seen: SEEN,
   inputs: list(
@@ -111,6 +113,7 @@ const RECORD = object({
     state_to: text,
     rule_id: orNull('string'),
     action_commitment: orNull('string'),
+    action_until: orNull('string'),
     wake_at: orNull('string'),
   }),
   stop: STOP,

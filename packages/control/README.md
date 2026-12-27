@@ -11,8 +11,8 @@ Private to this workspace.
 `evaluate({ expression, scope })` reads the JSON Logic syntax with strict
 semantics. For an expression that `checkExpression` accepts and a scope that
 `canonicalJson` accepts, it answers or throws an `ExpressionError` with a
-`reason`. It never coerces a value. The host makes both checks before calling:
-without them it refuses only the malformed parts it reaches.
+`reason`. It never coerces a value. `validateKind` makes the first check for every expression
+of a kind: without the two it refuses only the malformed parts it reaches.
 
 - An absent value reads as `null`. Comparing `null` (`==`, `!=`, an order, or in
   `in`, on either side) is an error; test it with `is_null`.
@@ -34,7 +34,7 @@ most 2^20 characters, so work and memory follow the static cost.
 number that is not finite, text with a lone surrogate or U+0000, more than 64 levels or an output of
 more than 2^20 characters.
 
-`checkExpression({ expression, roots })` runs at publication. It answers the first
+`checkExpression({ expression, roots })`, in `src/expr/check.ts`, runs at publication. It answers the first
 problem it finds, with its place, or none and a bound on the nodes one evaluation
 can visit, where a set operator or `distinct_by` counts as 4096. It refuses:
 
@@ -95,10 +95,11 @@ The flow of the machine and its constant deadlines are read once all the rest is
 accepted. The flow is followed without reading its conditions, so for any config and any
 evidence:
 
-- the clock cannot wait forever, by the meaning of its statuses. A state where it may stay waiting has a
-  timeout, or an event that only people send, that reads no input there and that leads
-  to another state. States that waits link in a circle have such an event in at
-  least one of them, because each move starts the deadline again;
+- the clock cannot wait forever, by the meaning of its statuses. The wait of a state ends
+  by its deadline or by an event that only people send and that reads no input there. Either ends
+  it where it calls or answers, or where it leads to a state whose wait ends. A person's
+  event must lead to another state. Going round a circle of waits ends nothing, because
+  each move starts the deadline again;
 - an action leads to another state that has a timeout, and none is decided while
   another is open;
 - no outcome names the state it is already in, if that has a timeout: to stay does not
@@ -108,13 +109,17 @@ evidence:
   Deadlines and people alone always lead to such a row, and in that state nothing the
   event evaluates reads an input.
 
+Only an `actor` names `events`, and an `executor` names no `principal_kind`, which nothing
+would read.
+
 A row of a `confirm` has no `set`, and cannot read `event`: what the sender says is
 no evidence. Nor can it read an input whose `revision` reads the event, which would let
 the sender choose it. It can read the memory, where a row may have kept what a sender
 said. The `subject` of an input reads only the config, so a host knows from the config
 which supervisions an observation wakes.
 
-It does not prove that a condition is ever true, nor that a `confirm` reads good
+`validateKind` accepts a kind where an agent's events move a supervision between waits, and so
+put off for ever the deadline that calls a person. It does not prove that a condition is ever true, nor that a `confirm` reads good
 evidence, nor that an expression answers, nor that a clock ever rests: one that
 changes the memory each time is due again a second later. Whatever fails each time on a person's
 way to a settle leaves the action open: a config value that is absent, the
@@ -222,9 +227,6 @@ first of these that answers:
    and changes nothing. The entries of its `action`, and then of its `set`, are
    evaluated in the order of the canonical JSON: the first to fail is the reason.
 
-`dueAt({ kind, config, memory })` answers when the state of the memory ends by
-itself, or `null`. After an action that is until when it may be done.
-
 **Inputs.** The core checks each candidate against the query and the role again.
 A reading stops being `ok` at its deadline: `valid_until`, or its age reaching
 `max_age`. The age counts from `observed_at`, however late the reading was
@@ -239,7 +241,7 @@ a reading counts if it came after that decision, by its place in the stream and
 by its time; by its time alone, if `seen` lacked the stream. Four things follow
 that a kind has to allow for:
 
-- before the first action, an input `after` the `last_action` is `missing`, so the
+- before the first action, an input `since` the `last_action` is `missing`, so the
   evidence for that action cannot ask for it. Before the first settle, `last_settle`
   counts from the opening;
 - the time compared after an action is `recorded_at`, so what was measured before it
@@ -281,7 +283,8 @@ an event somebody sent, the host takes the earlier of this time and the one it
 had.
 
 **The record** commits to what somebody wrote or is, and holds the rest in the
-clear. Its `decision` tells a host all that follows, without the kind:
+clear. Its `decision` tells a host all that follows, without the kind. Only `HELD` and
+`CONTROL_INVALID` are known by name, to show what is stuck:
 
 ```json
 {
@@ -293,13 +296,16 @@ clear. Its `decision` tells a host all that follows, without the kind:
   "state_to": "review",
   "rule_id": null,
   "action_commitment": null,
+  "action_until": null,
   "wake_at": "2026-01-01T10:01:03.000Z"
 }
 ```
 
-`effect` is what became of the open action: it `acts`, `confirms` by evidence, `settles` by
-a person, or `keeps` things as they were. `digest` covers it all and `prev` is the digest before, or the genesis, so
-erasing a content and its salt leaves the chain whole. The host never lets a
+`effect` is what became of the open action: it `acts`, `confirms` it by evidence, `settles` it by
+a person, or `keeps` things as they were, as evidence does with no action open.
+`action_until` is until when the action decided here may be done, and `null` where none is. `digest` covers it all and `prev` is the digest before, or the genesis, so
+erasing a content and its salt leaves the chain whole. The config is the one content that
+cannot be erased: an audit opens the supervision from it. The host never lets a
 caller write `cause`, which is in the clear.
 
 ## Host obligations
@@ -314,7 +320,7 @@ The core cannot see what a host does around it. A host:
 - keeps the supervision as `step` answers it, and stores the record, the content and the
   salts in one transaction, each salt made anew at random;
 - gives an observation one id and one place in its stream, and never changes it. It writes the
-  commitments with `digestObservation` and `commitPrincipal`;
+  commitments with `commitObservation` and `commitPrincipal`;
 - takes the principal from the credential, and compares roles by who is behind each
   credential, with `overlappingRoles`;
 - does an event once: the same `id` with the same type, the same `input_commitment` and the same
@@ -322,8 +328,8 @@ The core cannot see what a host does around it. A host:
   use of the `id` is refused;
 - folds the call to a person from the records: `calls` starts it; `answers`, or a `state_to`
   other than the `state_from`, ends it; any other decision keeps it;
-- gives an action to who does it once, by its generation, until `dueAt` and not under a stop;
-- decides nothing for a kind whose `evaluator` it does not know, and shows that it is stuck;
+- gives an action to who does it once, by its generation, until its `action_until` and not under a stop;
+- decides nothing for a kind whose `evaluator` it does not know, and leaves it due;
 - keeps the head of the chain where who writes the records cannot.
 
 ## Audit
@@ -370,9 +376,9 @@ version refuses its kind or config, and 3 if the chain holds but something was e
 `digest(value)` is the SHA-256 of the canonical JSON, for what names nobody.
 `commit({ value, salt })` puts 16 random bytes first, for what a person wrote or
 is: without the salt, a value with few possibilities is found by trying each.
-`digestObservation` commits an observation, `commitPrincipal` who sent or observed,
-and `genesis` is what the first record of a
-supervision follows.
+`commitObservation` commits an observation, and `commitPrincipal` who sent or observed.
+The first record of a supervision follows the digest of its id, its `created_at`, its
+`evaluator`, its `kind_digest` and its `config_commitment`.
 
 ## Boundary
 

@@ -456,7 +456,7 @@ describe('inputs', () => {
 
   test('a stream the action did not see counts only from its time', () => {
     const kind = accepted(
-      change({ kind: 'restock', set: { '/inputs/0/after': 'last_action' } })
+      change({ kind: 'restock', set: { '/inputs/0/since': 'last_action' } })
     );
     const supervision = { ...ordered(), kind_digest: digest(kind) };
     const reason = (seconds: number, observed_at = at(seconds)) => {

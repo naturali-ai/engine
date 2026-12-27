@@ -148,7 +148,7 @@ const hasItsHeader = (supervision: SupervisionRow): boolean => {
   );
 };
 
-/** By the rules of this version, which may be stricter than those it began by. */
+/** By the rules of this version, which may be of another evaluator. */
 const isAdmitted = (supervision: SupervisionRow): boolean => {
   const { kind } = validateKind(supervision.kind.content as JsonValue);
   if (!kind) return false;

@@ -13,7 +13,7 @@ import { EVALUATOR, type Kind } from '../kind/types';
 import { validateKind } from '../kind/validate';
 import { compileSchema, type Mismatch } from '../schema';
 import { requireTimes } from '../time';
-import { decide, type Decision } from './decide';
+import { decide, type Decision, dueAt } from './decide';
 import { DataFailure, FAILED } from './failure';
 import { type ResolvedInput, resolveInputs, scopeOfInputs } from './inputs';
 import {
@@ -63,19 +63,22 @@ export const openSupervision = (args: {
     throw new RangeError(`the config: ${at} ${message}`);
   }
   const kind_digest = digestOf(kind);
-  const config_digest = commit({ value: config, salt: args.config_salt });
+  const config_commitment = commit({
+    value: config,
+    salt: args.config_salt,
+  });
   const supervision = {
     supervision_id,
     created_at,
     kind_digest,
     config,
-    config_digest,
+    config_commitment,
     generation: 0,
     head: genesis({
       supervision_id,
       kind_digest,
-      control: kind.evaluator,
-      config_digest,
+      evaluator: kind.evaluator,
+      config_commitment,
       created_at,
     }),
     memory: {
@@ -266,10 +269,12 @@ export const step = (args: StepArgs): StepResult => {
   const { decision, wake_at } = evaluateEvent({ ...args, inputs });
   const { action, memory, ...decided } = decision;
   const meaning = statusesOf(kind)[decided.status];
+  const { config } = supervision;
+  const action_until = action && dueAt({ kind, config, memory });
   const record = writeRecord({
     ...args,
     inputs,
-    decision: { ...decided, meaning, wake_at },
+    decision: { ...decided, meaning, action_until, wake_at },
     action,
     memory,
   });

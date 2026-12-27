@@ -20,7 +20,8 @@ export type SupervisionRecord = {
   supervision_id: string;
   generation: number;
   event: {
-    id_commitment?: string;
+    /** `null` for an event with none, as the clock's. */
+    id_commitment: string | null;
     type: string;
     input_commitment: string;
     cause: JsonValue;
@@ -28,9 +29,9 @@ export type SupervisionRecord = {
   principal: { kind: PrincipalKind; commitment: string };
   evaluated_at: string;
   versions: {
-    control: string;
+    evaluator: string;
     kind: { key: string; version: number; digest: string };
-    config_digest: string;
+    config_commitment: string;
   };
   seen: Seen;
   inputs: {
@@ -41,7 +42,7 @@ export type SupervisionRecord = {
     candidates: {
       observation_id: string;
       stream_seq: number;
-      value_commitment: string;
+      commitment: string;
       observer: { kind: PrincipalKind; commitment: string };
       withdrawn_by: string | null;
     }[];
@@ -56,6 +57,8 @@ export type SupervisionRecord = {
     state_to: string;
     rule_id: string | null;
     action_commitment: string | null;
+    /** Until when the action decided here may be done. */
+    action_until: string | null;
     wake_at: string | null;
   };
   stop: { id: string } | null;
@@ -76,12 +79,12 @@ export const versionsOf = (
   kind: Kind,
   supervision: Supervision
 ): SupervisionRecord['versions'] => {
-  const { evaluator: control, key, version } = kind;
-  const { kind_digest, config_digest } = supervision;
+  const { evaluator, key, version } = kind;
+  const { kind_digest, config_commitment } = supervision;
   return {
-    control,
+    evaluator,
     kind: { key, version, digest: kind_digest },
-    config_digest,
+    config_commitment,
   };
 };
 
@@ -117,13 +120,12 @@ const inputRecord = (
     chosen,
     deadline,
     candidates: candidates.map((observation) => {
-      const { observation_id, stream_seq, value_commitment, withdrawn_by } =
-        observation;
+      const { observation_id, stream_seq, withdrawn_by } = observation;
       const { kind } = observation.observer;
       return {
         observation_id,
         stream_seq,
-        value_commitment,
+        commitment: observation.value_commitment,
         observer: { kind, commitment: observation.observer_commitment },
         withdrawn_by,
       };
@@ -154,9 +156,8 @@ export const writeRecord = (args: {
     supervision_id: supervision.supervision_id,
     generation: supervision.generation + 1,
     event: {
-      ...(event.id === null
-        ? {}
-        : { id_commitment: commit({ value: event.id, salt: salts.event_id }) }),
+      id_commitment:
+        event.id && commit({ value: event.id, salt: salts.event_id }),
       type,
       input_commitment: commit({ value: input, salt: salts.input }),
       cause: event.cause,

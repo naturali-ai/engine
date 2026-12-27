@@ -23,7 +23,7 @@ export type Supervision = {
   created_at: string;
   kind_digest: string;
   config: JsonObject;
-  config_digest: string;
+  config_commitment: string;
   generation: number;
   /** The digest of the last record, or the genesis. */
   head: string;

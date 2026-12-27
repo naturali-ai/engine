@@ -485,8 +485,9 @@ paths:
             changed after `expected_generation` (`SUPERVISION_STALE`), the `id`
             names another request (`SUPERVISION_EVENT_REUSED`), the supervision
             is closed (`SUPERVISION_CLOSED`) or cannot be while an action is
-            open (`SUPERVISION_INTERVENTION_OPEN`), or the clock went back
-            (`SUPERVISION_CLOCK_REGRESSED`). Nothing is recorded.
+            open (`SUPERVISION_INTERVENTION_OPEN`), the clock went back
+            (`SUPERVISION_CLOCK_REGRESSED`), or the kind has another evaluator
+            (`SUPERVISION_KIND_UNSUPPORTED`). Nothing is recorded.
           content:
             application/json:
               schema:
@@ -563,9 +564,10 @@ paths:
         '409':
           description: >-
             The supervision is closed (`SUPERVISION_CLOSED`), or cannot be
-            while an action is open (`SUPERVISION_INTERVENTION_OPEN`), or the
+            while an action is open (`SUPERVISION_INTERVENTION_OPEN`), the
             clock of the database is before the last decision
-            (`SUPERVISION_CLOCK_REGRESSED`).
+            (`SUPERVISION_CLOCK_REGRESSED`), or the kind has another evaluator
+            (`SUPERVISION_KIND_UNSUPPORTED`).
           content:
             application/json:
               schema:
@@ -1287,6 +1289,7 @@ components:
             - state_from
             - state_to
             - rule_id
+            - action_until
             - wake_at
           properties:
             status:
@@ -1310,6 +1313,11 @@ components:
               nullable: true
               description: The row of the kind that would decide, if one does.
               example: restock
+            action_until:
+              type: string
+              format: date-time
+              nullable: true
+              description: Until when the action could be done. Null without one.
             wake_at:
               type: string
               format: date-time
@@ -1461,6 +1469,7 @@ components:
         - state_to
         - rule_id
         - action_commitment
+        - action_until
         - wake_at
       properties:
         status:
@@ -1491,6 +1500,11 @@ components:
           type: string
           nullable: true
           example: sha256s:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
+        action_until:
+          type: string
+          format: date-time
+          nullable: true
+          description: Until when the action decided here may be done. Null without one.
         wake_at:
           type: string
           format: date-time

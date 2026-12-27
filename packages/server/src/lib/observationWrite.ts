@@ -4,7 +4,7 @@ import {
   canonicalJson,
   commit,
   commitPrincipal,
-  digestObservation,
+  commitObservation,
   type Observation,
 } from '@naturali/control';
 import {
@@ -70,7 +70,8 @@ const lockStream = async (args: Within): Promise<void> => {
 
 const digestOf = (args: Write & { salt: Uint8Array }): string => {
   const { observer, content, salt } = args;
-  return commit({ value: { observer, content }, salt });
+  const value = { principal: observer, type: 'observation', input: content };
+  return commit({ value, salt });
 };
 
 /** What the key already recorded, or null. */
@@ -205,7 +206,7 @@ const insert = async (
       revision: content.revision,
       value: content.value,
       valueSalt: valueSalt.toString('hex'),
-      valueCommitment: digestObservation({
+      valueCommitment: commitObservation({
         body: {
           ...content,
           observation_id: publicId,

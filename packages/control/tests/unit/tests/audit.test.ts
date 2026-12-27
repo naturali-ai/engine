@@ -2,13 +2,15 @@ import {
   audit,
   type AuditEntry,
   type AuditHeader,
+  canonicalJson,
+  CanonicalJsonError,
+  commitObservation,
   commitPrincipal,
-  digestObservation,
   type JsonObject,
   type JsonValue,
-  recordDigest,
   type Supervision,
 } from 'src/index';
+import { recordDigest } from 'src/supervision/record';
 
 import { historyOf, restocked } from '../fixtures/history';
 import {
@@ -25,6 +27,7 @@ import {
   restock,
   SALTS,
   sent,
+  tick,
 } from '../fixtures/supervision';
 
 const VERIFIED = { verified: true, diverged: null, unverifiable: [] };
@@ -588,9 +591,36 @@ describe('audit', () => {
     const [{ body }] = restocked().entries[0].observations;
     if (!body) throw new Error('the history has no reading');
     const salt = new Uint8Array(16);
-    expect(digestObservation({ body, salt })).not.toBe(
-      digestObservation({ body: { ...body, withdraws: 'obs_0' }, salt })
+    expect(commitObservation({ body, salt })).not.toBe(
+      commitObservation({ body: { ...body, withdraws: 'obs_0' }, salt })
     );
+  });
+
+  test('redoes the longest record that a step writes', async () => {
+    const historyWith = (cause: string) => {
+      const moves = [{ now: at(1), event: { ...tick, cause } }];
+      return historyOf({ kind: restock, config: RESTOCK_CONFIG, moves });
+    };
+    const { digest: _, ...body } = historyWith('').entries[0].record;
+    const room = 2 ** 20 - canonicalJson(body).length;
+    expect(await audit(historyWith('x'.repeat(room)))).toEqual(VERIFIED);
+    expect(() => {
+      return historyWith('x'.repeat(room + 1));
+    }).toThrow(CanonicalJsonError);
+  });
+
+  type Said = AuditEntry['record']['decision'];
+
+  test.each<[string, Partial<Said>]>([
+    ['another end of the action', { action_until: at(9999) }],
+    ['that it acted', { effect: 'keeps', action_until: null }],
+  ])('an erased sender does not hide %s', async (_, forged) => {
+    const verdict = await auditAfter((e, h) => {
+      delete e[3].content.principal;
+      Object.assign(e[3].record.decision, forged);
+      rechain(e, h);
+    });
+    expect(verdict.diverged).toEqual({ at: 4, reason: 'record' });
   });
 
   test('needs no memory where it can redo it', async () => {
@@ -778,7 +808,7 @@ describe('audit', () => {
     [
       'another config',
       ({ record }) => {
-        record.versions.config_digest = other;
+        record.versions.config_commitment = other;
       },
     ],
     [
@@ -817,6 +847,12 @@ describe('audit', () => {
       'an effect of an action it did not take',
       ({ record }) => {
         record.decision.effect = 'acts';
+      },
+    ],
+    [
+      'the end of an action it did not take',
+      ({ record }) => {
+        record.decision.action_until = at(9999);
       },
     ],
     [

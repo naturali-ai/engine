@@ -2,8 +2,6 @@ import {
   clockOf,
   commit,
   commitPrincipal,
-  dueAt,
-  type Kind,
   type Salts,
   type Sender,
   type StepResult,
@@ -158,17 +156,6 @@ const assertCurrent = (
   }
 };
 
-/** Until when the action may be done: the state it leads to has a deadline. */
-const actionUntil = (
-  args: Pick<Submission, 'supervision'> & { result: StepResult }
-): string | null => {
-  const { action, supervision } = args.result;
-  if (action === null) return null;
-  const { config, memory } = supervision;
-  const kind = args.supervision.kind.content as Kind;
-  return dueAt({ kind, config, memory });
-};
-
 const write = async (
   args: Within & {
     current: SupervisionRow;
@@ -196,7 +183,6 @@ const write = async (
           return [name, Buffer.from(salts[name]).toString('hex')];
         })
       ),
-      actionUntil: actionUntil(args),
       stopsSeen: args.stops,
     },
     { transaction }

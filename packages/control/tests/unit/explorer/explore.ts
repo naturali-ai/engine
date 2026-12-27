@@ -2,9 +2,9 @@ import {
   digest,
   type JsonObject,
   type StepResult,
-  type SupervisionEvent,
   validateConfig,
 } from 'src/index';
+import type { SupervisionEvent } from 'src/supervision/types';
 
 import { tick } from '../fixtures/supervision';
 import { age, canonicalOf } from './canonical';
@@ -54,8 +54,8 @@ const faultOf = <W>(args: {
   if (state.supervision.memory.open_action !== 0)
     return 'acts with an action open';
   // What follows an action is no evidence for one.
-  const isBlind = exploring.kind.inputs.some(({ after }, index) => {
-    return after !== 'last_action' && inputs[index].status !== 'ok';
+  const isBlind = exploring.kind.inputs.some(({ since }, index) => {
+    return since !== 'last_action' && inputs[index].status !== 'ok';
   });
   return isBlind && event === tick ? 'acts without evidence' : null;
 };
@@ -193,7 +193,7 @@ export const opening = <W>({ kind, config, world }: Exploring<W>): State<W> => {
     supervision: {
       supervision_id: 'sup_1',
       kind_digest: digest(kind),
-      config_digest: '',
+      config_commitment: '',
       head: '',
       generation: FIRST_GENERATION,
       created_at: LONG_AGO,

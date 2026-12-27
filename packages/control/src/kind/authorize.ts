@@ -1,12 +1,10 @@
 import { isJsonObject, type JsonObject } from '../json';
 import { own } from './machine';
 import { hasRole, type Principal } from './roles';
-import type { Kind } from './types';
+import { type Kind, PRINCIPAL_KINDS } from './types';
 
 /** The one event no kind declares: it ends the supervision. */
 export const CLOSE = 'close';
-
-const PRINCIPAL_KINDS = ['agent', 'human', 'service'];
 
 const rolesThatSend = (kind: Kind, type: string): string[] => {
   return Object.keys(kind.roles).filter((name) => {

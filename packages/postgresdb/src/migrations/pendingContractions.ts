@@ -15,7 +15,7 @@ export type PendingContraction = {
 export const PENDING_CONTRACTIONS: PendingContraction[] = [
   {
     expand: '2026-12-27-supervision-record-settles-nullable',
-    oldShape: 'supervision_records.settles',
+    oldShape: 'supervision_records.settles and .action_until',
     shims: [],
   },
 ];

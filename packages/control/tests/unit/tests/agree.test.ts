@@ -1,9 +1,5 @@
-import {
-  audit,
-  type JsonValue,
-  type Observation,
-  type SupervisionEvent,
-} from 'src/index';
+import { audit, type JsonValue, type Observation } from 'src/index';
+import type { SupervisionEvent } from 'src/supervision/types';
 
 import { historyOf } from '../fixtures/history';
 import { FOUR_EYES_CONFIG, RESTOCK_CONFIG } from '../fixtures/kinds';

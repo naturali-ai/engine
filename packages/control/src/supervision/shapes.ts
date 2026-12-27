@@ -1,4 +1,5 @@
 import type { JsonObject } from '../json';
+import { PRINCIPAL_KINDS } from '../kind/types';
 import { compileSchema } from '../schema';
 import type { Observation, Seen, SupervisionEvent } from './types';
 
@@ -19,7 +20,7 @@ export const text = { type: 'string' };
 export const count = { type: 'integer', minimum: 0 };
 /** A stream counts its observations from one. */
 export const place = { type: 'integer', minimum: 1 };
-export const nature = { enum: ['agent', 'human', 'service'] };
+export const nature = { enum: [...PRINCIPAL_KINDS] };
 
 export const orNull = (type: string) => {
   return { type: [type, 'null'] };
