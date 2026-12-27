@@ -139,6 +139,10 @@ A `config` or `input` schema uses these keywords of JSON Schema 2020-12:
 schemas, required names and `enum` values in all, and declares what it requires
 when it lets in nothing else. So does the schema of the memory.
 
+Give each list of the memory that a row may add to a `maxItems`, of 256 at most. The row
+that would pass it is then refused; without it the memory keeps a longer list, which every
+operator that reads a list refuses from then on.
+
 `validateConfig({ kind, config })` runs when a supervision is created. It answers the
 declared memory the supervision starts with, or the problems, where a schema names its
 first mismatch only. A config has at most 64
@@ -196,7 +200,8 @@ first of these that answers:
    evaluated in the order of the canonical JSON: the first to fail is the reason.
 
 `dueAt({ kind, config, memory })` answers when the state of the memory ends by
-itself, or `null`. After an action that is until when it may be done.
+itself, or `null`. After an action that is until when it may be done. An outcome that
+names the state it is already in does not restart its deadline.
 
 **Inputs.** The core checks each candidate against the query and the role again.
 A reading stops being `ok` at its deadline: `valid_until`, or its age reaching
@@ -233,7 +238,8 @@ its `reason` and the rule, and the memory stays. An input with over 64 streams,
 or whose query fails, is `unreadable` and fails only the decision that reads it.
 `step` throws for a request the host should have refused, for a time in another form,
 for two readings of one stream in an input and for a reading past what `seen` says of
-its stream.
+its stream. The host never calls it after a `close`, nor with a `now` before the last
+record: the step does not refuse that, and the audit does.
 
 **Waking.** `wake_at` is when time alone may change the decision: a second after the
 state or the memory changes, or else the first of the deadline of the state, the
@@ -279,9 +285,10 @@ that the evidence is true, nor that the head is the one the host published: comp
 it with a head kept elsewhere. It throws for a header that is no supervision.
 
 An export is JSON Lines: the header, then one entry a record (`AuditHeader` and
-`AuditEntry`). An absent content was erased; `null` is a content.
-`conformance/supervisions/restock.jsonl` is one. The audit reads what a line means and
-not how it is written: of a key written twice in an object, only the last counts.
+`AuditEntry`). An absent content was erased; `null` is a content. The audit reads what a
+line means and not how it is written: of a key written twice, only the last counts.
+`conformance/supervisions` holds some, which show together each way that a decision
+goes; none is ever written again, and more may be added.
 
 ```
 pnpm --filter @naturali/control build

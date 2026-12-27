@@ -41,6 +41,38 @@ describe('inputs', () => {
     })
   );
 
+  /** Two readings that are `ok` make it act. */
+  const QUORUM: JsonValue = {
+    '>=': [
+      {
+        len: [
+          {
+            filter: [
+              { var: 'inputs.level.value' },
+              { '==': [{ var: 'item.status' }, 'ok'] },
+            ],
+          },
+        ],
+      },
+      2,
+    ],
+  };
+  const LISTED = accepted(
+    change({
+      kind: 'restock',
+      set: {
+        '/inputs/0/pick': 'all',
+        '/machine/states/normal/on/tick/rows/0/when': QUORUM,
+        '/machine/states/normal/on/tick/rows/0/action': { order_up_to: 1 },
+        '/machine/states/blind/on/tick/rows/0/action': { order_up_to: 1 },
+        '/machine/states/ordered/confirm/tick/0/when': QUORUM,
+        '/machine/states/review_overdue/confirm/tick/0/when': QUORUM,
+        '/machine/states/review_silent/confirm/tick/0/when': QUORUM,
+        '/machine/states/blind/confirm/tick/0/when': { '==': [1, 2] },
+      },
+    })
+  );
+
   test.each([
     ['of the kinds the role names', {}, ['service']],
     ['of any kind', { remove: ['/roles/meter/principal_kind'] }, null],
@@ -131,6 +163,120 @@ describe('inputs', () => {
     expect(kept.inputs[0].status).toBe('ok');
     expect(over.inputs[0].status).toBe('expired');
     expect(over.decision.reason).toBe('no_reading');
+  });
+
+  test.each([
+    ['its age, before what it says', 3600, at(9000), at(3609)],
+    ['what it says, before its age', 3600, at(100), at(100)],
+    ['its age alone', 3600, null, at(3609)],
+    ['what it says alone', undefined, at(9000), at(9000)],
+    ['nothing', undefined, null, null],
+  ])('a reading ends by %s', (_, max_age, valid_until, deadline) => {
+    const edit = max_age
+      ? { set: { '/inputs/0/max_age': max_age } }
+      : { remove: ['/inputs/0/max_age'] };
+    const kind = accepted(change({ kind: 'restock', ...edit }));
+    const supervision = start({ kind, config: RESTOCK_CONFIG });
+    const statusAt = (now: string) => {
+      const readings = [{ ...level(9, 9), valid_until }];
+      const [input] = run({ kind, supervision, now, readings }).record.inputs;
+      expect(input.deadline).toBe(deadline);
+      return input.status;
+    };
+    expect(statusAt(at(10))).toBe('ok');
+    expect(statusAt(deadline ?? at(1e6))).toBe(deadline ? 'expired' : 'ok');
+  });
+
+  test('the newest reading answers, though it is over and another is ok', () => {
+    const readings = [
+      { ...level(8, 9), stream_id: 'new', valid_until: at(9) },
+      { ...level(5, 9), stream_id: 'old', observation_id: 'old' },
+    ];
+    const supervision = opened();
+    const { record } = run({
+      kind: restock,
+      supervision,
+      now: at(10),
+      readings,
+    });
+    expect(record.inputs[0]).toMatchObject({
+      status: 'expired',
+      chosen: ['obs_1'],
+    });
+  });
+
+  test('a reading taken back is withdrawn, though its value was erased', () => {
+    const both = { ...level(5, 9), withdrawn_by: 'x', redacted: true };
+    const supervision = start({ kind: LISTED, config: RESTOCK_CONFIG });
+    const { record } = run({
+      kind: LISTED,
+      supervision,
+      now: at(10),
+      readings: [both],
+    });
+    expect(record.inputs[0].status).toBe('withdrawn');
+  });
+
+  test('what an input asks for reads who sends the event', () => {
+    const kind = accepted(
+      change({
+        kind: 'restock',
+        set: {
+          '/inputs/0/observation/revision': { var: 'event.principal.id' },
+        },
+      })
+    );
+    const supervision = start({ kind, config: RESTOCK_CONFIG });
+    const queries = inputQueries({ kind, supervision, event: tick });
+    expect(queries.level.revision).toBe(tick.principal.id);
+  });
+
+  test('a list ends with the first of those that are ok, wherever it is', () => {
+    const from = (id: string, observed: number, until: number) => {
+      return {
+        ...level(observed, 9),
+        observation_id: id,
+        stream_id: id,
+        valid_until: at(until),
+      };
+    };
+    const inputOf = (readings: Observation[]) => {
+      const kind = LISTED;
+      const supervision = start({ kind, config: RESTOCK_CONFIG });
+      const { record } = run({ kind, supervision, now: at(10), readings });
+      const { status, deadline } = record.inputs[0];
+      return { status, deadline };
+    };
+    const over = from('over', 8, 9);
+    const long = from('long', 7, 500);
+    const short = from('short', 6, 300);
+    const ok = { status: 'ok', deadline: at(300) };
+    expect(inputOf([long, short])).toEqual(ok);
+    // The newest is over, and the list is not.
+    expect(inputOf([over, long, short])).toEqual(ok);
+    expect(inputOf([over])).toEqual({ status: 'expired', deadline: null });
+  });
+
+  test('what an input asks for reads the generation being decided', () => {
+    const revision = {
+      if: [{ '==': [{ var: 'generation' }, 2] }, 'second', 'other'],
+    };
+    const kind = accepted(
+      change({
+        kind: 'restock',
+        set: { '/inputs/0/observation/revision': revision },
+      })
+    );
+    const supervision = start({ kind, config: RESTOCK_CONFIG });
+    const asked = [0, 1, 2].map((generation) => {
+      const queries = inputQueries({
+        kind,
+        supervision: { ...supervision, generation },
+        event: tick,
+      });
+      return queries.level.revision;
+    });
+    expect(asked).toEqual(['other', 'second', 'other']);
   });
 
   test.each<[string, Partial<Observation>]>([
@@ -295,6 +441,10 @@ describe('inputs', () => {
     expect(confirms({ causation: 'supervision:sup_1:3' })).toBe(false);
     expect(confirms({ stream_seq: 3 })).toBe(false);
     expect(confirms({}, { ...supervision, last_action: null })).toBe(false);
+    // Decisions that take no action leave the cause as it was.
+    const later = { ...supervision, generation: 6 };
+    expect(confirms({}, later)).toBe(true);
+    expect(confirms({ causation: 'supervision:sup_1:6' }, later)).toBe(false);
   });
 
   test('a stream the action did not see counts only from its time', () => {
@@ -302,9 +452,10 @@ describe('inputs', () => {
     const kind = accepted(
       change({ kind: 'restock', set: { '/inputs/0/after': 'last_action' } })
     );
-    const reason = (seconds: number) => {
+    const reason = (seconds: number, observed_at = at(seconds)) => {
       const other = {
         ...level(seconds, 20),
+        observed_at,
         stream_id: 'stream_other',
       };
       return decided(run({ kind, supervision, now: at(20), readings: [other] }))
@@ -312,6 +463,8 @@ describe('inputs', () => {
     };
     expect(reason(9.999)).toBe('no_reading');
     expect(reason(10)).toBe('restocked');
+    // However early it was measured.
+    expect(reason(10, at(1))).toBe('restocked');
   });
 
   test('takes the last of all streams, in whatever order', () => {
@@ -349,36 +502,7 @@ describe('inputs', () => {
   });
 
   test('a list keeps the status of each, and is ok if one is', () => {
-    const quorum: JsonValue = {
-      '>=': [
-        {
-          len: [
-            {
-              filter: [
-                { var: 'inputs.level.value' },
-                { '==': [{ var: 'item.status' }, 'ok'] },
-              ],
-            },
-          ],
-        },
-        2,
-      ],
-    };
-    const kind = accepted(
-      change({
-        kind: 'restock',
-        set: {
-          '/inputs/0/pick': 'all',
-          '/machine/states/normal/on/tick/rows/0/when': quorum,
-          '/machine/states/normal/on/tick/rows/0/action': { order_up_to: 1 },
-          '/machine/states/blind/on/tick/rows/0/action': { order_up_to: 1 },
-          '/machine/states/ordered/confirm/tick/0/when': quorum,
-          '/machine/states/review_overdue/confirm/tick/0/when': quorum,
-          '/machine/states/review_silent/confirm/tick/0/when': quorum,
-          '/machine/states/blind/confirm/tick/0/when': { '==': [1, 2] },
-        },
-      })
-    );
+    const kind = LISTED;
     const supervision = start({ kind, config: RESTOCK_CONFIG });
     const from = (stream: string, edit: Partial<Observation> = {}) => {
       return {

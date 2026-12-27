@@ -1,4 +1,4 @@
-import type { JsonObject } from 'src/index';
+import { dueAt, type JsonObject, type Supervision } from 'src/index';
 
 import { describeKind } from '../explorer/holds';
 import { publication } from '../explorer/publication';
@@ -45,7 +45,11 @@ const FACTS = [
   ['channel', 'channel.post'],
 ] as const;
 
-type Said = { terms?: JsonObject; standing?: JsonObject; status?: string };
+type Said = {
+  terms?: JsonObject;
+  standing?: JsonObject;
+  status?: string | null;
+};
 
 const readingsOf = ({ terms, standing, status = 'scheduled' }: Said) => {
   const values: JsonObject[] = [
@@ -167,11 +171,21 @@ describe('a post goes out approved, and on time', () => {
       'content_missing',
     ],
     [
+      'content-not-ready',
+      {
+        terms: { publish_at: at(3) },
+        standing: { content_ready: false },
+      },
+      'content_missing',
+    ],
+    [
       'approval-missing',
       { standing: { approval: 'pending' } },
       'approval_missing',
     ],
     ['else', {}, 'scheduled'],
+    // What a source leaves out is not true, and stops nothing.
+    ['else', { standing: { suspended: null }, status: null }, 'scheduled'],
   ])('answers the row %s of the draft: %j', (_, said, reason) => {
     expect(decided(answerTo(said)).reason).toBe(reason);
   });
@@ -196,6 +210,72 @@ describe('a post goes out approved, and on time', () => {
         now: at(1),
       });
       expect(late.record.decision.state_to).toBe('review_action');
+    }
+  );
+
+  const confirmed = { reason: 'confirmed', state_to: 'watching' };
+
+  const WITHIN = { produce_within: 3, approve_within: 4, publish_within: 5 };
+
+  const OPEN: [string, string, waits: string, ends: string | null][] = [
+    ['produce', 'producing', 'awaiting_effect', at(4)],
+    ['produce', 'review_action', 'in_review', null],
+    ['approve', 'approving', 'awaiting_effect', at(5)],
+    ['approve', 'review_action', 'in_review', null],
+    ['publish', 'publishing', 'awaiting_effect', at(6)],
+    ['publish', 'review_action', 'in_review', null],
+  ];
+
+  /** Only the effect of each action is there, or everything but it. */
+  const EFFECTS: Record<string, { done: Said; others: Said }> = {
+    produce: {
+      done: { standing: { approval: null } },
+      others: { standing: { content_ready: null }, status: 'published' },
+    },
+    approve: {
+      done: { standing: { content_ready: null } },
+      others: { standing: { approval: null }, status: 'published' },
+    },
+    publish: {
+      done: { standing: { content_ready: null }, status: 'published' },
+      others: { status: null },
+    },
+  };
+
+  test.each(OPEN)(
+    'to %s, in %s, ends by its own effect, and by its cause',
+    (response, state, waits, ends) => {
+      const { kind, config: short } = publication({ due: 0 });
+      const config = { ...short, ...WITHIN };
+      const now = at(1);
+      const supervision: Supervision = {
+        ...inState(start({ kind, config }), state, {
+          entered_at: now,
+          open_action: 1,
+          response,
+        }),
+        last_action: { generation: 1, evaluated_at: now, seen: {} },
+      };
+      const answer = (said: Said, causation: string | null) => {
+        const readings = readingsOf(said).map((each) => {
+          return { ...each, causation };
+        });
+        return decided(run({ kind, supervision, readings, now }));
+      };
+      const { memory } = supervision;
+      expect(dueAt({ kind, config, memory })).toBe(ends);
+      const cause = 'supervision:sup_1:1';
+      const { done, others } = EFFECTS[response];
+      // With no time to go out, no risk is near.
+      const terms = { publish_at: null };
+      expect(answer(done, cause)).toMatchObject(confirmed);
+      expect(answer({ ...others, terms }, cause)).toMatchObject({
+        reason: waits,
+        state_to: state,
+      });
+      expect(answer({ ...done, terms }, null).reason).toBe(waits);
+      const later = { publish_at: at(3) };
+      expect(answer({ ...others, terms: later }, cause).reason).toBe(waits);
     }
   );
 
@@ -227,4 +307,26 @@ describe('a post goes out approved, and on time', () => {
     });
     expect(reasons).toEqual(['published', 'due']);
   });
+
+  test.each(['desk', 'channel'])(
+    'what the %s said before a person settles counts no more',
+    (old) => {
+      const { kind, config } = publication({ due: 0 });
+      const supervision = inState(start({ kind, config }), 'review_action', {
+        open_action: 1,
+        response: 'produce',
+      });
+      const input = { outcome: 'done', note: '' };
+      const event = sent('settle', input, 'r');
+      const now = at(1.5);
+      const settled = run({ kind, supervision, event, now }).supervision;
+      const readings = readingsOf({}).map((each) => {
+        return each.stream_id === old
+          ? each
+          : { ...each, observed_at: at(2), recorded_at: at(2) };
+      });
+      const next = run({ kind, supervision: settled, readings, now: at(2) });
+      expect(decided(next).reason).toBe('no_reading');
+    }
+  );
 });

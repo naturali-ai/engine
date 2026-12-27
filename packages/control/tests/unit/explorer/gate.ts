@@ -2,6 +2,7 @@ import type { JsonObject, Memory } from 'src/index';
 
 import { bind } from '../fixtures/kinds';
 import { sent } from '../fixtures/supervision';
+import { budgetAfter } from './budget';
 import { areTwoAlive, byExecutor, type Flying, grounded } from './flight';
 import type { Move, World } from './model';
 import { type Edit, edited } from './samples';
@@ -181,6 +182,7 @@ const misjudgedIn = (
 ): string | null => {
   if (reason === 'adopted' && base !== head) return 'adopts another revision';
   const isIn = ['accepted', 'settled'].includes(reason) && candidate === head;
+  if (isIn && base !== candidate) return 'forgets what entered';
   if (isIn && Number(floor) < best) return 'forgets the best score';
   return rejected < LIMIT ? null : 'an attempt too many';
 };
@@ -212,9 +214,13 @@ const gateWorld = (revisions: string[], floor: number): World<Branch> => {
       const isGlassBroken = result.action
         ? event.type === 'break_glass'
         : world.isGlassBroken && state !== 'idle';
-      const isOver = ['accepted', 'adopted', 'resolved', 'settled'];
-      const before = isOver.includes(reason) ? 0 : world.rejected;
-      const rejected = before + (reason === 'rejected' ? 1 : 0);
+      const { spent: rejected, miscounted } = budgetAfter({
+        spent: world.rejected,
+        event,
+        result,
+        spends: ['rejected'],
+        restores: ['accepted', 'adopted', 'resolved', 'settled'],
+      });
       const memory = { ...result.supervision.memory };
       // Until something enters, the floor is the one of the config.
       memory.floor = Math.max(floor, Number(memory.floor));
@@ -225,7 +231,7 @@ const gateWorld = (revisions: string[], floor: number): World<Branch> => {
       const isOther = result.action && result.action.revision !== asked;
       const wrong = isOther
         ? 'merges what nobody asks for'
-        : misjudgedIn(next, reason, memory);
+        : (misjudgedIn(next, reason, memory) ?? miscounted);
       return { ...next, wrong };
     },
     whenOverdue: grounded,

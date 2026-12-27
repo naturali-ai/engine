@@ -2,6 +2,7 @@ import type { JsonObject, Memory } from 'src/index';
 
 import { bind } from '../fixtures/kinds';
 import { sent } from '../fixtures/supervision';
+import { budgetAfter } from './budget';
 import { areTwoAlive, byExecutor, type Flying, grounded } from './flight';
 import type { Move, World } from './model';
 import { type Edit, edited } from './samples';
@@ -241,10 +242,13 @@ const evolutionWorld = (
       const [report] = inputs;
       const isTold = state_from === 'judging' && report.status === 'ok';
       const taught = isTold ? CHANGES[world.asked].promote : [];
-      const isOver = ['accepted', 'adopted', 'resolved', 'settled'];
-      const before = isOver.includes(reason) ? 0 : world.rejected;
-      const isBack = ['repair', 'reduce'].includes(reason);
-      const rejected = before + (isBack ? 1 : 0);
+      const { spent: rejected, miscounted } = budgetAfter({
+        spent: world.rejected,
+        event,
+        result,
+        spends: ['reduce', 'repair'],
+        restores: ['accepted', 'adopted', 'resolved', 'settled'],
+      });
       const isTaken = ['judging', 'replaced'].includes(reason);
       const { revision } = Object(event.input);
       const asked = isTaken ? String(revision) : world.asked;
@@ -256,7 +260,7 @@ const evolutionWorld = (
         landed: memory.state === 'idle' ? '' : world.landed,
         wrong: isOther
           ? 'takes in what nobody asks for'
-          : misjudgedIn(next, reason, memory),
+          : (misjudgedIn(next, reason, memory) ?? miscounted),
       };
     },
     whenOverdue: grounded,

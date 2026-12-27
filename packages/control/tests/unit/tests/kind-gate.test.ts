@@ -48,7 +48,7 @@ describe('a change enters by the gate', () => {
     worlds: {
       'a better one, then a poorer': worldOf('better', 'sound'),
       'one that nobody tested': worldOf('untested'),
-      'a new violation': worldOf('violates'),
+      'a new violation, and one from outside': worldOf('violates', 'outside'),
       'one that worsens what is protected': worldOf('worsens'),
       'one from outside': worldOf('better', 'outside'),
       'a better one from outside': worldOf('steady', 'outside'),
@@ -67,7 +67,7 @@ describe('a change enters by the gate', () => {
       ],
       [
         'a new violation counts as an old one',
-        'a new violation',
+        'a new violation, and one from outside',
         notAsking(1),
         'a new violation enters',
       ],
@@ -125,7 +125,7 @@ describe('a change enters by the gate', () => {
       ],
       [
         'one attempt too many',
-        'a new violation',
+        'a new violation, and one from outside',
         judging('exhausted'),
         'an attempt too many',
       ],

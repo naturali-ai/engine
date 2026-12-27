@@ -179,8 +179,14 @@ const publicationWorld = (args: {
         ...byOwner(world, memory),
       ];
     },
-    follow: ({ world, result: { action } }) => {
-      return { ...world, wrong: action && misdoneIn(world, action) };
+    follow: ({ world, result: { action, record, supervision } }) => {
+      const { response } = supervision.memory;
+      const isUndone =
+        record.decision.reason === 'confirmed' && !isDone(world, response);
+      const wrong = isUndone
+        ? 'confirms what is not done'
+        : action && misdoneIn(world, action);
+      return { ...world, wrong };
     },
     whenOverdue: grounded,
     broken: ({ world, pending }) => {

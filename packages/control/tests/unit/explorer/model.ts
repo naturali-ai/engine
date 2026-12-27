@@ -54,6 +54,8 @@ export type World<State> = {
     world: State;
     event: SupervisionEvent;
     result: StepResult;
+    /** What the host held as it was decided. */
+    readings: Observation[];
   }) => State;
   /** What must never be true of the world. */
   broken?: (args: {

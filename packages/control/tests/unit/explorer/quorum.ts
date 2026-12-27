@@ -2,6 +2,7 @@ import type { JsonObject, Memory, Observation, StepResult } from 'src/index';
 
 import { bind } from '../fixtures/kinds';
 import { sent } from '../fixtures/supervision';
+import { budgetAfter } from './budget';
 import { areTwoAlive, byExecutor, type Flying, grounded } from './flight';
 import type { Move, World } from './model';
 import { type Edit, edited } from './samples';
@@ -148,6 +149,12 @@ const isSupported = ({ said }: Facts, text: JsonObject[string]): boolean => {
   return isOne && new Set(origins).size >= MINIMUM;
 };
 
+const isSaid = ({ said }: Facts, text: JsonObject[string]): boolean => {
+  return Object.entries(said).some(([id, each]) => {
+    return SOURCES[id].kind === 'service' && each === text;
+  });
+};
+
 const misjudgedIn = (
   facts: Facts,
   reason: string,
@@ -173,7 +180,12 @@ const faultOf = (
     return isRight ? null : 'publishes without a quorum';
   }
   if (facts.rejected >= LIMIT) return 'an attempt too many';
-  return misjudgedIn(facts, record.decision.reason, supervision.memory);
+  const { reason } = record.decision;
+  const { memory } = supervision;
+  const isBack = ['attempts_exhausted', 'unsupported'].includes(reason);
+  return isBack && isSaid(facts, memory.candidate)
+    ? 'sends back what a source says'
+    : misjudgedIn(facts, reason, memory);
 };
 
 const quorumWorld = (ids: string[]): World<Facts> => {
@@ -196,18 +208,22 @@ const quorumWorld = (ids: string[]): World<Facts> => {
         ...byPeople(world, memory),
       ];
     },
-    follow: ({ world, result }) => {
-      const { reason } = result.record.decision;
-      const isBack = reason === 'unsupported';
-      const isOver =
-        result.supervision.memory.state === 'idle' && reason !== 'idle';
-      const before = isOver && !isBack ? 0 : world.rejected;
-      const rejected = before + (isBack ? 1 : 0);
-      return {
-        ...world,
-        rejected,
-        wrong: faultOf({ ...world, rejected }, result),
-      };
+    follow: ({ world, event, result }) => {
+      const { spent: rejected, miscounted } = budgetAfter({
+        spent: world.rejected,
+        event,
+        result,
+        spends: ['unsupported'],
+        restores: [
+          'accepted',
+          'already_published',
+          'resolved',
+          'settled',
+          'withdrawn',
+        ],
+      });
+      const next = { ...world, rejected };
+      return { ...next, wrong: faultOf(next, result) ?? miscounted };
     },
     whenOverdue: grounded,
     broken: ({ world, pending }) => {

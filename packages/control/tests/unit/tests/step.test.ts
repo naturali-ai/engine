@@ -97,6 +97,25 @@ describe('the course of a supervision', () => {
     }
   });
 
+  test('an outcome that names its own state leaves the deadline where it was', () => {
+    const awaiting = '/machine/states/ordered/on/tick/rows/0/to';
+    const kind = accepted(
+      change({ kind: 'restock', set: { [awaiting]: 'ordered' } })
+    );
+    const waited = run({
+      kind,
+      supervision: ordered(),
+      now: at(20),
+      readings: [level(15, 2, 2)],
+    });
+    expect(decided(waited).rule_id).toBe('awaiting');
+    expect(waited.supervision.memory).toEqual(ordered().memory);
+    const { supervision } = waited;
+    expect(decided(run({ kind, supervision, now: at(3610) })).reason).toBe(
+      'delivery_overdue'
+    );
+  });
+
   test('evidence that fails holds the supervision only until the deadline', () => {
     const kind = accepted(
       change({ kind: 'restock', remove: ['/inputs/0/max_age'] })
@@ -154,6 +173,26 @@ describe('the course of a supervision', () => {
       expect(decided(next(old)).reason).toBe('no_reading');
     }
     expect(decided(next(level(3700, 2, 8)))).toMatchObject(again);
+  });
+
+  test('refuses only after what the handler needs is there', () => {
+    const when = { '>': [{ var: 'config.min' }, 0] };
+    const refuse = [{ id: 'held', when, reason: 'in_review' }];
+    const kind = accepted(
+      change({
+        kind: 'restock',
+        set: { '/machine/states/blind/on/tick/refuse': refuse },
+      })
+    );
+    const supervision = inState(
+      start({ kind, config: RESTOCK_CONFIG }),
+      'blind'
+    );
+    const decide = (readings: Observation[]) => {
+      return decided(run({ kind, supervision, now: at(10), readings }));
+    };
+    expect(decide([]).reason).toBe('no_reading');
+    expect(decide([level(9, 2)]).rule_id).toBe('held');
   });
 
   test('refuses before the rows, and counts distinct people', () => {
