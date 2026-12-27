@@ -16,6 +16,8 @@ export type RecordFootprint = {
   auditEntries: number;
   activityEntries: number;
   decisions: number;
+  supervisions: number;
+  observations: number;
   total: number;
 };
 
@@ -53,6 +55,8 @@ const readRecordFootprint = (rows: unknown[]): RecordFootprint => {
   const auditEntries = Number(row.audit_entry_bytes);
   const activityEntries = Number(row.activity_entry_bytes);
   const decisions = Number(row.decision_bytes);
+  const supervisions = Number(row.supervision_bytes);
+  const observations = Number(row.observation_bytes);
   return {
     generations,
     traces,
@@ -60,14 +64,31 @@ const readRecordFootprint = (rows: unknown[]): RecordFootprint => {
     auditEntries,
     activityEntries,
     decisions,
+    supervisions,
+    observations,
     total:
       generations +
       traces +
       usageEvents +
       auditEntries +
       activityEntries +
-      decisions,
+      decisions +
+      supervisions +
+      observations,
   };
+};
+
+/** Every column of each table, whose own `project_id` scopes its rows. */
+const tableWidths = (
+  models: Array<ColumnedModel & { tableName: string }>
+): string => {
+  return models
+    .map((model) => {
+      return `(SELECT COALESCE(SUM(${rowWidth({ model, alias: 'r' })}), 0)
+               FROM "${model.tableName}" r
+              WHERE r."project_id" = :projectId)`;
+    })
+    .join(' + ');
 };
 
 /**
@@ -89,7 +110,15 @@ export const projectRecordFootprint = async (args: {
             usage_components.usage_component_bytes,
             audit_entries.audit_entry_bytes,
             activity_entries.activity_entry_bytes,
-            decisions.decision_bytes
+            decisions.decision_bytes,
+            ${tableWidths([
+              db.SupervisionKindVersion,
+              db.Supervision,
+              db.SupervisionWatch,
+              db.SupervisionRecord,
+              db.ActionStop,
+            ])} AS supervision_bytes,
+            ${tableWidths([db.ObservationStream, db.Observation])} AS observation_bytes
        FROM (SELECT COALESCE(SUM(${rowWidth({ model: db.Generation, alias: 'g' })}), 0) AS generation_bytes
                FROM "generations" g
               WHERE g."project_id" = :projectId) generations

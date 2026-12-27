@@ -215,6 +215,9 @@ A daily snapshot writes one `storage` event per project per UTC day with three c
 | Usage events     | every column of each usage event and its components, this meter's own included             |
 | Audit entries    | every column of each [audit entry](./audit-log.md) scoped to the project                   |
 | Activity entries | every column of each [activity](./activity.md) entry                                       |
+| Decisions        | every column of each [decision](./deciders.md)                                             |
+| Supervisions     | every column of each [supervision](./supervisions.md), kind, watch, record and action stop |
+| Observations     | every column of each [observation](./observations.md) and its stream                       |
 
 - **Disjoint from `gb_day`.** Trace steps are stored as a file under `/.system/traces/`, which `gb_day` sums with the other files; the trace row is all `record_gb_day` adds. Summing the two never counts a byte twice.
 - **Not under the `storage_bytes` quota.** The [quota](./quotas.md#storage-enforcement) reads `gb_day` alone, so run history never refuses a corpus write.
