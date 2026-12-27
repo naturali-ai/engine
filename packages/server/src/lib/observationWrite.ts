@@ -3,8 +3,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import {
   canonicalJson,
   commit,
-  commitPrincipal,
   commitObservation,
+  commitPrincipal,
   type Observation,
 } from '@naturali/control';
 import {

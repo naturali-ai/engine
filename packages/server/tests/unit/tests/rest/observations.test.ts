@@ -1,6 +1,6 @@
 import {
-  commitPrincipal,
   commitObservation,
+  commitPrincipal,
   type Observation,
 } from '@naturali/control';
 import { db } from 'src/db';
