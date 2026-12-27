@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.211.0](https://github.com/naturali-ai/engine/compare/v0.210.1...v0.211.0) (2026-12-27)
+
+### Features
+
+* **control:** a kind says what its statuses mean, and a record all that follows ([#2866](https://github.com/naturali-ai/engine/issues/2866)) ([7727a67](https://github.com/naturali-ai/engine/commit/7727a671ea00adf89807b3b8e718283c90288a19))
+
+### BREAKING CHANGES
+
+* a supervised kind is `kind/2` and `control/2`: each status declares that it waits, calls a person or answers, and `confirm` is one list; `refuse`, `x`, a subject taken from an event and an executor's `principal_kind` go. A record carries `meaning`, `effect` and `action_until`, and `request_digest` goes. A kind of another evaluator is `409 SUPERVISION_KIND_UNSUPPORTED`. Kinds and supervisions of `control/1` are not converted.
+
 ## [0.210.1](https://github.com/naturali-ai/engine/compare/v0.210.0...v0.210.1) (2026-12-27)
 
 **Note:** Version bump only for package @naturali/control
