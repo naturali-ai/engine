@@ -28,6 +28,7 @@ paths:
       operationId: searchKnowledge
       x-raises:
         - ACTOR_MISMATCH
+        - ACTOR_SPEND_UNPAYABLE
         - AI_PROVIDER_MISCONFIGURED
         - API_KEY_PROJECT_SCOPE
         - AUDIT_UNAVAILABLE

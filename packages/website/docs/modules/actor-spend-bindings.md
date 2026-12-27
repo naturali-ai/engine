@@ -1,5 +1,5 @@
 ---
-description: "Charge each actor's priced usage to its own ledger account, in any unit, and refuse an actor's new turns once its account reaches its floor."
+description: "Charge each actor's priced usage to its own ledger account, in any unit, and refuse an actor's new work once its account reaches its floor."
 ---
 
 import Tabs from '@theme/Tabs';
@@ -7,11 +7,11 @@ import TabItem from '@theme/TabItem';
 
 # Actor Spend Bindings
 
-An Actor Spend Binding names the [ledger](./ledgers.md) of a project that pays each [actor](./actors.md)'s priced usage from that actor's own account, `actor:<actor_id>`, and refuses an actor's new turns once its account cannot pay.
+An Actor Spend Binding names the [ledger](./ledgers.md) of a project that pays each [actor](./actors.md)'s priced usage from that actor's own account, `actor:<actor_id>`, and refuses an actor's new work once its account cannot pay.
 
 ## Overview
 
-An app selling credits to its users keeps one account per actor in a ledger of its own unit, such as `credits`, and credits it as the user buys. A binding on the project then debits each priced [usage](./usage.md) event attributed to an actor from that actor's account, at the rate the binding declares, in the same transaction that records the usage event. Before a new turn for an actor starts, its account is read against its floor, and the turn is refused when it cannot pay. A running generation is never stopped: its charges may take the account below its floor.
+An app selling credits to its users keeps one account per actor in a ledger of its own unit, such as `credits`, and credits it as the user buys. A binding on the project then debits each priced [usage](./usage.md) event attributed to an actor from that actor's account, at the rate the binding declares, in the same transaction that records the usage event. Before new work for an actor starts, its account is read against its floor, and the work is refused when it cannot pay. A running generation is never stopped: its charges may take the account below its floor, and only its next tool call is refused.
 
 The binding charges the app's own users; it changes nothing the project's owner pays. An organization's [spend binding](./spend-bindings.md), when there is one, still charges the same usage in `USD`.
 
@@ -56,14 +56,14 @@ Credit an actor's account with a [transfer](./ledgers.md#transfers) to it; creat
 
 ### Refusing spend
 
-Before a new turn for an actor starts in a bound project (a generation or a session message naming the actor, or a session whose actor it is), the actor's account is read:
+Before new work an actor pays for starts in a bound project, the actor's account is read: a turn (a generation or a session message naming the actor, or a session whose actor it is), an ingest naming the actor ([`POST /api/v1/documents/ingest`](/docs/api/documents/ingest-document) with `actor_id` or `session_id`), and each tool call attributed to the actor, including one a running turn makes:
 
 | `refuse_at`   | Refused when             |
 | ------------- | ------------------------ |
 | `at_floor`    | `balance <= min_balance` |
 | `below_floor` | `balance < min_balance`  |
 
-An actor with no account in the ledger, or a frozen one, is refused too; an unbounded account (`min_balance: null`) never is. The refusal is `402 ACTOR_SPEND_UNPAYABLE`, with `meta.actor_id`, `meta.account_key`, `meta.balance` and `meta.min_balance` (`null` for a missing account). A turn with no actor is never refused by the binding.
+An actor with no account in the ledger, or a frozen one, is refused too; an unbounded account (`min_balance: null`) never is. The refusal is `402 ACTOR_SPEND_UNPAYABLE`, with `meta.actor_id`, `meta.account_key`, `meta.balance` and `meta.min_balance` (`null` for a missing account). Work with no actor is never refused by the binding.
 
 ## Access Rules
 

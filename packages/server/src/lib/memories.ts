@@ -2,6 +2,7 @@ import type { MemorySource } from '@naturali/engine-postgresdb';
 import { hasPolicyConstraints } from '@ttoss/iam-postgresdb';
 import { db } from 'src/db';
 import { ownerActorWhere, resolveOwnerActorDbId } from 'src/lib/actorOwnership';
+import { projectSubject } from 'src/lib/callSubject';
 import {
   changesReadableText,
   contentBoundTagKeysOfStore,
@@ -111,7 +112,7 @@ export const assertMemoryWriteQuotas = async (args: {
   });
   if (projectId == null) return;
   await assertCorpusWriteQuotas({
-    projectId,
+    subject: projectSubject({ projectId, apiKeyPublicId: null }),
     addedBytes: contentBytes(args.content),
   });
 };

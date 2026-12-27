@@ -1,6 +1,7 @@
 import type { Context } from 'src/Context';
 import type { EmbeddingSpender } from 'src/lib/actionRuntimeNeeds';
 import { resolveKnowledgePolicy } from 'src/lib/agentKnowledgeScopes';
+import { projectSubject } from 'src/lib/callSubject';
 import { projectEmbeddingBilling } from 'src/lib/embedding';
 import { compileKnowledgeSearchPolicy } from 'src/lib/knowledgeSearchPolicy';
 import type { PlaybookCaseRow } from 'src/lib/playbookCaseStore';
@@ -43,7 +44,10 @@ const callerKnowledgeBilling = async (args: {
     : null;
   if (billedProjectId !== null) {
     await assertProjectSpendWithinQuota({
-      projectId: billedProjectId,
+      subject: projectSubject({
+        projectId: billedProjectId,
+        apiKeyPublicId: null,
+      }),
       spend: 'search',
     });
   }
@@ -94,7 +98,10 @@ export const playbookCaseKnowledgeAccess = (args: { query?: string }) => {
       return { policy, embeddingBilling: null };
     }
     await assertProjectSpendWithinQuota({
-      projectId: row.projectId,
+      subject: projectSubject({
+        projectId: row.projectId,
+        apiKeyPublicId: null,
+      }),
       spend: 'search',
     });
     return {

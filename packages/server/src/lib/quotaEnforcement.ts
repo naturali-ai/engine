@@ -1,15 +1,12 @@
 import { Op } from '@ttoss/postgresdb';
 
 import { db } from '../db';
+import type { CallSubject } from './callSubject';
 import {
   type PricingCoverage,
   pricingCoverage,
   type UnpricedRow,
 } from './costEnforceability';
-import {
-  type GenerationSpendRequest,
-  resolveGenerationSpender,
-} from './generationSpender';
 import type { WindowedQuotaBreach } from './quotaBreach';
 import { fireQuotaExceeded, reportUnpricedCostQuota } from './quotaEvents';
 import { resolveOnUnpriced } from './quotaPricingPosture';
@@ -188,31 +185,27 @@ const evaluateRequestQuota = async (args: {
  * admission against it would charge every key for traffic none of them sent.
  */
 export const evaluateRequestQuotas = async (args: {
-  projectId: number;
-  apiKeyPublicId: string | null;
+  subject: CallSubject;
 }): Promise<WindowedQuotaBreach | null> => {
   const now = new Date();
+  const { projectId, apiKeyPublicId } = args.subject;
 
   const quotas = (await db.Quota.findAll({
-    where: { projectId: args.projectId, metric: 'requests' },
+    where: { projectId, metric: 'requests' },
   })) as QuotaInstance[];
 
   const matching = quotas.filter((quota) => {
     if (quota.scope === 'project') return quota.scopeRef == null;
     if (quota.scope === 'api_key') {
-      if (args.apiKeyPublicId === null) return false;
-      return quota.scopeRef == null || quota.scopeRef === args.apiKeyPublicId;
+      if (apiKeyPublicId === null) return false;
+      return quota.scopeRef == null || quota.scopeRef === apiKeyPublicId;
     }
     return false; // agent scope never matches the requests metric
   });
 
   const breaches: WindowedQuotaBreach[] = [];
   for (const quota of matching) {
-    const breach = await evaluateRequestQuota({
-      quota,
-      projectId: args.projectId,
-      now,
-    });
+    const breach = await evaluateRequestQuota({ quota, projectId, now });
     if (breach) breaches.push(breach);
   }
 
@@ -495,12 +488,10 @@ export const firstBreach = (
 };
 
 export const evaluateSpendQuotas = async (args: {
-  projectId: number;
-  agent: { id: number; publicId: string } | null;
-  actor: { id: number; publicId: string } | null;
+  subject: CallSubject;
 }): Promise<WindowedQuotaBreach | null> => {
   const now = new Date();
-  const { projectId, agent, actor } = args;
+  const { projectId, agent, actor } = args.subject;
 
   const project = await db.Project.findByPk(projectId, {
     attributes: ['organizationId'],
@@ -559,9 +550,8 @@ export const evaluateSpendQuotas = async (args: {
  * `api_key`-scope token/cost quotas are rejected at create time and skipped
  * defensively here, since usage events carry no api-key attribution.
  *
- * **Actor scope.** The end user is the actor the turn names, else the
- * session's (`resolveGenerationEndUser`); a named actor is validated in the
- * session's project by its entry point. A generation with no end user
+ * **Actor scope.** The end user is the subject's actor
+ * (`resolveGenerationSubject`). A generation with no end user
  * matches no actor quota; cap that traffic with a `project` quota.
  *
  * A null `scope_ref` here means **one budget per actor**, not "the whole
@@ -569,19 +559,11 @@ export const evaluateSpendQuotas = async (args: {
  * what a `project` quota expresses, so pooling all actors would make the
  * combination a duplicate with a misleading name.
  */
-export const evaluateGenerationQuotas = async (
-  args: GenerationSpendRequest
-): Promise<WindowedQuotaBreach | null> => {
-  const spender = await resolveGenerationSpender(args);
-  if (!spender) return null;
-  const { projectId } = spender;
-
-  const runsBreach = await evaluateRunQuotas({ projectId });
+export const evaluateGenerationQuotas = async (args: {
+  subject: CallSubject;
+}): Promise<WindowedQuotaBreach | null> => {
+  const runsBreach = await evaluateRunQuotas(args);
   if (runsBreach) return runsBreach;
 
-  return evaluateSpendQuotas({
-    projectId,
-    agent: spender.agent,
-    actor: spender.actor,
-  });
+  return evaluateSpendQuotas(args);
 };

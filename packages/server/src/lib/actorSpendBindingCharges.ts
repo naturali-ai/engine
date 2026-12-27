@@ -2,12 +2,9 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
-import { actorPayerKey, findActorSpendBinding } from './actorSpendBindings';
+import { findActorSpendBinding } from './actorSpendBindings';
+import type { CallSubject, SubjectActor } from './callSubject';
 import type { Transaction } from './dbTransaction';
-import {
-  type GenerationSpendRequest,
-  resolveGenerationSpender,
-} from './generationSpender';
 import { multiplyLedgerDecimals } from './ledgerAmounts';
 import {
   type AccountFloor,
@@ -32,17 +29,17 @@ type UsageEventRow = InstanceType<typeof db.UsageEvent>;
 const chargeInSavepoint = async (args: {
   binding: InstanceType<typeof db.ActorSpendBinding>;
   event: UsageEventRow;
-  actorPublicId: string;
+  actor: SubjectActor;
   transaction: Transaction;
 }): Promise<void> => {
-  const { binding, event } = args;
+  const { binding, event, actor } = args;
   const project = await db.Project.findByPk(event.projectId, {
     attributes: ['publicId'],
     transaction: args.transaction,
   });
   const charged = await chargeWithinTransaction({
     ledgerId: binding.ledgerId,
-    from: actorPayerKey(args.actorPublicId),
+    from: actor.accountKey,
     to: binding.toKey,
     cost: multiplyLedgerDecimals({
       value: String(event.costUsd),
@@ -52,7 +49,7 @@ const chargeInSavepoint = async (args: {
     description: `${event.meterType} ${event.model}`,
     metadata: {
       project_id: project?.publicId ?? null,
-      actor_id: args.actorPublicId,
+      actor_id: actor.publicId,
       cost_usd: String(event.costUsd),
       units_per_usd: String(binding.unitsPerUsd),
       provider_id: event.aiProviderPublicId,
@@ -72,14 +69,15 @@ const chargeInSavepoint = async (args: {
 
 const chargeWithinSavepoint = async (args: {
   event: UsageEventRow;
-  actorPublicId: string;
+  projectId: number;
+  actor: SubjectActor;
   outer: Transaction;
 }): Promise<void> => {
   await db.sequelize.transaction(
     { transaction: args.outer },
     async (transaction) => {
       const binding = await findActorSpendBinding({
-        projectId: args.event.projectId,
+        projectId: args.projectId,
         transaction,
       });
       if (!binding) return;
@@ -89,23 +87,25 @@ const chargeWithinSavepoint = async (args: {
 };
 
 /**
- * Charges a priced usage event attributed to an actor to that actor's account
- * in its project's actor spend binding, in the transaction that writes the
+ * Charges a priced usage event to its subject's actor, from the account the
+ * subject names in its project's actor spend binding, in the transaction that writes the
  * event, inside a savepoint: a charge that fails (a missing or frozen
  * account) is reported and never loses the event. The event's id is the
  * transfer's `external_ref`, so the charge is written once per ledger.
  */
 export const chargeActorUsageEvent = async (args: {
   event: UsageEventRow;
+  subject: CallSubject;
   transaction: Transaction;
 }): Promise<void> => {
   const { event } = args;
-  const actorPublicId = event.actorPublicId;
-  if (!actorPublicId) return;
+  const { actor, projectId } = args.subject;
+  if (!actor) return;
   if (event.costUsd === null || Number(event.costUsd) <= 0) return;
   await chargeWithinSavepoint({
     event,
-    actorPublicId,
+    projectId,
+    actor,
     outer: args.transaction,
   }).catch((error: unknown) => {
     // `console.error`, not `debug`, which is off in production: the spend
@@ -119,18 +119,18 @@ export const chargeActorUsageEvent = async (args: {
 };
 
 const refusal = (args: {
-  actorPublicId: string;
+  actor: SubjectActor;
   floor: AccountFloor | null;
 }): DomainError => {
-  const { floor } = args;
+  const { floor, actor } = args;
   return new DomainError(
     'ACTOR_SPEND_UNPAYABLE',
     floor
-      ? `Actor '${args.actorPublicId}' cannot pay for new spend: its account is at its floor.`
-      : `Actor '${args.actorPublicId}' cannot pay for new spend: it has no account in the binding's ledger.`,
+      ? `Actor '${actor.publicId}' cannot pay for new spend: its account is at its floor.`
+      : `Actor '${actor.publicId}' cannot pay for new spend: it has no account in the binding's ledger.`,
     {
-      actor_id: args.actorPublicId,
-      account_key: actorPayerKey(args.actorPublicId),
+      actor_id: actor.publicId,
+      account_key: actor.accountKey,
       balance: floor && formatFloorAmount({ floor, minor: floor.balance }),
       min_balance:
         floor && formatFloorAmount({ floor, minor: floor.minBalance }),
@@ -139,41 +139,29 @@ const refusal = (args: {
 };
 
 /**
- * Refuses new spend by `actorPublicId` in `projectId` when the project's
- * actor spend binding cannot charge it: the actor has no account, or its
- * account is frozen or at its floor (`at_floor`) or below it
- * (`below_floor`). Work already running is never stopped.
+ * Refuses new spend by the subject's actor when its project's actor spend
+ * binding cannot charge it: the actor has no account, or its account is
+ * frozen or at its floor (`at_floor`) or below it (`below_floor`). Asked by
+ * every admission whose spend an actor pays; work already running is never
+ * stopped. A subject with no actor is never refused here.
  */
 export const assertActorSpendPayable = async (args: {
-  projectId: number;
-  actorPublicId: string | null;
+  subject: CallSubject;
 }): Promise<void> => {
-  const { actorPublicId } = args;
-  if (!actorPublicId) return;
-  const binding = await findActorSpendBinding({ projectId: args.projectId });
+  const { actor, projectId } = args.subject;
+  if (!actor) return;
+  const binding = await findActorSpendBinding({ projectId });
   if (!binding) return;
   const floor = await readAccountFloor({
     ledgerId: binding.ledgerId,
-    key: actorPayerKey(actorPublicId),
+    key: actor.accountKey,
   });
   if (floor && !unpayable({ refuseAt: binding.refuseAt, floor })) return;
   log(
     'assertActorSpendPayable: refused project=%d actor=%s binding=%s',
-    args.projectId,
-    actorPublicId,
+    projectId,
+    actor.publicId,
     binding.publicId
   );
-  throw refusal({ actorPublicId, floor });
-};
-
-/** {@link assertActorSpendPayable} for a new turn, on its spender. */
-export const assertGenerationSpendPayable = async (
-  args: GenerationSpendRequest
-): Promise<void> => {
-  const spender = await resolveGenerationSpender(args);
-  if (!spender) return;
-  await assertActorSpendPayable({
-    projectId: spender.projectId,
-    actorPublicId: spender.actor?.publicId ?? null,
-  });
+  throw refusal({ actor, floor });
 };

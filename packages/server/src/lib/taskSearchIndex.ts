@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import createDebug from 'debug';
 
 import { db } from '../db';
+import { projectSubject } from './callSubject';
 import type { Transaction } from './dbTransaction';
 import { getEmbedding, projectEmbeddingBilling } from './embedding';
 import { askEmbeddingWrite } from './embeddingAdmission';
@@ -65,7 +66,10 @@ const embedTask = async (args: {
     work: 'The task write',
   });
   await assertProjectSpendWithinQuota({
-    projectId: args.projectId,
+    subject: projectSubject({
+      projectId: args.projectId,
+      apiKeyPublicId: null,
+    }),
     spend: 'embedding',
   });
   const embedding = await getEmbedding({

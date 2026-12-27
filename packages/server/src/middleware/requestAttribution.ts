@@ -1,6 +1,7 @@
 import createDebug from 'debug';
 
 import type { AuthUser, Context } from '../Context';
+import { projectSubject } from '../lib/callSubject';
 import { loggableError } from '../lib/loggableError';
 import { wrapIsAllowed } from '../lib/permissions';
 import {
@@ -59,8 +60,10 @@ export const attributeRequestToProject = async (args: {
   }
 
   const breach = await evaluateRequestQuotas({
-    projectId: args.projectId,
-    apiKeyPublicId: args.apiKeyPublicId,
+    subject: projectSubject({
+      projectId: args.projectId,
+      apiKeyPublicId: args.apiKeyPublicId,
+    }),
   }).catch((error: unknown) => {
     // Fail open — never let a counter write failure take down live traffic.
     log(

@@ -5,6 +5,7 @@ import {
 import createDebug from 'debug';
 
 import { db } from '../db';
+import { projectSubject } from './callSubject';
 import { PLATFORM_PROVIDER } from './platformProvider';
 import { getEffectivePrice } from './priceBook';
 import { computeComponentCostUsd, sumComponentCostUsd } from './priceCompute';
@@ -376,16 +377,11 @@ const persistStorageEvent = async (args: {
 }): Promise<boolean> => {
   return db.sequelize.transaction(async (transaction) => {
     const [event, created] = await insertUsageEvent({
-      defaults: {
+      subject: projectSubject({
         projectId: args.projectId,
-        orchestrationRunId: null,
-        nodeId: null,
-        agentId: null,
-        generationId: null,
-        traceId: null,
-        aiProviderId: null,
-        triggerId: null,
-        actionId: null,
+        apiKeyPublicId: null,
+      }),
+      defaults: {
         meterType: 'storage',
         provider: PLATFORM_PROVIDER,
         model: STORAGE_MODEL,

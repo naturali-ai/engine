@@ -2,6 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import { projectSubject } from './callSubject';
 import {
   type EmbeddingModelChoice,
   getEmbeddings,
@@ -40,7 +41,10 @@ export const embedForProject = async (args: {
   embedAs: RequestPrincipal | null;
 }): Promise<number[][]> => {
   await assertProjectSpendWithinQuota({
-    projectId: args.projectId,
+    subject: projectSubject({
+      projectId: args.projectId,
+      apiKeyPublicId: null,
+    }),
     spend: 'embedding',
   });
   await askEmbeddingWrite({

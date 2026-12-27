@@ -6,6 +6,7 @@ import {
   organizationQuotaRefusal,
   relayedRefusal,
 } from '../errors';
+import type { CallSubject } from './callSubject';
 import type { Transaction } from './dbTransaction';
 import { formatLedgerAmount } from './ledgerAmounts';
 import {
@@ -290,16 +291,14 @@ export const chargeBinding = async (args: {
 
 const chargeInSavepoint = async (args: {
   event: UsageEventRow;
+  projectId: number;
   savepoint: Transaction;
 }): Promise<void> => {
-  const { event, savepoint: transaction } = args;
-  const binding = await findProjectSpendBinding({
-    projectId: event.projectId,
-    transaction,
-  });
+  const { event, projectId, savepoint: transaction } = args;
+  const binding = await findProjectSpendBinding({ projectId, transaction });
   if (!binding) return;
   if (!(await isCharged({ binding, event, transaction }))) return;
-  const project = await db.Project.findByPk(event.projectId, {
+  const project = await db.Project.findByPk(projectId, {
     attributes: ['publicId'],
     transaction,
   });
@@ -314,19 +313,24 @@ const chargeInSavepoint = async (args: {
       source: event.source ?? event.meterType,
       usage_event_id: event.publicId,
     },
-    chargedProjectId: event.projectId,
+    chargedProjectId: projectId,
     transaction,
   });
 };
 
 const chargeWithinSavepoint = async (args: {
   event: UsageEventRow;
+  projectId: number;
   outer: Transaction;
 }): Promise<void> => {
   await db.sequelize.transaction(
     { transaction: args.outer },
     async (savepoint) => {
-      await chargeInSavepoint({ event: args.event, savepoint });
+      await chargeInSavepoint({
+        event: args.event,
+        projectId: args.projectId,
+        savepoint,
+      });
     }
   );
 };
@@ -340,21 +344,24 @@ const chargeWithinSavepoint = async (args: {
  */
 export const chargeUsageEvent = async (args: {
   event: UsageEventRow;
+  subject: CallSubject;
   transaction: Transaction;
 }): Promise<void> => {
   const { event } = args;
   if (event.costUsd === null || Number(event.costUsd) <= 0) return;
-  await chargeWithinSavepoint({ event, outer: args.transaction }).catch(
-    (error: unknown) => {
-      // `console.error`, not `debug`, which is off in production: the spend
-      // happened, and the log is the only record the charge is missing.
-      // eslint-disable-next-line no-console
-      console.error(
-        `chargeUsageEvent: usage event ${event.publicId} not charged`,
-        loggableError(error)
-      );
-    }
-  );
+  await chargeWithinSavepoint({
+    event,
+    projectId: args.subject.projectId,
+    outer: args.transaction,
+  }).catch((error: unknown) => {
+    // `console.error`, not `debug`, which is off in production: the spend
+    // happened, and the log is the only record the charge is missing.
+    // eslint-disable-next-line no-console
+    console.error(
+      `chargeUsageEvent: usage event ${event.publicId} not charged`,
+      loggableError(error)
+    );
+  });
 };
 
 /** Whether a payer at `floor` refuses new spend under `refuseAt`. */
@@ -409,18 +416,19 @@ export const assertBindingPayable = async (args: {
 };
 
 /**
- * Refuses `subject` in `projectId` when its organization's binding charges it
+ * Refuses `spend` by `subject` when its organization's binding charges it
  * and cannot pay: the payer is at its floor (`at_floor`) or below it
  * (`below_floor`), frozen, or gone. An unfrozen payer with no floor never
  * refuses. Work already running is never stopped: only what starts after the
  * balance reaches the floor is refused.
  */
 export const assertSpendPayable = async (args: {
-  projectId: number;
-  subject: SpendSubject;
+  subject: CallSubject;
+  spend: SpendSubject;
 }): Promise<void> => {
-  const binding = await findProjectSpendBinding({ projectId: args.projectId });
+  const { projectId } = args.subject;
+  const binding = await findProjectSpendBinding({ projectId });
   if (!binding) return;
-  if (!(await chargesSubject({ binding, subject: args.subject }))) return;
-  await assertBindingPayable({ binding, chargedProjectId: args.projectId });
+  if (!(await chargesSubject({ binding, subject: args.spend }))) return;
+  await assertBindingPayable({ binding, chargedProjectId: projectId });
 };

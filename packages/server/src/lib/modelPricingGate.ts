@@ -29,6 +29,7 @@ import { db } from '../db';
 import { DomainError } from '../errors';
 import { buildModel } from './agentModel';
 import type { ModelProvider } from './aiProviderModelAliases';
+import { projectSubject } from './callSubject';
 import type { UnpricedRow } from './costEnforceability';
 import { limitsFor, type ModelInputLimits } from './inputLimits';
 import { declaredFor, type ModelInputModalities } from './inputModalityGate';
@@ -156,8 +157,11 @@ export const buildPricedModels = async (args: {
     aiProviderIds,
   });
   await assertSpendPayable({
-    projectId: args.spendProjectId,
-    subject: { kind: 'model', aiProviderIds },
+    subject: projectSubject({
+      projectId: args.spendProjectId,
+      apiKeyPublicId: null,
+    }),
+    spend: { kind: 'model', aiProviderIds },
   });
   return args.bindings.map((binding) => {
     return withInputBoundary({

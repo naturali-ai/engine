@@ -2,6 +2,7 @@ import createDebug from 'debug';
 import { db } from 'src/db';
 
 import { DomainError } from '../errors';
+import { projectSubject } from './callSubject';
 import type { NaturaliEngineEvent } from './eventBus';
 import {
   currentCausationChain,
@@ -154,8 +155,10 @@ const admitFiring = async (args: {
   if (pause) return projectPausedError(pause);
 
   const breach = await evaluateRequestQuotas({
-    projectId: args.trigger.projectId as number,
-    apiKeyPublicId: null,
+    subject: projectSubject({
+      projectId: args.trigger.projectId as number,
+      apiKeyPublicId: null,
+    }),
   }).catch((error: unknown) => {
     // Fails open on a counter error, exactly as the request middleware does: a
     // quota is cost control, not authorization.

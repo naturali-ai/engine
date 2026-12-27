@@ -2,6 +2,7 @@ import { USAGE_EVENT_DURABLE_IDS } from '@naturali/engine-postgresdb';
 
 import { db } from '../db';
 import { chargeActorUsageEvent } from './actorSpendBindingCharges';
+import type { CallSubject } from './callSubject';
 import type { Transaction } from './dbTransaction';
 import { loggableError } from './loggableError';
 import { chargeUsageEvent } from './spendBindingCharges';
@@ -12,14 +13,17 @@ type DurablePair = (typeof USAGE_EVENT_DURABLE_IDS)[number];
 type ForeignKeyValues = { [K in DurablePair['foreignKey']]?: number | null };
 
 /**
- * What a meter writes. The public ids of `USAGE_EVENT_DURABLE_IDS` are read
+ * What a meter writes beside its subject, which alone sets the event's
+ * project, agent and actor. The public ids of `USAGE_EVENT_DURABLE_IDS` are read
  * from the row each FK names ({@link withDurablePublicIds}), so no meter derives
  * one that could disagree with its FK. Two public ids may be given alone: an
  * embedding made before its generation's row commits names the generation with
  * no FK yet, and a native tool has no row to name.
  */
-export type UsageEventDefaults = ForeignKeyValues & {
-  projectId: number;
+export type UsageEventDefaults = Omit<
+  ForeignKeyValues,
+  'agentId' | 'actorId'
+> & {
   generationPublicId?: string | null;
   toolPublicId?: string | null;
   nodeId?: string | null;
@@ -65,25 +69,32 @@ export const withDurablePublicIds = async <T extends ForeignKeyValues>(args: {
 
 /**
  * The one insert path for a usage event, idempotent on `idempotencyKey`. A
- * new event is charged to its organization's spend binding and to its
- * actor's account in its project's actor spend binding, in the same
- * transaction.
+ * new event is attributed to `subject` and charged, in the same transaction,
+ * to its organization's spend binding and to the account `subject` names in
+ * its project's actor spend binding.
  */
 export const insertUsageEvent = async (args: {
+  subject: CallSubject;
   defaults: UsageEventDefaults;
   transaction: Transaction;
 }): Promise<[InstanceType<(typeof db)['UsageEvent']>, boolean]> => {
+  const { subject, transaction } = args;
   const [event, created] = await db.UsageEvent.findOrCreate({
     where: { idempotencyKey: args.defaults.idempotencyKey },
     defaults: await withDurablePublicIds({
-      values: args.defaults,
-      transaction: args.transaction,
+      values: {
+        ...args.defaults,
+        projectId: subject.projectId,
+        agentId: subject.agent?.id ?? null,
+        actorId: subject.actor?.id ?? null,
+      },
+      transaction,
     }),
-    transaction: args.transaction,
+    transaction,
   });
   if (created) {
-    await chargeUsageEvent({ event, transaction: args.transaction });
-    await chargeActorUsageEvent({ event, transaction: args.transaction });
+    await chargeUsageEvent({ event, subject, transaction });
+    await chargeActorUsageEvent({ event, subject, transaction });
   }
   return [event, created];
 };

@@ -2,6 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import { resolveEndUserSubject } from './callSubject';
 import type { ChunkStrategy } from './chunking';
 import { withoutContentBoundTags } from './contentBoundTags';
 import { assertCorpusWriteQuotas } from './corpusWriteQuotas';
@@ -183,7 +184,12 @@ export const enqueueDocumentIngestion = async (args: {
   // ingestion adds is chunk text and vectors, produced after this answer and
   // measured by the next snapshot — so the refusal is on the footprint as last
   // measured, which is what stops an over-cap project from indexing more.
-  await assertCorpusWriteQuotas({ projectId: args.projectId, addedBytes: 0 });
+  const { subject } = await resolveEndUserSubject({
+    projectId: args.projectId,
+    agent: null,
+    endUser: args.endUser,
+  });
+  await assertCorpusWriteQuotas({ subject, addedBytes: 0 });
   const ask = await askEmbeddingWrite({
     projectId: args.projectId,
     principal: principalOfAuthority(args.authority),
@@ -290,7 +296,12 @@ export const reingestDocument = async (args: {
     assertSyncIngestible(file);
   }
 
-  await assertCorpusWriteQuotas({ projectId: file.projectId, addedBytes: 0 });
+  const { subject } = await resolveEndUserSubject({
+    projectId: file.projectId,
+    agent: null,
+    endUser: args.endUser,
+  });
+  await assertCorpusWriteQuotas({ subject, addedBytes: 0 });
   const ask = await askEmbeddingWrite({
     projectId: file.projectId,
     principal: principalOfAuthority(args.authority),

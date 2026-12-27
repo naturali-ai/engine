@@ -5,6 +5,7 @@ import {
 import type { LanguageModelUsage } from 'ai';
 
 import { db } from '../db';
+import { subjectOfRows } from './callSubject';
 import { getEffectivePrice } from './priceBook';
 import {
   buildTokenComponents,
@@ -170,17 +171,20 @@ export const persistTokenEvent = async (args: {
   costUsd: string | null;
 }): Promise<boolean> => {
   const { attribution } = args;
+  const subject = await subjectOfRows({
+    projectId: attribution.projectId,
+    agentId: attribution.agentId,
+    actorId: attribution.actorId,
+  });
   return db.sequelize.transaction(async (transaction) => {
     const [event, created] = await insertUsageEvent({
+      subject,
       defaults: {
-        projectId: attribution.projectId,
         orchestrationRunId: attribution.orchestrationRunId,
         nodeId: attribution.nodeId,
-        agentId: attribution.agentId,
         generationId: attribution.generationId,
         generationPublicId: attribution.generationPublicId,
         traceId: attribution.traceId,
-        actorId: attribution.actorId,
         sessionId: attribution.sessionId,
         aiProviderId: attribution.aiProviderId,
         triggerId: attribution.triggerId,

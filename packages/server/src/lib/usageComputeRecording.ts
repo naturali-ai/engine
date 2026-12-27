@@ -5,6 +5,7 @@ import {
 import createDebug from 'debug';
 
 import { db } from '../db';
+import { projectSubject } from './callSubject';
 import { PLATFORM_PROVIDER } from './platformProvider';
 import { getEffectivePrice } from './priceBook';
 import { computeComponentCostUsd } from './priceCompute';
@@ -33,16 +34,17 @@ const persistComputeEvent = async (args: {
 }): Promise<boolean> => {
   return db.sequelize.transaction(async (transaction) => {
     const [event, created] = await insertUsageEvent({
-      defaults: {
+      // Compute execution is orchestration infrastructure: there is no agent
+      // or end user behind a node's wall-clock seconds.
+      subject: projectSubject({
         projectId: args.projectId,
+        apiKeyPublicId: null,
+      }),
+      defaults: {
         orchestrationRunId: args.orchestrationRunId,
         nodeId: args.nodeId,
-        agentId: null,
         generationId: null,
         traceId: null,
-        // Compute execution is orchestration infrastructure: there is no end
-        // user behind a node's wall-clock seconds.
-        actorId: null,
         sessionId: null,
         aiProviderId: null,
         triggerId: null,

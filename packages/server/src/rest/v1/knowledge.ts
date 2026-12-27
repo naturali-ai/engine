@@ -2,6 +2,7 @@ import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
 import { DomainError } from 'src/errors';
 import type { MemoryOwner } from 'src/lib/actorOwnership';
+import { projectSubject } from 'src/lib/callSubject';
 import { projectEmbeddingBilling } from 'src/lib/embedding';
 import { searchKnowledge } from 'src/lib/knowledge';
 import { compileKnowledgeSearchPolicy } from 'src/lib/knowledgeSearchPolicy';
@@ -195,23 +196,23 @@ knowledgeRouter.post('/knowledge/search', async (ctx: Context) => {
   }
 
   // One query embedding, billed once, and only when there is a query to embed.
-  const billedProjectId = body.query
+  const billedId = body.query
     ? await resolveEmbeddingSpendProjectId({
         ctx,
         scope: projectIds,
         forAction: 'knowledge:SearchKnowledge',
       })
     : null;
-  if (billedProjectId !== null) {
+  if (billedId !== null) {
     await assertProjectSpendWithinQuota({
-      projectId: billedProjectId,
+      subject: projectSubject({ projectId: billedId, apiKeyPublicId: null }),
       spend: 'search',
     });
   }
 
   const results = await searchKnowledge({
     projectIds,
-    embeddingBilling: projectEmbeddingBilling({ projectId: billedProjectId }),
+    embeddingBilling: projectEmbeddingBilling({ projectId: billedId }),
     policyWhere: policy.policyWhere,
     query: body.query,
     similarTo,

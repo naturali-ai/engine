@@ -129,6 +129,7 @@ paths:
       x-raises:
         - ACTOR_MISMATCH
         - ACTOR_NOT_FOUND
+        - ACTOR_SPEND_UNPAYABLE
         - ADMISSION_REFUSED
         - ADMISSION_UNAVAILABLE
         - AI_PROVIDER_MISCONFIGURED
@@ -390,6 +391,7 @@ paths:
       description: Updates an existing memory. Regenerates the embedding if content changes.
       operationId: updateMemory
       x-raises:
+        - ACTOR_SPEND_UNPAYABLE
         - ADMISSION_REFUSED
         - ADMISSION_UNAVAILABLE
         - AI_PROVIDER_MISCONFIGURED
