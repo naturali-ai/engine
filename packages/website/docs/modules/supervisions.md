@@ -297,13 +297,13 @@ An event of `type` `close` ends a supervision, sent by a provisioner. It is a re
 
 ### Stopping every action
 
-[`POST /api/v1/action-stops`](/docs/api/supervisions/create-action-stop) stops every new action of the project. Once it answers, no decision acts: what would have is recorded as `HELD`, with the stop. Supervisions keep deciding, so deadlines still run out and people are still called. An action already decided leaves `pending_action` for good, and stays open until it is confirmed or settled, even past its deadline. What an executor already started is not undone.
+[`POST /api/v1/action-stops`](/docs/api/supervisions/create-action-stop) stops every action of the project. An action already decided leaves `pending_action` at once and for good, and stays open until it is confirmed or settled, even past its deadline. What an executor already started is not undone. The answer waits for the decisions under way: after it none acts, and what would have is recorded as `HELD`, with the stop. Supervisions keep deciding, so deadlines still run out and people are still called.
 
 [Pausing the project](./projects.md#pausing-a-project) holds every new action the same way, and the record names the project as its `stop`. Use the pause for work that is to go on later, and the stop when an action already decided must not be done.
 
 Several stops may be active, and one is enough to hold. Anyone with the permission stops; only a principal of `kind` `human` [releases](/docs/api/supervisions/release-action-stop) one (`403 SUPERVISION_ROLE_FORBIDDEN`).
 
-An `Idempotency-Key` header (or `idempotency_key` in the body) makes a retry safe: the same key and the same `reason`, sent by the same credential, answer the stop already made (`200`), even one released since, and make no other. So look at `released_at`: to stop again, use a new key. The key belongs to the caller's `identity`, so two people may stop under the same one; with another `reason`, or through another of their credentials, it is `409 IDEMPOTENCY_KEY_REUSED`. See [Idempotency](../advanced/idempotency.md).
+An error or a lost answer does not say that nothing was stopped: send the stop again. An `Idempotency-Key` header (or `idempotency_key` in the body) makes that safe: the same key and the same `reason`, sent by the same credential, answer the stop already made (`200`), even one released since, and make no other. So look at `released_at`: to stop again, use a new key. The key belongs to the caller's `identity`, so two people may stop under the same one; with another `reason`, or through another of their credentials, it is `409 IDEMPOTENCY_KEY_REUSED`. See [Idempotency](../advanced/idempotency.md).
 
 ### Reading and proving the history
 

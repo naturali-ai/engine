@@ -1,5 +1,5 @@
 import { db } from '../db';
-import { notFound } from '../errors';
+import { DomainError, notFound } from '../errors';
 import { lockForTransaction, tryShareForTransaction } from './advisoryLocks';
 import type { Transaction } from './dbTransaction';
 
@@ -32,7 +32,7 @@ export const writeInProject = async <T>(
   }
 ): Promise<T> => {
   const { projectId, projectPublicId, lockWait, write } = args;
-  return db.sequelize.transaction(async (transaction) => {
+  const inProject = async (transaction: Transaction): Promise<T> => {
     const held = await tryShareForTransaction({
       sequelize: db.sequelize,
       transaction,
@@ -45,12 +45,20 @@ export const writeInProject = async <T>(
     });
     if (!held) throw notFound({ noun: 'Project', id: projectPublicId });
     return write(transaction);
-  });
+  };
+  try {
+    return await db.sequelize.transaction(inProject);
+  } catch (error) {
+    if (error instanceof DomainError) throw error;
+    // Deleted before the lock was taken: asked only here, as it is rare.
+    if (await db.Project.count({ where: { id: projectId } })) throw error;
+    throw notFound({ noun: 'Project', id: projectPublicId });
+  }
 };
 
 /**
- * For whoever stops or pauses a project: waits for each decision of a
- * supervision under way, and lets none begin until the transaction ends.
+ * Waits for each decision of a supervision under way, and lets none begin until
+ * the transaction ends.
  */
 export const lockActions = async (args: {
   projectId: number;
@@ -62,5 +70,20 @@ export const lockActions = async (args: {
     transaction,
     namespace: 'actionStop',
     id: projectId,
+  });
+};
+
+/**
+ * For whoever stopped or paused a project, once that is committed: every
+ * decision that did not see it has ended when this answers.
+ */
+export const awaitDecisions = (args: ProjectRef): Promise<void> => {
+  const { projectId, projectPublicId } = args;
+  return writeInProject({
+    projectId,
+    projectPublicId,
+    write: (transaction) => {
+      return lockActions({ projectId, transaction });
+    },
   });
 };

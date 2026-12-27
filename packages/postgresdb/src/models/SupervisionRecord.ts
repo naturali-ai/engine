@@ -14,7 +14,8 @@ import { Supervision } from './Supervision';
 /**
  * One decision. `record` is the document the core wrote, which commits to the
  * content beside it. `settles` and `action_until` follow from the two and are
- * committed to by neither: an audit compares them only with the supervision.
+ * committed to by neither: an audit compares them only with the supervision, and
+ * `stops_seen` with nothing.
  */
 @Table({
   tableName: 'supervision_records',
@@ -96,4 +97,8 @@ export class SupervisionRecord extends Model {
   /** Until when the action decided here may be done; `null` without one. */
   @Column({ type: DataType.DATE, allowNull: true })
   declare actionUntil: Date | null;
+
+  /** How many stops the project had when this was decided. */
+  @Column({ type: DataType.INTEGER, allowNull: true })
+  declare stopsSeen: number | null;
 }

@@ -25,6 +25,7 @@ export type ChatRequest = {
   tools?: Array<{
     function: { name: string; description?: string; parameters?: object };
   }>;
+  response_format?: unknown;
 };
 
 export type ChatReply =

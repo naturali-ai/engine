@@ -19,12 +19,12 @@ const buildExtractionPrompt = (args: {
   transcript: string;
   instructions?: string | null;
 }): string => {
-  // A custom prompt replaces only the task instructions: the parser accepts
-  // nothing but a JSON array, so letting a prompt change the output format
-  // would break extraction silently.
+  // A custom prompt replaces only the task instructions: the parser and the
+  // structured output accept nothing but the facts JSON, so letting a prompt
+  // change the output format would break extraction silently.
   return [
     args.instructions ?? DEFAULT_EXTRACTION_INSTRUCTIONS,
-    'Respond with a JSON array of strings and nothing else. Respond with [] when there is nothing worth remembering.',
+    'Respond with a JSON object whose "facts" is a JSON array of strings, and nothing else. Its "facts" is [] when there is nothing worth remembering.',
     '',
     'Conversation:',
     args.transcript,
@@ -33,7 +33,8 @@ const buildExtractionPrompt = (args: {
 
 /**
  * Leniently parses fact candidates from an LLM reply: takes the first JSON
- * array found in the text, accepts plain strings or `{ content }` objects,
+ * array found in the text (the `facts` of the requested object, or a bare
+ * array), accepts plain strings or `{ content }` objects,
  * and drops everything else. Returns at most MAX_EXTRACTION_CANDIDATES facts.
  */
 export const parseFactCandidates = (text: string): string[] => {

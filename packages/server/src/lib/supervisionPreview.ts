@@ -53,10 +53,11 @@ export const previewEvent = async (
     if (!current) throw supervisionNotFound(publicId);
     assertEvent(args);
     assertAccepted({ ...args, current });
+    const { stop } = await activeStop({ projectId, transaction });
     const { result } = await decide({
       ...args,
       current,
-      stop: await activeStop({ projectId, transaction }),
+      stop,
       now: (await timeOf({ current, transaction })).toISOString(),
       transaction,
     });

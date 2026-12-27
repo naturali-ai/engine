@@ -17,9 +17,13 @@ import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
  * A firing is complete once the turn's generation record carries the rule's
  * summary, which is what every test waits for.
  */
-const EXTRACTION_CONTRACT = 'Respond with a JSON array';
+const EXTRACTION_CONTRACT = 'Respond with a JSON object whose "facts"';
 
-let extractionReply: ChatReply = { content: '["The customer prefers email."]' };
+const DEFAULT_REPLY = '{"facts": ["The customer prefers email."]}';
+
+let extractionReply: ChatReply | ((request: ChatRequest) => ChatReply) = {
+  content: DEFAULT_REPLY,
+};
 
 const isExtraction = (request: ChatRequest): boolean => {
   return request.messages.some((message) => {
@@ -32,7 +36,11 @@ const isExtraction = (request: ChatRequest): boolean => {
 
 const stubPromise = startChatCompletionStub({
   reply: (request) => {
-    if (isExtraction(request)) return extractionReply;
+    if (isExtraction(request)) {
+      return typeof extractionReply === 'function'
+        ? extractionReply(request)
+        : extractionReply;
+    }
     const said = request.messages
       .filter((message) => {
         return message.role === 'user';
@@ -153,7 +161,7 @@ describe('Memory rules — the built-in extractor', () => {
   });
 
   afterEach(() => {
-    extractionReply = { content: '["The customer prefers email."]' };
+    extractionReply = { content: DEFAULT_REPLY };
   });
 
   describe('POST /api/v1/agents/:agent_id/generate', () => {
@@ -198,6 +206,32 @@ describe('Memory rules — the built-in extractor', () => {
       });
     });
 
+    // Left to the prompt, a small model answers with invalid JSON; the facts'
+    // shape is the engine's, so it asks the provider for it.
+    test('requests the facts JSON schema as structured output', async () => {
+      const scope = await createScope();
+      const agentId = await create('/api/v1/agents', {
+        project_id: scope.projectId,
+        ai_provider_id: scope.providerId,
+        name: 'format-agent',
+      });
+      await createRule({ memory_store_id: scope.memoryStoreId });
+
+      const { extractions } = await runTurn({ agentId });
+
+      expect(extractions[0].response_format).toEqual({
+        type: 'json_schema',
+        json_schema: expect.objectContaining({
+          name: 'memory_facts',
+          schema: expect.objectContaining({
+            type: 'object',
+            properties: { facts: { type: 'array', items: { type: 'string' } } },
+            required: ['facts'],
+          }),
+        }),
+      });
+    });
+
     test("uses the agent's own model when it names one", async () => {
       const scope = await createScope();
       const agentId = await create('/api/v1/agents', {
@@ -214,7 +248,7 @@ describe('Memory rules — the built-in extractor', () => {
     });
 
     // A custom prompt replaces the task instructions only: the parser accepts
-    // nothing but a JSON array, so the contract and the transcript always
+    // nothing but the facts JSON, so the contract and the transcript always
     // follow it.
     test("a rule's prompt replaces the instructions, never the contract", async () => {
       const scope = await createScope();
@@ -359,6 +393,30 @@ describe('Memory rules — the built-in extractor', () => {
       expect(extractions).toHaveLength(1);
       expect(summaries[ruleId].candidates).toBe(0);
       expect(await memoriesIn(scope.memoryStoreId)).toHaveLength(0);
+    });
+
+    // Not every model an OpenAI-compatible provider serves takes a JSON schema:
+    // some refuse the request that carries one.
+    test('a provider refusing the JSON schema extracts from the prompt alone', async () => {
+      const scope = await createScope();
+      const agentId = await create('/api/v1/agents', {
+        project_id: scope.projectId,
+        ai_provider_id: scope.providerId,
+        name: 'schemaless-agent',
+      });
+      const ruleId = await createRule({ memory_store_id: scope.memoryStoreId });
+      extractionReply = (request) => {
+        return request.response_format
+          ? { error: 'This response_format type is unavailable now' }
+          : { content: DEFAULT_REPLY };
+      };
+
+      const { summaries, extractions } = await runTurn({ agentId });
+
+      expect(summaries[ruleId]).toMatchObject({ candidates: 1, created: 1 });
+      expect(extractions).toHaveLength(2);
+      expect(extractions[1].response_format).toBeUndefined();
+      expect(extractions[1].messages).toEqual(extractions[0].messages);
     });
 
     test('a turn with nothing said proposes nothing, without calling the model', async () => {
