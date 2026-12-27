@@ -849,11 +849,10 @@ describe('Supervisions', () => {
       await wake(id);
       let waiting: ReturnType<typeof wake> | undefined;
       const first = await rowOf(id);
-      const { id: next } = await fourEyes();
-      const row = await rowOf(next);
+      const row = await rowOf((await fourEyes()).id);
       await db.sequelize.transaction(async (transaction) => {
         await db.Supervision.findByPk(row.id, { lock: true, transaction });
-        waiting = wake(next);
+        waiting = wake(row.publicId);
         await pollFor({
           read: async () => {
             return (await lockWaiters()).length;
@@ -870,10 +869,11 @@ describe('Supervisions', () => {
         await db.SupervisionRecord.create(
           {
             ...written.get({ plain: true }),
+            evaluatedAt: undefined,
             supervisionId: row.id,
             record: {
               ...written.record,
-              supervision_id: next,
+              supervision_id: row.publicId,
               prev: row.head,
               evaluated_at: row.createdAt.toISOString(),
             },
@@ -882,7 +882,7 @@ describe('Supervisions', () => {
         );
       });
       expect(await waiting).toBeNull();
-      expect(await recordsOf(next)).toBe(1);
+      expect(await recordsOf(row.publicId)).toBe(1);
     });
 
     test('and its limit ends with its transaction', async () => {
