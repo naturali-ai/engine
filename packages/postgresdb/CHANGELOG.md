@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.217.0](https://github.com/naturali-ai/engine/compare/v0.216.0...v0.217.0) (2026-12-27)
+
+### Features
+
+* **server:** one idempotency key starts one turn in a session ([#2917](https://github.com/naturali-ai/engine/issues/2917)) ([eefb9d6](https://github.com/naturali-ai/engine/commit/eefb9d65ca1f37aa1d8dccf147ba4f2a5810d2ad))
+* **server:** POST /sessions takes an idempotency key ([#2919](https://github.com/naturali-ai/engine/issues/2919)) ([cb60f0e](https://github.com/naturali-ai/engine/commit/cb60f0e394d6924863064d0d9f30e70257137fcb))
+
 ## [0.216.0](https://github.com/naturali-ai/engine/compare/v0.215.0...v0.216.0) (2026-12-27)
 
 **Note:** Version bump only for package @naturali/engine-postgresdb
