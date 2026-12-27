@@ -119,8 +119,8 @@ pinReferences({
       'reads the project of an agent already resolved, for the pause check',
     'lib/resourceGrants.ts': "reads a running agent's own grant",
     'lib/scopedIdFilters.ts': 'narrows a listing already scoped to the caller',
-    'lib/sessions.ts':
-      'narrows a listing already scoped to the caller, and reads by internal id',
+    'lib/sessionCreate.ts': 'reads by internal id',
+    'lib/sessions.ts': 'narrows a listing already scoped to the caller',
     'lib/shareableTypes.ts': 'the publisher reading its own resource',
     'lib/shareReferences.ts':
       "finds a grantee's resources naming a shared resource",

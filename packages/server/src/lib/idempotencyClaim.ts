@@ -1,6 +1,6 @@
 /**
  * At-most-once writes for requests a retry must not repeat: an orchestration
- * run, an agent generation, a session message, a task create, a task
+ * run, an agent generation, a session, a session message, a task create, a task
  * transition, a stop. A key is claimed by the row the request writes and stays
  * claimed for as long as that row exists — a window that expired would put back
  * exactly the doubt the key removes.
@@ -44,6 +44,7 @@ export const idempotencyKeyReused = (args: {
     | 'generation'
     | 'message'
     | 'observation'
+    | 'session'
     | 'stop'
     | 'task'
     | 'transition'

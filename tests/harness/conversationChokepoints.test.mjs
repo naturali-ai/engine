@@ -89,7 +89,7 @@ describe('advisory locks', () => {
     assert.deepEqual(filesMatching(/pg_advisory_xact_lock/), [
       'lib/advisoryLocks.ts',
       // Keys on two row ids, (agent, actor), rather than a namespace and one.
-      'lib/sessions.ts',
+      'lib/sessionCreate.ts',
     ]);
   });
 });

@@ -5940,6 +5940,24 @@ $NATURALI_ENGINE_CLI delete-agent --agent-id "$SSA_AGENT_ID"
 $NATURALI_ENGINE_CLI delete-actor --actor-id "$SSA_ACTOR_ID"
 echo "single_session_per_actor: OK"
 
+# idempotency_key on create-session
+echo "--- create-session idempotency_key deduplication ---"
+KEYED_SESSION_KEY="smoke-session-key-$$"
+KEYED_SESSION_ID=$($NATURALI_ENGINE_CLI create-session \
+  --agent_id "$AGENT_ID" --idempotency_key "$KEYED_SESSION_KEY" | jq -r '.id')
+KEYED_REPEAT_ID=$($NATURALI_ENGINE_CLI create-session \
+  --agent_id "$AGENT_ID" --idempotency_key "$KEYED_SESSION_KEY" | jq -r '.id')
+if [ -z "$KEYED_SESSION_ID" ] || [ "$KEYED_SESSION_ID" = "null" ] ||
+  [ "$KEYED_REPEAT_ID" != "$KEYED_SESSION_ID" ]; then
+  echo "ERROR: a repeated create-session answered '$KEYED_REPEAT_ID', not '$KEYED_SESSION_ID'" >&2
+  exit 1
+fi
+expect_cli_error_status 409 create-session \
+  --agent_id "$AGENT_ID" --name "changed" \
+  --idempotency_key "$KEYED_SESSION_KEY"
+$NATURALI_ENGINE_CLI delete-session --session_id "$KEYED_SESSION_ID" > /dev/null
+echo "Repeated create-session returns the same session: OK"
+
 # idempotency_key on add-session-message
 echo "--- add-session-message idempotency_key deduplication ---"
 IDEM_SESSION_RESP=$($NATURALI_ENGINE_CLI create-session \
