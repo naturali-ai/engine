@@ -205,6 +205,31 @@ describe('what a turbo task reads is in its hash', () => {
     assert.deepEqual([...new Set(undeclared)].sort(), []);
   });
 
+  // Minutes of explorations: a release writes these two files and no code. The
+  // lockfile, which is hashed, has the versions the manifest asks for.
+  test('the kernel tests leave out what a release writes, and read none of it', () => {
+    const { dir, scripts, type } = packageNamed('@naturali/control');
+    const reading = CODE_FILES.filter((file) => {
+      return (
+        file.startsWith(`${dir}/`) &&
+        /package\.json|CHANGELOG|\.\.\/dist\b/.test(read(file))
+      );
+    });
+
+    assert.deepEqual(turbo.tasks['@naturali/control#test'], {
+      // The build's hash has the version, and no test reads what it writes.
+      dependsOn: [],
+      inputs: ['$TURBO_DEFAULT$', '!package.json', '!CHANGELOG.md'],
+      outputs: [],
+    });
+    assert.deepEqual(reading, []);
+    // What else of the manifest a run reads. To change it, change an input too.
+    assert.deepEqual(
+      [type, scripts.test],
+      ['module', 'jest --projects tests/unit']
+    );
+  });
+
   // A path joined to the repository root at run time is seen only when it is
   // spelled from `packages/`.
   test('only the sitemap dates name the repository root', () => {
