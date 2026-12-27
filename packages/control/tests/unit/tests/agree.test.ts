@@ -171,7 +171,7 @@ describe.each([
       const { diverged } = await audit(JSON.parse(JSON.stringify(history)));
       expect({ seed, diverged }).toEqual({ seed, diverged: null });
     }
-    expect(decisions).toBeGreaterThan(20);
+    expect(decisions).toBeGreaterThan(24);
   }, 60_000);
 });
 
