@@ -5,6 +5,13 @@ export default defineConfig({
   output: {
     path: 'src/generated',
   },
+  parser: {
+    transforms: {
+      // One type per schema with every property it declares: the read/write
+      // split drops untyped objects (`tests/harness/sdkSchemaProperties.test.mjs`).
+      readWrite: false,
+    },
+  },
   plugins: [
     '@hey-api/typescript',
     {
