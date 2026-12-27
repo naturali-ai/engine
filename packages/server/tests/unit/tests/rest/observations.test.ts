@@ -1,4 +1,7 @@
+import { createHash } from 'node:crypto';
+
 import {
+  canonicalJson,
   commitPrincipal,
   digestObservation,
   type Observation,
@@ -78,6 +81,18 @@ describe('Observations', () => {
       observed_at: ago(0),
       ...(body.withdraws ? {} : { value: 1 }),
       ...body,
+    });
+  };
+
+  /** As an observer does: one told that the stream is busy sends it again. */
+  const insist = (...args: Parameters<typeof post>) => {
+    return pollFor({
+      read: () => {
+        return post(...args);
+      },
+      pick: (res) => {
+        return res.body.error?.code === 'OBSERVATION_BUSY' ? undefined : res;
+      },
     });
   };
 
@@ -187,11 +202,11 @@ describe('Observations', () => {
       const observed_at = ago(1);
       const readings = await Promise.all(
         Array.from({ length: 12 }, (_, value) => {
-          return record({ subject, observed_at, value });
+          return insist({ subject, observed_at, value });
         })
       );
-      const places = readings.map(({ stream_seq }) => {
-        return stream_seq;
+      const places = readings.map(({ body }) => {
+        return body.stream_seq;
       });
       expect(
         places.sort((left, right) => {
@@ -592,7 +607,7 @@ describe('Observations', () => {
       const body = { subject: newSubject(), observed_at: ago(5) };
       const answers = await Promise.all(
         Array.from({ length: 12 }, () => {
-          return post(body, { key: 'retry-2' });
+          return insist(body, { key: 'retry-2' });
         })
       );
       const statuses = answers.map(({ status }) => {
@@ -635,16 +650,64 @@ describe('Observations', () => {
     test('two streams racing for one key record one', async () => {
       const outcomes = await Promise.all(
         Array.from({ length: 8 }, () => {
-          return refusal({ subject: newSubject() }, { key: 'retry-5' });
+          return insist({ subject: newSubject() }, { key: 'retry-5' });
         })
       );
       const recorded = outcomes.filter(({ status }) => {
         return status === 201;
       });
-      const reused = outcomes.filter(({ code }) => {
-        return code === 'IDEMPOTENCY_KEY_REUSED';
+      const reused = outcomes.filter(({ body }) => {
+        return body.error?.code === 'IDEMPOTENCY_KEY_REUSED';
       });
       expect([recorded.length, reused.length]).toEqual([1, 7]);
+    });
+
+    test('409 when the stream is busy once the key was taken in another', async () => {
+      const subject = newSubject();
+      const { stream_id } = await record({ subject });
+      const stream = await db.ObservationStream.findOne({
+        where: { publicId: stream_id },
+        rejectOnEmpty: true,
+      });
+      const { observerIdentity, name } = stream;
+      const key = 'retry-8';
+      const ofStream = canonicalJson([
+        stream.projectId,
+        observerIdentity,
+        subject,
+        name,
+      ]);
+      const holder = await db.sequelize.transaction();
+      const create = db.Observation.create.bind(db.Observation);
+      let held: Promise<unknown> = Promise.resolve();
+      const taken = jest
+        .spyOn(db.Observation, 'create')
+        .mockImplementationOnce(async (...args: unknown[]) => {
+          await record({ subject: newSubject() }, { key });
+          held = lockForTransaction({
+            sequelize: db.sequelize,
+            transaction: holder,
+            namespace: 'observationStream',
+            id: createHash('sha256').update(ofStream).digest().readInt32BE(0),
+          });
+          await pollFor({
+            read: async () => {
+              const [rows] = await db.sequelize.query(
+                'SELECT 1 FROM pg_locks WHERE NOT granted'
+              );
+              return rows.length;
+            },
+            pick: (waiting) => {
+              return waiting > 0 || undefined;
+            },
+          });
+          return create(...(args as Parameters<typeof create>));
+        });
+      const outcome = await refusal({ subject }, { key });
+      taken.mockRestore();
+      await held;
+      await holder.rollback();
+      expect(outcome).toEqual({ status: 409, code: 'OBSERVATION_BUSY' });
     });
 
     test('409 through another credential of the observer', async () => {
