@@ -25,10 +25,10 @@ const FILES = [
   'packages/postgresdb/src/models/Agent.ts',
 ];
 
-// Website Build runs only when nothing but Markdown changed; the queue's
-// `code` is always true, so there Build and Test builds the site instead.
+// A code change leaves the site to Build and Test. The queue's `code` is always
+// true, so Website Build starts only on a pull request of Markdown alone.
 const DOCS_ONLY = ['packages/website/docs/modules/agents.md'];
-const PR_ONLY = ['website-build'];
+const DOCS_ONLY_JOB = 'website-build';
 
 describe('the suite of a pull request', () => {
   test('starts no job on a push before the merge is requested', () => {
@@ -43,15 +43,16 @@ describe('the suite of a pull request', () => {
       rerun: { ...NOT_REQUESTED, run_attempt: 2 },
       queue: { event_name: 'merge_group', event: {}, run_attempt: 1 },
     })) {
-      const started = new Set([
-        ...startedJobs({ files: FILES, github }),
-        ...startedJobs({ files: DOCS_ONLY, github }),
-      ]);
       assert.deepEqual(
-        Object.keys(PR.jobs).filter((id) => started.has(id)),
-        Object.keys(PR.jobs).filter(
-          (id) => where !== 'queue' || !PR_ONLY.includes(id)
-        ),
+        startedJobs({ files: FILES, github }),
+        Object.keys(PR.jobs).filter((id) => {
+          return id !== DOCS_ONLY_JOB;
+        }),
+        where
+      );
+      assert.equal(
+        startedJobs({ files: DOCS_ONLY, github }).includes(DOCS_ONLY_JOB),
+        where !== 'queue',
         where
       );
     }
