@@ -305,6 +305,15 @@ Restoring any content version brings it back: the content is re-chunked, the doc
 
 Withdrawal does not apply under `/.system/`: a [platform-written document](#platform-written-documents) keeps the owning module's lifecycle. `DELETE` stays what it is — permanent, and it removes the backing file.
 
+### Documents named by a message
+
+A [conversation](./conversations.md#messages) message names a document: its turn, or one added by `document_id`.
+
+- A turn document, filed under `/.system/conversations/{conversation_id}/`, belongs to that conversation. [`DELETE /api/v1/documents/{document_id}`](/docs/api/documents/delete-document) deletes it with every message naming it, in every conversation, and announces each as `conversation_messages.deleted`.
+- Any other document a message names is refused with `409 DOCUMENT_HAS_MESSAGES`, and the message stays readable. `meta.conversation_ids` lists up to 20 of the conversations naming it and `meta.conversation_count` counts them; remove the message from each, then delete the document.
+
+Every other row naming a document goes with it (chunks, relations, versions) or keeps its record with the document cleared (a usage event).
+
 ### Metadata schemas
 
 A project may declare what a document's `metadata` must satisfy under a path prefix, so a corpus many writers share reads as structured data rather than as whatever each writer happened to attach. The declaration is a [metadata schema](./metadata-schemas.md):

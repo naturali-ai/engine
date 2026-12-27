@@ -1464,6 +1464,11 @@ export const ERROR_CODES = {
     description:
       'The write would file the document outside the directory the call is pinned to with `path_prefix`. `meta.path` is where it would land and `meta.path_prefix` the pin.',
   },
+  DOCUMENT_HAS_MESSAGES: {
+    httpStatus: 409,
+    description:
+      'A conversation message names the document, which is not a turn filed under a conversation of its own, so deleting it is refused. `meta.conversation_ids` lists up to 20 of the conversations naming it and `meta.conversation_count` counts them. A turn document is never refused: deleting it deletes every message naming it.',
+  },
   DOCUMENT_ALREADY_WITHDRAWN: {
     httpStatus: 409,
     description:

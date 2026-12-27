@@ -3,13 +3,13 @@ import type { Context } from 'src/Context';
 import { notFound } from 'src/errors';
 import { projectSubject } from 'src/lib/callSubject';
 import { assertCorpusWriteQuotas } from 'src/lib/corpusWriteQuotas';
+import { deleteDocument } from 'src/lib/documentDeletion';
 import { streamDocumentsNdjson } from 'src/lib/documentExport';
 import { callerDocumentPath } from 'src/lib/documentFiling';
 import { findDocumentProjectId } from 'src/lib/documentLoaders';
 import { relatedDocumentRowIds } from 'src/lib/documentRelations';
 import {
   createDocument,
-  deleteDocument,
   getDocument,
   getDocumentStatus,
   listDocuments,

@@ -235,6 +235,8 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     'The fact is already out of every read. Read the memory by id to see whether a supersede replaced it, and retract the memory that replaced it if that is the one that no longer holds.',
   DOCUMENT_PATH_OUTSIDE_PREFIX:
     'Give a `path` under `meta.path_prefix`; a create without one lands at the project root, outside every narrower pin.',
+  DOCUMENT_HAS_MESSAGES:
+    'Remove the message naming the document from each conversation in `meta.conversation_ids` ({{DELETE /conversations/{conversation_id}/messages/{document_id}}}), or delete those conversations, then delete the document.',
   DOCUMENT_ALREADY_WITHDRAWN:
     'The document is already out of every default read. To bring it back, restore the version before the withdrawal.',
   TRIGGER_FIRING_ABANDONED:

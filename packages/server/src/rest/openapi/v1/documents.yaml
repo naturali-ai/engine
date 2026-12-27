@@ -632,10 +632,15 @@ paths:
       tags:
         - Documents
       summary: Delete a document
-      description: Deletes a document and its underlying file
+      description: >-
+        Deletes a document and its underlying file. A conversation turn
+        document takes every message naming it, in every conversation; any
+        other document a message names is refused with `409
+        DOCUMENT_HAS_MESSAGES`.
       operationId: deleteDocument
       x-raises:
         - CONVERSION_TIMEOUT
+        - DOCUMENT_HAS_MESSAGES
         - FILE_NOT_FOUND
         - FILE_PARSE_FAILED
         - FILE_STORAGE_MISCONFIGURED
@@ -677,6 +682,15 @@ paths:
                 $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '404':
           description: Document not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: >-
+            A conversation message names the document, which is no turn of a
+            conversation (`DOCUMENT_HAS_MESSAGES`); `meta.conversation_ids`
+            names the conversations.
           content:
             application/json:
               schema:

@@ -428,7 +428,7 @@ describe('Session forking', () => {
       expect(await listMessages(second.body.id)).toHaveLength(1);
     });
 
-    test('deleting the parent does not delete the fork', async () => {
+    test('deleting the parent keeps the fork without the messages it inherited', async () => {
       const parentId = await seedSession({ name: 'Fork Orphan', count: 2 });
       const fork = await authenticatedTestClient(userToken)
         .post(`/api/v1/sessions/${parentId}/fork`)
@@ -444,12 +444,10 @@ describe('Session forking', () => {
       );
       expect(survivor.status).toBe(200);
       expect(survivor.body.forked_from_session_id).toBeNull();
-      // The referenced documents outlive the parent conversation, so the fork
-      // keeps its context.
-      expect(await listMessages(fork.body.id)).toHaveLength(2);
+      expect(await listMessages(fork.body.id)).toHaveLength(0);
     });
 
-    test('deleting the fork after its parent deletes the shared turn documents', async () => {
+    test('deleting the parent deletes the turn documents its fork shares', async () => {
       const parentId = await seedSession({ name: 'Fork Last Owner', count: 2 });
       const fork = await authenticatedTestClient(userToken)
         .post(`/api/v1/sessions/${parentId}/fork`)
@@ -458,11 +456,8 @@ describe('Session forking', () => {
         return message.document_id;
       });
 
-      await authenticatedTestClient(userToken).delete(
-        `/api/v1/sessions/${parentId}`
-      );
       const deleted = await authenticatedTestClient(userToken).delete(
-        `/api/v1/sessions/${fork.body.id}`
+        `/api/v1/sessions/${parentId}`
       );
       expect(deleted.status).toBe(204);
 
@@ -474,7 +469,56 @@ describe('Session forking', () => {
       }
     });
 
-    test('deleting the parent conversation keeps the turns its fork shares', async () => {
+    test('deleting the fork keeps the turn documents its parent holds', async () => {
+      const parentId = await seedSession({
+        name: 'Fork Branch Gone',
+        count: 2,
+      });
+      const fork = await authenticatedTestClient(userToken)
+        .post(`/api/v1/sessions/${parentId}/fork`)
+        .send({});
+      const shared = (await listMessages(fork.body.id)).map((message) => {
+        return message.document_id;
+      });
+
+      const deleted = await authenticatedTestClient(userToken).delete(
+        `/api/v1/sessions/${fork.body.id}`
+      );
+      expect(deleted.status).toBe(204);
+
+      expect(
+        (await listMessages(parentId)).map((message) => {
+          return message.document_id;
+        })
+      ).toEqual(shared);
+      for (const documentId of shared) {
+        const document = await authenticatedTestClient(userToken).get(
+          `/api/v1/documents/${documentId}`
+        );
+        expect(document.status).toBe(200);
+      }
+    });
+
+    test('removing a fork message keeps the turn its parent holds', async () => {
+      const parentId = await seedSession({ name: 'Fork Branch Msg', count: 1 });
+      const fork = await authenticatedTestClient(userToken)
+        .post(`/api/v1/sessions/${parentId}/fork`)
+        .send({});
+      const [shared] = await listMessages(fork.body.id);
+
+      const removed = await authenticatedTestClient(userToken).delete(
+        `/api/v1/conversations/${fork.body.conversation_id}/messages/${shared.document_id}`
+      );
+      expect(removed.status).toBe(204);
+
+      expect(await listMessages(parentId)).toHaveLength(1);
+      const document = await authenticatedTestClient(userToken).get(
+        `/api/v1/documents/${shared.document_id}`
+      );
+      expect(document.status).toBe(200);
+    });
+
+    test("deleting the parent conversation takes the fork's inherited messages", async () => {
       const parentId = await seedSession({
         name: 'Fork Parent Conv',
         count: 2,
@@ -491,15 +535,10 @@ describe('Session forking', () => {
       );
       expect(deleted.status).toBe(204);
 
-      const messages = await listMessages(fork.body.id);
-      expect(messages).toHaveLength(2);
-      const document = await authenticatedTestClient(userToken).get(
-        `/api/v1/documents/${messages[0].document_id}`
-      );
-      expect(document.status).toBe(200);
+      expect(await listMessages(fork.body.id)).toHaveLength(0);
     });
 
-    test('removing a parent message keeps the turn its fork shares', async () => {
+    test('removing a parent message removes the turn from its fork', async () => {
       const parentId = await seedSession({ name: 'Fork Parent Msg', count: 1 });
       const fork = await authenticatedTestClient(userToken)
         .post(`/api/v1/sessions/${parentId}/fork`)
@@ -514,10 +553,11 @@ describe('Session forking', () => {
       );
       expect(removed.status).toBe(204);
 
+      expect(await listMessages(fork.body.id)).toHaveLength(0);
       const document = await authenticatedTestClient(userToken).get(
         `/api/v1/documents/${shared.document_id}`
       );
-      expect(document.status).toBe(200);
+      expect(document.status).toBe(404);
     });
 
     test('a position outside the parent history returns 400', async () => {
