@@ -489,14 +489,16 @@ describe('Reading supervisions', () => {
       expect(record.record.decision.status).toBe('HELD');
       expect((await read(id)).needs_person).toBeNull();
 
-      const find = db.ActionStop.findOne.bind(db.ActionStop);
-      const reading = jest.spyOn(db.ActionStop, 'findOne');
-      reading.mockImplementationOnce(async (options) => {
-        await release(stopId);
-        return find(options);
+      const query = db.sequelize.query.bind(db.sequelize);
+      const reading = jest.spyOn(db.sequelize, 'query');
+      reading.mockImplementation(async (...args: unknown[]) => {
+        if (String(args[0]).includes('AS held_by')) {
+          reading.mockRestore();
+          await release(stopId);
+        }
+        return Reflect.apply(query, null, args);
       });
       expect(await statusOf()).toBe('HELD');
-      reading.mockRestore();
       expect(await statusOf()).toBe('ACT');
     });
 
