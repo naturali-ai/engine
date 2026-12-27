@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.216.0](https://github.com/naturali-ai/engine/compare/v0.215.0...v0.216.0) (2026-12-27)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** a fork, or any conversation naming another's turn, loses that message when the turn's conversation, session or actor is deleted; DELETE /documents/{document_id} answers 409 DOCUMENT_HAS_MESSAGES for a non-turn document a message names; deleting a conversation keeps such a document.
+
+### Bug Fixes
+
+* **control:** decide the same in whatever order a handler lists its needs ([#2904](https://github.com/naturali-ai/engine/issues/2904)) ([ee09cb5](https://github.com/naturali-ai/engine/commit/ee09cb55231c2e214c0fbcaf76538386444d46d8))
+* **server:** a turn document goes with its conversation; another named document is refused with 409 ([#2903](https://github.com/naturali-ai/engine/issues/2903)) ([9f3d9a9](https://github.com/naturali-ai/engine/commit/9f3d9a9a5780364a22b7703f24b7c5a61601c197))
+* **server:** iam/check carries the action keys an item's name gives ([#2906](https://github.com/naturali-ai/engine/issues/2906)) ([6b3d314](https://github.com/naturali-ai/engine/commit/6b3d314c807de27c01f306acbb7a2a42147cde93))
+
 ## [0.215.0](https://github.com/naturali-ai/engine/compare/v0.214.0...v0.215.0) (2026-12-27)
 
 ### Performance Improvements

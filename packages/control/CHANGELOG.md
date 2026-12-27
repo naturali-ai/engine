@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.216.0](https://github.com/naturali-ai/engine/compare/v0.215.0...v0.216.0) (2026-12-27)
+
+### Features
+
+* **control:** publish what an audit answers to a changed or erased history ([#2908](https://github.com/naturali-ai/engine/issues/2908)) ([c460dc3](https://github.com/naturali-ai/engine/commit/c460dc3c3b73cdb80e12146581ef6a300b6bb9d8))
+
+### Bug Fixes
+
+* **control:** decide the same in whatever order a handler lists its needs ([#2904](https://github.com/naturali-ai/engine/issues/2904)) ([ee09cb5](https://github.com/naturali-ai/engine/commit/ee09cb55231c2e214c0fbcaf76538386444d46d8))
+
 ## [0.215.0](https://github.com/naturali-ai/engine/compare/v0.214.0...v0.215.0) (2026-12-27)
 
 **Note:** Version bump only for package @naturali/control
