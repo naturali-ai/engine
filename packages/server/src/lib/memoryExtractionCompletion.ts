@@ -2,6 +2,7 @@ import type { JSONSchema7, LanguageModel } from 'ai';
 import { generateText } from 'ai';
 import createDebug from 'debug';
 
+import { notFound } from '../errors';
 import { resolveGenerationSubject } from './callSubject';
 import { resolveCompletionModel } from './completionModel';
 import { completeJsonReply, jsonReplyText } from './jsonReplyOutput';
@@ -59,17 +60,19 @@ export const runExtractionCompletion = async (args: {
   aiProviderId?: string;
   model?: string;
 }): Promise<string> => {
-  const resolved = await resolveCompletionModel({
-    agentId: args.agentId,
-    projectIds: args.projectIds,
-    aiProviderId: args.aiProviderId,
-    model: args.model,
-  });
   const subject = await resolveGenerationSubject({
     agentId: args.agentId,
     projectIds: args.projectIds,
   });
-  const breach = subject && (await checkGenerationQuota({ subject }));
+  if (!subject) throw notFound({ noun: 'Agent', id: args.agentId });
+  const resolved = await resolveCompletionModel({
+    agentId: args.agentId,
+    subject,
+    projectIds: args.projectIds,
+    aiProviderId: args.aiProviderId,
+    model: args.model,
+  });
+  const breach = await checkGenerationQuota({ subject });
   if (breach) throw quotaBreachError(breach);
 
   log(

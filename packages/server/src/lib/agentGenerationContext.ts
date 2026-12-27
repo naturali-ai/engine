@@ -2,13 +2,13 @@ import type { LanguageModel, Tool } from 'ai';
 import createDebug from 'debug';
 import type { AuthUser } from 'src/Context';
 
-import { DomainError, notFound } from '../errors';
+import { notFound } from '../errors';
 import { type AgentAuthority, resolveAgentAuthority } from './agentAuthority';
 import { generationIdOf } from './agentGenerationArgs';
 import { resolveAgentForGeneration } from './agentGenerationRecovery';
 import { ownerProjectId, type TypedAgent } from './agentGenerationTypes';
 import { agentOwnKnowledge } from './agentKnowledge';
-import { assertModelOverride, resolveAgentModel } from './agentModelResolution';
+import { resolveGenerationModel } from './agentModelResolution';
 import { assertSurfaceOffersNamedTools } from './agentNamedTools';
 import {
   resolveServedAgentVersion,
@@ -22,6 +22,7 @@ import {
   type AttachedSource,
   labelAttachedFiles,
 } from './attachedFileCitations';
+import type { CallSubject } from './callSubject';
 import { resolveCitationsEnabled } from './citations';
 import { conversationPersona } from './conversationHistory';
 import {
@@ -40,8 +41,6 @@ import {
   readGenerationProvenance,
   trackGenerationProvenance,
 } from './generationProvenance';
-import { readInputModalities } from './inputModalities';
-import { assertModelAcceptsInput } from './inputModalityGate';
 import {
   type GenerationClock,
   resolveGenerationClock,
@@ -131,43 +130,6 @@ export type GenerationContext = {
   clock: GenerationClock;
   /** Whether the unavailable-tools note may ask to connect an account. */
   connectionNotice: boolean;
-};
-
-/**
- * A fresh generation cannot proceed without a model, so this path turns
- * {@link resolveAgentModel}'s reported failure into the `AI_PROVIDER_NOT_FOUND`
- * the API answers with. (The resumed path reports it as an unrecoverable
- * pending generation instead — the one thing the two chains never shared.)
- */
-export const resolveGenerationModel = async (args: {
-  agentId: string;
-  typedAgent: TypedAgent;
-  /** The turn's input, refused here when the model declares it cannot read it. */
-  messages: Array<{ role: string; content: unknown }>;
-  /** The request's `model`, already applied to `typedAgent`. */
-  modelOverride: string | undefined;
-}): Promise<{ model: LanguageModel }> => {
-  await assertModelOverride({
-    typedAgent: args.typedAgent,
-    model: args.modelOverride,
-  });
-  const resolution = await resolveAgentModel(args.typedAgent);
-
-  /* istanbul ignore next -- see the failure docs on resolveAgentModel */
-  if (resolution.failure) {
-    throw new DomainError(
-      'AI_PROVIDER_NOT_FOUND',
-      resolution.failure === 'no_binding'
-        ? `Agent '${args.agentId}' has neither an AI provider nor a model route.`
-        : `AI provider for agent '${args.agentId}' could not be resolved.`
-    );
-  }
-
-  assertModelAcceptsInput({
-    model: resolution.model,
-    required: readInputModalities(args.messages),
-  });
-  return { model: resolution.model };
 };
 
 const turnCites = (args: {
@@ -269,6 +231,8 @@ const resolvePinnedToolContext = async (args: {
 };
 
 export type BuildGenerationContextArgs = {
+  /** Who the turn is, as it was admitted; null when its agent did not resolve. */
+  subject: CallSubject | null;
   /** Minted here when omitted. */
   generationId?: string;
   agentId: string;
@@ -413,7 +377,9 @@ const resolveTurnInput = async (
     provenance: GenerationProvenance;
   }
 ) => {
-  const { typedAgent, toolContext } = args;
+  const { typedAgent, toolContext, subject } = args;
+  // The subject resolves wherever the turn's agent does.
+  if (!subject) throw notFound({ noun: 'Agent', id: args.agentId });
   const agentAuthority = await resolveServedAuthority(args);
 
   const callerMessages = await resolveGenerationInputMessages({
@@ -431,7 +397,14 @@ const resolveTurnInput = async (
   const resolvedMessages = args.conversation
     ? [conversationPersona(typedAgent.name), ...callerMessages]
     : callerMessages;
-  return { agentAuthority, resolvedMessages };
+  const { model } = await resolveGenerationModel({
+    agentId: args.agentId,
+    typedAgent,
+    messages: resolvedMessages,
+    modelOverride: args.model,
+    subject,
+  });
+  return { agentAuthority, resolvedMessages, model };
 };
 
 export const buildGenerationContext = async (
@@ -443,20 +416,13 @@ export const buildGenerationContext = async (
 
   const provenance = await turnProvenance(args);
 
-  const { agentAuthority, resolvedMessages } = await resolveTurnInput({
+  const { agentAuthority, resolvedMessages, model } = await resolveTurnInput({
     ...args,
     typedAgent,
     agentVersion,
     toolContext,
     provenance,
   });
-  const { model } = await resolveGenerationModel({
-    agentId: args.agentId,
-    typedAgent,
-    messages: resolvedMessages,
-    modelOverride: args.model,
-  });
-
   // Generated up front (before tool resolution) so the approval gate can freeze
   // it onto any item it files — a tool-call approval's continuation is linked
   // back to this generation via `initiator_generation_id` — and so the knowledge

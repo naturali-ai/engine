@@ -2,6 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import { projectSubject } from './callSubject';
 import { systemPath } from './filePaths';
 import { deleteFile, upsertFileByPath } from './files';
 import { loggableError } from './loggableError';
@@ -96,7 +97,10 @@ const renderFile = async (args: {
 
   const fileBuffer = Buffer.from(file.dataBase64, 'base64');
   await assertStorageQuota({
-    projectId: exportCase.projectId,
+    subject: projectSubject({
+      projectId: exportCase.projectId,
+      apiKeyPublicId: null,
+    }),
     organizationCap: 'refuses',
     addedBytes: fileBuffer.length,
   });

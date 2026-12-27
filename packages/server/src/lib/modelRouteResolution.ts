@@ -4,6 +4,7 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { DomainError } from '../errors';
 import { resolveAiProviderSecret } from './aiProviders';
+import type { CallSubject } from './callSubject';
 import { buildPricedModels } from './modelPricingGate';
 import { createRoutedModel, type RoutedTarget } from './modelRouteExecutor';
 import {
@@ -113,8 +114,8 @@ export const buildRoutedModel = async (args: {
   route: ModelRouteConfig;
   /** The project consuming the route, which owns every target it may name. */
   projectId: number;
-  /** The project the call's spend is metered against (`buildPricedModels`). */
-  spendProjectId: number;
+  /** Who the call is; its spend is metered against its project. */
+  subject: CallSubject;
 }): Promise<LanguageModel> => {
   const resolvedTargets = await Promise.all(
     args.route.targets.map((target) => {
@@ -126,7 +127,7 @@ export const buildRoutedModel = async (args: {
     })
   );
   const models = await buildPricedModels({
-    spendProjectId: args.spendProjectId,
+    subject: args.subject,
     bindings: args.route.targets.map((target, index) => {
       return { aiProvider: resolvedTargets[index], model: target.model };
     }),

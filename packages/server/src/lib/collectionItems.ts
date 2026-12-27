@@ -4,6 +4,7 @@ import createDebug from 'debug';
 import { db } from '../db';
 import type { DomainError } from '../errors';
 import { notFound } from '../errors';
+import { projectSubject } from './callSubject';
 import { assertItemData, mergePatch, readItemKey } from './collectionItemData';
 import type { CollectionRow } from './collections';
 import { paginatedList } from './pagination';
@@ -121,7 +122,10 @@ const assertDataStorage = async (args: {
   data: Record<string, unknown>;
 }): Promise<void> => {
   await assertStorageQuota({
-    projectId: args.collection.projectId,
+    subject: projectSubject({
+      projectId: args.collection.projectId,
+      apiKeyPublicId: null,
+    }),
     organizationCap: 'refuses',
     addedBytes: jsonBytes(args.data),
   });

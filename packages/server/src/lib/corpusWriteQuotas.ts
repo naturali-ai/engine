@@ -12,7 +12,7 @@ export const assertCorpusWriteQuotas = async (args: {
   addedBytes: number;
 }): Promise<void> => {
   await assertStorageQuota({
-    projectId: args.subject.projectId,
+    subject: args.subject,
     addedBytes: args.addedBytes,
     organizationCap: 'refuses',
   });

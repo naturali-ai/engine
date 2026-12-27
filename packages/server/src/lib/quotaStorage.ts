@@ -27,6 +27,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import type { CallSubject } from './callSubject';
 import { loggableError } from './loggableError';
 import { type QuotaBreach, quotaBreachError } from './quotaBreach';
 import { fireQuotaExceeded } from './quotaEvents';
@@ -209,13 +210,17 @@ const evaluateStorageQuotas = async (args: {
  * is re-thrown rather than swallowed.
  */
 export const assertStorageQuota = async (args: {
-  projectId: number;
+  subject: CallSubject;
   addedBytes: number;
   organizationCap: OrganizationCap;
 }): Promise<void> => {
   let breach: QuotaBreach | null;
   try {
-    breach = await evaluateStorageQuotas(args);
+    breach = await evaluateStorageQuotas({
+      projectId: args.subject.projectId,
+      addedBytes: args.addedBytes,
+      organizationCap: args.organizationCap,
+    });
   } catch (error) {
     if (error instanceof DomainError) throw error;
     log('assertStorageQuota: failing open %O', loggableError(error));

@@ -5,6 +5,7 @@ import { makeResourceAccessor } from 'src/lib/resourceAccessor';
 
 import { DomainError } from '../errors';
 import { servedActsFor } from './actsFor';
+import { projectSubject } from './callSubject';
 import { type EventFilterArgs, storedEventFilter } from './eventMatching';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
 import { writeWithinRecordQuotas } from './quotaRecordCount';
@@ -334,11 +335,12 @@ export const createTrigger = async (args: CreateTriggerArgs) => {
     secretRefs: 'resolved',
     isAllowed: args.writer.isAllowed,
   });
-  await assertNameAvailable({ projectId: args.projectId, name: args.name });
+  const { projectId } = args;
+  await assertNameAvailable({ projectId, name: args.name });
 
   const trigger = await writeWithinRecordQuotas({
     metric: 'triggers',
-    projectId: args.projectId,
+    subject: projectSubject({ projectId, apiKeyPublicId: null }),
     adds: async () => {
       return true;
     },

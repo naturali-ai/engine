@@ -20,6 +20,7 @@ import { resolveAgentModel } from './agentModelResolution';
 import { withTurnOverrides } from './agentServedVersion';
 import { resolveAgentToolSurface } from './agentToolSurface';
 import { withUnavailableToolsNote } from './agentToolUnavailable';
+import { type CallSubject, subjectOfRows } from './callSubject';
 import {
   getGenerationPendingState,
   notAwaitingToolOutputs,
@@ -285,6 +286,7 @@ const buildPendingFromState = async (args: {
   projectIds?: number[];
   authority: WorkAuthority | null;
   typedAgent: TypedAgent;
+  subject: CallSubject;
   agentAuthority: AgentAuthority;
   traceId: string;
   pendingState: PendingStateDb;
@@ -294,7 +296,10 @@ const buildPendingFromState = async (args: {
   // A route-only agent has no pinned provider, so the resumption path must
   // resolve the route too — otherwise this least-traveled consumer is the one
   // place routing silently breaks.
-  const resolution = await resolveAgentModel(args.typedAgent);
+  const resolution = await resolveAgentModel({
+    typedAgent: args.typedAgent,
+    subject: args.subject,
+  });
   if (resolution.failure) return undefined;
 
   const provenance = createGenerationProvenance({
@@ -407,6 +412,11 @@ export const recoverPendingFromDb = async (args: {
     projectIds: args.projectIds,
     authority: args.authority,
     typedAgent,
+    subject: await subjectOfRows({
+      projectId: gen.projectId,
+      agentId: gen.agentId,
+      actorId: gen.startedByActorId,
+    }),
     agentAuthority: await resolveAgentAuthority({
       agentId: args.agentId,
       runAs: typedAgent.runAs,

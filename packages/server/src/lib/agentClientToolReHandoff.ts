@@ -7,6 +7,7 @@ import createDebug from 'debug';
 import { actingAgentOf } from './agentAuthority';
 import { buildGenerationContext } from './agentGenerationContext';
 import { savePendingGeneration } from './agentGenerationHelpers';
+import { resolveGenerationSubject } from './callSubject';
 import type { HeldApproval } from './decisionApprovals';
 import { resolveChainLineage } from './generationChain';
 import { provenanceForNewRow } from './generationProvenance';
@@ -148,6 +149,11 @@ export const emitClientToolReHandoff = async (args: {
   // Rebuild the agent's model + tool surface so the loop can continue once the
   // client returns the result. Session provenance rides along via toolContext.
   const ctx = await buildGenerationContext({
+    subject: await resolveGenerationSubject({
+      agentId,
+      projectIds: [args.projectInternalId],
+      sessionId: args.item.sessionId ?? undefined,
+    }),
     agentId,
     projectIds: [args.projectInternalId],
     messages: [{ role: 'user', content: note }],

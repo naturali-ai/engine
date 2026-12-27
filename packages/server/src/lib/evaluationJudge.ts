@@ -183,17 +183,15 @@ export const runJudgeCompletion = async (args: {
   /** The run's pin for this judge, else its own config (`judgeBindingOf`). */
   binding: JudgeBinding;
 }): Promise<JudgeVerdict> => {
-  const { model, modelName, attribution } = await resolveProjectScopedModel({
+  const subject = projectSubject({
     projectId: args.projectId,
+    apiKeyPublicId: null,
+  });
+  const { model, modelName, attribution } = await resolveProjectScopedModel({
+    subject,
     ...args.binding,
   });
-  await assertProjectSpendWithinQuota({
-    subject: projectSubject({
-      projectId: args.projectId,
-      apiKeyPublicId: null,
-    }),
-    spend: 'model',
-  });
+  await assertProjectSpendWithinQuota({ subject, spend: 'model' });
 
   const prompt = renderJudgePrompt({
     prompt: String(args.scorer.prompt),

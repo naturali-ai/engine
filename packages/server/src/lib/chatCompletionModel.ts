@@ -2,6 +2,7 @@ import type { LanguageModel, LanguageModelUsage } from 'ai';
 import { db } from 'src/db';
 import { resolveAiProviderSecret } from 'src/lib/aiProviders';
 
+import { projectSubject } from './callSubject';
 import { buildPricedModel } from './modelPricingGate';
 import {
   buildRoutedModel,
@@ -49,7 +50,10 @@ export const buildResolvedChatModel = async (args: {
     model: await buildPricedModel({
       // The project the completion is made from: the chat's, or the
       // provider's own for a stateless call.
-      spendProjectId: resolved.grantee ?? resolved.projectId,
+      subject: projectSubject({
+        projectId: resolved.grantee ?? resolved.projectId,
+        apiKeyPublicId: null,
+      }),
       aiProvider: resolved,
       model: args.modelName,
     }),
@@ -77,7 +81,10 @@ export const buildRoutedChatModel = async (args: {
     model: await buildRoutedModel({
       route: args.route,
       projectId: args.projectId,
-      spendProjectId: args.projectId,
+      subject: projectSubject({
+        projectId: args.projectId,
+        apiKeyPublicId: null,
+      }),
     }),
     modelName: args.route.id,
     projectId: args.projectId,

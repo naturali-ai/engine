@@ -41,6 +41,10 @@ const SUBJECT_READERS = {
   'lib/spendBindingCharges.ts': ['assertSpendPayable', 'chargeUsageEvent'],
   'lib/corpusWriteQuotas.ts': ['assertCorpusWriteQuotas'],
   'lib/usageEventWrite.ts': ['insertUsageEvent'],
+  'lib/quotaStorage.ts': ['assertStorageQuota'],
+  'lib/quotaRecordCount.ts': ['writeWithinRecordQuotas'],
+  'lib/quotaProviderSpend.ts': ['assertProviderSpendWithinQuota'],
+  'lib/modelPricingGate.ts': ['buildPricedModels', 'buildPricedModel'],
 };
 
 const READER_NAMES = Object.values(SUBJECT_READERS).flat();
@@ -51,10 +55,12 @@ const ACTOR_RESOLUTION =
 
 const CALLS_A_READER = new RegExp(`\\b(?:${READER_NAMES.join('|')})\\(`);
 
-/** The parameter list of `export const <name> = async (args: { … })`. */
+/** The parameter list of `export const <name> = async [<T>](args: { … })`. */
 const parametersOf = (file, name) => {
   const source = code(file);
-  const start = source.indexOf(`export const ${name} = async (`);
+  const start = source.search(
+    new RegExp(`export const ${name} = async (?:<\\w+>)?\\(`)
+  );
   assert.notEqual(start, -1, `${file} exports async ${name}`);
   const end = source.indexOf('=>', start);
   return source.slice(start, end);
@@ -92,6 +98,10 @@ describe('call subject chokepoint', () => {
       return CALLS_A_READER.test(source) && ACTOR_RESOLUTION.test(source);
     });
     assert.deepEqual(offenders, []);
+  });
+
+  test("the model build checks spend against its caller's subject", () => {
+    assert.doesNotMatch(code('lib/modelPricingGate.ts'), /\bprojectSubject\(/);
   });
 
   test('the checks and charges import no actor resolution', () => {
