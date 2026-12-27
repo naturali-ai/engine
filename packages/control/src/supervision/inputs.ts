@@ -6,7 +6,7 @@ import { own } from '../kind/machine';
 import { hasRole, type Holder, holdersOf } from '../kind/roles';
 import type { Kind, KindInput, PrincipalKind } from '../kind/types';
 import { addSeconds } from '../time';
-import { attempt, DataFailure } from './failure';
+import { attempt, DataFailure, orNone } from './failure';
 import type { Observation, Seen, Supervision, SupervisionEvent } from './types';
 
 /** What the host asks for one input: the last reading of each stream. */
@@ -50,9 +50,31 @@ type Asking = { kind: Kind; supervision: Supervision; event: SupervisionEvent };
 
 const MAX_STREAMS = 64;
 
-const asText = (value: JsonValue): string => {
-  if (typeof value === 'string' && value !== '') return value;
-  throw new DataFailure({ reason: 'evaluation_failed' });
+const textOf = (expression: JsonValue, scope: JsonObject): string => {
+  return attempt({
+    rule_id: null,
+    run: () => {
+      const value = evaluate({ expression, scope });
+      if (typeof value === 'string' && value !== '') return value;
+      throw new DataFailure({ reason: 'evaluation_failed' });
+    },
+  });
+};
+
+/** The readings that wake a supervision of this config, and who asks for each. */
+export const watchedReadings = (args: {
+  kind: Kind;
+  config: JsonObject;
+}): { at: string; subject: string; name: string }[] => {
+  const { kind, config } = args;
+  return kind.inputs.flatMap(({ observation }, index) => {
+    const { name, subject: expression } = observation;
+    const subject = orNone(() => {
+      return textOf(expression, { config });
+    });
+    const at = `/inputs/${index}/observation/subject`;
+    return subject === null ? [] : [{ at, subject, name }];
+  });
 };
 
 const sinceOf = (
@@ -86,19 +108,11 @@ const queryOf = (args: Asking & { input: KindInput }): InputQuery | null => {
     generation: supervision.generation + 1,
     event: { type, input: sent, principal },
   };
-  const text = (expression: JsonValue) => {
-    return attempt({
-      rule_id: null,
-      run: () => {
-        return asText(evaluate({ expression, scope }));
-      },
-    });
-  };
   const { subject, name, revision } = input.observation;
   return {
-    subject: text(subject),
+    subject: textOf(subject, scope),
     name,
-    revision: revision === undefined ? null : text(revision),
+    revision: revision === undefined ? null : textOf(revision, scope),
     observers: holdersOf(config, input.observer),
     principal_kind: kind.roles[input.observer].principal_kind ?? [],
     since,
@@ -116,14 +130,11 @@ export const inputQueries = (args: Asking): Record<string, InputQuery> => {
   if (args.event.type === CLOSE) return {};
   return Object.fromEntries(
     args.kind.inputs.flatMap((input) => {
-      try {
-        const query = queryOf({ ...args, input });
-        return query ? [[input.name, query]] : [];
-      } catch (error) {
-        // The step finds the same failure, and records it.
-        if (!(error instanceof DataFailure)) throw error;
-        return [];
-      }
+      // The step finds the same failure, and records it.
+      const query = orNone(() => {
+        return queryOf({ ...args, input });
+      });
+      return query ? [[input.name, query]] : [];
     })
   );
 };

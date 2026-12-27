@@ -8,6 +8,9 @@ const NAME = '^[A-Za-z][A-Za-z0-9_-]{0,63}$';
 
 const ANY = {};
 
+/** Of 64 streams each, so that a record that names them all can be written. */
+const MAX_INPUTS = 16;
+
 /** What a database integer holds. */
 const MAX_VERSION = 2 ** 31 - 1;
 
@@ -64,15 +67,9 @@ const ROW = { id: ID, when: ANY, ...OUTCOME };
  */
 const SCHEMA_KEYWORDS: JsonObject = {
   type: {
-    anyOf: [
-      TYPE,
-      {
-        type: 'array',
-        minItems: 1,
-        uniqueItems: true,
-        items: TYPE,
-      },
-    ],
+    if: { type: 'array' },
+    then: { minItems: 1, uniqueItems: true, items: TYPE },
+    else: TYPE,
   },
   title: TEXT,
   description: TEXT,
@@ -179,7 +176,7 @@ const INPUT = record({
 const HANDLER = record({
   required: ['rows'],
   properties: {
-    needs: { ...listOf({ of: NAMED, max: 32 }), uniqueItems: true },
+    needs: { ...listOf({ of: NAMED, max: MAX_INPUTS }), uniqueItems: true },
     on_missing: record({
       required: ['status', 'reason'],
       properties: OUTCOME,
@@ -251,7 +248,7 @@ const KIND: JsonObject = {
       events: mapOf({ of: EVENT, max: 64 }),
       statuses: mapOf({ of: MEANING, max: 64 }),
       reasons: mapOf({ of: TEXT, max: 1024 }),
-      inputs: listOf({ of: INPUT, max: 32 }),
+      inputs: listOf({ of: INPUT, max: MAX_INPUTS }),
       memory: record({
         required: ['schema', 'initial', 'max_bytes'],
         properties: {

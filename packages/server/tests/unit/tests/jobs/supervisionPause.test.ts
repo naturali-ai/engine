@@ -422,22 +422,27 @@ describe('what holds the actions of a project', () => {
     expect(await pendingOf(acted)).toBeNull();
   });
 
-  test('a stop made while a decision reads what holds ends its action', async () => {
+  test('what holds is read only once no other can precede it', async () => {
     const { id, subject } = await restock(ENOUGH);
     await level(subject, LOW);
-    let stopping: ReturnType<typeof stop> | undefined;
-    const reading = jest.spyOn(db.ActionStop, 'findOne');
-    reading.mockImplementationOnce(async () => {
-      stopping = stop();
-      await activeStop();
-      return null;
+    const query = db.sequelize.query.bind(db.sequelize);
+    const reading = jest.spyOn(db.sequelize, 'query');
+    const locks: unknown[] = [];
+    reading.mockImplementation(async (...args: unknown[]) => {
+      if (String(args[0]).includes('AS held_by')) {
+        const [rows] = await query(
+          `SELECT mode FROM pg_locks WHERE locktype = 'advisory' AND granted
+              AND classid = ${0x50a7_c012} AND pid = pg_backend_pid()`,
+          args[1] as object
+        );
+        locks.push(...rows);
+      }
+      return Reflect.apply(query, null, args);
     });
-    const decided = await wake(id).finally(() => {
+    await wake(id).finally(() => {
       reading.mockRestore();
     });
-    expect(decided?.record.record.decision.status).toBe('ACT');
-    await release(await stopping!);
-    expect(await pendingOf(id)).toBeNull();
+    expect(locks).toEqual([{ mode: 'ShareLock' }]);
   });
 
   test('a stop does not wait for a pause that cannot be written', async () => {

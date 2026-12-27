@@ -1,6 +1,6 @@
-import { genesis } from 'src/digest';
 import {
   commit,
+  digest,
   eventProblems,
   type JsonObject,
   type JsonValue,
@@ -779,7 +779,7 @@ describe('the record', () => {
   test('follows the genesis, then the record before it', () => {
     const supervision = opened();
     expect(supervision.head).toBe(
-      genesis({
+      digest({
         supervision_id: supervision.supervision_id,
         kind_digest: supervision.kind_digest,
         evaluator: 'control/3',

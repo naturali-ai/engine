@@ -1,4 +1,4 @@
-import { commit, digest, genesis, requireSalt } from '../digest';
+import { commit, digest, requireSalt } from '../digest';
 import {
   isJsonObject,
   isText,
@@ -76,7 +76,8 @@ export const openSupervision = (args: {
     config,
     config_commitment,
     generation: 0,
-    head: genesis({
+    // The genesis, which the first record follows.
+    head: digest({
       supervision_id,
       kind_digest,
       evaluator: kind.evaluator,

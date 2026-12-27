@@ -1,9 +1,5 @@
-import {
-  authorize,
-  evaluate,
-  type Observation,
-  type StepResult,
-} from 'src/index';
+import { evaluate } from 'src/expr/evaluate';
+import { authorize, type Observation, type StepResult } from 'src/index';
 import type { SupervisionEvent } from 'src/supervision/types';
 
 import {

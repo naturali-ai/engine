@@ -64,7 +64,7 @@ const areApart = (one: Role, other: Role): boolean => {
 /**
  * The roles that one identity has, of those that must be of different ones: who
  * observes neither acts, does nor arranges, and who arranges neither does nor
- * proposes unattended. A kind that does nothing may join them.
+ * proposes unattended. A kind with no executor may join them.
  */
 export const overlappingRoles = (args: {
   kind: Kind;

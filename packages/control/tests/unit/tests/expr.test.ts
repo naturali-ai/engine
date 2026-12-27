@@ -2,12 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { checkExpression, type PathShape } from 'src/expr/check';
+import { ExpressionError } from 'src/expr/error';
+import { evaluate } from 'src/expr/evaluate';
 import { OPERATORS } from 'src/expr/operators';
 import {
   canonicalJson,
   CanonicalJsonError,
-  evaluate,
-  ExpressionError,
   type JsonObject,
   type JsonValue,
   MAX_LIST_ITEMS,

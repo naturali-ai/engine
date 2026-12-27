@@ -38,3 +38,13 @@ export const attempt = <T>(args: {
     throw new DataFailure({ rule_id, reason: 'evaluation_failed' });
   }
 };
+
+/** What the data gives, or `null` where it gives nothing. */
+export const orNone = <T>(run: () => T): T | null => {
+  try {
+    return attempt({ rule_id: null, run });
+  } catch (error) {
+    if (!(error instanceof DataFailure)) throw error;
+    return null;
+  }
+};

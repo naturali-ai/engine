@@ -1,4 +1,8 @@
-import type { SyntaxRefusal } from './syntax';
+/** Why something is not an expression, whatever the values are. */
+export type SyntaxRefusal = {
+  code: 'bad_arity' | 'bad_literal' | 'unknown_operator';
+  message: string;
+};
 
 type ExpressionErrorReason =
   | SyntaxRefusal['code']

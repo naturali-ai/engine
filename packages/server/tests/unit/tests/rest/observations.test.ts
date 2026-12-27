@@ -877,10 +877,29 @@ describe('Observations', () => {
       expect(await idsOf({ to: old.recorded_at })).toEqual([old.id]);
     });
 
-    test('400 for a bound that is no time', async () => {
-      const res = await list({ from: 'yesterday' });
+    test.each([
+      'yesterday',
+      '1',
+      '2026-02-30',
+      '2026-02-30T00:00:00Z',
+      '2026-03-0005:22:44Z',
+      '0000-01-01T00:00:00Z',
+      '-000001-01-01T00:00:00Z',
+      '0001-01-01T00:00:00+01:00',
+      '9999-12-31T23:59:59-01:00',
+    ])('400 for %s, a bound that is no time', async (from) => {
+      const res = await list({ from });
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('VALIDATION_FAILED');
+    });
+
+    test.each([
+      '2024-02-29',
+      '0001-01-01T00:00:00Z',
+      '2026-01-01T00:30:00+01:00',
+      '9999-12-31T23:59:59.999Z',
+    ])('200 for %s, a bound that is a time', async (from) => {
+      expect((await list({ from })).status).toBe(200);
     });
 
     test('401 without a token, 403 for a project out of reach', async () => {

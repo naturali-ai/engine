@@ -3,6 +3,23 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.216.0](https://github.com/naturali-ai/engine/compare/v0.215.0...v0.216.0) (2026-12-27)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** a fork, or any conversation naming another's turn, loses that message when the turn's conversation, session or actor is deleted; DELETE /documents/{document_id} answers 409 DOCUMENT_HAS_MESSAGES for a non-turn document a message names; deleting a conversation keeps such a document.
+
+### Features
+
+* **control:** publish what an audit answers to a changed or erased history ([#2908](https://github.com/naturali-ai/engine/issues/2908)) ([c460dc3](https://github.com/naturali-ai/engine/commit/c460dc3c3b73cdb80e12146581ef6a300b6bb9d8))
+
+### Bug Fixes
+
+* **server:** a turn document goes with its conversation; another named document is refused with 409 ([#2903](https://github.com/naturali-ai/engine/issues/2903)) ([9f3d9a9](https://github.com/naturali-ai/engine/commit/9f3d9a9a5780364a22b7703f24b7c5a61601c197))
+* **server:** iam/check carries the action keys an item's name gives ([#2906](https://github.com/naturali-ai/engine/issues/2906)) ([6b3d314](https://github.com/naturali-ai/engine/commit/6b3d314c807de27c01f306acbb7a2a42147cde93))
+* **server:** name the input whose subject is too long, and test what no test saw ([#2910](https://github.com/naturali-ai/engine/issues/2910)) ([7982593](https://github.com/naturali-ai/engine/commit/7982593f983693ff4adb0146821d32f73268035f))
+* **server:** refuse a date filter that is no date ([#2913](https://github.com/naturali-ai/engine/issues/2913)) ([b1f55e5](https://github.com/naturali-ai/engine/commit/b1f55e524631f6adc9649629f954fa2d67dc65e6))
+
 ## [0.215.0](https://github.com/naturali-ai/engine/compare/v0.214.0...v0.215.0) (2026-12-27)
 
 ### Features

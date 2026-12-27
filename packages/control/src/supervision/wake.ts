@@ -5,7 +5,7 @@ import { clockActions, clockOf, clockReads } from '../kind/clock';
 import type { Kind } from '../kind/types';
 import { addSeconds, isCanonicalTime } from '../time';
 import { type Decision, dueAt } from './decide';
-import { attempt, DataFailure, FAILED } from './failure';
+import { FAILED, orNone } from './failure';
 import { earliest, type ResolvedInput } from './inputs';
 import type { Supervision } from './types';
 
@@ -14,18 +14,10 @@ import type { Supervision } from './types';
  * supervision.
  */
 const timeOf = (expression: JsonValue, scope: JsonObject): string | null => {
-  try {
-    const value = attempt({
-      rule_id: null,
-      run: () => {
-        return evaluate({ expression, scope });
-      },
-    });
-    return isCanonicalTime(value) ? value : null;
-  } catch (error) {
-    if (!(error instanceof DataFailure)) throw error;
-    return null;
-  }
+  const value = orNone(() => {
+    return evaluate({ expression, scope });
+  });
+  return isCanonicalTime(value) ? value : null;
 };
 
 /**

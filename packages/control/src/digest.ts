@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 
 import { canonicalJson, type JsonValue } from './json';
-import type { Committed } from './supervision/types';
 
 const SALT_BYTES = 16;
 
@@ -30,16 +29,4 @@ export const commit = (args: {
     .update(args.salt)
     .update(canonicalJson(args.value));
   return `sha256s:${hash.digest('hex')}`;
-};
-
-/** What the first record of a supervision follows. */
-export const genesis = (header: {
-  supervision_id: string;
-  kind_digest: string;
-  evaluator: string;
-  config_commitment: string;
-  creator: Committed;
-  created_at: string;
-}): string => {
-  return digest(header);
 };

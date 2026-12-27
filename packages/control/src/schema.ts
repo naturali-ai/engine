@@ -13,6 +13,7 @@ const createAjv = (): Ajv2020 => {
     ownProperties: true,
     strict: false,
     validateSchema: false,
+    verbose: true,
   });
 };
 
@@ -22,16 +23,22 @@ export const pointerStep = (name: string): string => {
   return `/${name.replaceAll('~', '~0').replaceAll('/', '~1')}`;
 };
 
+/** Of these, ajv does not say what it asks for. */
+const RESTATED = ['const', 'contains', 'enum', 'not'];
+
+const messageOf = ({ keyword, schema, message }: ErrorObject): string => {
+  if (keyword === 'false schema') return 'must not be here';
+  const said = message ?? keyword;
+  if (!RESTATED.includes(keyword)) return said;
+  return `${said}: ${JSON.stringify(schema)}`;
+};
+
 /** Points at the key itself where ajv points at the object that holds it. */
 const readError = (error: ErrorObject): Mismatch => {
   const { additionalProperty, missingProperty, propertyName } = error.params;
   const name: unknown = additionalProperty ?? missingProperty ?? propertyName;
   const step = typeof name === 'string' ? pointerStep(name) : '';
-  const message =
-    error.keyword === 'const'
-      ? `must be ${JSON.stringify(error.params.allowedValue)}`
-      : (error.message ?? error.keyword);
-  return { at: `${error.instancePath}${step}`, message };
+  return { at: `${error.instancePath}${step}`, message: messageOf(error) };
 };
 
 /** Compiling takes far longer than checking, and a published kind never changes. */
@@ -55,11 +62,11 @@ export const compileSchema = <T = unknown>(schema: JsonObject) => {
     value: unknown
   ): { value: T; mismatches: [] } | { value: null; mismatches: Mismatch[] } => {
     if (validate(value)) return { value, mismatches: [] };
-    const errors = (validate.errors ?? []).filter((error) => {
-      // Each repeats the error of the branch or of the name it applies.
-      return error.keyword !== 'if' && error.propertyName === undefined;
+    // The last tells the whole mistake, but for an `if`, which repeats it.
+    const errors = (validate.errors ?? []).filter(({ keyword }) => {
+      return keyword !== 'if';
     });
-    return { value: null, mismatches: errors.map(readError) };
+    return { value: null, mismatches: errors.slice(-1).map(readError) };
   };
 };
 
