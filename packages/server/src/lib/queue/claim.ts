@@ -18,7 +18,7 @@ export const INTERRUPTED: StoredError = {
 };
 
 type CandidateRow = {
-  id: number;
+  id: string;
   available_at: Date;
   cap_key: number | null;
   cap_limit: number | null;
@@ -158,7 +158,7 @@ const withinCap = async (
 
 const toItem = (row: InstanceType<typeof db.QueueItem>): QueueItem => {
   return {
-    id: row.id as number,
+    id: row.id,
     publicId: row.publicId,
     group: row.groupKey,
     thread: row.thread,
@@ -183,7 +183,7 @@ const failuresAfterInterruption = (queue: Queue): string => {
 };
 
 const markClaimed = async (
-  args: ClaimContext & { ids: number[] }
+  args: ClaimContext & { ids: string[] }
 ): Promise<QueueItem[]> => {
   const { now, queue, transaction } = args;
   const interrupted = (value: string, otherwise: string) => {
@@ -209,7 +209,7 @@ const markClaimed = async (
   );
   const byId = new Map(
     rows.map((row) => {
-      return [row.id as number, toItem(row)];
+      return [row.id, toItem(row)];
     })
   );
   return args.ids.flatMap((id) => {

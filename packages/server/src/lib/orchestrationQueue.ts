@@ -70,7 +70,7 @@ export const enqueueRunTask = async (args: {
   orchestrationRunId: number;
   kind: RunTaskKind;
   availableAt?: Date;
-}): Promise<{ id: number | null }> => {
+}): Promise<{ id: string | null }> => {
   log(
     'enqueueRunTask: orchestrationRunId=%d kind=%s',
     args.orchestrationRunId,

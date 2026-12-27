@@ -1372,7 +1372,7 @@ describe('Projects', () => {
         exceptionId: exception.get('id') as number,
         guardrailEvaluationId: guardrailEvaluation.get('id') as number,
         orchestrationRunId: orchestrationRun.get('id') as number,
-        runTaskId: runTask.id as number,
+        runTaskId: runTask.id as string,
       };
     };
 

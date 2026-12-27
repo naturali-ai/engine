@@ -12,7 +12,7 @@ import type { ClaimedTask, OrchestrationQueueDriver } from './types';
 const toClaimedTask = (task: RunTask): ClaimedTask => {
   return {
     id: task.publicId,
-    handle: String(task.id),
+    handle: task.id,
     orchestrationRunId: task.orchestrationRunId,
     kind: task.kind,
     attempts: task.attempts,
@@ -21,7 +21,7 @@ const toClaimedTask = (task: RunTask): ClaimedTask => {
 
 /** The claim a delivery settles by: its row, fenced by its delivery count. */
 const claimOf = (task: ClaimedTask) => {
-  return { id: Number(task.handle), attempts: task.attempts };
+  return { id: task.handle, attempts: task.attempts };
 };
 
 /**

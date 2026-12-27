@@ -148,6 +148,7 @@ import { webhookDeliveryLeaseDropped } from './2026-12-24-webhookDeliveryLeaseDr
 import { sealedCredentialColumnsContracted } from './2026-12-25-sealedCredentialColumnsContracted';
 import { supervisionProjectIndexDropped } from './2026-12-25-supervisionProjectIndexDropped';
 import { triggerFiringLeaseDropped } from './2026-12-25-triggerFiringLeaseDropped';
+import { queueItemIdsBigint } from './2026-12-27-queueItemIdsBigint';
 import { supervisionRecordSettlesNullable } from './2026-12-27-supervisionRecordSettlesNullable';
 
 /**
@@ -318,5 +319,6 @@ export const MIGRATIONS: Migration[] = [
   triggerFiringLeaseDropped,
   sealedCredentialColumnsContracted,
   supervisionProjectIndexDropped,
+  queueItemIdsBigint,
   supervisionRecordSettlesNullable,
 ];

@@ -62,7 +62,7 @@ type EnqueueManyArgs = {
 
 const insertItems = async (
   args: EnqueueManyArgs
-): Promise<Array<number | null>> => {
+): Promise<Array<string | null>> => {
   const { queue, items, transaction } = args;
   if (transaction) await lockThreads({ queue, items, transaction });
   const now = new Date();
@@ -82,14 +82,14 @@ const insertItems = async (
     { ignoreDuplicates: true, transaction }
   );
   return rows.map((row) => {
-    return (row.id as number | null) ?? null;
+    return (row.id as string | null) ?? null;
   });
 };
 
 /** A thread's lock needs a transaction: the caller's, or one of its own. */
 const insertCommitted = async (
   args: EnqueueManyArgs
-): Promise<Array<number | null>> => {
+): Promise<Array<string | null>> => {
   log('enqueue: queue=%s items=%d', args.queue.name, args.items.length);
   const threaded = args.items.some((item) => {
     return item.thread !== undefined;
@@ -111,7 +111,7 @@ export const enqueueMany = async (args: EnqueueManyArgs): Promise<void> => {
  */
 export const enqueue = async (
   args: EnqueuedItem & { queue: Queue; transaction?: Transaction }
-): Promise<{ id: number | null }> => {
+): Promise<{ id: string | null }> => {
   const { queue, transaction, ...item } = args;
   const [id] = await insertCommitted({ queue, items: [item], transaction });
   return { id };
