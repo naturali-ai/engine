@@ -49,34 +49,30 @@ let since = { woken: 0, failed: 0, slowest_ms: 0 };
  * One line a minute, on standard output because `debug` is off in production.
  * An alarm on its absence, outside the process, says that nothing wakes.
  */
-const signal = (args: { due: Due[]; now: Date }): void => {
-  const at = args.now.getTime();
+const signal = (args: { first?: Due; now: Date }): void => {
+  const { first, now } = args;
+  const at = now.getTime();
   if (at - signalledAt < SIGNAL_EVERY_MS) return;
   signalledAt = at;
-  const late = args.due.map(({ late_ms }) => {
-    return late_ms;
-  });
   // eslint-disable-next-line no-console
   console.log(
     JSON.stringify({
       event: 'supervision_clock',
       ...since,
       waiting: inFlight.size,
-      most_late_ms: Math.max(0, ...late),
+      due: first?.due ?? 0,
+      most_late_ms: Math.max(0, first?.most_late_ms ?? 0),
     })
   );
   since = { woken: 0, failed: 0, slowest_ms: 0 };
 };
 
-const reportFailed = (row: Due, error: unknown): void => {
+const reportFailed = (what: string, error: unknown): void => {
   since.failed += 1;
   if (since.failed > PRINTED_FAILURES) return;
 
   // eslint-disable-next-line no-console
-  console.error(
-    `supervision ${row.public_id} was not woken:`,
-    loggableError(error)
-  );
+  console.error(`supervision clock, ${what}:`, loggableError(error));
 };
 
 const attempt = async (row: Due) => {
@@ -97,7 +93,17 @@ const wake = async (row: Due): Promise<void> => {
       log('wake: id=%s left: %s', row.public_id, error.code);
       return;
     }
-    reportFailed(row, error);
+    reportFailed(`${row.public_id} was not woken`, error);
+  }
+};
+
+const search = async (limit: number): Promise<Due[]> => {
+  try {
+    await settleStreams();
+    return await findDue({ limit });
+  } catch (error) {
+    reportFailed('the search failed', error);
+    throw error;
   }
 };
 
@@ -109,11 +115,10 @@ export const wakeDueSupervisions = createSweep<Due>({
   batchLimit: BATCH_LIMIT,
   findDue: async ({ now, limit }) => {
     const started = performance.now();
-    await settleStreams();
-    const due = await findDue({ limit });
+    const due = await search(limit);
     const took = Math.round(performance.now() - started);
     since.slowest_ms = Math.max(since.slowest_ms, took);
-    signal({ due, now });
+    signal({ first: due[0], now });
     return due;
   },
   idOf: ({ id }) => {
@@ -124,7 +129,7 @@ export const wakeDueSupervisions = createSweep<Due>({
     try {
       return await claimDue(row);
     } catch (error) {
-      reportFailed(row, error);
+      reportFailed(`${row.public_id} was not claimed`, error);
       return false;
     }
   },
@@ -158,6 +163,12 @@ const scheduler = createScheduler({
 });
 
 /** Called once from `server.ts`. */
-export const startSupervisionClock = scheduler.start;
+export const startSupervisionClock: typeof scheduler.start = (args) => {
+  if (process.env.SUPERVISION_CLOCK_DISABLED === 'true') {
+    // eslint-disable-next-line no-console
+    console.log(JSON.stringify({ event: 'supervision_clock', disabled: true }));
+  }
+  scheduler.start(args);
+};
 
 export const stopSupervisionClock = scheduler.stop;

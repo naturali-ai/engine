@@ -24,12 +24,16 @@ const includes = (args: { withContent: boolean }) => {
 };
 
 /**
- * The last action may still be done: no stop is dated from its decision, when
- * its state was entered, or later. `IS NOT NULL` spares reading the stops for
- * each supervision without an action.
+ * The last action may still be done: the project is not paused, and no stop is
+ * dated from its decision, when its state was entered, or later. `IS NOT NULL`
+ * spares reading the stops for each supervision without an action.
  */
 const IS_PENDING = `("Supervision"."action_until" IS NOT NULL
   AND "Supervision"."action_until" > statement_timestamp()
+  AND NOT EXISTS (
+    SELECT FROM projects paused
+     WHERE paused.id = "Supervision"."project_id"
+       AND paused.paused_at IS NOT NULL)
   AND NOT EXISTS (
     SELECT FROM action_stops stop
      WHERE stop.project_id = "Supervision"."project_id"

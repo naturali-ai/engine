@@ -316,7 +316,14 @@ describe('Observations', () => {
         status: 400,
         code: 'OBSERVATION_FUTURE',
       });
-      await record({ subject, observed_at: ago(-3) });
+    });
+
+    test('a clock a little ahead measures no later than it arrives', async () => {
+      const subject = newSubject();
+      const first = await record({ subject, observed_at: ago(-3) });
+      expect(first.observed_at).toBe(first.recorded_at);
+      const next = await record({ subject, observed_at: ago(0) });
+      expect(next.stream_seq).toBe(2);
     });
 
     test.each([

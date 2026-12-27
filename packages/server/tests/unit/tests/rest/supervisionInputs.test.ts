@@ -10,6 +10,7 @@ import { decodeJwtClaims } from '../../fixtures/jwtClaims';
 import {
   conformanceKind,
   createServiceKey,
+  restockConfig,
   sendAsHost,
 } from '../../fixtures/supervisions';
 import { authenticatedTestClient } from '../../testClient';
@@ -139,20 +140,10 @@ describe('what an input reads', () => {
 
   /** Restocks below 5, by what `meters` say. */
   const restock = async (kind: JsonObject, meters: Named[]) => {
-    const { id, subject } = await supervise(String(kind.key), {
-      subject: unique('store'),
-      min: 5,
-      restock_level: 10,
-      target: 20,
-      lead_time: 3600,
-      max_silence: 600,
-      roles: {
-        meter: meters,
-        buyer: [{ type: 'service', id: 'buyer' }],
-        reviewer: [admin],
-        provisioner: [admin],
-      },
-    });
+    const { id, subject } = await supervise(
+      String(kind.key),
+      restockConfig({ subject: unique('store'), meters, person: admin })
+    );
     const level = (token: string, qty: number, changes: object = {}) => {
       const reading = { subject, name: 'stock.level', value: { qty } };
       return measure(token, { ...reading, ...changes });

@@ -578,7 +578,8 @@ paths:
         orchestration run is paused the way pause-orchestration-run pauses it
         (a running one parks at its next checkpoint), every open task's
         automation is paused, schedule triggers stop firing, and queued eval
-        items wait unclaimed. A generation or node already in flight finishes.
+        items wait unclaimed. A supervision keeps deciding, and none acts. A
+        generation or node already in flight finishes.
         Reads and configuration writes keep working.
 
         Idempotent: pausing a paused project answers it unchanged and keeps the
@@ -750,7 +751,8 @@ paths:
         resume-orchestration-run resumes it, in the background; a task's
         suppressed dispatch runs as the caller), and schedule triggers fire
         again from their next occurrence after now — an occurrence that fell
-        due while paused is not fired late. A run or task an operator paused
+        due while paused is not fired late. The clock decides again what the
+        pause held of a supervision. A run or task an operator paused
         before the project was paused keeps its own pause. Eval runs continue
         from the item they stopped at. Emits `projects.resumed`.
       operationId: resumeProject

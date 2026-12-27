@@ -8,7 +8,7 @@ import type { SupervisionRow } from './supervisions';
 
 /**
  * When a supervision is due: its time came, a stream it watches moved past what
- * the clock saw, or the stop that held it is over. Each is a state of the row,
+ * the clock saw, or what held its actions is over. Each is a state of the row,
  * so it holds until a record of the clock ends it, whoever fails meanwhile.
  */
 
@@ -66,8 +66,10 @@ export type Due = {
   id: number;
   public_id: string;
   project_id: number;
-  /** For how long it has been due. For a stream, since its last record at most. */
-  late_ms: number;
+  /** For how long the one due the longest is, of all and not only of these. */
+  most_late_ms: number;
+  /** How many are due. */
+  due: number;
   /** As the database writes it: a date of ours would lose its microseconds. */
   wake_attempted_at: string | null;
 };
@@ -84,20 +86,23 @@ export const findDue = async (args: { limit: number }): Promise<Due[]> => {
        SELECT id, next_wake_at AS since FROM supervisions
         WHERE closed_at IS NULL AND next_wake_at <= statement_timestamp()
        UNION ALL
-       SELECT supervision.id, stop.last_release
+       SELECT supervision.id,
+              GREATEST(stop.last_release, supervision.last_evaluated_at)
          FROM (
            SELECT DISTINCT project_id FROM supervisions
             WHERE closed_at IS NULL AND held
-         ) project CROSS JOIN LATERAL (
+         ) project JOIN projects
+           ON projects.id = project.project_id AND projects.paused_at IS NULL
+         CROSS JOIN LATERAL (
            SELECT max(released_at) AS last_release,
                   bool_and(released_at IS NOT NULL) AS over
              FROM action_stops WHERE project_id = project.project_id
          ) stop CROSS JOIN LATERAL (
-           SELECT id FROM supervisions
+           SELECT id, last_evaluated_at FROM supervisions
             WHERE project_id = project.project_id AND closed_at IS NULL AND held
            OFFSET 0
          ) supervision
-        WHERE stop.over
+        WHERE stop.over IS NOT FALSE
        UNION ALL
        SELECT behind.id, GREATEST(stream.moved_at, behind.last_evaluated_at)
          FROM observation_streams stream CROSS JOIN LATERAL (
@@ -109,8 +114,9 @@ export const findDue = async (args: { limit: number }): Promise<Due[]> => {
      )
      SELECT id, public_id, project_id,
             wake_attempted_at::text AS wake_attempted_at,
-            round(extract(epoch FROM statement_timestamp() - since) * 1000)
-              ::float AS late_ms
+            round(extract(epoch FROM statement_timestamp() - min(since) OVER ())
+              * 1000)::float AS most_late_ms,
+            count(*) OVER ()::integer AS due
        FROM supervisions JOIN since USING (id)
       ORDER BY row_number() OVER (
           PARTITION BY project_id ORDER BY wake_attempted_at NULLS FIRST, id

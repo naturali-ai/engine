@@ -477,8 +477,8 @@ paths:
           $ref: './errors.yaml#/components/responses/NotFound'
         '409':
           description: >-
-            Another event is being decided or a stop is being made
-            (`SUPERVISION_BUSY`: send the same one again), the supervision
+            Another event is being decided, or a stop or a pause of the project
+            is being made (`SUPERVISION_BUSY`: send the same one again), the supervision
             changed after `expected_generation` (`SUPERVISION_STALE`), the `id`
             names another request (`SUPERVISION_EVENT_REUSED`), the supervision
             is closed (`SUPERVISION_CLOSED`) or cannot be while an action is
@@ -1147,7 +1147,8 @@ components:
           description: >-
             The action to be done now, or null. It goes once the action is
             confirmed or settled, the state changes, its deadline passes, or a
-            stop is made, and no release brings it back.
+            stop is made, and no release brings it back. A pause of the project
+            hides it until the resume.
           required: [generation, action, until]
           properties:
             generation:
@@ -1168,8 +1169,8 @@ components:
           nullable: true
           description: >-
             Why it waits for a person, or null: a review that no later decision
-            ended, data that keeps the clock from deciding, or a stop that holds
-            what the clock would do.
+            ended, data that keeps the clock from deciding, or a stop or a pause
+            of the project that holds what the clock would do.
           required: [reason, since]
           properties:
             reason:
@@ -1520,7 +1521,9 @@ components:
         stop:
           type: object
           nullable: true
-          description: The stop that was active, if any.
+          description: >-
+            The stop that was active, or the project when only its pause held
+            the actions. Null for none.
           required: [id]
           properties:
             id:

@@ -26,6 +26,7 @@ import {
   conformanceKind,
   createServiceKey,
   makeDue,
+  restockConfig,
   wake,
 } from '../../fixtures/supervisions';
 import { authenticatedTestClient } from '../../testClient';
@@ -36,6 +37,7 @@ import { authenticatedTestClient } from '../../testClient';
  */
 
 const ACTIONS = [
+  'projects:PauseProject',
   'supervisions:PublishSupervisionKind',
   'supervisions:CreateSupervision',
   'supervisions:GetSupervision',
@@ -115,18 +117,10 @@ describe('the clock of supervisions', () => {
           project_id: owner.projectId,
           kind: { key: 'restock', version: 2 },
           config: {
-            subject: `clock:${seq}`,
-            min: 5,
-            restock_level: 10,
-            target: 20,
-            lead_time: 3600,
-            max_silence: 600,
-            roles: {
-              meter: [{ type: 'service', id: 'meter' }],
-              buyer: [{ type: 'service', id: 'buyer' }],
-              reviewer: [{ type: 'user', id: owner.id }],
-              provisioner: [{ type: 'user', id: owner.id }],
-            },
+            ...restockConfig({
+              subject: `clock:${seq}`,
+              person: { type: 'user', id: owner.id },
+            }),
             ...config,
           },
         },
@@ -336,7 +330,9 @@ describe('the clock of supervisions', () => {
       expect(await wake(id)).toBeNull();
 
       await done(post(`/action-stops/${other.id}/release`, {}));
-      expect(await dueOf(id)).toMatchObject({ late_ms: expect.any(Number) });
+      expect(await dueOf(id)).toMatchObject({
+        most_late_ms: expect.any(Number),
+      });
       await quiet();
       expect(await read(id)).toMatchObject({ state: 'ordered' });
       expect(await causesOf(id)).toContainEqual({ released: true });
@@ -534,7 +530,7 @@ describe('the clock of supervisions', () => {
       const { id, subject } = await atRest();
       await level(subject, 14);
       const due = (await dueOf(id))!;
-      expect(due.late_ms).toBeGreaterThan(0);
+      expect(due.most_late_ms).toBeGreaterThan(0);
       const claims = [await claimDue(due), await claimDue(due)];
       expect(claims).toEqual([true, false]);
       const again = (await dueOf(id))!;
@@ -584,6 +580,7 @@ describe('the clock of supervisions', () => {
           failed: expect.any(Number),
           slowest_ms: expect.any(Number),
           waiting: expect.any(Number),
+          due: expect.any(Number),
           most_late_ms: expect.any(Number),
         });
         expect(lines(out)[1].failed).toBeGreaterThan(0);
@@ -594,6 +591,20 @@ describe('the clock of supervisions', () => {
         await setBehind(id, 'last_evaluated_at = created_at');
       }
       await quiet();
+    });
+
+    test('or that it is disabled', () => {
+      const out = jest.spyOn(console, 'log').mockReturnValue();
+      process.env.SUPERVISION_CLOCK_DISABLED = 'true';
+      try {
+        startSupervisionClock();
+        expect(lines(out)).toEqual([
+          { event: 'supervision_clock', disabled: true },
+        ]);
+      } finally {
+        delete process.env.SUPERVISION_CLOCK_DISABLED;
+        out.mockRestore();
+      }
     });
 
     test('one search at a time, or past one without an answer, until stopped', async () => {
@@ -706,8 +717,24 @@ describe('the clock of supervisions', () => {
       await quiet();
     });
 
-    test('and is silent when the database does not answer', async () => {
+    test('counting all that is due, and the latest of them', async () => {
+      const [early, late] = [await atRest(), await atRest()];
+      await setBehind(early.id, 'next_wake_at = now()');
+      await setBehind(
+        late.id,
+        "next_wake_at = now() - interval '1 hour', wake_attempted_at = now()"
+      );
+      const [first, ...rest] = await findDue({ limit: 1 });
+      expect(rest).toEqual([]);
+      expect(first.public_id).not.toBe(late.id);
+      expect(first).toMatchObject({ due: 2 });
+      expect(first.most_late_ms).toBeGreaterThanOrEqual(3_600_000);
+      await quiet();
+    });
+
+    test('and says only why when the database does not answer', async () => {
       const out = jest.spyOn(console, 'log').mockReturnValue();
+      const err = jest.spyOn(console, 'error').mockReturnValue();
       const query = jest
         .spyOn(db.sequelize, 'query')
         .mockRejectedValue(new Error('gone'));
@@ -715,9 +742,11 @@ describe('the clock of supervisions', () => {
         const now = new Date(Date.now() + 10 * 60_000);
         expect(await wakeDueSupervisions({ now })).toBe(0);
         expect(out).not.toHaveBeenCalled();
+        expect(err.mock.calls[0][0]).toContain('the search failed');
       } finally {
         query.mockRestore();
         out.mockRestore();
+        err.mockRestore();
       }
     });
 
@@ -950,20 +979,20 @@ describe('the clock of supervisions', () => {
 
     test.each<[string, () => Promise<unknown>]>([
       [
-        'supervision_records',
+        'INSERT INTO "supervision_records"',
         async () => {
           return note((await atRest()).id);
         },
       ],
       [
-        'observations',
+        'INSERT INTO "observations"',
         () => {
           return level('clock:silent', 1);
         },
       ],
-      ['supervisions', restock],
+      ['INSERT INTO "supervisions"', restock],
       [
-        'supervision_kind_versions',
+        'INSERT INTO "supervision_kind_versions"',
         () => {
           const content = { ...conformanceKind('restock'), version: 3 };
           return done(
@@ -971,9 +1000,15 @@ describe('the clock of supervisions', () => {
           );
         },
       ],
-      ['action_stops', stop],
-    ])('holds no lock after it wrote %s', async (table, write) => {
-      const silent = connections.silenceNext(`INSERT INTO "${table}"`);
+      ['INSERT INTO "action_stops"', stop],
+      [
+        'UPDATE "projects"',
+        () => {
+          return post(`/projects/${projectId}/pause`, {});
+        },
+      ],
+    ])('holds no lock after it wrote %s', async (statement, write) => {
+      const silent = connections.silenceNext(statement);
       unanswered = write().catch(() => {
         return null;
       });

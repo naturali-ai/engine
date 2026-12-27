@@ -174,7 +174,7 @@ export class Supervision extends Model {
   @Column({ type: DataType.INTEGER, allowNull: true })
   declare stuckGeneration: number | null;
 
-  /** The last clock record was held by a stop. */
+  /** The last clock record was held, by a stop or by the project's pause. */
   @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })
   declare held: boolean;
 

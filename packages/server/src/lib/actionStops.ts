@@ -10,18 +10,19 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
-import { lockForTransaction, tryShareForTransaction } from './advisoryLocks';
+import { tryShareForTransaction } from './advisoryLocks';
 import { DATABASE_NOW, databaseNow } from './databaseTime';
 import type { Transaction } from './dbTransaction';
 import { idempotencyKeyReused } from './idempotencyClaim';
 import { type Page, paginatedList } from './pagination';
-import { type ProjectRef, writeInProject } from './projectHold';
+import { lockActions, type ProjectRef, writeInProject } from './projectHold';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
 import { rowSrn } from './srnNames';
 
 /**
- * The stops of a project. A decision reads the active one under the shared
- * lock, and a stop takes the exclusive one, so none acts after it answers.
+ * What holds the actions of a project: its stops and its pause. A decision
+ * reads them under the shared lock, and whoever stops or pauses takes the
+ * exclusive one, so none acts after it answers.
  */
 
 const log = createDebug('naturali-engine:supervisions');
@@ -153,12 +154,7 @@ export const stopActions = async (
   const { id, created } = await writeInProject({
     ...args,
     write: async (transaction) => {
-      await lockForTransaction({
-        sequelize: db.sequelize,
-        transaction,
-        namespace: 'actionStop',
-        id: projectId,
-      });
+      await lockActions({ projectId, transaction });
       const replayed = await replayOf({ ...args, transaction });
       if (replayed !== null) return { id: replayed, created: false };
       const createdAt = await stopTime({ projectId, transaction });
@@ -192,7 +188,7 @@ export const releaseStop = async (args: {
   return getActionStop({ id });
 };
 
-/** The active stop the transaction sees, or null. */
+/** What holds actions as the transaction sees it: a stop, or the pause. */
 export const activeStop = async (args: {
   projectId: number;
   transaction: Transaction;
@@ -203,7 +199,13 @@ export const activeStop = async (args: {
     order: [['id', 'ASC']],
     transaction,
   });
-  return row && { id: row.publicId };
+  if (row) return { id: row.publicId };
+  const paused = await db.Project.findOne({
+    where: { id: projectId, pausedAt: { [Op.ne]: null } },
+    attributes: ['publicId'],
+    transaction,
+  });
+  return paused && { id: paused.publicId };
 };
 
 /**
