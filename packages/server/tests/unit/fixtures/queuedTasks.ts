@@ -6,7 +6,7 @@ type Row = InstanceType<typeof db.QueueItem>;
 
 /** What a test asks a queue's rows for, by its module's own names. */
 type RunTaskWhere = {
-  id?: number;
+  id?: string;
   orchestrationRunId?: number;
   claimedAt?: null;
 };
@@ -34,7 +34,7 @@ const evalTaskFilter = (where: EvalTaskWhere) => {
 
 const toRunTask = (row: Row) => {
   return {
-    id: row.id as number,
+    id: row.id,
     kind: row.payload.kind,
     attempts: row.attempts,
     claimedAt: row.claimedAt,
@@ -59,7 +59,7 @@ export const runTaskRows = {
     });
     return row && toRunTask(row);
   },
-  findByPk: (id: number) => {
+  findByPk: (id: string) => {
     return runTaskRows.findOne({ where: { id } });
   },
   destroy: (args: { where: RunTaskWhere }) => {

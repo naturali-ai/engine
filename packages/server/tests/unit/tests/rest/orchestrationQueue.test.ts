@@ -233,7 +233,7 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
         })
       );
       const seededIds = seeded.map((t) => {
-        return t.id as number;
+        return t.id as string;
       });
 
       const [a, b] = await Promise.all([
@@ -242,10 +242,10 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
       ]);
 
       const idsA = a.map((t) => {
-        return t.id as number;
+        return t.id;
       });
       const idsB = b.map((t) => {
-        return t.id as number;
+        return t.id;
       });
       const overlap = idsA.filter((id) => {
         return idsB.includes(id);
@@ -717,7 +717,7 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
       )?.id as number;
 
       const [task] = await postgresQueueDriver.claim({ limit: 10 });
-      const taskPk = Number(task.handle);
+      const taskPk = task.handle;
       const claimedLease = (
         await runTaskRows.findByPk(taskPk)
       )?.leaseExpiresAt?.getTime() as number;
@@ -755,7 +755,7 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
       });
       expect(
         claimAtOriginalExpiry.some((t) => {
-          return Number(t.handle) === taskPk;
+          return t.handle === taskPk;
         })
       ).toBe(false);
 
@@ -941,7 +941,7 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
 
     const seedQueuedRun = async (): Promise<{
       orchestrationRunId: number;
-      taskId: number;
+      taskId: string;
     }> => {
       const run = await db.OrchestrationRun.create({
         orchestrationId: simpleOrchPk,
@@ -959,7 +959,7 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
       });
       return {
         orchestrationRunId: run.id as number,
-        taskId: task.id as number,
+        taskId: task.id as string,
       };
     };
 
