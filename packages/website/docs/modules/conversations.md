@@ -77,7 +77,9 @@ A message the platform writes itself to continue a turn (the outcome of a [decis
 
 Listed messages carry the document's full `content`, `role`, `actor_id`, `idempotency_key`, and `agent_id` (set on `assistant` messages produced by [`POST /conversations/:id/generate`](/docs/api/conversations/generate-conversation-message), `null` otherwise). They come in `position` order, ascending by default; `?order=desc` reads the transcript from its end. Example: [Chat with an LLM - Step 7 (View the conversation history)](/docs/tutorials/chat-with-llm#step-7--view-the-conversation-history).
 
-Removing a message also deletes its Document and File, and deleting a conversation deletes every turn it holds. A document a [forked session](./sessions.md#forking) still references stays until the last message referencing it goes.
+A turn's Document belongs to the conversation it is filed under. Removing the turn, deleting the conversation, its session or its [actor](./actors.md#deleting-an-actor), or [deleting the document](./documents.md#documents-named-by-a-message), deletes the Document and File with every message naming it, in every conversation: a [forked session](./sessions.md#forking) or another conversation that names the turn loses that message. Removing a message that only names another conversation's turn, or deleting such a conversation, removes the reference and keeps the turn while its own conversation holds it.
+
+A message naming a document that is no turn (one added by `document_id`) is a reference: removing it or deleting its conversation keeps the document, and deleting the document is refused with `409 DOCUMENT_HAS_MESSAGES` while a message names it.
 
 Each message emits a [webhook event](./webhooks.md) named by its `document_id`: `conversation_messages.created` when added, `conversation_messages.generated` when an agent's reply is saved, and `conversation_messages.deleted` when removed. `data` is the message as [listed](/docs/api/conversations/list-conversation-messages), with `conversation_id` beside it; a generated reply adds `generation_id` and `trace_id`, and a deletion carries the message as it stood.
 

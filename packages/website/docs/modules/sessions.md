@@ -164,7 +164,7 @@ A key or OAuth token scoped to a project that accepted a [share](./shares.md#usi
 
 ### Deletion
 
-`DELETE .../sessions/:session_id` deletes the session with its underlying [Conversation](./conversations.md), as deleting that conversation does: every [message](#message-within-a-session) and the [Document](./documents.md) behind each go with it, except a document a [fork](#forking) still references.
+`DELETE .../sessions/:session_id` deletes the session with its underlying [Conversation](./conversations.md), as deleting that conversation does: every [message](#message-within-a-session) and the turn [Document](./documents.md) behind each go with it, along with every message in another conversation naming one of those turns, a [fork](#forking)'s included. Deleting a fork removes only its own messages and turns; the turns it inherited stay with the parent.
 
 Deletion does **not** remove:
 
@@ -230,7 +230,7 @@ curl -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/sessions/$SESSION_ID/fork" \
 | `name`, `tags`     | —                  | Set on the new session                                                               |
 | `tool_context`     | inherited          | Overrides the parent's [tool context](#tool-context) on the fork                     |
 
-**Fork by reference, not by copy.** The fork gets its own [conversation](./conversations.md) whose messages point at the **same [Document](./documents.md) rows** as the parent; only the ordering is duplicated. One stored copy of the content means a retention purge erases it from parent and fork together.
+**Fork by reference, not by copy.** The fork gets its own [conversation](./conversations.md) whose messages point at the **same [Document](./documents.md) rows** as the parent; only the ordering is duplicated. One stored copy of the content means a retention purge erases it from parent and fork together, and the inherited turns belong to the parent: deleting the parent, or removing one of its turns, removes them from the fork too.
 
 **Replay, never re-invoke.** Recorded tool calls and their results ride along on the copied messages, with the [vendor options](./generations.md#vendor-options) stored beside them, and are replayed as model input on the fork's next turn. Forking never calls a tool, so a fork cannot send an email or charge a card a second time; a forked turn sees the tool data **as it was**, which suits comparison, not resuming a session for real.
 
@@ -265,7 +265,7 @@ curl "$NATURALI_ENGINE_BASE_URL/api/v1/sessions/$SESSION_ID/forks" -H "Authoriza
 </TabItem>
 </Tabs>
 
-That walks **one level**. Forking a fork is allowed and unbounded; each fork is listed under its own parent. Deleting a parent does not delete its forks; their `forked_from_session_id` becomes `null`.
+That walks **one level**. Forking a fork is allowed and unbounded; each fork is listed under its own parent. Deleting a parent does not delete its forks; their `forked_from_session_id` becomes `null` and they lose the messages they inherited.
 
 Forking requires both `agents:GetSession` and `agents:CreateSession`.
 

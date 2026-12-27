@@ -37,7 +37,7 @@ const readStoredFileContent = async (
   return buffer ? buffer.toString('utf-8') : null;
 };
 
-type ConversationMessageRow = InstanceType<
+export type ConversationMessageRow = InstanceType<
   (typeof db)['ConversationMessage']
 > & {
   document?: InstanceType<(typeof db)['Document']> & {
@@ -47,7 +47,13 @@ type ConversationMessageRow = InstanceType<
   agent?: InstanceType<(typeof db)['Agent']> | null;
 };
 
-const conversationMessageIncludes = () => {
+type MessageIncludes = Extract<
+  NonNullable<Parameters<typeof db.ConversationMessage.findAll>[0]>['include'],
+  unknown[]
+>;
+
+/** What {@link mapMessage} reads off a message row. */
+export const conversationMessageIncludes = (): MessageIncludes => {
   return [
     {
       model: db.Document,

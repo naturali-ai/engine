@@ -1,6 +1,8 @@
 import { findMessageRow, mapMessage } from './conversationMessages';
-import { destroyConversationMessage } from './conversationTurnDocuments';
-import { emitResourceEvent } from './eventBus';
+import {
+  announceMessageDeleted,
+  destroyConversationMessage,
+} from './conversationTurnDocuments';
 
 export const removeConversationMessage = async (args: {
   conversationId: string;
@@ -21,14 +23,11 @@ export const removeConversationMessage = async (args: {
   await destroyConversationMessage({
     message,
     announce: (transaction) => {
-      return emitResourceEvent({
+      return announceMessageDeleted({
+        message,
+        conversationPublicId: args.conversationId,
+        mapped,
         transaction,
-        type: 'conversation_messages.deleted',
-        projectId: message.conversation.projectId,
-        resourceType: 'conversation_message',
-        resourceId: args.documentId,
-        path: message.document?.file?.path,
-        data: { ...mapped, conversation_id: args.conversationId },
       });
     },
   });

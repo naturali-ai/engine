@@ -1,10 +1,10 @@
 import { projectSubject } from '../callSubject';
 import type { ChunkStrategy } from '../chunking';
 import { assertCorpusWriteQuotas } from '../corpusWriteQuotas';
+import { deleteDocument } from '../documentDeletion';
 import { callerDocumentPath } from '../documentFiling';
 import {
   createDocument,
-  deleteDocument,
   getDocument,
   getDocumentSourceContent,
   updateDocument,

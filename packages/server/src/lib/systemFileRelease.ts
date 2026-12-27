@@ -2,7 +2,7 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { deleteDocument } from './documents';
+import { releaseTurnDocument } from './documentDeletion';
 import {
   pathPrefixPattern,
   type SystemModule,
@@ -49,32 +49,18 @@ export const SYSTEM_FILE_RELEASES = {
       directory: systemPath({ module: 'channels', leaf: args.channelPublicId }),
     });
   },
-  // A fork's messages reference its parent's turn documents, so a document
-  // still referenced by a message stays.
+  // What a turn document's own conversation no longer holds goes; a message
+  // of any other conversation only references it.
   conversations: async (args: { documentIds: number[] }): Promise<void> => {
     const documentIds = [...new Set(args.documentIds)];
     log('conversations: %d documents', documentIds.length);
     for (let start = 0; start < documentIds.length; start += RELEASE_BATCH) {
-      const batch = documentIds.slice(start, start + RELEASE_BATCH);
-      const referenced = await db.ConversationMessage.findAll({
-        where: { documentId: batch },
-        attributes: ['documentId'],
-      });
-      const kept = new Set(
-        referenced.map((message) => {
-          return message.documentId;
-        })
-      );
-      const released = await db.Document.findAll({
-        where: {
-          id: batch.filter((id) => {
-            return !kept.has(id);
-          }),
-        },
+      const documents = await db.Document.findAll({
+        where: { id: documentIds.slice(start, start + RELEASE_BATCH) },
         attributes: ['publicId'],
       });
-      for (const document of released) {
-        await deleteDocument({ id: document.publicId });
+      for (const document of documents) {
+        await releaseTurnDocument({ id: document.publicId });
       }
     }
   },

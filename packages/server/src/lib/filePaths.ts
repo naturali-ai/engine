@@ -197,6 +197,21 @@ export const isSystemPath = (path: string | null | undefined): boolean => {
 };
 
 /**
+ * The conversation a turn document is filed under,
+ * `/.system/conversations/<conversation_id>/…`; null for any other path.
+ */
+export const turnDocumentOwner = (args: {
+  path: string | null | undefined;
+}): string | null => {
+  if (!args.path) return null;
+  const prefix = `${SYSTEM_ROOT}/conversations/`;
+  const normalized = normalizePath(args.path);
+  if (!normalized.startsWith(prefix)) return null;
+  const segments = normalized.slice(prefix.length).split('/');
+  return segments.length > 1 ? segments[0] : null;
+};
+
+/**
  * Gate for every caller-supplied path. Returns it unchanged, or refuses a write
  * into the reserved root — checked after normalization, so `.system/x` and
  * `/a/../.system/x` are refused alongside the plain spelling.

@@ -39,7 +39,6 @@ import {
   type EmbeddingWriteAsk,
 } from './embeddingAdmission';
 import { pathPrefixPattern } from './filePaths';
-import { getStorageProvider } from './fileStorage';
 import { assertCreatedDocumentMetadataValid } from './metadataSchemas';
 import { emptyPage, paginatedList } from './pagination';
 import type { PathWrite } from './pathWriteAccess';
@@ -344,42 +343,6 @@ export const createDocument = async (
   await completeCreatedDocument({ ...args, doc: created!, mapped });
 
   return mapped;
-};
-
-export const deleteDocument = async (args: { id: string }) => {
-  const doc = await fetchDocumentWithContext(args.id);
-
-  if (!doc) return null;
-
-  const file = doc.file;
-  if (file?.storagePath) {
-    const provider = getStorageProvider({ storageType: file.storageType });
-    await provider.delete({ storagePath: file.storagePath });
-  }
-
-  // Mapped before the delete: the event carries the document as it stood.
-  const record = mapDocument(doc);
-  // Archives are owned by their document, so they go first and no orphan row
-  // is left behind. `DELETE` is the permanent act; withdrawal is the one that
-  // keeps the history.
-  await db.sequelize.transaction(async (transaction) => {
-    await documentVersionStore.deleteVersions({
-      resourceDbId: doc.id as number,
-      transaction,
-    });
-    await doc.destroy({ transaction });
-    if (doc.file) {
-      await doc.file.destroy({ transaction });
-    }
-    await emitDocumentLifecycleEvent({
-      type: 'documents.deleted',
-      doc,
-      data: record,
-      transaction,
-    });
-  });
-
-  return true;
 };
 
 export const updateDocument = async (

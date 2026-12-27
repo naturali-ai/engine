@@ -390,6 +390,16 @@
       "hint": "The document is already out of every default read. To bring it back, restore the version before the withdrawal.",
       "routes": []
     },
+    "DOCUMENT_HAS_MESSAGES": {
+      "http_status": 409,
+      "hint": "Remove the message naming the document from each conversation in `meta.conversation_ids` (DELETE /api/v1/conversations/{conversation_id}/messages/{document_id}), or delete those conversations, then delete the document.",
+      "routes": [
+        {
+          "method": "DELETE",
+          "path": "/conversations/{conversation_id}/messages/{document_id}"
+        }
+      ]
+    },
     "DOCUMENT_PATH_OUTSIDE_PREFIX": {
       "http_status": 400,
       "hint": "Give a `path` under `meta.path_prefix`; a create without one lands at the project root, outside every narrower pin.",
