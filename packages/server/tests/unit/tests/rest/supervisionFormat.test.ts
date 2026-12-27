@@ -127,6 +127,26 @@ describe('the format of a kind', () => {
     expect(await read(`${path}/audit`)).toMatchObject({ verified: true });
   });
 
+  test('a refusal names the field by its place in the request', async () => {
+    const content = conformanceKind('restock');
+    await post('/supervision-kinds', { project_id: projectId, content });
+    const { body: made } = await create('restock');
+    const input = { outcome: 'done', note: 5 };
+    const { status, body } = await post(`/supervisions/${made.id}/preview`, {
+      event: { type: 'settle', input },
+    });
+    expect({ status, problems: body.error.meta.problems }).toEqual({
+      status: 400,
+      problems: [
+        {
+          code: 'BAD_VALUE',
+          path: '/event/input/note',
+          message: expect.any(String),
+        },
+      ],
+    });
+  });
+
   test.each([
     ['control/2', 'supervision/2'],
     ['control/9', 'supervision/9'],
