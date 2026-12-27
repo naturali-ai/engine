@@ -105,20 +105,22 @@ const headerOf = (supervision: SupervisionRow) => {
   };
 };
 
-const idsIn = (value: JsonValue): string[] => {
-  if (value === null || typeof value !== 'object') return [];
-  return Object.entries(value).flatMap(([key, held]) => {
-    const isId = key === 'observation_id' && typeof held === 'string';
-    return isId ? [held] : idsIn(held);
-  });
-};
-
-/** Of any shape: the core judges a record that was altered, and not a query. */
+/**
+ * The observations a record names, whatever its shape and depth: the core
+ * judges one that was altered, and not a query that fails.
+ */
 const namedBy = (row: RecordRow): string[] => {
-  const ids = idsIn((row.record as JsonObject).inputs ?? null);
-  return [...new Set(ids)].filter((id) => {
-    return !id.includes('\0');
-  });
+  const ids = new Set<string>();
+  const open = [(row.record as JsonObject | null)?.inputs];
+  for (const held of open) {
+    if (!held || typeof held !== 'object') continue;
+    for (const [key, value] of Object.entries(held)) {
+      const isId = key === 'observation_id' && typeof value === 'string';
+      if (!isId) open.push(value);
+      else if (!value.includes('\0')) ids.add(value);
+    }
+  }
+  return [...ids];
 };
 
 const entriesOf = async (rows: RecordRow[]): Promise<AuditEntry[]> => {
@@ -168,11 +170,7 @@ const isSalt = (hex: string): boolean => {
 
 type OpeningFault = 'chain' | 'kind';
 
-/**
- * The header, or why there is none: `chain` if the row is not what was written,
- * `kind` if the rules of this version refuse it.
- */
-const openingOf = (supervision: SupervisionRow): AuditHeader | OpeningFault => {
+const headerIn = (supervision: SupervisionRow): AuditHeader | OpeningFault => {
   const { kind, configSalt, configDigest, creatorSalt } = supervision;
   const config = supervision.config as JsonValue;
   const salt = Buffer.from(configSalt, 'hex');
@@ -252,32 +250,41 @@ type SupervisionVerdict = Omit<AuditVerdict, 'diverged'> & {
   head: string;
 };
 
+/**
+ * The header, or why there is none: `chain` if the row is not what was written,
+ * `kind` if the rules of this version refuse it.
+ */
+const openingOf = async (
+  supervision: SupervisionRow
+): Promise<AuditHeader | OpeningFault> => {
+  try {
+    const header = headerIn(supervision);
+    // With no entry it reads the header alone, and throws if it is none.
+    if (typeof header !== 'string') await audit({ header, entries: [] });
+    return header;
+  } catch (error) {
+    const isAltered =
+      error instanceof RangeError || error instanceof CanonicalJsonError;
+    if (!isAltered) throw error;
+    return 'chain';
+  }
+};
+
 type Verdict = Omit<SupervisionVerdict, 'generation' | 'head'>;
 
 const verdictOf = async (supervision: SupervisionRow): Promise<Verdict> => {
   const divergedAt = (at: number, reason: Diverged['reason']): Verdict => {
     return { verified: false, diverged: { at, reason }, unverifiable: [] };
   };
-  try {
-    const header = openingOf(supervision);
-    if (typeof header === 'string') return divergedAt(1, header);
-    const entries = readEntries({ supervision, after: 0 });
-    const verdict = await audit({ header, entries });
-    if (verdict.diverged || (await isItsRecords(supervision, header))) {
-      return verdict;
-    }
-    const diverged = {
-      at: supervision.generation,
-      reason: 'supervision',
-    } as const;
-    return { ...verdict, verified: false, diverged };
-  } catch (error) {
-    // The core throws these for an opening nobody could have written.
-    const isMalformed =
-      error instanceof RangeError || error instanceof CanonicalJsonError;
-    if (!isMalformed) throw error;
-    return divergedAt(1, 'chain');
+  const header = await openingOf(supervision);
+  if (typeof header === 'string') return divergedAt(1, header);
+  const entries = readEntries({ supervision, after: 0 });
+  const verdict = await audit({ header, entries });
+  if (verdict.diverged || (await isItsRecords(supervision, header))) {
+    return verdict;
   }
+  const { unverifiable } = verdict;
+  return { ...divergedAt(supervision.generation, 'supervision'), unverifiable };
 };
 
 /**

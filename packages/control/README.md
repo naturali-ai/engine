@@ -285,7 +285,8 @@ or whose query fails, is `unreadable` and fails only the decision that reads it.
 or that is not the one of the supervision, a field too many or too few, a sender with no
 role, a time in another form or before the last decision, an event after the `close`, a salt
 that is not 16 bytes, two readings of one stream in an input, a reading withdrawn by itself or
-before it was made, and a reading, or what withdrew it, past what `seen` says of its stream. The two read the same shapes, in `src/supervision/shapes.ts`. It keeps
+before it was made, and a reading, or what withdrew it, past what `seen` says of its stream. That a withdrawal is of the stream of
+its reading only the audit can tell. The two read the same shapes, in `src/supervision/shapes.ts`. It keeps
 the digest of each kind object it is given: one loaded anew is digested again, and one
 changed in place is not noticed.
 

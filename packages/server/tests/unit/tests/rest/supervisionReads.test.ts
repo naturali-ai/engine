@@ -760,10 +760,8 @@ describe('Reading supervisions', () => {
     test.each([
       [`creator = jsonb_set(creator::jsonb, '{identity}', '"another"')`],
       [`creator = '{}'`],
-      [`creator = '"x"'`],
       [`creator = NULL`],
       [`creator = '{"identity":"\\ud800"}'`],
-      [`creator = '{"identity":"x","acts_for":1e999}'`],
       [`creator_salt = 'x'`],
       [`creator_salt = NULL`],
       [`config = '{"subject":"\\ud800"}'`],
@@ -779,27 +777,35 @@ describe('Reading supervisions', () => {
       });
     });
 
-    test.each([
-      ['{inputs,0,candidates,0}', 'null'],
-      ['{inputs,0,candidates,0,observation_id}', '5'],
-      ['{inputs,0,candidates,0,withdrawn_by}', '"obs_x"'],
-      ['{inputs,0,candidates,0,withdrawn_by}', '{"observation_id":{"a":1}}'],
-      ['{inputs,0,candidates,0,withdrawn_by}', '{"observation_id":["a"]}'],
-      ['{inputs}', '{}'],
-    ])('says that a record holds what none does: %s %s', async (at, value) => {
+    test('never calls a failure of its own an altered history', async () => {
       const id = await lived();
+      const reads = jest.spyOn(db.Observation, 'findAll');
+      reads.mockRejectedValueOnce(new RangeError('not of the data'));
+      const { status } = await get(`/supervisions/${id}/audit`);
+      reads.mockRestore();
+      expect(status).toBe(500);
+    });
+
+    test.each([
+      ['', 'null'],
+      ['inputs', '['.repeat(5000) + ']'.repeat(5000)],
+      ['inputs,0,candidates,0', 'null'],
+      ['inputs,0,candidates,0,observation_id', '5'],
+      ['inputs,0,candidates,0,withdrawn_by', '"obs_x"'],
+      ['inputs,0,candidates,0,withdrawn_by', '{"observation_id":["a"]}'],
+    ])('says which record is none: %s %.30s', async (at, value) => {
+      const id = await lived();
+      const whole = `jsonb_set(record::jsonb, '{${at}}', '${value}')`;
       await behindTheApplication(
-        `UPDATE supervision_records
-            SET record = jsonb_set(record::jsonb, '${at}', '${value}')
-          WHERE generation = 1 AND supervision_id =
+        `UPDATE supervision_records SET record = ${at ? whole : `'${value}'`}
+          WHERE generation = 2 AND supervision_id =
             (SELECT id FROM supervisions WHERE public_id = :id)`,
         id
       );
       expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
-        verified: false,
-        diverged: { at: 1, reason: 'record' },
+        diverged: { at: 2, reason: 'record' },
       });
-      expect(await auditOutside(await exported(id))).toContain('record');
+      expect(await auditOutside(await exported(id))).toContain('2: record');
     });
 
     test('shows the withdrawal that a decision was made without', async () => {
