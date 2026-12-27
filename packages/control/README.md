@@ -35,8 +35,8 @@ most 2^20 characters, so work and memory follow the static cost.
 `canonicalJson(value)` writes RFC 8785, or throws a `CanonicalJsonError` for a
 number that is not finite, text with a lone surrogate or U+0000, more than 64 levels or an output of
 more than 2^20 characters. A length in characters is in UTF-16 units, but for one in
-a schema and that of the `id` of an event, in Unicode code points. A size in bytes is that of the
-canonical JSON in UTF-8.
+a schema and that of the `id` of an event, in Unicode code points. The size of a
+JSON in bytes is that of its canonical form in UTF-8.
 
 `checkExpression({ expression, roots })`, in `src/expr/check.ts`, runs at publication. It answers the first
 problem it finds, with its place, or none and a bound on the nodes one evaluation
@@ -403,7 +403,8 @@ commits to, calls `step` with the same evidence and compares the whole record. I
 answers `{ verified, diverged, unverifiable }`:
 
 - `diverged` is the first generation that does not hold, and why; the audit ends
-  there. Generation 0 is the opening: `record` if its creator or their salt cannot be read,
+  there. Generation 0 is the opening: `record` if its creator and their salt are
+  there and one cannot be read,
   `input` if the creator is another, `sender` if the config gives them no role to open it. The others are below.
 - `unverifiable` lists the generations an erased content keeps from being redone, 0 where it is
   that of the creator, and never the one that diverged.
@@ -420,10 +421,10 @@ Of each entry, the first of these that does not hold is why it diverges:
 2. `record`: it has the fields that the core writes, and no other;
 3. `sequence`: it is the next generation of this supervision, at or after the time of the last,
    and that was no `close`;
-4. `chain`: `prev` is the digest before it, and `digest` its own. Where `prev` holds, a record
-   with no canonical JSON is `record`;
+4. `chain`: `prev` is the digest before it, and `digest` its own. Where `prev` holds, a record that has
+   no canonical JSON without its `digest` is `record`;
 5. `record`: each observation is one its inputs name, or what withdrew one, once each. What the
-   next two compare can be read: each content has a canonical JSON, and each salt is one;
+   next two digest can be read: each content has a canonical JSON, and each salt is one;
 6. `input`: the event, the action and the evidence are those committed to. An id or an action is
    `null` just where the record commits to none. A principal is of the `kind` in the clear. A body
    has the id, the place and the `withdraws` that the record gives it, and is absent if
@@ -440,7 +441,7 @@ Of each entry, the first of these that does not hold is why it diverges:
     second is the deadline of the state it leads to. `state_from` is where the memory before it was left, if that is known, and `state_to` where its own is.
 
 A redone step needs each content, but for the memory, and each salt of what it commits to. It also
-needs the memory before it, which is known where that step was redone, or where that memory and its
+needs the memory before it: that of the opening is known, and another where that step was redone, or where that memory and its
 salt were kept. From one that is not known, the audit goes on at the next that is.
 
 It proves that the rule gives these decisions for this evidence, and that nobody changed what
