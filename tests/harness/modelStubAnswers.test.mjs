@@ -118,7 +118,9 @@ describe('modelStub — answers the prompt dictates', () => {
     assert.equal(JSON.parse(verdict).score, 1);
     assert.notEqual(JSON.parse(verdict).reasoning, '');
   });
+});
 
+describe('modelStub — facts', () => {
   test('a JSON array of facts holds what the user stated', async () => {
     const extract = (transcript) => {
       return textOf({
@@ -134,6 +136,28 @@ describe('modelStub — answers the prompt dictates', () => {
       ['Alice moved.']
     );
     assert.deepEqual(JSON.parse(await extract('user: Who is she?')), []);
+  });
+
+  test('facts asked for as an object schema are that object, holding what the user stated', async () => {
+    const facts = await textOf({
+      messages: [
+        user(
+          'Extract facts.\nRespond with a JSON object whose "facts" is a JSON array of strings.\n\nConversation:\nuser: Alice moved.\nassistant: Noted.'
+        ),
+      ],
+      response_format: {
+        type: 'json_schema',
+        json_schema: {
+          name: 'memory_facts',
+          schema: {
+            type: 'object',
+            properties: { facts: { type: 'array', items: { type: 'string' } } },
+            required: ['facts'],
+          },
+        },
+      },
+    });
+    assert.deepEqual(JSON.parse(facts), { facts: ['Alice moved.'] });
   });
 });
 

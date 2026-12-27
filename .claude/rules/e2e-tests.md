@@ -107,8 +107,8 @@ logs it with every request (`docker compose -f <stack> logs model-backend`):
 |---|---|---|
 | `forced-tool` | `tool_choice` names a tool, or is `required` | that call; `400` when the tool is not offered |
 | `asked-tool` | the user names an offered tool, its action or the action's verb, or the instructions name it, and no tool result follows the user turn | that call; a question never calls a writing tool only the instructions name |
+| `facts` | "JSON array of strings" | the statements of the transcript's `user:` lines, under the one property an object `response_format` requires |
 | `schema` | `response_format` asks for JSON | a value of the schema, read from the prompt |
-| `facts` | "JSON array of strings" | the statements of the transcript's `user:` lines |
 | `json-template` | "JSON … `{"key": …}`" | the template, filled |
 | `tool-result` | the last message is a tool result | the result, quoted |
 | `exact-reply` | "Reply with exactly: X", "Repeat the user's last message exactly" | X |

@@ -22,7 +22,7 @@ import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
  * real. The stub tells them apart by the instructions each one sends.
  */
 
-const EXTRACTOR_MARKER = 'Respond with a JSON array of strings';
+const EXTRACTOR_MARKER = 'is a JSON array of strings';
 const HANDLER_MARKER = 'Respond with JSON of the shape';
 /** A reply that makes the stub call the first tool the request offers. */
 const TOOL_CALL = 'TOOL_CALL';

@@ -1,15 +1,25 @@
+import type { JSONSchema7 } from 'ai';
 import { generateText } from 'ai';
 import createDebug from 'debug';
 
 import { resolveCompletionModel } from './completionModel';
+import { jsonReplyOutput, jsonReplyText } from './jsonReplyOutput';
 import { meterCompletion, routedMaxRetries } from './modelRoutes';
 import { quotaBreachError } from './quotaEnforcement';
 import { checkGenerationQuota } from './quotaGates';
 
 const log = createDebug('naturali-engine:memory-extraction');
 
+/** The reply shape the extraction prompt asks for, sent as structured output. */
+const MEMORY_FACTS_SCHEMA: JSONSchema7 = {
+  type: 'object',
+  properties: { facts: { type: 'array', items: { type: 'string' } } },
+  required: ['facts'],
+  additionalProperties: false,
+};
+
 /**
- * Runs the fact-extraction completion as a plain text completion — no tools,
+ * Runs the fact-extraction completion as a structured-output completion — no tools,
  * no knowledge injection — so the extraction prompt cannot trigger agent side
  * effects.
  *
@@ -44,9 +54,13 @@ export const runExtractionCompletion = async (args: {
     resolved.modelName
   );
 
-  const { text, usage } = await generateText({
+  const result = await generateText({
     model: resolved.model,
     prompt: args.prompt,
+    output: jsonReplyOutput({
+      name: 'memory_facts',
+      schema: MEMORY_FACTS_SCHEMA,
+    }),
     temperature: 0,
     // A routed model owns every attempt itself (see `routedMaxRetries`).
     maxRetries: routedMaxRetries(resolved.model),
@@ -60,8 +74,8 @@ export const runExtractionCompletion = async (args: {
     source: 'memory_extraction',
     projectId: resolved.projectId,
     agentId: resolved.agentDbId,
-    usage,
+    usage: result.usage,
   });
 
-  return text;
+  return jsonReplyText(result);
 };
