@@ -16,6 +16,7 @@ import { generateText } from 'ai';
 import createDebug from 'debug';
 
 import { DomainError } from '../errors';
+import { projectSubject } from './callSubject';
 import type { JudgeBinding } from './evaluationScorerModels';
 import { completeJsonReply, jsonReplyText } from './jsonReplyOutput';
 import { meterCompletion, routedMaxRetries } from './modelRoutes';
@@ -187,7 +188,10 @@ export const runJudgeCompletion = async (args: {
     ...args.binding,
   });
   await assertProjectSpendWithinQuota({
-    projectId: args.projectId,
+    subject: projectSubject({
+      projectId: args.projectId,
+      apiKeyPublicId: null,
+    }),
     spend: 'model',
   });
 

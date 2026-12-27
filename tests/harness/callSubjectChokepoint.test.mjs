@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { stripComments } from './sourceText.mjs';
+
+const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+const srcDir = path.join(repoRoot, 'packages/server/src');
+
+const SUBJECT_MODULE = 'lib/callSubject.ts';
+
+const code = (file) => {
+  return stripComments(fs.readFileSync(path.join(srcDir, file), 'utf-8'));
+};
+
+const sourceFiles = fs
+  .readdirSync(srcDir, { recursive: true })
+  .filter((entry) => {
+    return entry.endsWith('.ts');
+  })
+  .sort();
+
+/** Each admission check and usage charge, by the module that exports it. */
+const SUBJECT_READERS = {
+  'lib/quotaEnforcement.ts': [
+    'evaluateRequestQuotas',
+    'evaluateSpendQuotas',
+    'evaluateGenerationQuotas',
+  ],
+  'lib/quotaGates.ts': [
+    'checkGenerationQuota',
+    'assertProjectSpendWithinQuota',
+  ],
+  'lib/quotaRuns.ts': ['evaluateRunQuotas', 'assertRunWithinQuota'],
+  'lib/actorSpendBindingCharges.ts': [
+    'assertActorSpendPayable',
+    'chargeActorUsageEvent',
+  ],
+  'lib/spendBindingCharges.ts': ['assertSpendPayable', 'chargeUsageEvent'],
+  'lib/corpusWriteQuotas.ts': ['assertCorpusWriteQuotas'],
+  'lib/usageEventWrite.ts': ['insertUsageEvent'],
+};
+
+const READER_NAMES = Object.values(SUBJECT_READERS).flat();
+
+/** How a call's actor, its session or its paying account is resolved. */
+const ACTOR_RESOLUTION =
+  /\b(?:resolveGenerationEndUser|resolveEndUserAttribution|actorPayerKey)\(|\bdb\.(?:Actor|Session)\.find/;
+
+const CALLS_A_READER = new RegExp(`\\b(?:${READER_NAMES.join('|')})\\(`);
+
+/** The parameter list of `export const <name> = async (args: { … })`. */
+const parametersOf = (file, name) => {
+  const source = code(file);
+  const start = source.indexOf(`export const ${name} = async (`);
+  assert.notEqual(start, -1, `${file} exports async ${name}`);
+  const end = source.indexOf('=>', start);
+  return source.slice(start, end);
+};
+
+/**
+ * A call's subject (project, api key, agent, actor) and its paying account are
+ * resolved once, in `lib/callSubject.ts`, and every admission check and usage
+ * charge reads that one answer.
+ */
+describe('call subject chokepoint', () => {
+  test('every admission check and usage charge takes a required subject', () => {
+    for (const [file, names] of Object.entries(SUBJECT_READERS)) {
+      for (const name of names) {
+        assert.match(
+          parametersOf(file, name),
+          /\bsubject: CallSubject;/,
+          `${file} › ${name} takes \`subject: CallSubject\``
+        );
+      }
+    }
+  });
+
+  test("an actor's paying account is named only by the subject module", () => {
+    const naming = sourceFiles.filter((file) => {
+      return /\bactorPayerKey\(/.test(code(file));
+    });
+    assert.deepEqual(naming, [SUBJECT_MODULE]);
+  });
+
+  test("no file that checks or charges a call resolves the call's actor itself", () => {
+    const offenders = sourceFiles.filter((file) => {
+      if (file === SUBJECT_MODULE) return false;
+      const source = code(file);
+      return CALLS_A_READER.test(source) && ACTOR_RESOLUTION.test(source);
+    });
+    assert.deepEqual(offenders, []);
+  });
+
+  test('the checks and charges import no actor resolution', () => {
+    for (const file of Object.keys(SUBJECT_READERS)) {
+      assert.doesNotMatch(
+        code(file),
+        /from '\.\/generationAttribution'/,
+        `${file} imports generationAttribution`
+      );
+    }
+  });
+});

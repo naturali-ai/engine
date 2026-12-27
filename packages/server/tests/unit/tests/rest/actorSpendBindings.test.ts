@@ -1,3 +1,6 @@
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { ledgerClient } from '../../fixtures/ledgers';
 import { freshProjectAndAgent } from '../../fixtures/quotaSeed';
@@ -42,6 +45,13 @@ describe('actor spend bindings', () => {
   let seq = 0;
   /** Runs while the model answers: after admission, before the usage is metered. */
   let whileAnswering: (() => Promise<void>) | undefined;
+  /** The model's answer; a plain reply when unset. */
+  let answer:
+    | ((request: {
+        model?: string;
+        messages?: Array<{ role?: string }>;
+      }) => Record<string, unknown>)
+    | undefined;
 
   const admin = () => {
     return authenticatedTestClient(adminToken);
@@ -63,7 +73,7 @@ describe('actor spend bindings', () => {
     stub = await startStubChatProvider({
       reply: async (request) => {
         await whileAnswering?.();
-        return stubCompletion({ model: request.model });
+        return answer?.(request) ?? stubCompletion({ model: request.model });
       },
     });
     const prices = await admin()
@@ -491,6 +501,120 @@ describe('actor spend bindings', () => {
       expect(frozen).toBe(200);
       expect(await balanceOf(t, alice.key)).toBe('1000.00');
       expect(await balanceOf(t, 'revenue')).toBe('0.00');
+    });
+
+    test('an ingest run for an actor at its floor is refused before it embeds', async () => {
+      const t = await tenant();
+      await bind(t);
+      const alice = await actorWithSession(t);
+      await fund({ t, key: alice.key });
+      const file = await admin()
+        .post('/api/v1/files/upload')
+        .attach('file', Buffer.from('alpha beta gamma'), {
+          filename: `actor-spend-${seq}.txt`,
+          contentType: 'text/plain',
+        })
+        .field('project_id', t.projectId);
+      expect(file.status).toBe(201);
+
+      const res = await admin()
+        .post('/api/v1/documents/ingest?wait=true')
+        .send({
+          project_id: t.projectId,
+          file_id: file.body.id,
+          actor_id: alice.actorId,
+        });
+      expect(res.status).toBe(402);
+      expect(res.body.error.code).toBe('ACTOR_SPEND_UNPAYABLE');
+      expect(res.body.error.meta).toMatchObject({
+        actor_id: alice.actorId,
+        account_key: alice.key,
+      });
+    });
+
+    test('an ingest with no actor is not refused by the actor binding', async () => {
+      const t = await tenant();
+      await bind(t);
+      const file = await admin()
+        .post('/api/v1/files/upload')
+        .attach('file', Buffer.from('alpha beta gamma'), {
+          filename: `actor-spend-none-${seq}.txt`,
+          contentType: 'text/plain',
+        })
+        .field('project_id', t.projectId);
+      expect(file.status).toBe(201);
+
+      const res = await admin()
+        .post('/api/v1/documents/ingest?wait=true')
+        .send({ project_id: t.projectId, file_id: file.body.id });
+      expect(res.status).toBe(201);
+    });
+
+    test('a tool call of a running turn is refused once its actor cannot pay', async () => {
+      const t = await tenant();
+      await bind(t);
+      const alice = await actorWithSession(t);
+      await fund({ t, key: alice.key, funds: '1000.00' });
+      let toolHits = 0;
+      const server = http.createServer((req, res) => {
+        toolHits += 1;
+        req.resume();
+        req.on('end', () => {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end('{"ok":true}');
+        });
+      });
+      await new Promise<void>((resolve) => {
+        server.listen(0, '127.0.0.1', resolve);
+      });
+      const { port } = server.address() as AddressInfo;
+      const toolName = `charged_${seq}`;
+      const tool = await admin()
+        .post('/api/v1/tools')
+        .send({
+          project_id: t.projectId,
+          name: toolName,
+          type: 'http',
+          parameters: { type: 'object', properties: {} },
+          execute: { url: `http://127.0.0.1:${port}/hook`, method: 'POST' },
+        });
+      expect(tool.status).toBe(201);
+      const bound = await admin()
+        .patch(`/api/v1/agents/${t.agentId}`)
+        .send({ tool_bindings: [{ tool_id: tool.body.id }] });
+      expect(bound.status).toBe(200);
+      const logged = jest.spyOn(console, 'error').mockImplementation(() => {});
+      answer = (request) => {
+        const answered = (request.messages ?? []).some((message) => {
+          return message.role === 'tool';
+        });
+        return answered
+          ? stubCompletion({ model: request.model })
+          : stubCompletion({
+              model: request.model,
+              toolCalls: [{ id: 'call_1', name: toolName, arguments: '{}' }],
+            });
+      };
+      whileAnswering = async () => {
+        whileAnswering = undefined;
+        await t.ledgers.putAccount(t.ledgerId, alice.key, {
+          status: 'frozen',
+        });
+      };
+      try {
+        expect((await turn(alice.sessionId)).status).toBe(200);
+      } finally {
+        answer = undefined;
+        whileAnswering = undefined;
+        logged.mockRestore();
+        await new Promise<void>((resolve) => {
+          server.close(() => {
+            resolve();
+          });
+        });
+      }
+
+      expect(toolHits).toBe(0);
     });
 
     test('a project without a binding charges and refuses no actor', async () => {

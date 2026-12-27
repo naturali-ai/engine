@@ -3,12 +3,10 @@ import { randomUUID } from 'node:crypto';
 import createDebug from 'debug';
 
 import { db } from '../db';
+import { resolveEndUserSubject } from './callSubject';
 import type { EmbeddingSubject } from './embedding';
 import { readEmbeddingInputTokenPriceUsd } from './embeddingPrice';
-import {
-  type GenerationEndUser,
-  resolveEndUserAttribution,
-} from './generationAttribution';
+import type { GenerationEndUser } from './generationAttribution';
 import { loggableError } from './loggableError';
 import {
   buildEmbeddingComponents,
@@ -87,15 +85,13 @@ const resolveEmbeddingAttribution = async (args: {
   endUser?: GenerationEndUser;
 }): Promise<GenerationEventAttribution> => {
   if (!args.generationId) {
-    return args.endUser
-      ? {
-          ...UNATTRIBUTED,
-          ...(await resolveEndUserAttribution({
-            ...args.endUser,
-            projectId: args.projectId,
-          })),
-        }
-      : UNATTRIBUTED;
+    if (!args.endUser) return UNATTRIBUTED;
+    const { subject, sessionId } = await resolveEndUserSubject({
+      projectId: args.projectId,
+      agent: null,
+      endUser: args.endUser,
+    });
+    return { ...UNATTRIBUTED, actorId: subject.actor?.id ?? null, sessionId };
   }
   const generation = await db.Generation.findOne({
     where: { publicId: args.generationId, projectId: args.projectId },

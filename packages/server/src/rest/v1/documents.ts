@@ -1,6 +1,7 @@
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
 import { notFound } from 'src/errors';
+import { projectSubject } from 'src/lib/callSubject';
 import { assertCorpusWriteQuotas } from 'src/lib/corpusWriteQuotas';
 import { streamDocumentsNdjson } from 'src/lib/documentExport';
 import { callerDocumentPath } from 'src/lib/documentFiling';
@@ -224,7 +225,10 @@ documentsRouter.post('/documents', async (ctx: Context) => {
   // Asserted here rather than inside `createDocument`: every conversation
   // message is a Document too, and that path must never be refused mid-turn.
   await assertCorpusWriteQuotas({
-    projectId: Number(targetProjectId),
+    subject: projectSubject({
+      projectId: Number(targetProjectId),
+      apiKeyPublicId: null,
+    }),
     addedBytes: contentBytes(body.content),
   });
   const doc = await createDocument({
@@ -295,7 +299,7 @@ documentsRouter.patch('/documents/:document_id', async (ctx: Context) => {
       id: ctx.params.document_id,
     });
     await assertCorpusWriteQuotas({
-      projectId,
+      subject: projectSubject({ projectId, apiKeyPublicId: null }),
       addedBytes: contentBytes(body.content),
     });
   }

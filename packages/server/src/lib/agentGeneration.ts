@@ -5,7 +5,7 @@ import {
 import createDebug from 'debug';
 import type { AuthUser } from 'src/Context';
 
-import { assertGenerationSpendPayable } from './actorSpendBindingCharges';
+import { assertActorSpendPayable } from './actorSpendBindingCharges';
 import { actingAgentOf } from './agentAuthority';
 import type { CreateGenerationArgs } from './agentGenerationArgs';
 import {
@@ -14,6 +14,7 @@ import {
 } from './agentGenerationContext';
 import { buildDepthGuardIfExhausted } from './agentGenerationRecovery';
 import type { GenerationResult } from './agentGenerationTypes';
+import { resolveGenerationSubject } from './callSubject';
 import type { Transaction } from './dbTransaction';
 import { DECIDER_USAGE_SOURCE } from './deciderQuestions';
 import { EVAL_USAGE_SOURCE } from './evaluationRunExecution';
@@ -258,21 +259,18 @@ type GenerationPrep =
  * authorization, so one unmetered window beats blocking every generation.
  */
 const admitWithinQuota = async (args: CreateGenerationArgs): Promise<void> => {
-  const quotaBreach = await checkGenerationQuota({
+  const subject = await resolveGenerationSubject({
     agentId: args.agentId,
     projectIds: args.projectIds,
     runProjectId: args.runProjectId,
     sessionId: args.sessionId,
     actorId: args.actorId,
   });
-  if (quotaBreach) throw quotaBreachError(quotaBreach);
-  await assertGenerationSpendPayable({
-    agentId: args.agentId,
-    projectIds: args.projectIds,
-    runProjectId: args.runProjectId,
-    sessionId: args.sessionId,
-    actorId: args.actorId,
-  });
+  if (subject) {
+    const quotaBreach = await checkGenerationQuota({ subject });
+    if (quotaBreach) throw quotaBreachError(quotaBreach);
+    await assertActorSpendPayable({ subject });
+  }
   if (args.runProjectId !== undefined) {
     await admitSharedCall({
       resourceType: 'agent',

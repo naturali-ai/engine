@@ -9,6 +9,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import type { CallSubject } from './callSubject';
 import { loggableError } from './loggableError';
 import { quotaBreachError, type WindowedQuotaBreach } from './quotaBreach';
 import { fireQuotaExceeded } from './quotaEvents';
@@ -76,28 +77,25 @@ const evaluateRunQuota = async (args: {
  * is answered first.
  */
 export const evaluateRunQuotas = async (args: {
-  projectId: number;
+  subject: CallSubject;
 }): Promise<WindowedQuotaBreach | null> => {
-  const project = await db.Project.findByPk(args.projectId, {
+  const { projectId } = args.subject;
+  const project = await db.Project.findByPk(projectId, {
     attributes: ['organizationId'],
   });
   const organizationId = project?.organizationId ?? null;
-  const owners: Array<Record<string, number>> = [{ projectId: args.projectId }];
+  const owners: Array<Record<string, number>> = [{ projectId }];
   if (organizationId !== null) owners.push({ organizationId });
   const quotas = (await db.Quota.findAll({
     where: { metric: RUNS_METRIC, [Op.or]: owners },
   })) as QuotaInstance[];
   if (quotas.length === 0) return null;
 
-  log('evaluateRunQuotas: project=%d quotas=%d', args.projectId, quotas.length);
+  log('evaluateRunQuotas: project=%d quotas=%d', projectId, quotas.length);
   const now = new Date();
   const breaches: WindowedQuotaBreach[] = [];
   for (const quota of quotas) {
-    const breach = await evaluateRunQuota({
-      quota,
-      projectId: args.projectId,
-      now,
-    });
+    const breach = await evaluateRunQuota({ quota, projectId, now });
     if (breach) breaches.push(breach);
   }
   const projectBreach = breaches.find((breach) => {
@@ -112,7 +110,7 @@ export const evaluateRunQuotas = async (args: {
  * authorization.
  */
 export const assertRunWithinQuota = async (args: {
-  projectId: number;
+  subject: CallSubject;
 }): Promise<void> => {
   let breach: WindowedQuotaBreach | null;
   try {

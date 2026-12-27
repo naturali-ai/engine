@@ -1,3 +1,4 @@
+import { projectSubject } from '../callSubject';
 import type { ChunkStrategy } from '../chunking';
 import { assertCorpusWriteQuotas } from '../corpusWriteQuotas';
 import { callerDocumentPath } from '../documentFiling';
@@ -56,7 +57,7 @@ export const documentsFormationModule = defineFormationModule({
   create: async ({ properties, projectId, actor }) => {
     const content = properties.content as string;
     await assertCorpusWriteQuotas({
-      projectId,
+      subject: projectSubject({ projectId, apiKeyPublicId: null }),
       addedBytes: contentBytes(content),
     });
 
@@ -85,7 +86,7 @@ export const documentsFormationModule = defineFormationModule({
     const content = toOptionalString(properties.content) ?? undefined;
     if (content !== undefined) {
       await assertCorpusWriteQuotas({
-        projectId,
+        subject: projectSubject({ projectId, apiKeyPublicId: null }),
         addedBytes: contentBytes(content),
       });
     }

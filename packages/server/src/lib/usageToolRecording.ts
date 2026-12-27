@@ -7,8 +7,13 @@ import {
 import createDebug from 'debug';
 
 import { db } from '../db';
+import { assertActorSpendPayable } from './actorSpendBindingCharges';
 import type { AssertionSender } from './assertionSender';
-import { resolveEndUserAttribution } from './generationAttribution';
+import {
+  type CallSubject,
+  resolveEndUserSubject,
+  subjectOfRows,
+} from './callSubject';
 import { PLATFORM_PROVIDER } from './platformProvider';
 import { sumComponentCostUsd } from './priceCompute';
 import { assertRunWithinQuota } from './quotaRuns';
@@ -99,17 +104,21 @@ export const withReleasingGuardrails = (args: {
 };
 
 type ResolvedAttribution = {
-  agentId: number | null;
   generationId: number | null;
   generationPublicId: string | null;
   orchestrationRunId: number | null;
   nodeId: string | null;
   traceId: number | null;
-  actorId: number | null;
   sessionId: number | null;
   triggerId: string | null;
   actionId: string | null;
   source: string | null;
+};
+
+/** Who makes a tool call, resolved once at its admission and carried to its event. */
+type AdmittedCaller = {
+  attribution: ResolvedAttribution;
+  subject: CallSubject;
 };
 
 const internalId = async (args: {
@@ -138,10 +147,8 @@ type CallerMeter = Pick<
   'projectId' | 'callerProjectId' | 'attribution'
 >;
 
-// The caller's turn, agent and run, in the caller's project.
-const resolveAttribution = async (
-  meter: CallerMeter
-): Promise<ResolvedAttribution> => {
+// The caller's turn, agent, run and end user, in the caller's project.
+const resolveCaller = async (meter: CallerMeter): Promise<AdmittedCaller> => {
   const { attribution } = meter;
   const projectId = eventProjectId(meter);
 
@@ -152,8 +159,12 @@ const resolveAttribution = async (
     : null;
 
   if (generation) {
-    return {
+    const subject = await subjectOfRows({
+      projectId,
       agentId: generation.agentId,
+      actorId: generation.startedByActorId,
+    });
+    const resolved: ResolvedAttribution = {
       generationId: generation.id,
       generationPublicId: generation.publicId,
       orchestrationRunId: await internalId({
@@ -163,20 +174,28 @@ const resolveAttribution = async (
       }),
       nodeId: generation.nodeId,
       traceId: generation.traceId,
-      actorId: generation.startedByActorId,
       sessionId: generation.sessionId,
       triggerId: generation.triggerId,
       actionId: generation.actionId,
       source: generation.source ?? attribution.source ?? null,
     };
+    return { attribution: resolved, subject };
   }
 
-  return {
-    agentId: await internalId({
-      model: 'Agent',
-      projectId,
-      publicId: attribution.agentId,
-    }),
+  const agentId = await internalId({
+    model: 'Agent',
+    projectId,
+    publicId: attribution.agentId,
+  });
+  const { subject, sessionId } = await resolveEndUserSubject({
+    projectId,
+    agent:
+      agentId !== null && attribution.agentId
+        ? { id: agentId, publicId: attribution.agentId }
+        : null,
+    endUser: { sessionId: attribution.sessionId, actorId: attribution.actorId },
+  });
+  const resolved: ResolvedAttribution = {
     generationId: null,
     generationPublicId: null,
     orchestrationRunId: await internalId({
@@ -186,15 +205,12 @@ const resolveAttribution = async (
     }),
     nodeId: attribution.nodeId ?? null,
     traceId: null,
-    ...(await resolveEndUserAttribution({
-      projectId,
-      sessionId: attribution.sessionId,
-      actorId: attribution.actorId,
-    })),
+    sessionId,
     triggerId: attribution.triggerId ?? null,
     actionId: null,
     source: attribution.source ?? null,
   };
+  return { attribution: resolved, subject };
 };
 
 type EventComponent = {
@@ -209,12 +225,12 @@ type EventComponent = {
 /** The one write of a `tool_execution` event, for outbound and native calls alike. */
 const writeToolExecutionEvent = async (args: {
   meter: CallerMeter;
+  caller: AdmittedCaller;
   // A stored tool by its row; a native tool, which has none, by its public id.
   tool: { toolId: number | null } | { toolPublicId: string };
   outcome: ToolExecutionOutcome;
   components: EventComponent[];
 }): Promise<void> => {
-  const resolved = await resolveAttribution(args.meter);
   const guardrailIds = args.meter.attribution.guardrailIds ?? [];
   // A tool call has no replay identity: a retry is a second call on the wire
   // and meters as one, so the key is unique per execution.
@@ -223,11 +239,11 @@ const writeToolExecutionEvent = async (args: {
   await db.sequelize.transaction(async (transaction) => {
     const projectId = eventProjectId(args.meter);
     const [event, created] = await insertUsageEvent({
+      subject: args.caller.subject,
       defaults: {
-        projectId,
         publisherProjectId:
           projectId === args.meter.projectId ? null : args.meter.projectId,
-        ...resolved,
+        ...args.caller.attribution,
         ...args.tool,
         aiProviderId: null,
         outcome: args.outcome,
@@ -262,6 +278,7 @@ const writeToolExecutionEvent = async (args: {
 
 const persistToolExecution = async (args: {
   meter: ToolExecutionMeter;
+  caller: AdmittedCaller;
   call: ToolCallRecord;
 }): Promise<void> => {
   const { toolId } = args.meter;
@@ -274,6 +291,7 @@ const persistToolExecution = async (args: {
     : { components: [], invalid: [] };
   await writeToolExecutionEvent({
     meter: args.meter,
+    caller: args.caller,
     // The tool lives in its own project, not the caller's.
     tool: {
       toolId: await internalId({
@@ -322,7 +340,9 @@ export const meterToolExecution = async <T>(args: {
       work: `The call to tool '${args.meter.toolId ?? 'inline'}'`,
     });
   }
-  await assertRunWithinQuota({ projectId: eventProjectId(args.meter) });
+  const caller = await resolveCaller(args.meter);
+  await assertRunWithinQuota({ subject: caller.subject });
+  await assertActorSpendPayable({ subject: caller.subject });
   const startedAt = Date.now();
   const sent: { call?: SentToolCall } = {};
   let outcome: ToolExecutionOutcome = 'ok';
@@ -341,6 +361,7 @@ export const meterToolExecution = async <T>(args: {
       try {
         await persistToolExecution({
           meter: args.meter,
+          caller,
           call: {
             ...sent.call,
             response,
@@ -378,7 +399,9 @@ export const meterNativeToolExecution = async <T>(args: {
   run: (markExecuted: () => void) => Promise<T>;
 }): Promise<T> => {
   log('meterNativeToolExecution: tool=%s', args.meter.toolId);
-  await assertRunWithinQuota({ projectId: eventProjectId(args.meter) });
+  const caller = await resolveCaller(args.meter);
+  await assertRunWithinQuota({ subject: caller.subject });
+  await assertActorSpendPayable({ subject: caller.subject });
   let executed = false;
   let outcome: ToolExecutionOutcome = 'ok';
   try {
@@ -393,6 +416,7 @@ export const meterNativeToolExecution = async <T>(args: {
       try {
         await writeToolExecutionEvent({
           meter: args.meter,
+          caller,
           tool: { toolPublicId: args.meter.toolId },
           outcome,
           components: [],

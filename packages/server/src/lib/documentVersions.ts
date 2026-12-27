@@ -1,5 +1,6 @@
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
+import { projectSubject } from './callSubject';
 import { assertCorpusWriteQuotas } from './corpusWriteQuotas';
 import { findDocumentProjectId } from './documentLoaders';
 import { updateDocument } from './documents';
@@ -127,7 +128,7 @@ const documentVersionArchive = makeVersionArchive({
     // A restore re-embeds and stores the archived text, like any content edit.
     const projectId = await findDocumentProjectId({ id: args.id });
     await assertCorpusWriteQuotas({
-      projectId,
+      subject: projectSubject({ projectId, apiKeyPublicId: null }),
       addedBytes: contentBytes(content),
     });
 

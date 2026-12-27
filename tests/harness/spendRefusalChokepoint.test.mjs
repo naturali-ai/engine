@@ -54,12 +54,11 @@ describe('spend refusal chokepoint', () => {
     ]);
   });
 
-  test("an actor's new spend is asked once, where a new turn is admitted", () => {
-    assert.deepEqual(filesMatching(/\bassertGenerationSpendPayable\(/), [
-      'lib/agentGeneration.ts',
-    ]);
+  test("an actor's new spend is asked where each charged call is admitted", () => {
     assert.deepEqual(filesMatching(/\bassertActorSpendPayable\(/), [
-      'lib/actorSpendBindingCharges.ts',
+      'lib/agentGeneration.ts',
+      'lib/quotaGates.ts',
+      'lib/usageToolRecording.ts',
     ]);
   });
 });

@@ -2,6 +2,7 @@ import type { JSONSchema7, LanguageModel } from 'ai';
 import { generateText } from 'ai';
 import createDebug from 'debug';
 
+import { resolveGenerationSubject } from './callSubject';
 import { resolveCompletionModel } from './completionModel';
 import { completeJsonReply, jsonReplyText } from './jsonReplyOutput';
 import { meterCompletion, routedMaxRetries } from './modelRoutes';
@@ -64,10 +65,11 @@ export const runExtractionCompletion = async (args: {
     aiProviderId: args.aiProviderId,
     model: args.model,
   });
-  const breach = await checkGenerationQuota({
+  const subject = await resolveGenerationSubject({
     agentId: args.agentId,
     projectIds: args.projectIds,
   });
+  const breach = subject && (await checkGenerationQuota({ subject }));
   if (breach) throw quotaBreachError(breach);
 
   log(

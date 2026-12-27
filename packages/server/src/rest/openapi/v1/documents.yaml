@@ -123,6 +123,7 @@ paths:
       description: Creates a new text document and generates an embedding vector for semantic search. project keys automatically infer the project from the key's scope; JWT callers must supply projectId.
       operationId: createDocument
       x-raises:
+        - ACTOR_SPEND_UNPAYABLE
         - ADMISSION_REFUSED
         - ADMISSION_UNAVAILABLE
         - AI_PROVIDER_MISCONFIGURED
@@ -697,6 +698,7 @@ paths:
       description: Updates document content, title, path, metadata, or tags. Supplying `path` moves the document to a new logical path within the project.
       operationId: updateDocument
       x-raises:
+        - ACTOR_SPEND_UNPAYABLE
         - ADMISSION_REFUSED
         - ADMISSION_UNAVAILABLE
         - AI_PROVIDER_MISCONFIGURED
@@ -1281,6 +1283,7 @@ paths:
         carrying no content.
       operationId: listDocumentVersions
       x-raises:
+        - ACTOR_SPEND_UNPAYABLE
         - ADMISSION_REFUSED
         - ADMISSION_UNAVAILABLE
         - AI_PROVIDER_MISCONFIGURED
@@ -1364,6 +1367,7 @@ paths:
         read.
       operationId: getDocumentVersion
       x-raises:
+        - ACTOR_SPEND_UNPAYABLE
         - ADMISSION_REFUSED
         - ADMISSION_UNAVAILABLE
         - AI_PROVIDER_MISCONFIGURED
@@ -1460,6 +1464,7 @@ paths:
         `400 VALIDATION_FAILED`: restore the version before it instead.
       operationId: restoreDocumentVersion
       x-raises:
+        - ACTOR_SPEND_UNPAYABLE
         - ADMISSION_REFUSED
         - ADMISSION_UNAVAILABLE
         - AI_PROVIDER_MISCONFIGURED

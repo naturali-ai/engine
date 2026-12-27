@@ -498,6 +498,7 @@ paths:
         owned by no actor are searched.
       operationId: searchPlaybookKnowledge
       x-raises:
+        - ACTOR_SPEND_UNPAYABLE
         - AGENT_NOT_FOUND
         - AI_PROVIDER_MISCONFIGURED
         - AI_PROVIDER_NOT_FOUND
@@ -1332,6 +1333,7 @@ paths:
       operationId: searchPlaybookCaseKnowledge
       x-raises:
         - ACTION_NOT_HELD
+        - ACTOR_SPEND_UNPAYABLE
         - AGENT_NOT_FOUND
         - AI_PROVIDER_MISCONFIGURED
         - AI_PROVIDER_NOT_FOUND

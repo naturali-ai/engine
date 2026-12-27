@@ -1,6 +1,7 @@
 import { DomainError } from '../errors';
 import { createGeneration } from './agentGeneration';
 import type { GenerationResult } from './agentGenerationTypes';
+import { resolveGenerationSubject } from './callSubject';
 import {
   assertDeciderAgentToolLess,
   type DeciderAgentRow,
@@ -241,10 +242,11 @@ export const admitDecisionBackend = async (args: {
   }
   assertDeciderAgentToolLess(agent);
   await assertProjectAcceptsWork({ projectId: args.projectId });
-  const breach = await checkGenerationQuota({
+  const subject = await resolveGenerationSubject({
     agentId: agent.publicId,
     projectIds: args.projectIds,
   });
+  const breach = subject && (await checkGenerationQuota({ subject }));
   if (breach) throw quotaBreachError(breach);
   return {
     ...request,

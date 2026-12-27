@@ -287,6 +287,7 @@ paths:
       operationId: createChatCompletion
       x-raises:
         - ACTOR_ISSUER_NOT_CONFIGURED
+        - ACTOR_SPEND_UNPAYABLE
         - ADMISSION_REFUSED
         - ADMISSION_UNAVAILABLE
         - AI_PROVIDER_ERROR

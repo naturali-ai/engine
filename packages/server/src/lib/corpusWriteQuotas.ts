@@ -1,17 +1,23 @@
+import type { CallSubject } from './callSubject';
 import { assertProjectSpendWithinQuota } from './quotaGates';
 import { assertStorageQuota } from './quotaStorage';
 
 /**
  * The caps a caller-driven corpus write answers to: it stores `addedBytes` and
- * embeds them, so it is refused over the storage cap or a token/cost budget.
+ * embeds them for `subject`, so it is refused over the storage cap, a
+ * token/cost budget, or spend its payer cannot pay.
  */
 export const assertCorpusWriteQuotas = async (args: {
-  projectId: number;
+  subject: CallSubject;
   addedBytes: number;
 }): Promise<void> => {
-  await assertStorageQuota({ ...args, organizationCap: 'refuses' });
+  await assertStorageQuota({
+    projectId: args.subject.projectId,
+    addedBytes: args.addedBytes,
+    organizationCap: 'refuses',
+  });
   await assertProjectSpendWithinQuota({
-    projectId: args.projectId,
+    subject: args.subject,
     spend: 'embedding',
   });
 };
