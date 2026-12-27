@@ -126,10 +126,11 @@ describe('the bar over every source', () => {
     test(`${metric} at ${bar - 1}% fail`, () => {
       const { status, stderr } = judgeAt(bar - 1);
       assert.equal(status, 1);
-      assert.equal(
-        stderr,
-        `All sources: ${metric} at ${bar - 1}%, below ${bar}%\n`
-      );
+      const failure = `${metric} at ${bar - 1}%, below ${bar}%`;
+      assert.deepEqual(stderr.trim().split('\n'), [
+        ...(bar === 100 ? [`${SRC}/a.ts: ${failure}`] : []),
+        `All sources: ${failure}`,
+      ]);
     });
   }
 
@@ -184,6 +185,18 @@ describe('the bar over each source', () => {
       `${SRC}/b.ts: statements at 74%, below 75%`,
       `${SRC}/b.ts: branches at 74%, below 75%`,
       `${SRC}/b.ts: lines at 74%, below 75%`,
+    ]);
+  });
+
+  test('names the one holding a function no test runs', () => {
+    const { status, stderr } = judge({
+      sources: { 'a.ts': CODE, 'b.ts': CODE },
+      shards: [{ 'a.ts': {}, 'b.ts': { missed: { functions: 1 } } }],
+    });
+    assert.equal(status, 1);
+    assert.deepEqual(stderr.trim().split('\n'), [
+      `${SRC}/b.ts: functions at 99%, below 100%`,
+      'All sources: functions at 99.5%, below 100%',
     ]);
   });
 });

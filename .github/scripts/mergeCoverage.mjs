@@ -18,7 +18,8 @@ import { readCoverageDumps } from './coverageDump.mjs';
 const { createCoverageMap, createCoverageSummary } = istanbulCoverage;
 
 const ALL_SOURCES = { statements: 97, branches: 90, functions: 100, lines: 98 };
-const EACH_SOURCE = { statements: 75, branches: 75, lines: 75 };
+// All the functions means all of each source's: the failure names the source.
+const EACH_SOURCE = { statements: 75, branches: 75, functions: 100, lines: 75 };
 
 const SRC = 'packages/server/src';
 
