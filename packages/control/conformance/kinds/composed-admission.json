@@ -1,8 +1,8 @@
 {
-  "format": "kind/2",
+  "format": "kind/3",
   "key": "composed-admission",
   "version": 1,
-  "evaluator": "control/2",
+  "evaluator": "control/3",
   "config": {
     "type": "object",
     "additionalProperties": false,
@@ -71,7 +71,8 @@
       "class": "executor"
     },
     "provisioner": {
-      "class": "provisioner"
+      "class": "provisioner",
+      "principal_kind": ["agent", "human", "service"]
     }
   },
   "events": {

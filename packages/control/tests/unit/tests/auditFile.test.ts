@@ -44,7 +44,7 @@ describe('the CLI', () => {
     delete history.entries[6].content.principal;
     expect(await auditLines(linesOf(history))).toEqual({
       code: 3,
-      output: 'the chain holds, but 2 of 9 generations cannot be redone: 6, 7',
+      output: 'the chain of 9 generations holds, but cannot be redone at: 6, 7',
     });
   });
 

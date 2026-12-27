@@ -2,7 +2,7 @@ import type { JsonObject } from '../json';
 import { compileSchema } from '../schema';
 import { MAX_SECONDS } from '../time';
 import type { KindProblem } from './problem';
-import { EVALUATOR, type Kind, PRINCIPAL_KINDS, WORDS } from './types';
+import { EVALUATOR, FORMAT, type Kind, PRINCIPAL_KINDS, WORDS } from './types';
 
 const NAME = '^[A-Za-z][A-Za-z0-9_-]{0,63}$';
 
@@ -134,11 +134,15 @@ const ROLE = {
     },
   }),
   if: { properties: { class: { const: 'actor' } } },
-  then: { required: ['events'], properties: { events: { minItems: 1 } } },
+  then: {
+    required: ['events', 'principal_kind'],
+    properties: { events: { minItems: 1 } },
+  },
   else: {
     properties: { events: false },
     if: { properties: { class: { const: 'executor' } } },
     then: { properties: { principal_kind: false } },
+    else: { required: ['principal_kind'] },
   },
 };
 
@@ -233,7 +237,7 @@ const KIND: JsonObject = {
       'machine',
     ],
     properties: {
-      format: { const: 'kind/2' },
+      format: { const: FORMAT },
       key: ID,
       version: {
         type: 'integer',

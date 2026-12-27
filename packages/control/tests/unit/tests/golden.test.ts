@@ -126,9 +126,11 @@ const changedIn = ({ entries }: Golden): string[] => {
   const known = new Map<string, string>();
   return entries.flatMap(({ record, observations }) => {
     const named = record.inputs.flatMap(({ candidates }) => {
-      return candidates.map(({ withdrawn_by: _, ...candidate }) => {
-        return candidate;
-      });
+      return candidates.flatMap(
+        ({ withdrawn_by, redacted: _, ...candidate }) => {
+          return withdrawn_by ? [candidate, withdrawn_by] : [candidate];
+        }
+      );
     });
     return [...observations, ...named].flatMap((held) => {
       const { observation_id: id } = held;
@@ -160,7 +162,7 @@ const unseenIn = ({ entries }: Golden): string[] => {
         observations.find((stored) => {
           return stored.observation_id === id;
         }) ?? {};
-      const least = stream_seq + (withdrawn_by === null ? 0 : 1);
+      const least = withdrawn_by?.stream_seq ?? stream_seq;
       const isSeen = body && seen[body.stream_id] >= least;
       return isSeen ? [] : [`${generation}: ${id} is not seen`];
     });

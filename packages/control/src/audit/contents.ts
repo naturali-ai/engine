@@ -1,39 +1,42 @@
 import { commit } from '../digest';
 import type { JsonValue } from '../json';
-import type { ObservationBody } from '../supervision/commitments';
 import type { SupervisionRecord } from '../supervision/record';
-import { type AuditEntry, readSalt, type StoredObservation } from './entry';
+import type { Committed, Evidence, Sender } from '../supervision/types';
+import {
+  type AuditEntry,
+  type AuditHeader,
+  readSalt,
+  type StoredObservation,
+} from './entry';
 
 type Match = 'differs' | 'erased' | 'same';
 
-/** A content against what the record commits to. */
-const matchOf = (args: {
-  commitment: string;
-  value: JsonValue | undefined;
-  salt: string | undefined;
-}): Match => {
-  const { commitment, value, salt } = args;
-  if (value === undefined || salt === undefined) return 'erased';
-  const found = commit({ value, salt: readSalt(salt) });
-  return found === commitment ? 'same' : 'differs';
+/** One that differs is known to; one erased, only not to be known. */
+const worstOf = (matches: Match[]): Match => {
+  const [worst = 'same'] = (['differs', 'erased'] as const).filter((match) => {
+    return matches.includes(match);
+  });
+  return worst;
 };
 
-/** What a record may not have, and then it commits to nothing. */
-const matchOfOptional = (args: {
+/** A content against what the record commits to, if to any. */
+const matchOf = (args: {
   commitment: string | null;
   value: JsonValue | undefined;
   salt: string | undefined;
 }): Match => {
   const { commitment, value, salt } = args;
   if (value === undefined) return 'erased';
-  if (commitment === null) return value === null ? 'same' : 'differs';
-  return value === null ? 'differs' : matchOf({ commitment, value, salt });
+  if (commitment === null) return 'same';
+  if (salt === undefined) return 'erased';
+  const found = commit({ value, salt: readSalt(salt) });
+  return found === commitment ? 'same' : 'differs';
 };
 
 /** Who somebody is, and the nature that stays in the clear. */
 const whoMatches = (
-  record: SupervisionRecord['principal'],
-  principal: StoredObservation['observer'] | AuditEntry['content']['principal'],
+  record: Committed,
+  principal: StoredObservation['observer'] | Sender,
   salt: string | undefined
 ): Match[] => {
   if (!principal) return ['erased'];
@@ -44,11 +47,21 @@ const whoMatches = (
   ];
 };
 
+/** Of an id or an action: it is null where the record commits to none. */
+const noneMatches = (commitment: string | null, value: unknown): Match => {
+  const isNone = commitment === null;
+  return value === undefined || isNone === (value === null)
+    ? 'same'
+    : 'differs';
+};
+
 const eventMatches = ({ record, content, salts }: AuditEntry): Match[] => {
   const { event, decision } = record;
   const { principal, input } = content;
   return [
-    matchOfOptional({
+    noneMatches(event.id_commitment, content.event_id),
+    noneMatches(decision.action_commitment, content.action),
+    matchOf({
       commitment: event.id_commitment,
       value: content.event_id,
       salt: salts.event_id,
@@ -59,7 +72,7 @@ const eventMatches = ({ record, content, salts }: AuditEntry): Match[] => {
       salt: salts.input,
     }),
     ...whoMatches(record.principal, principal, salts.principal),
-    matchOfOptional({
+    matchOf({
       commitment: decision.action_commitment,
       value: content.action,
       salt: salts.action,
@@ -69,18 +82,53 @@ const eventMatches = ({ record, content, salts }: AuditEntry): Match[] => {
 
 type Candidate = SupervisionRecord['inputs'][number]['candidates'][number];
 
-const bodyMatches = (
-  candidate: Candidate,
-  body: ObservationBody | undefined,
-  salt: string | undefined
+type Stored = Map<string, StoredObservation>;
+
+/** An observation against what the record names of it, and what it withdraws. */
+const evidenceMatches = (
+  named: Evidence,
+  stored: Stored,
+  withdraws: string | null
 ): Match[] => {
-  if (!body) return ['erased'];
-  const isPlaced =
-    body.observation_id === candidate.observation_id &&
-    body.stream_seq === candidate.stream_seq;
+  const { observation_id, stream_seq, commitment } = named;
+  const { body, salt, observer, observer_salt } =
+    stored.get(observation_id) ?? {};
+  const who = whoMatches(named.observer, observer, observer_salt);
+  if (!body) return ['erased', ...who];
+  const isNamed =
+    body.observation_id === observation_id &&
+    body.stream_seq === stream_seq &&
+    body.withdraws === withdraws;
   return [
-    matchOf({ commitment: candidate.commitment, value: body, salt }),
-    isPlaced ? 'same' : 'differs',
+    matchOf({ commitment, value: body, salt }),
+    isNamed ? 'same' : 'differs',
+    ...who,
+  ];
+};
+
+/** Only who made a reading takes it back, in the stream that is theirs. */
+const isOfOneStream = (
+  one: StoredObservation | undefined,
+  other: StoredObservation | undefined
+): boolean => {
+  const isApart =
+    (one?.body && other?.body && one.body.stream_id !== other.body.stream_id) ||
+    (one?.observer &&
+      other?.observer &&
+      one.observer.identity !== other.observer.identity);
+  return !isApart;
+};
+
+const candidateMatches = (candidate: Candidate, stored: Stored): Match[] => {
+  const { observation_id: id, redacted, withdrawn_by } = candidate;
+  if (redacted && stored.get(id)?.body) return ['differs'];
+  const matches = evidenceMatches(candidate, stored, null);
+  if (!withdrawn_by) return matches;
+  const withdrawal = stored.get(withdrawn_by.observation_id);
+  return [
+    ...matches,
+    ...evidenceMatches(withdrawn_by, stored, id),
+    isOfOneStream(stored.get(id), withdrawal) ? 'same' : 'differs',
   ];
 };
 
@@ -91,15 +139,18 @@ const bodyMatches = (
 export const observationsOf = ({
   record,
   observations,
-}: AuditEntry): Map<string, StoredObservation> | null => {
+}: AuditEntry): Stored | null => {
   const named = new Set(
     record.inputs.flatMap(({ candidates }) => {
-      return candidates.map(({ observation_id }) => {
-        return observation_id;
+      return candidates.flatMap(({ observation_id, withdrawn_by }) => {
+        return [
+          observation_id,
+          ...(withdrawn_by ? [withdrawn_by.observation_id] : []),
+        ];
       });
     })
   );
-  const stored = new Map<string, StoredObservation>();
+  const stored: Stored = new Map();
   for (const observation of observations) {
     const { observation_id: id } = observation;
     if (!named.has(id) || stored.has(id)) return null;
@@ -111,31 +162,31 @@ export const observationsOf = ({
 /** Whether what the host kept is what the decision was made of. */
 export const checkContents = (
   entry: AuditEntry,
-  stored: Map<string, StoredObservation>
+  stored: Stored
 ): { evidence: Match; memory: Match } => {
   const { record, content, salts } = entry;
   const matches = [
     ...eventMatches(entry),
     ...record.inputs.flatMap(({ candidates }) => {
       return candidates.flatMap((candidate) => {
-        const { body, salt, observer, observer_salt } =
-          stored.get(candidate.observation_id) ?? {};
-        return [
-          ...bodyMatches(candidate, body, salt),
-          ...whoMatches(candidate.observer, observer, observer_salt),
-        ];
+        return candidateMatches(candidate, stored);
       });
     }),
   ];
-  const [evidence = 'same'] = (['differs', 'erased'] as const).filter(
-    (match) => {
-      return matches.includes(match);
-    }
-  );
+  const evidence = worstOf(matches);
   const memory = matchOf({
     commitment: record.memory_commitment,
     value: content.memory,
     salt: salts.memory,
   });
   return { evidence, memory };
+};
+
+/** Whether who the header says opened it is who the genesis commits to. */
+export const checkCreator = ({
+  creator,
+  content,
+  salts,
+}: AuditHeader): Match => {
+  return worstOf(whoMatches(creator, content.creator, salts.creator));
 };

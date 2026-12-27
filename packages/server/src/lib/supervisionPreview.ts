@@ -64,7 +64,8 @@ export const previewEvent = async (
         return {
           ...input,
           candidates: candidates.map(({ observation_id, withdrawn_by }) => {
-            return { observation_id, withdrawn_by };
+            const by = withdrawn_by?.observation_id ?? null;
+            return { observation_id, withdrawn_by: by };
           }),
         };
       }),

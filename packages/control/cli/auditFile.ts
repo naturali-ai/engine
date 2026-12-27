@@ -10,7 +10,10 @@ const MOST_LISTED = 20;
 
 const listed = (generations: number[]): string => {
   const rest = generations.length - MOST_LISTED;
-  const shown = generations.slice(0, MOST_LISTED).join(', ');
+  const shown = generations
+    .slice(0, MOST_LISTED)
+    .join(', ')
+    .replace(/^0\b/, 'the opening');
   return rest > 0 ? `${shown} and ${rest} more` : shown;
 };
 
@@ -54,11 +57,13 @@ export const auditFile = async (file: string | undefined): Promise<Outcome> => {
     });
     if (diverged) {
       const { at, reason } = diverged;
-      return { code: 1, output: `diverged at generation ${at}: ${reason}` };
+      return {
+        code: 1,
+        output: `diverged at ${at === 0 ? 'the opening' : `generation ${at}`}: ${reason}`,
+      };
     }
     if (unverifiable.length > 0) {
-      const count = `${unverifiable.length} of ${generations} generations`;
-      const output = `the chain holds, but ${count} cannot be redone: ${listed(unverifiable)}`;
+      const output = `the chain of ${generations} generations holds, but cannot be redone at: ${listed(unverifiable)}`;
       return { code: 3, output };
     }
     return { code: 0, output: `verified: ${generations} generations` };

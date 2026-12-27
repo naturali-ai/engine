@@ -40,8 +40,9 @@ describe('digests', () => {
     const header = {
       supervision_id: 'l1',
       kind_digest: digest({}),
-      evaluator: 'control/2',
+      evaluator: 'control/3',
       config_commitment: commit({ value: {}, salt }),
+      creator: { kind: 'human' as const, commitment: 'sha256s:creator' },
       created_at: '2026-01-01T00:00:00.000Z',
     };
     expect(genesis(header)).toBe(digest(header));

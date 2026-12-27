@@ -1,5 +1,5 @@
 import { canonicalJson, type JsonValue } from '../json';
-import { CLOSE, isEntitled } from '../kind/authorize';
+import { authorize, CLOSE, isEntitled } from '../kind/authorize';
 import { own, statusesOf } from '../kind/machine';
 import type { Kind } from '../kind/types';
 import { dueAt } from '../supervision/decide';
@@ -13,7 +13,7 @@ import {
 import { openSupervision, step } from '../supervision/step';
 import type { Observation, Supervision } from '../supervision/types';
 import { requireTimes } from '../time';
-import { checkContents, observationsOf } from './contents';
+import { checkContents, checkCreator, observationsOf } from './contents';
 import {
   type AuditEntry,
   type AuditHeader,
@@ -37,6 +37,7 @@ type DivergenceReason =
 export type AuditVerdict = {
   /** Every decision was redone, and gave the same. */
   verified: boolean;
+  /** `at` is a generation, and 0 is the opening. */
   diverged: { at: number; reason: DivergenceReason } | null;
   /** The chain holds, and an erased content keeps them from being redone. */
   unverifiable: number[];
@@ -62,16 +63,24 @@ const openCourse = (document: JsonValue): Course => {
     const [{ at, message }] = mismatches;
     throw new RangeError(`the header of the supervision: ${at} ${message}`);
   }
-  const { supervision_id, config, created_at } = header;
   const config_salt = readSalt(header.config_salt);
-  const { kind, supervision } = openSupervision({
-    supervision_id,
-    kind: header.kind,
-    config,
-    config_salt,
-    created_at,
-  });
-  return { kind, supervision, knowsMemory: true };
+  return { ...openSupervision({ ...header, config_salt }), knowsMemory: true };
+};
+
+/** Whether who opened it is known, and whom the config lets open it. */
+const checkOpening = (
+  { kind, supervision }: Course,
+  header: AuditHeader
+): boolean => {
+  const match = checkCreator(header);
+  if (match === 'differs') throw new Divergence('input');
+  const { creator: principal } = header.content;
+  if (match === 'erased' || !principal) return false;
+  const { config } = supervision;
+  if (authorize({ kind, config, type: CLOSE, principal }) === 'forbidden') {
+    throw new Divergence('sender');
+  }
+  return true;
 };
 
 const checkChain = (course: Course, record: SupervisionRecord): void => {
@@ -99,7 +108,7 @@ const candidatesOf = (
   return Object.fromEntries(
     record.inputs.map(({ name, candidates }) => {
       const observations = candidates.flatMap((candidate) => {
-        const { observation_id, withdrawn_by } = candidate;
+        const { observation_id, redacted, withdrawn_by } = candidate;
         const { body, observer } = stored.get(observation_id) ?? {};
         if (!body || !observer) return [];
         const { withdraws: _, ...said } = body;
@@ -107,57 +116,44 @@ const candidatesOf = (
           value_commitment: candidate.commitment,
           observer_commitment: candidate.observer.commitment,
         };
-        const since = { withdrawn_by, redacted: false };
-        return [{ ...said, ...commits, ...since, observer }];
+        const fate = { redacted, withdrawn_by };
+        return [{ ...said, ...commits, ...fate, observer }];
       });
       return [name, observations];
     })
   );
 };
 
+/** Of a salt that commits to nothing in this record, and so may be absent. */
+const NO_SALT = '0'.repeat(32);
+
 const saltsOf = (salts: AuditEntry['salts']): Salts => {
-  // A salt that commits to nothing in this record may be absent.
-  const read = (salt: string | undefined) => {
-    return salt === undefined ? new Uint8Array(16) : readSalt(salt);
-  };
   return {
-    event_id: read(salts.event_id),
-    input: read(salts.input),
-    principal: read(salts.principal),
-    action: read(salts.action),
-    memory: read(salts.memory),
+    event_id: readSalt(salts.event_id ?? NO_SALT),
+    input: readSalt(salts.input ?? NO_SALT),
+    principal: readSalt(salts.principal ?? NO_SALT),
+    action: readSalt(salts.action ?? NO_SALT),
+    memory: readSalt(salts.memory ?? NO_SALT),
   };
 };
 
 /** Each part of a record, and what it means that the redone one differs. */
-const PARTS: [DivergenceReason, (record: SupervisionRecord) => JsonValue][] = [
-  [
-    'input',
-    ({ inputs }) => {
-      return inputs.map(({ name, candidates }) => {
-        return { name, candidates };
-      });
-    },
-  ],
-  [
-    'decision',
-    ({ inputs, decision }) => {
-      return { inputs, decision };
-    },
-  ],
-  [
-    'memory',
-    ({ memory_commitment }) => {
-      return memory_commitment;
-    },
-  ],
-  [
-    'record',
-    ({ digest }) => {
-      return digest;
-    },
-  ],
-];
+const partsOf = ({
+  inputs,
+  decision,
+  memory_commitment,
+  digest,
+}: SupervisionRecord): [DivergenceReason, JsonValue][] => {
+  const evidence = inputs.map(({ name, candidates }) => {
+    return { name, candidates };
+  });
+  return [
+    ['input', evidence],
+    ['decision', { inputs, decision }],
+    ['memory', memory_commitment],
+    ['record', digest],
+  ];
+};
 
 type Checked = AuditEntry & { stored: Map<string, StoredObservation> };
 
@@ -182,10 +178,9 @@ const redo = (course: Course, entry: Checked): Supervision => {
     now: record.evaluated_at,
     salts: saltsOf(salts),
   });
-  for (const [reason, partOf] of PARTS) {
-    if (
-      canonicalJson(partOf(redone.record)) !== canonicalJson(partOf(record))
-    ) {
+  const found = partsOf(redone.record);
+  for (const [index, [reason, part]] of partsOf(record).entries()) {
+    if (canonicalJson(found[index][1]) !== canonicalJson(part)) {
       throw new Divergence(reason);
     }
   }
@@ -287,7 +282,18 @@ export const audit = async (args: {
   const divergedAt = (at: number, reason: DivergenceReason): AuditVerdict => {
     return { verified: false, diverged: { at, reason }, unverifiable };
   };
+  const foundAt = (at: number, error: unknown): AuditVerdict => {
+    return divergedAt(
+      at,
+      error instanceof Divergence ? error.reason : 'record'
+    );
+  };
   let course = openCourse(header);
+  try {
+    if (!checkOpening(course, header)) unverifiable.push(0);
+  } catch (error) {
+    return foundAt(0, error);
+  }
   for await (const entry of entries) {
     const at = course.supervision.generation + 1;
     if (course.supervision.head === header.head) return divergedAt(at, 'head');
@@ -296,8 +302,7 @@ export const audit = async (args: {
       course = next.course;
       if (!next.isRedone) unverifiable.push(at);
     } catch (error) {
-      const isKnown = error instanceof Divergence;
-      return divergedAt(at, isKnown ? error.reason : 'record');
+      return foundAt(at, error);
     }
   }
   const { head, generation } = course.supervision;

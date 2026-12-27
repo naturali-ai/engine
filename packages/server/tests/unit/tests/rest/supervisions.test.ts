@@ -455,20 +455,20 @@ describe('Supervisions', () => {
     });
 
     test('a provisioner proposes only where a person must', async () => {
-      const { principal_kind: _kinds, ...proposer } = (
-        FOUR_EYES.roles as Record<string, JsonObject>
-      ).proposer;
+      const roles = FOUR_EYES.roles as Record<string, JsonObject>;
+      const principal_kind = ['agent', 'human', 'service'];
+      const proposer = { ...roles.proposer, principal_kind };
       const content = {
         ...FOUR_EYES,
         key: 'four-eyes-unattended',
-        roles: { ...(FOUR_EYES.roles as JsonObject), proposer },
+        roles: { ...roles, proposer },
       };
       await created(
         post('/supervision-kinds', { project_id: projectId, content })
       );
-      const { roles } = fourEyesConfig();
+      const { roles: bound } = fourEyesConfig();
       const config = fourEyesConfig({
-        roles: { ...roles, proposer: bind(provisioner.id) },
+        roles: { ...bound, proposer: bind(provisioner.id) },
       });
       await refused('four-eyes-unattended', config, INVALID);
       await created(

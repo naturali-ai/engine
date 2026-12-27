@@ -43,11 +43,10 @@ const refuseObservers = (kind: Kind, refuse: Refuse): void => {
     if (role.class !== 'observer') {
       refuse(`/inputs/${index}/observer`, 'an input is read by an observer');
     }
-    const kinds = role.principal_kind ?? ['agent'];
-    if (causation && kinds.includes('agent')) {
+    if (causation && role.principal_kind?.includes('agent')) {
       refuse(
         `/roles/${observer}/principal_kind`,
-        'who confirms the cause of an effect is declared, and is no agent'
+        'who confirms the cause of an effect is no agent'
       );
     }
   }

@@ -82,6 +82,8 @@ const NOT_FOLDED = [
   'config',
   'config_salt',
   'config_digest',
+  'creator',
+  'creator_salt',
   'created_at',
   'head',
   'wake_attempted_at',
@@ -752,6 +754,105 @@ describe('Reading supervisions', () => {
       expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
         verified: false,
         diverged: { at: 1, reason: 'chain' },
+      });
+    });
+
+    test.each([
+      [`creator = jsonb_set(creator::jsonb, '{identity}', '"another"')`],
+      [`creator = '{}'`],
+      [`creator = NULL`],
+      [`creator = '{"identity":"\\ud800"}'`],
+      [`creator_salt = 'x'`],
+      [`creator_salt = NULL`],
+      [`config = '{"subject":"\\ud800"}'`],
+    ])('says that its opening was changed: %s', async (change) => {
+      const id = await lived();
+      await behindTheApplication(
+        `UPDATE supervisions SET ${change} WHERE public_id = :id`,
+        id
+      );
+      expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
+        verified: false,
+        diverged: { at: 1, reason: 'chain' },
+      });
+    });
+
+    test('never calls a failure of its own an altered history', async () => {
+      const id = await lived();
+      const reads = jest.spyOn(db.Observation, 'findAll');
+      reads.mockRejectedValueOnce(new RangeError('not of the data'));
+      const { status } = await get(`/supervisions/${id}/audit`);
+      reads.mockRestore();
+      expect(status).toBe(500);
+    });
+
+    test.each([
+      ['', 'null'],
+      ['inputs', '['.repeat(5000) + ']'.repeat(5000)],
+      ['inputs,0,candidates,0', 'null'],
+      ['inputs,0,candidates,0,observation_id', '5'],
+      ['inputs,0,candidates,0,withdrawn_by', '"obs_x"'],
+      ['inputs,0,candidates,0,withdrawn_by', '{"observation_id":["a"]}'],
+    ])('says which record is none: %s %.30s', async (at, value) => {
+      const id = await lived();
+      const whole = `jsonb_set(record::jsonb, '{${at}}', '${value}')`;
+      await behindTheApplication(
+        `UPDATE supervision_records SET record = ${at ? whole : `'${value}'`}
+          WHERE generation = 2 AND supervision_id =
+            (SELECT id FROM supervisions WHERE public_id = :id)`,
+        id
+      );
+      expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
+        diverged: { at: 2, reason: 'record' },
+      });
+      expect(await auditOutside(await exported(id))).toContain('2: record');
+    });
+
+    test('shows the withdrawal that a decision was made without', async () => {
+      const { id, subject } = await lowStore();
+      const [reading] = (
+        await done(get('/observations', { subject }, adminToken))
+      ).data;
+      await done(
+        post(
+          '/observations',
+          {
+            project_id: projectId,
+            subject,
+            name: 'stock.level',
+            withdraws: reading.id,
+            observed_at: new Date().toISOString(),
+          },
+          meterKey
+        )
+      );
+      const { record } = await sendAsHost({ id });
+      const [candidate] = record.record.inputs[0].candidates;
+      const { withdrawn_by } = candidate;
+      expect(candidate).toMatchObject({ redacted: false, stream_seq: 1 });
+      expect(withdrawn_by).toEqual({
+        observation_id: expect.stringMatching(/^obs_/),
+        stream_seq: 2,
+        commitment: expect.stringMatching(/^sha256s:/),
+        observer: {
+          kind: 'service',
+          commitment: expect.stringMatching(/^sha256s:/),
+        },
+      });
+
+      expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
+        verified: true,
+      });
+      const lines = await exported(id);
+      expect(JSON.parse(lines[1]).observations).toHaveLength(2);
+      expect(await auditOutside(lines)).toBe('verified: 1 generations');
+      await behindTheApplication(
+        `UPDATE observations SET stream_seq = 3
+          WHERE public_id = '${withdrawn_by?.observation_id}' AND :id <> ''`,
+        id
+      );
+      expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
+        diverged: { at: 1, reason: 'input' },
       });
     });
 

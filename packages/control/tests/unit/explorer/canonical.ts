@@ -139,6 +139,7 @@ const placeAnchor = (
   return { ...anchor, evaluated_at: first, seen: Object.fromEntries(places) };
 };
 
+/** What withdrew a reading goes after every reading of its stream. */
 const renumber = (readings: Observation[]): Observation[] => {
   const counts = new Map<string, number>();
   const inOrder = [...readings].sort((left, right) => {
@@ -146,12 +147,18 @@ const renumber = (readings: Observation[]): Observation[] => {
       ? left.stream_seq - right.stream_seq
       : left.stream_id.localeCompare(right.stream_id);
   });
-  return inOrder.map((reading) => {
+  const numbered = inOrder.map((reading) => {
     const { stream_id } = reading;
     const stream_seq = (counts.get(stream_id) ?? 0) + 1;
     counts.set(stream_id, stream_seq);
     const observation_id = `${stream_id}:${stream_seq}`;
     return { ...reading, stream_seq, observation_id };
+  });
+  return numbered.map((reading) => {
+    const { stream_id, withdrawn_by } = reading;
+    if (!withdrawn_by) return reading;
+    const stream_seq = (counts.get(stream_id) ?? 0) + 1;
+    return { ...reading, withdrawn_by: { ...withdrawn_by, stream_seq } };
   });
 };
 

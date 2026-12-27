@@ -10,9 +10,8 @@ import {
   type JsonValue,
   type Supervision,
 } from 'src/index';
-import { recordDigest } from 'src/supervision/record';
 
-import { historyOf, restocked } from '../fixtures/history';
+import { historyOf, rechain, restocked } from '../fixtures/history';
 import {
   accepted,
   change,
@@ -28,6 +27,7 @@ import {
   SALTS,
   sent,
   tick,
+  withdrawal,
 } from '../fixtures/supervision';
 
 const VERIFIED = { verified: true, diverged: null, unverifiable: [] };
@@ -41,17 +41,6 @@ const auditAfter = (
   const { header, entries } = restocked();
   touch(entries, header);
   return audit({ header, entries });
-};
-
-/** Writes the digests again from there on, as who owns the table could. */
-const rechain = (entries: AuditEntry[], header: AuditHeader) => {
-  let prev = entries[0].record.prev;
-  for (const { record } of entries) {
-    record.prev = prev;
-    record.digest = recordDigest(record);
-    prev = record.digest;
-  }
-  header.head = prev;
 };
 
 /**
@@ -122,7 +111,7 @@ describe('audit', () => {
         { now: at(20), readings: [level(25, 1, 2)] },
         {
           now: at(26),
-          readings: [{ ...level(25, 1, 2), withdrawn_by: 'obs_3' }],
+          readings: [{ ...level(25, 1, 2), withdrawn_by: withdrawal(3) }],
         },
       ],
     });
@@ -976,7 +965,7 @@ describe('audit', () => {
   });
 
   test.each<[string, Partial<AuditHeader>]>([
-    ['another format', { format: 'supervision/1' as 'supervision/2' }],
+    ['another format', { format: 'supervision/1' as 'supervision/3' }],
     ['a refused kind', { kind: {} }],
     ['a refused config', { config: {} }],
     ['a salt that is no hex', { config_salt: 'z'.repeat(32) }],

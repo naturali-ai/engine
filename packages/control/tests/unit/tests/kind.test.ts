@@ -320,7 +320,11 @@ describe('validateKind', () => {
         kind: 'restock',
         set: {
           '/events/ping': { class: 'actor' },
-          '/roles/bot': { class: 'actor', events: ['ping'] },
+          '/roles/bot': {
+            class: 'actor',
+            events: ['ping'],
+            principal_kind: ['agent'],
+          },
           '/machine/default/ping': { rows: [row] },
           '/machine/states/pa': state('pb'),
           '/machine/states/pb': state('pa'),

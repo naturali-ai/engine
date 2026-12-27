@@ -31,7 +31,7 @@ Use a supervision when a wrong or repeated action costs, and when it must be pos
 | `key` | string | The name of the kind, the same in all its versions |
 | `version` | integer | From the content, chosen by its author |
 | `digest` | string | SHA-256 of the content, which every record names |
-| `content` | object | The kind, in the format `kind/2`; absent from lists |
+| `content` | object | The kind, in the format `kind/3`; absent from lists |
 | `created_at` | string | When it was published |
 
 ### Supervision
@@ -308,7 +308,7 @@ An error or a lost answer does not say that nothing was stopped: send the stop a
 
 [`GET /api/v1/supervisions/{supervision_id}/records`](/docs/api/supervisions/list-supervision-records) returns the records in the order they were decided. `after` skips up to a `generation`, so a reader goes on from the last one it has.
 
-[`GET /api/v1/supervisions/{supervision_id}/audit`](/docs/api/supervisions/audit-supervision) takes every decision again, from the recorded evidence and by the same rule. `verified` is `true` when all gave the same; `diverged` names the first record that does not hold, or has the `reason` `supervision` when every decision holds and the supervision is not what its records add up to: its state, its `next_wake_at` or another field was changed by something other than an event. With the `reason` `kind` nothing was checked: this version refuses the kind or its config, which alone does not mean that anything was changed. The audit proves that the rule gives these decisions for this evidence, not that the evidence is true. Nor does it know of records that were removed from the end together with the supervision's own state: keep the `head` somewhere else, or the `digest` of each `supervisions.decided`, and compare. It reads the whole history in one request: export a long one.
+[`GET /api/v1/supervisions/{supervision_id}/audit`](/docs/api/supervisions/audit-supervision) takes every decision again, from the recorded evidence and by the same rule. `verified` is `true` when all gave the same; `diverged` names the first record that does not hold, or has the `reason` `supervision` when every decision holds and the supervision is not what its records add up to: its state, its `next_wake_at` or another field was changed by something other than an event. An `at` of `0` is the opening: its config gives who created it no role to. With the `reason` `kind` nothing was checked: this version refuses the kind or its config, which alone does not mean that anything was changed. The audit proves that the rule gives these decisions for this evidence, not that the evidence is true. Nor does it know of records that were removed from the end together with the supervision's own state: keep the `head` somewhere else, or the `digest` of each `supervisions.decided`, and compare. It reads the whole history in one request: export a long one.
 
 [`GET /api/v1/supervisions/{supervision_id}/export`](/docs/api/supervisions/export-supervision) streams all that an audit needs, as NDJSON: a header, then one record a line. Whoever keeps the file proves the decisions later without this server, with the audit in `packages/control` of the engine's repository, in a version that accepts the kind and its config.
 

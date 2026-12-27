@@ -17,8 +17,8 @@ export type InputQuery = {
   revision: string | null;
   /** Who may have observed it, as the config binds the role. */
   observers: Holder[];
-  /** And as what: one id may stand for a person and for their agent. `null` for any. */
-  principal_kind: PrincipalKind[] | null;
+  /** And as what: one id may stand for a person and for their agent. */
+  principal_kind: PrincipalKind[];
   /** After `seen` in a stream, and from these times on. */
   since: { recorded_at: string; observed_at: string | null; seen: Seen };
   causation: string | null;
@@ -102,7 +102,7 @@ const queryOf = (args: Asking & { input: KindInput }): InputQuery | null => {
     name,
     revision: revision === undefined ? null : text(revision),
     observers: holdersOf(config, input.observer),
-    principal_kind: kind.roles[input.observer].principal_kind ?? null,
+    principal_kind: kind.roles[input.observer].principal_kind ?? [],
     since,
     causation: input.causation
       ? `supervision:${supervision.supervision_id}:${supervision.last_action?.generation}`

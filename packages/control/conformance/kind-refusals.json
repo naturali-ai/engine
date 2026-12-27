@@ -418,15 +418,6 @@
     }
   },
   {
-    "name": "a cause confirmed by anybody",
-    "kind": "four-eyes",
-    "remove": ["/roles/meter/principal_kind"],
-    "problem": {
-      "code": "bad_role",
-      "at": "/roles/meter/principal_kind"
-    }
-  },
-  {
     "name": "two clocks",
     "kind": "restock",
     "set": {
@@ -886,6 +877,7 @@
       },
       "/roles/buyer-agent": {
         "class": "actor",
+        "principal_kind": ["agent"],
         "events": ["rows"]
       },
       "/machine/default/rows": {
@@ -7863,6 +7855,33 @@
     "problem": {
       "code": "bad_format",
       "at": "/config/properties/x/enum"
+    }
+  },
+  {
+    "name": "an observer that does not say whom it takes",
+    "kind": "four-eyes",
+    "remove": ["/roles/meter/principal_kind"],
+    "problem": {
+      "code": "bad_format",
+      "at": "/roles/meter/principal_kind"
+    }
+  },
+  {
+    "name": "an actor that does not say whom it takes",
+    "kind": "four-eyes",
+    "remove": ["/roles/approver/principal_kind"],
+    "problem": {
+      "code": "bad_format",
+      "at": "/roles/approver/principal_kind"
+    }
+  },
+  {
+    "name": "a provisioner that does not say whom it takes",
+    "kind": "restock",
+    "remove": ["/roles/provisioner/principal_kind"],
+    "problem": {
+      "code": "bad_format",
+      "at": "/roles/provisioner/principal_kind"
     }
   }
 ]

@@ -33,14 +33,12 @@ export const hasRole = (args: {
   principal: Principal;
 }): boolean => {
   const { kind, config, role, principal } = args;
-  const kinds = kind.roles[role].principal_kind;
-  if (kinds && !kinds.includes(principal.kind)) return false;
+  if (!kind.roles[role].principal_kind?.includes(principal.kind)) return false;
   return holdersOf(config, role).some(({ type, id }) => {
     return type === principal.type && id === principal.id;
   });
 };
 
-/** Without a kind of principal declared, a role takes any. */
 export const takesOnlyPeople = ({ principal_kind: kinds }: Role): boolean => {
   return (
     kinds?.every((kind) => {
