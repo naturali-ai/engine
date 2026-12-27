@@ -1,6 +1,6 @@
 import type { SyntaxRefusal } from './syntax';
 
-export type ExpressionErrorReason =
+type ExpressionErrorReason =
   | SyntaxRefusal['code']
   | 'list_too_long'
   | 'missing_key'

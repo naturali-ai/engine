@@ -2,14 +2,17 @@ import { checkExpression, type PathShape } from '../expr/check';
 import { addedSeconds, readsRoot } from '../expr/reads';
 import type { JsonValue } from '../json';
 import { shapeOf } from '../schema';
-import { confirmsOf, handlersOf, own } from './machine';
+import {
+  conditionsOf,
+  confirmsOf,
+  expressionsIn,
+  handlersOf,
+  own,
+} from './machine';
 import type { KindProblem } from './problem';
 import { type Kind, type KindInput, RESERVED_MEMORY } from './types';
 
-/**
- * Nodes a `Group` may visit: about a second of work at the worst. No conformance
- * kind takes over two thirds of it.
- */
+/** Nodes a `Group` may visit: about a second of work at the worst. */
 const MAX_COST = 2 ** 16;
 
 type Roots = Record<string, PathShape>;
@@ -33,18 +36,22 @@ const leaves = (names: string[]): PathShape => {
 
 const PRINCIPAL = leaves(['type', 'id', 'kind', 'identity', 'acts_for']);
 
+/** What a rule reads of one reading. */
+const READING = {
+  status: 'leaf',
+  value: 'any',
+  revision: 'leaf',
+  observed_at: 'leaf',
+  recorded_at: 'leaf',
+  deadline: 'leaf',
+  observation_id: 'leaf',
+  observer: leaves(['type', 'id', 'kind', 'identity']),
+} satisfies PathShape;
+
+export type ReadingField = keyof typeof READING;
+
 const inputShape = ({ pick }: KindInput): PathShape => {
-  if (pick === 'all') return { status: 'leaf', value: 'any' };
-  return {
-    status: 'leaf',
-    value: 'any',
-    revision: 'leaf',
-    observed_at: 'leaf',
-    recorded_at: 'leaf',
-    deadline: 'leaf',
-    observation_id: 'leaf',
-    observer: leaves(['type', 'id', 'kind', 'identity']),
-  };
+  return pick === 'all' ? { status: 'leaf', value: 'any' } : READING;
 };
 
 const asRoots = (shape: PathShape): Roots => {
@@ -96,12 +103,6 @@ const entriesOf = (at: string, map: Record<string, JsonValue> | undefined) => {
   });
 };
 
-const conditionsOf = (at: string, rows: { when: JsonValue }[]) => {
-  return rows.map(({ when }, index) => {
-    return { at: `${at}/${index}/when`, expression: when };
-  });
-};
-
 const configGroup = (kind: Kind, roots: ReturnType<typeof rootsOf>): Group => {
   const { config_invariants = [], machine, memory } = kind;
   return {
@@ -148,20 +149,10 @@ const groupsOf = (kind: Kind): Group[] => {
       const expressions = conditionsOf(at, rows);
       return { at, roots: roots.evidence, expressions };
     }),
-    ...handlersOf(kind).map(({ at, event, handler }) => {
-      return {
-        at,
-        roots: roots.decision(event),
-        expressions: [
-          ...conditionsOf(`${at}/rows`, handler.rows),
-          ...handler.rows.flatMap(({ action, set }, index) => {
-            return [
-              ...entriesOf(`${at}/rows/${index}/action`, action),
-              ...entriesOf(`${at}/rows/${index}/set`, set),
-            ];
-          }),
-        ],
-      };
+    ...handlersOf(kind).map((placed) => {
+      const { at, event } = placed;
+      const expressions = expressionsIn(placed);
+      return { at, roots: roots.decision(event), expressions };
     }),
   ];
 };

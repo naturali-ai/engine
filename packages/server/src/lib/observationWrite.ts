@@ -16,7 +16,7 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { DomainError } from '../errors';
 import { lockForTransaction } from './advisoryLocks';
-import { isLockNotAvailable } from './databaseErrorCode';
+import { isLockNotAvailable, LOCK_RETRY_MS } from './databaseErrorCode';
 import { databaseNow } from './databaseTime';
 import type { Transaction } from './dbTransaction';
 import { emitResourceEvent } from './eventBus';
@@ -268,13 +268,12 @@ const announce = async (args: {
 
 /** Each wait holds a connection, and enough of them would leave a stop none. */
 const STREAM_WAIT = '250ms';
-const RETRY_AFTER_MS = 50;
 
 const busy = (): DomainError => {
   return new DomainError(
     'OBSERVATION_BUSY',
     'Another observation of the stream is being recorded.',
-    { retry_after_ms: RETRY_AFTER_MS }
+    { retry_after_ms: LOCK_RETRY_MS }
   );
 };
 

@@ -11,6 +11,9 @@ export const errorCodeOf = (error: unknown): string | undefined => {
   return undefined;
 };
 
+/** When to come back for a lock that another short transaction holds. */
+export const LOCK_RETRY_MS = 50;
+
 /** Postgres' `lock_not_available`: `NOWAIT`, or a `lock_timeout` that ended. */
 export const isLockNotAvailable = (error: unknown): boolean => {
   return errorCodeOf(error) === '55P03';

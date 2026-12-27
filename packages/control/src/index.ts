@@ -13,7 +13,7 @@ export {
 export { authorize, CLOSE } from './kind/authorize';
 export { clockOf } from './kind/clock';
 export { validateConfig } from './kind/config';
-export { overlappingRoles, type Principal } from './kind/roles';
+export { overlappingRoles } from './kind/roles';
 export { EVALUATOR, type Kind } from './kind/types';
 export { validateKind } from './kind/validate';
 export { commitObservation, commitPrincipal } from './supervision/commitments';

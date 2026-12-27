@@ -5,7 +5,7 @@ import type { Principal } from '../kind/roles';
 export type Seen = Record<string, number>;
 
 /** A decision that later evidence is counted from. */
-export type Anchor = { generation: number; evaluated_at: string; seen: Seen };
+type Anchor = { generation: number; evaluated_at: string; seen: Seen };
 
 /** What the kind declares, and the three keys that the core owns. */
 export type Memory = JsonObject & {

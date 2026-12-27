@@ -47,7 +47,7 @@ const mapStop = (row: StopRow) => {
   };
 };
 
-export type MappedStop = ReturnType<typeof mapStop>;
+type MappedStop = ReturnType<typeof mapStop>;
 
 export const actionStopNotFound = (id: string) => {
   return notFound({ noun: 'Action stop', id });

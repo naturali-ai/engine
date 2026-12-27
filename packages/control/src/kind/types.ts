@@ -7,8 +7,19 @@ export const PRINCIPAL_KINDS = ['agent', 'human', 'service'] as const;
 
 export type PrincipalKind = (typeof PRINCIPAL_KINDS)[number];
 
+/** The words a kind chooses from, read by its format and by its types. */
+export const WORDS = {
+  event: ['actor', 'clock'],
+  meaning: ['answers', 'calls', 'waits'],
+  pick: ['all', 'latest'],
+  role: ['actor', 'executor', 'observer', 'provisioner'],
+  since: ['last_action', 'last_settle', 'supervision_opened'],
+} as const;
+
+type Word<Name extends keyof typeof WORDS> = (typeof WORDS)[Name][number];
+
 export type Role = {
-  class: 'actor' | 'executor' | 'observer' | 'provisioner';
+  class: Word<'role'>;
   events?: string[];
   principal_kind?: PrincipalKind[];
 };
@@ -17,17 +28,17 @@ export type KindInput = {
   name: string;
   observation: { subject: JsonValue; name: string; revision?: JsonValue };
   observer: string;
-  since: 'last_action' | 'last_settle' | 'supervision_opened';
+  since: Word<'since'>;
   causation?: true;
   max_age?: number;
-  pick: 'all' | 'latest';
+  pick: Word<'pick'>;
 };
 
 /**
  * What a status says to who follows: it waits, and keeps an earlier call; it
  * calls a person; or it answers, and an earlier call ends.
  */
-export type Meaning = 'answers' | 'calls' | 'waits';
+export type Meaning = Word<'meaning'>;
 
 /** What a decision does to the open action. */
 export type Effect = 'acts' | 'confirms' | 'keeps' | 'settles';
@@ -69,7 +80,7 @@ export type Kind = {
   config: JsonObject;
   config_invariants?: JsonValue[];
   roles: Record<string, Role>;
-  events: Record<string, { class: 'actor' | 'clock'; input?: JsonObject }>;
+  events: Record<string, { class: Word<'event'>; input?: JsonObject }>;
   statuses: Record<string, Meaning>;
   reasons: Record<string, string>;
   inputs: KindInput[];

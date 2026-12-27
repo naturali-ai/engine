@@ -13,7 +13,7 @@ import { own } from './machine';
 import { holdersOf, isHolder, overlappingRoles } from './roles';
 import type { Kind } from './types';
 
-export type ConfigProblem = {
+type ConfigProblem = {
   code:
     | 'bad_deadline'
     | 'bad_memory'

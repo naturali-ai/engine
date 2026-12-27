@@ -331,7 +331,10 @@ describe('inputs', () => {
     ]);
   });
 
-  test('a reading of another revision is no candidate, though the host finds it', () => {
+  test.each<[string, Partial<Observation>]>([
+    ['revision', { revision: 'b' }],
+    ['name', { revision: 'a', name: 'stock.other' }],
+  ])('refuses another %s, though the host finds it', (_name, edit) => {
     const { record } = step({
       kind: REVISIONED,
       supervision: start({
@@ -339,7 +342,7 @@ describe('inputs', () => {
         config: { ...RESTOCK_CONFIG, sha: 'a' },
       }),
       event: tick,
-      candidates: { level: [{ ...level(9, 2), revision: 'b' }] },
+      candidates: { level: [{ ...level(9, 2), ...edit }] },
       seen: { stream_m: 1 },
       stop: null,
       now: at(10),
@@ -348,6 +351,36 @@ describe('inputs', () => {
     expect(record.inputs).toMatchObject([
       { status: 'missing', candidates: [] },
     ]);
+  });
+
+  test.each<[string, JsonValue]>([
+    ['status', 'ok'],
+    ['value.qty', 9],
+    ['revision', 'a'],
+    ['observed_at', at(8)],
+    ['recorded_at', at(9)],
+    ['deadline', at(60)],
+    ['observation_id', 'obs_1'],
+    ['observer.type', 'service'],
+    ['observer.id', 'm'],
+    ['observer.kind', 'service'],
+    ['observer.identity', 'svc:m'],
+  ])('a rule reads the %s of a reading', (field, value) => {
+    const when = { '==': [{ var: `inputs.level.${field}` }, value] };
+    const kind = accepted(
+      change({
+        kind: 'restock',
+        set: { '/machine/states/normal/on/tick/rows/0/when': when },
+      })
+    );
+    const said = { observed_at: at(8), valid_until: at(60), revision: 'a' };
+    const { action } = run({
+      kind,
+      supervision: start({ kind, config: RESTOCK_CONFIG }),
+      now: at(10),
+      readings: [{ ...level(9, 9), ...said }],
+    });
+    expect(action).not.toBeNull();
   });
 
   test('evidence is as old as the measure, however late it is recorded', () => {

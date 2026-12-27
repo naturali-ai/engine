@@ -12,7 +12,7 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { DomainError } from '../errors';
 import { type Hold, readStop } from './actionStops';
-import { isLockNotAvailable } from './databaseErrorCode';
+import { isLockNotAvailable, LOCK_RETRY_MS } from './databaseErrorCode';
 import type { Transaction } from './dbTransaction';
 import { emitResourceEvent } from './eventBus';
 import { writeInProject } from './projectHold';
@@ -20,7 +20,6 @@ import {
   assertAccepted,
   assertEvent,
   decide,
-  SALTS,
   type Submission,
   timeOf,
 } from './supervisionDecision';
@@ -42,7 +41,6 @@ type Within = Pick<Submission, 'supervision' | 'event'> & {
 
 /** The clock waits its turn for this long. Anyone else is told to come back. */
 const CLOCK_WAIT = '1s';
-const RETRY_AFTER_MS = 50;
 
 /** A supervision nobody else decides until the transaction ends. */
 type Held = { current: SupervisionRow; transaction: Transaction };
@@ -61,7 +59,7 @@ const busy = (): DomainError => {
   return new DomainError(
     'SUPERVISION_BUSY',
     'Another event of the supervision is being decided, or a stop or a pause is being made.',
-    { retry_after_ms: RETRY_AFTER_MS }
+    { retry_after_ms: LOCK_RETRY_MS }
   );
 };
 
@@ -179,8 +177,8 @@ const write = async (
       action,
       memory: supervision.memory,
       salts: Object.fromEntries(
-        SALTS.map((name) => {
-          return [name, Buffer.from(salts[name]).toString('hex')];
+        Object.entries(salts).map(([name, salt]) => {
+          return [name, Buffer.from(salt).toString('hex')];
         })
       ),
       stopsSeen: args.stops,
