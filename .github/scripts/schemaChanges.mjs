@@ -25,8 +25,14 @@ const SCHEMA_PATHS = [
   /^\.github\/scripts\/schemaChanges\.mjs$/,
 ];
 
-/** GitHub's compare API lists at most this many files. */
+/** The most files GitHub lists for a comparison and for a pull request. */
 const COMPARE_FILE_LIMIT = 300;
+const PULL_FILE_LIMIT = 3000;
+
+/** A moved file changes both paths. */
+const pathsOf = (file) => {
+  return [file.filename, file.previous_filename].filter(Boolean);
+};
 
 export const touchesSchema = ({ files }) => {
   if (!files) return true;
@@ -45,42 +51,45 @@ export const changedFiles = ({ event, repo, gh }) => {
       const batch = gh(
         `repos/${repo}/pulls/${event.pull_request.number}/files?per_page=100&page=${page}`
       );
-      files.push(
-        ...batch.map((file) => {
-          return file.filename;
-        })
-      );
-      if (batch.length < 100) return files;
+      files.push(...batch);
+      if (files.length >= PULL_FILE_LIMIT) return undefined;
+      if (batch.length < 100) return files.flatMap(pathsOf);
     }
   }
   if (event.merge_group) {
     const { base_sha: base, head_sha: head } = event.merge_group;
     const { files } = gh(`repos/${repo}/compare/${base}...${head}`);
     if (files.length >= COMPARE_FILE_LIMIT) return undefined;
-    return files.map((file) => {
-      return file.filename;
-    });
+    return files.flatMap(pathsOf);
   }
   return undefined;
 };
 
-const main = () => {
-  let files;
+/** What the event of this workflow run changes; `undefined` when unknown. */
+export const eventFiles = () => {
   try {
-    files = changedFiles({
+    return changedFiles({
       event: JSON.parse(
         fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf-8')
       ),
       repo: process.env.GITHUB_REPOSITORY,
       gh: (path) => {
         return JSON.parse(
-          execFileSync('gh', ['api', path], { encoding: 'utf-8' })
+          execFileSync('gh', ['api', path], {
+            encoding: 'utf-8',
+            maxBuffer: 64 * 1024 * 1024,
+          })
         );
       },
     });
   } catch (error) {
     process.stdout.write(`could not list changed files: ${error.message}\n`);
+    return undefined;
   }
+};
+
+const main = () => {
+  const files = eventFiles();
   const schema = touchesSchema({ files });
   process.stdout.write(
     `schema=${schema} (${files ? `${files.length} files` : 'no file list'})\n`

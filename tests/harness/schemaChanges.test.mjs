@@ -86,6 +86,40 @@ describe('changedFiles', () => {
     assert.equal(files.length, 101);
   });
 
+  test('a moved file changes the path it leaves', () => {
+    const moved = { filename: 'to', previous_filename: 'from' };
+    for (const { event, answer } of [
+      { event: { pull_request: { number: 7 } }, answer: [moved] },
+      {
+        event: { merge_group: { base_sha: 'b', head_sha: 'h' } },
+        answer: { files: [moved] },
+      },
+    ]) {
+      const files = changedFiles({
+        event,
+        repo: 'o/r',
+        gh: () => {
+          return answer;
+        },
+      });
+      assert.deepEqual(files, ['to', 'from']);
+    }
+  });
+
+  test('a PR past the files GitHub lists gives no list', () => {
+    const files = changedFiles({
+      event: { pull_request: { number: 7 } },
+      repo: 'o/r',
+      gh: (url) => {
+        const page = Number(new URL(url, 'https://x').searchParams.get('page'));
+        return Array.from({ length: page > 30 ? 0 : 100 }, () => {
+          return { filename: 'x' };
+        });
+      },
+    });
+    assert.equal(files, undefined);
+  });
+
   test('compares a merge-queue entry with its base', () => {
     const files = changedFiles({
       event: { merge_group: { base_sha: 'b', head_sha: 'h' } },
