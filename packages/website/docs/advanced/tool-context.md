@@ -148,7 +148,7 @@ if (error) throw new Error(JSON.stringify(error));
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -X POST "$NATURALI_ENGINE_URL/api/v1/tools/tool_01/call" \
+curl -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/tools/tool_01/call" \
   -H "Authorization: Bearer $NATURALI_ENGINE_API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"input":{"order_id":"ord_42"},"tool_context":{"ocaToken":"tok_abc123","tenant":"acme"}}'
@@ -288,7 +288,7 @@ if (error) throw new Error(JSON.stringify(error));
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -X POST "$NATURALI_ENGINE_URL/api/v1/sessions" \
+curl -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/sessions" \
   -H "Authorization: Bearer $NATURALI_ENGINE_API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"agent_id":"agent_01","actor_id":"actor_01","tool_context":{"tenantId":"acme","plan":"pro"}}'
