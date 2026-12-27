@@ -149,6 +149,7 @@ import { sealedCredentialColumnsContracted } from './2026-12-25-sealedCredential
 import { supervisionProjectIndexDropped } from './2026-12-25-supervisionProjectIndexDropped';
 import { triggerFiringLeaseDropped } from './2026-12-25-triggerFiringLeaseDropped';
 import { queueItemIdsBigint } from './2026-12-27-queueItemIdsBigint';
+import { supervisionRecordSettlesContracted } from './2026-12-27-supervisionRecordSettlesContracted';
 import { supervisionRecordSettlesNullable } from './2026-12-27-supervisionRecordSettlesNullable';
 
 /**
@@ -321,4 +322,5 @@ export const MIGRATIONS: Migration[] = [
   supervisionProjectIndexDropped,
   queueItemIdsBigint,
   supervisionRecordSettlesNullable,
+  supervisionRecordSettlesContracted,
 ];

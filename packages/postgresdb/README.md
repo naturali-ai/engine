@@ -161,6 +161,8 @@ contract one release apart: `.claude/rules/postgresdb.md`, first section.
 | `2026-12-23-queue-items-contracted`                  | the contract of `2026-12-22-queue-items`: drops the views, their insert functions and `enum_orchestration_run_tasks_kind`, and deletes the items of an eval run that is gone                                                                                                                                                                                                                 |
 | `2026-12-23-repeated-indexes-dropped`                | drops 27 indexes the models do not declare, each repeating a declared one, one at a time with `DROP INDEX CONCURRENTLY`. One whose twin is missing, invalid or different, that a constraint depends on, or that cannot be dropped in time stays, and the output names it                                                                                                                     |
 | `2026-12-27-queue-item-ids-bigint`                   | `queue_items.id` and its sequence from `integer` to `bigint`, rewriting the table under an exclusive lock. No contract: the previous release reads and writes the wider id                                                                                                                                                                                                                   |
+| `2026-12-27-supervision-record-settles-nullable`     | `supervision_records.settles` nullable; nothing writes it                                                                                                                                                                                                                                                                                                                                    |
+| `2026-12-27-supervision-record-settles-contracted`   | the contract of `2026-12-27-supervision-record-settles-nullable`: drops `settles` and `action_until` of `supervision_records`                                                                                                                                                                                                                                                                |
 
 Run them from the server package, which owns the entrypoint:
 
@@ -298,7 +300,7 @@ The test compares each name against the one Sequelize would derive, so a name th
 
 ### Never Use the `@Index` Decorator
 
-**`@Index` is silently inert in this package.** The models ship compiled, and the bundler's `__decorate` helper invokes property decorators with a third `descriptor` argument; in that call shape sequelize-typescript registers nothing. The decorator reads as an index in review and produces none in the database — seven had accumulated, leaving `traces.agent_id`, `traces.parent_trace_id`, `traces.root_trace_id`, and `usage_events.ai_provider_id` unindexed.
+**`@Index` is silently inert in this package.** The models ship compiled, and the bundler's `__decorate` helper invokes property decorators with a third `descriptor` argument; in that call shape sequelize-typescript registers nothing. The decorator reads as an index in review and produces none in the database, so its column stays unindexed.
 
 Declare every index in `@Table`, where it demonstrably works.
 

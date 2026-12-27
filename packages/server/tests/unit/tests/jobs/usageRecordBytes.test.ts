@@ -112,7 +112,7 @@ const seedKind = async (project: Seeded, content = {}) => {
 };
 
 const seedSupervision = async (project: Seeded, config = {}) => {
-  const kind = await seedKind(project);
+  const kind = await seedKind(project, { evaluator: 'of-the-kind' });
   return db.Supervision.create({
     projectId: project.projectId,
     kindVersionId: kind.id,
@@ -173,6 +173,7 @@ const KEPT_ROWS: Record<
         generation: 1,
         event: { type: 'tick' },
         evaluated_at: new Date().toISOString(),
+        versions: { evaluator: 'of-the-kind' },
         seen: {},
         decision: { status: 'WAIT', meaning: 'waits' },
         prev: 'genesis',
