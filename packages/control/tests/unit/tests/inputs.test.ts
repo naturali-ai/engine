@@ -160,41 +160,28 @@ describe('inputs', () => {
     expect(acted).toBe(11);
   });
 
-  test('asked at 10:29 and decided at 10:30, the evidence is over', () => {
-    const supervision = opened();
-    const readings = [
-      { ...level(0, 2), valid_until: '2026-01-01T10:30:00.000Z' },
-    ];
-    const decide = (now: string) => {
-      return run({ kind: restock, supervision, now, readings });
-    };
-    const kept = decide('2026-01-01T10:29:59.999Z').record;
-    const over = decide('2026-01-01T10:30:00.000Z').record;
-    expect(kept.inputs[0].status).toBe('ok');
-    expect(over.inputs[0].status).toBe('expired');
-    expect(over.decision.reason).toBe('no_reading');
-  });
-
   test.each([
-    ['its age, before what it says', 3600, at(9000), at(3609)],
-    ['what it says, before its age', 3600, at(100), at(100)],
-    ['its age alone', 3600, null, at(3609)],
-    ['what it says alone', undefined, at(9000), at(9000)],
+    ['its age, before what it says', 3600, 9000, 3609],
+    ['what it says, before its age', 3600, 100, 100],
+    ['its age alone', 3600, null, 3609],
+    ['what it says alone', undefined, 9000, 9000],
     ['nothing', undefined, null, null],
-  ])('a reading ends by %s', (_, max_age, valid_until, deadline) => {
+  ])('a reading ends by %s', (_, max_age, valid, end) => {
     const edit = max_age
       ? { set: { '/inputs/0/max_age': max_age } }
       : { remove: ['/inputs/0/max_age'] };
     const kind = accepted(change({ kind: 'restock', ...edit }));
     const supervision = start({ kind, config: RESTOCK_CONFIG });
     const statusAt = (now: string) => {
+      const valid_until = valid ? at(valid) : null;
       const readings = [{ ...level(9, 9), valid_until }];
       const [input] = run({ kind, supervision, now, readings }).record.inputs;
-      expect(input.deadline).toBe(deadline);
+      expect(input.deadline).toBe(end ? at(end) : null);
       return input.status;
     };
-    expect(statusAt(at(10))).toBe('ok');
-    expect(statusAt(deadline ?? at(1e6))).toBe(deadline ? 'expired' : 'ok');
+    const last = end ?? 1e6;
+    expect(statusAt(at(last - 0.001))).toBe('ok');
+    expect(statusAt(at(last))).toBe(end ? 'expired' : 'ok');
   });
 
   test('the newest reading answers, though it is over and another is ok', () => {

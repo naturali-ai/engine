@@ -1,4 +1,4 @@
-import type { JsonObject, Supervision } from 'src/index';
+import type { JsonObject, JsonValue, Supervision } from 'src/index';
 import { dueAt } from 'src/supervision/decide';
 
 import { describeKind } from '../explorer/holds';
@@ -31,12 +31,16 @@ const watching = (id: string, change?: JsonObject): Edit => {
 
 const { rows } = publication({ due: 3 }).kind.machine.states.watching.on.tick;
 
+const conditionOf = (id: string): JsonValue => {
+  const row = rows.find((other) => {
+    return other.id === id;
+  });
+  return JSON.parse(JSON.stringify(row?.when));
+};
+
 /** The row that publishes, without one of its three conditions. */
 const dueWithout = (index: number): Edit => {
-  const due = rows.find(({ id }) => {
-    return id === 'due';
-  });
-  const { and } = Object(due?.when);
+  const { and } = Object(conditionOf('due'));
   return watching('due', { when: { and: and.toSpliced(index, 1) } });
 };
 
@@ -125,21 +129,10 @@ describe('a post goes out approved, and on time', () => {
         'acts after its time',
       ],
       [
-        'a silent production is given up by the clock',
+        'what is made is made again',
         'nothing made yet',
-        { set: { '/machine/states/producing/timeout/to': 'watching' } },
-        'acts with an action open',
-      ],
-      [
-        'a post that never went out stays open once settled',
-        'a campaign that stops',
-        withRow({
-          kind: 'publication',
-          at: 'review_action/on/settle/rows',
-          id: 'undone',
-          change: { settle: false },
-        }),
-        'acts with an action open',
+        watching('content', { when: conditionOf('approval') }),
+        'asks for what is there',
       ],
     ],
   });

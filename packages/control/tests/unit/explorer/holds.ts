@@ -7,21 +7,17 @@ import type { Exploring, Verdict } from './model';
 import { expectPublished } from './published';
 import type { Edit } from './samples';
 
+const TIMEOUT = 300_000;
+
+type Explored<W> = { exploring: Exploring<W> } & Verdict;
+
 /** A world, with the kind as it is or with a defect planted. */
 export type Worlds<W> = Record<string, (edit?: Edit) => Exploring<W>>;
 
-const reachedIn = <W>(exploring: Exploring<W>): Verdict => {
-  const verdict = explore(exploring);
-  const { broken } = verdict;
-  expect(broken).toBeNull();
-  walkBoth(exploring, 1);
-  return verdict;
-};
-
 /**
  * The kind holds in each world, and gives there every reason it has but the
- * spare ones. A defect is planted in one of those worlds, so nothing else may
- * be what finds it.
+ * spare ones. A defect is planted in one of those worlds, in a kind that may be
+ * published, so nothing else may be what finds it.
  */
 export const describeKind = <W>(args: {
   kind: Kind;
@@ -35,8 +31,18 @@ export const describeKind = <W>(args: {
   defects: [name: string, world: string, edit: Edit, what: string][];
 }): void => {
   const { kind, worlds, spare, people, defects, isPublished } = args;
-  const reached = new Set<string>();
-  const explored: Parameters<typeof expectPublished>[0] = [];
+  const names = Object.keys(worlds);
+  const explored = new Map<string, Explored<W>>();
+
+  /** Explored by the first test that asks, whichever that is. */
+  const exploredIn = (name: string): Explored<W> => {
+    const known = explored.get(name);
+    if (known) return known;
+    const exploring = worlds[name]();
+    const found = { exploring, ...explore(exploring) };
+    explored.set(name, found);
+    return found;
+  };
 
   test('is a kind', () => {
     accepted(JSON.parse(JSON.stringify(kind)));
@@ -51,35 +57,47 @@ export const describeKind = <W>(args: {
     ]);
   });
 
-  test.each(Object.keys(worlds))(
+  test.each(names)(
     'holds with %s',
     (name) => {
-      const exploring = worlds[name]();
-      const { reasons, paths } = reachedIn(exploring);
-      for (const reason of reasons) reached.add(reason);
-      explored.push({ exploring, paths });
+      const { exploring, broken } = exploredIn(name);
+      expect(broken).toBeNull();
+      walkBoth(exploring, 1);
     },
-    300_000
+    TIMEOUT
   );
 
-  test('gives every reason in some world', () => {
-    const unreached = Object.keys(kind.reasons).filter((reason) => {
-      return !reached.has(reason);
-    });
-    expect(unreached.sort()).toEqual(spare);
-  });
+  test(
+    'gives every reason in some world',
+    () => {
+      const reached = names.flatMap((name) => {
+        return exploredIn(name).reasons;
+      });
+      const unreached = Object.keys(kind.reasons).filter((reason) => {
+        return !reached.includes(reason);
+      });
+      expect(unreached.sort()).toEqual(spare);
+    },
+    TIMEOUT
+  );
 
   if (isPublished) {
-    test('publishes a path to each decision', () => {
-      expectPublished(explored);
-    });
+    test(
+      'publishes a path to each decision',
+      () => {
+        expectPublished(names.map(exploredIn));
+      },
+      TIMEOUT
+    );
   }
 
   test.each(defects)(
     'finds a planted defect: %s',
     (_, name, edit, what) => {
-      expect(explore(worlds[name](edit)).broken?.what).toBe(what);
+      const exploring = worlds[name](edit);
+      accepted(JSON.parse(JSON.stringify(exploring.kind)));
+      expect(explore(exploring).broken?.what).toBe(what);
     },
-    300_000
+    TIMEOUT
   );
 };

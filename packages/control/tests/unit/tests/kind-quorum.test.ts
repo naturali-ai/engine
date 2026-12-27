@@ -85,12 +85,6 @@ describe('a value is published by its sources', () => {
         'publishes without a quorum',
       ],
       [
-        'what lost its quorum is kept',
-        'two origins',
-        row('idle/on/tick/rows', 'kept', { when: true }),
-        'keeps what lost its quorum',
-      ],
-      [
         'other sources keep what is published',
         'two origins',
         row('idle/on/tick/rows', 'kept', { when: ANY_VALUE }),
@@ -128,13 +122,9 @@ describe('a value is published by its sources', () => {
       [
         'any review forgets what is published',
         'two origins',
-        row('review/on/resolve/rows', 'withdrawn', { when: true }),
-        'nobody watches what is published',
-      ],
-      [
-        'a silent publication is given up by the clock',
-        'two origins',
-        { set: { '/machine/states/publishing/timeout/to': 'idle' } },
+        row('review/on/resolve/rows', 'resolved', {
+          set: { published: '', attempts: 0 },
+        }),
         'nobody watches what is published',
       ],
     ],

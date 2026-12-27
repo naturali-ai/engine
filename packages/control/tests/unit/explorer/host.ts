@@ -1,4 +1,9 @@
-import { authorize, evaluate, type StepResult } from 'src/index';
+import {
+  authorize,
+  evaluate,
+  type Observation,
+  type StepResult,
+} from 'src/index';
 import type { SupervisionEvent } from 'src/supervision/types';
 
 import {
@@ -21,6 +26,7 @@ import {
   requireModelledReading,
   requireModelledTimes,
 } from './modelled';
+import { once } from './parts';
 import { refuse } from './uses';
 
 /** Whether the sweep of the host would take the supervision now. */
@@ -57,23 +63,12 @@ export const pendingOf = <W>(exploring: Exploring<W>, state: State<W>) => {
   return isStopped || isOverdue(exploring, state) ? null : state.pending;
 };
 
-/** The world changes far more often than what the step reads. */
-const ANSWERS = new WeakMap<object, Map<string, StepResult>>();
-
-/**
- * What the supervision answers to an event, without the supervision taking it.
- */
-export const ask = <W>(
+const askNow = <W>(
   exploring: Exploring<W>,
   { supervision, readings, isStopped }: State<W>,
   event: SupervisionEvent
 ): StepResult => {
   const { kind, config, decide = run } = exploring;
-  const answers = ANSWERS.get(exploring) ?? new Map<string, StepResult>();
-  ANSWERS.set(exploring, answers);
-  const key = JSON.stringify([event, supervision, readings, isStopped]);
-  const known = answers.get(key);
-  if (known) return known;
   const { type, principal } = event;
   const verdict = authorize({ kind, config, type, principal });
   if (event !== tick && verdict !== 'allowed') {
@@ -82,7 +77,7 @@ export const ask = <W>(
   requireModelledInput(kind, event.input);
   const stop = isStopped ? { id: 'stop_1' } : undefined;
   const whole = { ...supervision, config };
-  const answer = decide({
+  return decide({
     kind,
     supervision: whole,
     now: NOW,
@@ -90,16 +85,43 @@ export const ask = <W>(
     readings,
     stop,
   });
-  answers.set(key, answer);
-  return answer;
 };
 
-export const isChange = <W>(from: State<W>, result: StepResult): boolean => {
-  const { memory } = from.supervision;
-  return (
-    result.action !== null ||
-    JSON.stringify(memory) !== JSON.stringify(result.supervision.memory)
-  );
+/** What a decision leaves, whatever the world. */
+type Answer = {
+  result: StepResult;
+  isChange: boolean;
+  /** As the host stores it. */
+  supervision: State<never>['supervision'];
+  /** What the world is told. */
+  told: StepResult;
+};
+
+/**
+ * What the supervision answers to an event, without the supervision taking it.
+ * The world changes far more often than what the step reads.
+ */
+export const ask = <W>(
+  exploring: Exploring<W>,
+  state: State<W>,
+  event: SupervisionEvent
+): Answer => {
+  const { supervision: from, readings, isStopped } = state;
+  return once(exploring, ['ask', from, event, readings, isStopped], () => {
+    const result = askNow(exploring, state, event);
+    const { config: _, ...supervision } = { ...result.supervision, head: '' };
+    const { memory } = supervision;
+    // A time the reduction may change is no news for the world.
+    const seen = { ...memory, entered_at: NOW };
+    return {
+      result,
+      isChange:
+        result.action !== null ||
+        JSON.stringify(from.memory) !== JSON.stringify(memory),
+      supervision,
+      told: { ...result, supervision: { ...result.supervision, memory: seen } },
+    };
+  });
 };
 
 const wakeOf = <W>(args: {
@@ -125,11 +147,11 @@ export const take = <W>(args: {
   exploring: Exploring<W>;
   state: State<W>;
   event: SupervisionEvent;
-  result: StepResult;
+  answer: Answer;
 }): State<W> => {
-  const { exploring, state, event, result } = args;
+  const { exploring, state, event, answer } = args;
+  const { result, supervision, told } = answer;
   const { action, record } = result;
-  const { config: _, ...supervision } = { ...result.supervision, head: '' };
   const isClock = event === tick;
   const { state_from, state_to, status } = record.decision;
   const { open_action } = supervision.memory;
@@ -137,14 +159,11 @@ export const take = <W>(args: {
     (state_from !== state_to || open_action === 0) &&
     exploring.defect !== 'the_executor_reads_old_decisions';
   const { world: from } = state;
-  // A time the reduction may change is no news for the world.
-  const memory = { ...supervision.memory, entered_at: NOW };
-  const told = { ...result, supervision: { ...result.supervision, memory } };
   const { follow } = exploring.world;
   const { readings } = state;
   const world =
     follow?.({ world: from, event, result: told, readings }) ?? from;
-  requireModelledTimes(exploring.kind, from, world);
+  requireModelledTimes(exploring, from, world);
   return {
     ...state,
     supervision,
@@ -175,7 +194,7 @@ const record = <W>(
   { kind, config }: Exploring<W>,
   state: State<W>,
   observes: NonNullable<Move<W>['observes']>
-): State<W> => {
+): Observation[] => {
   const others = state.readings.filter(({ stream_id, revision }) => {
     const isSame = revision === (observes.revision ?? null);
     return stream_id !== observes.stream_id || !isSame;
@@ -191,22 +210,21 @@ const record = <W>(
   });
   if (observation.recorded_at !== NOW) refuse('what is not recorded now');
   requireModelledReading(kind, state.readings, observation);
-  return { ...state, readings: [...others, observation] };
+  return [...others, observation];
 };
 
 const withdraw = <W>(
   state: State<W>,
   { stream_id, revision }: NonNullable<Move<W>['withdraws']>
-): State<W> => {
+): Observation[] => {
   const withdrawn_by = withdrawal(lastPlace(state, stream_id) + 1);
-  const readings = state.readings.map((observation) => {
+  return state.readings.map((observation) => {
     const isRevision =
       revision === undefined || observation.revision === revision;
     return observation.stream_id === stream_id && isRevision
       ? { ...observation, withdrawn_by }
       : observation;
   });
-  return { ...state, readings };
 };
 
 /** What a move leaves, but for the event it sends. */
@@ -216,16 +234,23 @@ export const apply = <W>(
   { world = state.world, observes, withdraws, executes }: Move<W>
 ): State<W> => {
   const { defect } = exploring;
-  let next = { ...state, world };
-  requireModelledTimes(exploring.kind, state.world, world, observes);
+  requireModelledTimes(exploring, state.world, world, observes);
+  const { supervision, readings } = state;
+  const next = { ...state, world };
   if (executes) next.pending = null;
   if (observes) {
-    const isUnseen = defect !== 'a_reading_wakes_nobody' || state.isUnseen;
-    next = { ...record(exploring, next, observes), isUnseen };
+    next.isUnseen ||= defect !== 'a_reading_wakes_nobody';
+    next.readings = once(
+      exploring,
+      ['recorded', supervision, readings, observes],
+      () => {
+        return record(exploring, state, observes);
+      }
+    );
   }
   if (withdraws) {
-    const isUnseen = defect !== 'a_withdrawal_wakes_nobody' || state.isUnseen;
-    next = { ...withdraw(next, withdraws), isUnseen };
+    next.isUnseen ||= defect !== 'a_withdrawal_wakes_nobody';
+    next.readings = withdraw(next, withdraws);
   }
   return next;
 };

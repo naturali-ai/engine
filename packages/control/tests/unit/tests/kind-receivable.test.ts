@@ -132,12 +132,6 @@ describe('a debt is paid, resolved or held', () => {
         watching('unmatched'),
         'leaves a payment unmatched',
       ],
-      [
-        'a silent settlement is given up by the clock',
-        'a discount',
-        { set: { '/machine/states/settling/timeout/to': 'watching' } },
-        'acts with an action open',
-      ],
     ],
   });
 

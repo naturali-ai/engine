@@ -144,20 +144,15 @@ const isPermitted = ({ age, delay, mode }: Case): boolean => {
 };
 
 describe('a ticket holds while its evidence does', () => {
-  test('permits the 216 cases as their truth table does', () => {
-    expect(CASES).toHaveLength(216);
-    const wrong = CASES.filter((each) => {
-      return (outcomeOf(each) === 'CONSUMED') !== isPermitted(each);
-    });
-    expect(wrong).toEqual([]);
-  });
-
-  test('gives each answer as often as the program they come from', () => {
+  test('answers the 216 cases as the program they come from', () => {
+    const wrong: Case[] = [];
     const counts: Record<string, number> = {};
     for (const each of CASES) {
       const outcome = outcomeOf(each);
       counts[outcome] = (counts[outcome] ?? 0) + 1;
+      if ((outcome === 'CONSUMED') !== isPermitted(each)) wrong.push(each);
     }
+    expect(wrong).toEqual([]);
     expect(counts).toEqual({
       BLOCKED: 24,
       CONSUMED: 30,

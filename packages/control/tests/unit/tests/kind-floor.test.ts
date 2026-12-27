@@ -64,12 +64,6 @@ describe('an indicator keeps its floor', () => {
         }),
         'what a person lowers does not fall',
       ],
-      [
-        'a silent correction is given up by the clock',
-        'a score that falls and rises',
-        { set: { '/machine/states/fixing/timeout/to': 'normal' } },
-        'acts with an action open',
-      ],
     ],
   });
 

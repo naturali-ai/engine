@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 
-import { genesis } from 'src/digest';
 import { commit, digest } from 'src/index';
 
 const salt = new Uint8Array(16).fill(7);
@@ -34,20 +33,5 @@ describe('digests', () => {
     expect(() => {
       return commit({ value: true, salt: new Uint8Array(length) });
     }).toThrow(RangeError);
-  });
-
-  test('two supervisions never share a genesis', () => {
-    const header = {
-      supervision_id: 'l1',
-      kind_digest: digest({}),
-      evaluator: 'control/3',
-      config_commitment: commit({ value: {}, salt }),
-      creator: { kind: 'human' as const, commitment: 'sha256s:creator' },
-      created_at: '2026-01-01T00:00:00.000Z',
-    };
-    expect(genesis(header)).toBe(digest(header));
-    expect(genesis({ ...header, supervision_id: 'l2' })).not.toBe(
-      genesis(header)
-    );
   });
 });

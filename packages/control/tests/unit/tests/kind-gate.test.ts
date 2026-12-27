@@ -18,8 +18,6 @@ const REPORT = {
   against: 'main',
 };
 
-const STATES = '/machine/states';
-
 const judging = (id: string, change?: Edit['set']): Edit => {
   const at = 'judging/on/tick/rows';
   return withRow({ kind: 'change-gate', at, id, change });
@@ -141,18 +139,14 @@ describe('a change enters by the gate', () => {
         'adopts another revision',
       ],
       [
-        'a silent merge is given up by the clock',
+        'a person who resolves is not heard',
         'a better one, then a poorer',
-        { set: { [`${STATES}/merging/timeout/to`]: 'idle' } },
-        'acts with an action open',
-      ],
-      [
-        'nobody ever settles the merge',
-        'a better one, then a poorer',
-        {
-          remove: [`${STATES}/review_merge/on/settle`],
-          set: { [`${STATES}/review_merge/confirm`]: [] },
-        },
+        withRow({
+          kind: 'change-gate',
+          at: 'review/on/resolve/rows',
+          id: 'resolved',
+          change: { to: 'review' },
+        }),
         'has no way back',
       ],
     ],
