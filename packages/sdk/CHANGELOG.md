@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.210.1](https://github.com/naturali-ai/engine/compare/v0.210.0...v0.210.1) (2026-12-27)
+
+**Note:** Version bump only for package @naturali/engine-sdk
+
 # [0.210.0](https://github.com/naturali-ai/engine/compare/v0.209.2...v0.210.0) (2026-12-27)
 
 * fix(sdk)!: every schema type carries every property the spec declares (#2859) ([76f5365](https://github.com/naturali-ai/engine/commit/76f53657751a799e2e1212e11bd4c9e928b33be9)), references [#2859](https://github.com/naturali-ai/engine/issues/2859)
