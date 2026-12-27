@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.209.2](https://github.com/naturali-ai/engine/compare/v0.209.1...v0.209.2) (2026-12-27)
+
+### Bug Fixes
+
+* **control:** a report seen too late keeps the reason a person is called for ([#2832](https://github.com/naturali-ai/engine/issues/2832)) ([eebd30e](https://github.com/naturali-ai/engine/commit/eebd30e689113a6942382612537ac6b41b6b09be))
+* **control:** order restock up to a level instead of a quantity ([#2841](https://github.com/naturali-ai/engine/issues/2841)) ([03b1318](https://github.com/naturali-ai/engine/commit/03b1318a657c185e6e8fb6ce7722a0b5b71c4c25))
+
 ## [0.209.1](https://github.com/naturali-ai/engine/compare/v0.209.0...v0.209.1) (2026-12-26)
 
 ### Bug Fixes
