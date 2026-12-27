@@ -8,15 +8,16 @@ import type { CreateGenerationArgs } from './agentGenerationArgs';
 import {
   type GenerationContext,
   requireLiveAgent,
-  resolveGenerationModel,
   resolveServedAuthority,
 } from './agentGenerationContext';
+import { resolveGenerationModel } from './agentModelResolution';
 import {
   resolveServedAgentVersion,
   withTurnOverrides,
 } from './agentServedVersion';
 import { normalizeToolChoice } from './agentStepRules';
 import { resolveAgentToolSurface } from './agentToolSurface';
+import { subjectOfRows } from './callSubject';
 import type { PreparedTurn } from './generationDispatch';
 import {
   createGenerationProvenance,
@@ -90,6 +91,11 @@ export const restoreQueuedTurn = async (args: {
     typedAgent,
     messages: turn.messages,
     modelOverride: turn.model,
+    subject: await subjectOfRows({
+      projectId: row.projectId,
+      agentId: row.agentId,
+      actorId: row.startedByActorId,
+    }),
   });
   const provenance = createGenerationProvenance({
     untrusted_tool_results: row.untrustedToolResults,

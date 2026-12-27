@@ -13,6 +13,7 @@ import {
   type AdvisoryLockNamespace,
   lockForTransaction,
 } from './advisoryLocks';
+import type { CallSubject } from './callSubject';
 import type { Transaction } from './dbTransaction';
 import { type CountQuotaBreach, quotaBreachError } from './quotaBreach';
 import type { RecordCountMetric } from './quotaShape';
@@ -176,18 +177,19 @@ const lockQuotaOwners = async (args: {
  */
 export const writeWithinRecordQuotas = async <T>(args: {
   metric: RecordCountMetric;
-  projectId: number;
+  subject: CallSubject;
   /** Whether the write adds a record to the count, asked under the lock. */
   adds: (transaction: Transaction) => Promise<boolean>;
   write: (transaction: Transaction | undefined) => Promise<T>;
 }): Promise<T> => {
   const { metric } = args;
-  const quotas = await recordQuotasOf(args);
+  const { projectId } = args.subject;
+  const quotas = await recordQuotasOf({ metric, projectId });
   if (quotas.length === 0) return args.write(undefined);
   log(
     'writeWithinRecordQuotas: metric=%s project=%d quotas=%d',
     metric,
-    args.projectId,
+    projectId,
     quotas.length
   );
   const ordered = [...quotas].sort((a, b) => {

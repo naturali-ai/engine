@@ -12,6 +12,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
+import { projectSubject } from './callSubject';
 import {
   datasetIncludes,
   datasetItemIncludes,
@@ -268,7 +269,10 @@ export const createDatasetItem = async (args: {
   assertValid(validateItemMetadata(args.metadata));
 
   await assertStorageQuota({
-    projectId: dataset.projectId,
+    subject: projectSubject({
+      projectId: dataset.projectId,
+      apiKeyPublicId: null,
+    }),
     organizationCap: 'exempt',
     addedBytes: datasetItemBytes({
       input: args.input,
@@ -361,7 +365,10 @@ export const createDatasetItemFromGeneration = async (args: {
   );
 
   await assertStorageQuota({
-    projectId: dataset.projectId,
+    subject: projectSubject({
+      projectId: dataset.projectId,
+      apiKeyPublicId: null,
+    }),
     organizationCap: 'exempt',
     addedBytes: datasetItemBytes({
       input: turn.inputMessages,

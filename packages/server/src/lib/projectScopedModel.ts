@@ -13,6 +13,7 @@ import createDebug from 'debug';
 import { resolveAiProviderSecret } from 'src/lib/aiProviders';
 
 import { DomainError } from '../errors';
+import type { CallSubject } from './callSubject';
 import { buildPricedModel } from './modelPricingGate';
 import {
   buildRoutedModel,
@@ -41,13 +42,15 @@ export type ResolvedProjectScopedModel = {
  * route target names its own model.
  */
 export const resolveProjectScopedModel = async (args: {
-  projectId: number;
+  subject: CallSubject;
   aiProviderId?: string | null;
   model?: string | null;
   modelRouteId?: string | null;
 }): Promise<ResolvedProjectScopedModel> => {
+  const { subject } = args;
+  const { projectId } = subject;
   const route = await resolveConsumerModelRoute({
-    projectId: args.projectId,
+    projectId,
     aiProviderId: args.aiProviderId,
     modelRouteId: args.modelRouteId,
   });
@@ -55,14 +58,14 @@ export const resolveProjectScopedModel = async (args: {
   if (route) {
     log(
       'resolveProjectScopedModel: projectId=%d routeId=%s',
-      args.projectId,
+      projectId,
       route.id
     );
     return {
       model: await buildRoutedModel({
         route,
-        projectId: args.projectId,
-        spendProjectId: args.projectId,
+        projectId,
+        subject,
       }),
       modelName: route.id,
       attribution: null,
@@ -81,7 +84,7 @@ export const resolveProjectScopedModel = async (args: {
 
   const provider = await aiProviderReferences.find({
     id: args.aiProviderId,
-    projectId: args.projectId,
+    projectId,
     reach: 'shares',
   });
   if (!provider) {
@@ -93,7 +96,7 @@ export const resolveProjectScopedModel = async (args: {
 
   const resolved = await resolveAiProviderSecret({
     aiProviderId: args.aiProviderId,
-    projectId: args.projectId,
+    projectId,
     reach: 'shares',
   });
   if (!resolved) {
@@ -107,13 +110,13 @@ export const resolveProjectScopedModel = async (args: {
 
   log(
     'resolveProjectScopedModel: projectId=%d providerId=%s model=%s',
-    args.projectId,
+    projectId,
     args.aiProviderId,
     modelName
   );
 
   const model = await buildPricedModel({
-    spendProjectId: args.projectId,
+    subject,
     aiProvider: resolved,
     model: modelName,
   });

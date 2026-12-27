@@ -5,6 +5,7 @@ import { Op } from '@ttoss/postgresdb';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import { projectSubject } from './callSubject';
 import { releaseContentBoundTagsOfMovedFile } from './contentBoundTags';
 import { resolveProjectPublicId } from './eventBus';
 import { resolveContentType } from './fileContentType';
@@ -148,7 +149,10 @@ export const uploadFile = async (args: {
   lifetime?: FileLifetime;
 }) => {
   await assertStorageQuota({
-    projectId: args.projectId,
+    subject: projectSubject({
+      projectId: args.projectId,
+      apiKeyPublicId: null,
+    }),
     organizationCap: 'refuses',
     addedBytes: args.body.size,
   });
@@ -403,7 +407,10 @@ export const createFile = async (args: {
   // Metadata-only, but the declared `size` is what the storage meter sums for
   // this row, so the cap has to see it like any other byte.
   await assertStorageQuota({
-    projectId: args.projectId,
+    subject: projectSubject({
+      projectId: args.projectId,
+      apiKeyPublicId: null,
+    }),
     organizationCap: 'refuses',
     addedBytes: args.size ?? 0,
   });

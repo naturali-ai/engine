@@ -14,7 +14,7 @@ import {
 } from './agentGenerationContext';
 import { buildDepthGuardIfExhausted } from './agentGenerationRecovery';
 import type { GenerationResult } from './agentGenerationTypes';
-import { resolveGenerationSubject } from './callSubject';
+import { type CallSubject, resolveGenerationSubject } from './callSubject';
 import type { Transaction } from './dbTransaction';
 import { DECIDER_USAGE_SOURCE } from './deciderQuestions';
 import { EVAL_USAGE_SOURCE } from './evaluationRunExecution';
@@ -55,6 +55,7 @@ export type { GenerationResult };
 
 /** What {@link resolveContextAndRecord} needs to build a turn and record it. */
 type ResolveContextArgs = {
+  subject: CallSubject | null;
   generationId?: string;
   agentId: string;
   projectIds?: number[];
@@ -132,6 +133,7 @@ const resolveContextAndRecord = async (
   args: ResolveContextArgs
 ): Promise<{ ctx: GenerationContext; queued: boolean }> => {
   const ctx = await buildGenerationContext({
+    subject: args.subject,
     generationId: args.generationId,
     agentId: args.agentId,
     projectIds: args.projectIds,
@@ -258,7 +260,9 @@ type GenerationPrep =
  * nothing. Fails open on an infrastructure error: a quota is cost control, not
  * authorization, so one unmetered window beats blocking every generation.
  */
-const admitWithinQuota = async (args: CreateGenerationArgs): Promise<void> => {
+const admitWithinQuota = async (
+  args: CreateGenerationArgs
+): Promise<CallSubject | null> => {
   const subject = await resolveGenerationSubject({
     agentId: args.agentId,
     projectIds: args.projectIds,
@@ -278,6 +282,7 @@ const admitWithinQuota = async (args: CreateGenerationArgs): Promise<void> => {
       projectId: args.runProjectId,
     });
   }
+  return subject;
 };
 
 const prepareGeneration = async (
@@ -322,9 +327,10 @@ const prepareGeneration = async (
   }
   const { lineage } = chain;
 
-  await admitWithinQuota(args);
+  const subject = await admitWithinQuota(args);
 
   const { ctx, queued } = await resolveContextAndRecord({
+    subject,
     generationId: args.generationId,
     agentId: args.agentId,
     projectIds: args.projectIds,

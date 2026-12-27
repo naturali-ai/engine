@@ -92,7 +92,7 @@ export const assertMemoryStorageQuota = async (args: {
   });
   if (projectId == null) return;
   await assertStorageQuota({
-    projectId,
+    subject: projectSubject({ projectId, apiKeyPublicId: null }),
     addedBytes: contentBytes(args.content),
     organizationCap: 'refuses',
   });

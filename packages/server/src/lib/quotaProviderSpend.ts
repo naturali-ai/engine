@@ -9,6 +9,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import type { CallSubject } from './callSubject';
 import { loggableError } from './loggableError';
 import { quotaBreachError, type WindowedQuotaBreach } from './quotaBreach';
 import { evaluateGenerationQuota, firstBreach } from './quotaEnforcement';
@@ -67,12 +68,15 @@ const evaluateProviderSpendQuotas = async (args: {
  * control, not authorization.
  */
 export const assertProviderSpendWithinQuota = async (args: {
-  projectId: number;
+  subject: CallSubject;
   aiProviderIds: Array<number | null>;
 }): Promise<void> => {
   let breach: WindowedQuotaBreach | null;
   try {
-    breach = await evaluateProviderSpendQuotas(args);
+    breach = await evaluateProviderSpendQuotas({
+      projectId: args.subject.projectId,
+      aiProviderIds: args.aiProviderIds,
+    });
   } catch (error) {
     if (error instanceof DomainError) throw error;
     log(

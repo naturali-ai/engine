@@ -29,7 +29,7 @@ import { db } from '../db';
 import { DomainError } from '../errors';
 import { buildModel } from './agentModel';
 import type { ModelProvider } from './aiProviderModelAliases';
-import { projectSubject } from './callSubject';
+import type { CallSubject } from './callSubject';
 import type { UnpricedRow } from './costEnforceability';
 import { limitsFor, type ModelInputLimits } from './inputLimits';
 import { declaredFor, type ModelInputModalities } from './inputModalityGate';
@@ -141,29 +141,26 @@ const assertBindingsPriced = async (args: {
 /**
  * Builds each binding's language model once all of them pass the gate and
  * the spend binding pays for them: a route's targets are checked together,
- * because a failover bills whichever target answers. `spendProjectId` is the project the call's spend is metered
- * against, which for a shared agent is the project the turn runs in.
+ * because a failover bills whichever target answers. The call's spend is
+ * metered against `subject.projectId`, which for a shared agent is the project
+ * the turn runs in.
  */
 export const buildPricedModels = async (args: {
-  spendProjectId: number;
+  subject: CallSubject;
   bindings: ModelBinding[];
 }): Promise<LanguageModel[]> => {
-  await assertBindingsPriced(args);
-  const aiProviderIds = args.bindings.map((binding) => {
+  const { subject, bindings } = args;
+  const spendProjectId = subject.projectId;
+  await assertBindingsPriced({ spendProjectId, bindings });
+  const aiProviderIds = bindings.map((binding) => {
     return binding.aiProvider.id;
   });
-  await assertProviderSpendWithinQuota({
-    projectId: args.spendProjectId,
-    aiProviderIds,
-  });
+  await assertProviderSpendWithinQuota({ subject, aiProviderIds });
   await assertSpendPayable({
-    subject: projectSubject({
-      projectId: args.spendProjectId,
-      apiKeyPublicId: null,
-    }),
+    subject,
     spend: { kind: 'model', aiProviderIds },
   });
-  return args.bindings.map((binding) => {
+  return bindings.map((binding) => {
     return withInputBoundary({
       model: buildModel(binding),
       modelName: binding.model,
@@ -175,18 +172,18 @@ export const buildPricedModels = async (args: {
         modelInputLimits: binding.aiProvider.modelInputLimits,
         model: binding.model,
       }),
-      projectId: args.spendProjectId,
+      projectId: spendProjectId,
     });
   });
 };
 
 export const buildPricedModel = async (args: {
-  spendProjectId: number;
+  subject: CallSubject;
   aiProvider: PricedModelProvider;
   model: string;
 }): Promise<LanguageModel> => {
   const [model] = await buildPricedModels({
-    spendProjectId: args.spendProjectId,
+    subject: args.subject,
     bindings: [{ aiProvider: args.aiProvider, model: args.model }],
   });
   return model;

@@ -3,6 +3,7 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { DomainError } from '../errors';
 import { deleteActor } from './actorDeletion';
+import { projectSubject } from './callSubject';
 import {
   type ActionBody,
   actionColumns,
@@ -201,7 +202,10 @@ export const createChannel = async (
   try {
     row = await writeWithinRecordQuotas({
       metric: 'channels',
-      projectId: args.projectId,
+      subject: projectSubject({
+        projectId: args.projectId,
+        apiKeyPublicId: null,
+      }),
       adds: async () => {
         return args.active !== false;
       },
@@ -299,7 +303,7 @@ const writeActivation = (args: {
   if (!args.activates) return write(undefined);
   return writeWithinRecordQuotas({
     metric: 'channels',
-    projectId: row.projectId,
+    subject: projectSubject({ projectId: row.projectId, apiKeyPublicId: null }),
     adds: async (transaction) => {
       const stored = await db.Channel.findByPk(row.id as number, {
         attributes: ['active'],

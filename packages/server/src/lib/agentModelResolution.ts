@@ -17,6 +17,9 @@ import {
 
 import { DomainError } from '../errors';
 import { ownerProjectId, type TypedAgent } from './agentGenerationTypes';
+import type { CallSubject } from './callSubject';
+import { readInputModalities } from './inputModalities';
+import { assertModelAcceptsInput } from './inputModalityGate';
 import { buildPricedModel } from './modelPricingGate';
 import {
   buildRoutedModel,
@@ -44,9 +47,12 @@ export type AgentModelResolution =
       failure: AgentModelResolutionFailure;
     };
 
-export const resolveAgentModel = async (
-  typedAgent: TypedAgent
-): Promise<AgentModelResolution> => {
+/** `subject` is the turn's own: its spend is checked against it. */
+export const resolveAgentModel = async (args: {
+  typedAgent: TypedAgent;
+  subject: CallSubject;
+}): Promise<AgentModelResolution> => {
+  const { typedAgent, subject } = args;
   // `resolveConsumerModelRoute` returns null as soon as a pin is present, so a
   // project-wide default can never override a deliberate binding.
   const route = await resolveConsumerModelRoute({
@@ -59,7 +65,7 @@ export const resolveAgentModel = async (
       model: await buildRoutedModel({
         route,
         projectId: ownerProjectId(typedAgent),
-        spendProjectId: typedAgent.project.id,
+        subject,
       }),
       provider: ROUTED_PROVIDER_LABEL,
     };
@@ -81,7 +87,7 @@ export const resolveAgentModel = async (
 
   return {
     model: await buildPricedModel({
-      spendProjectId: typedAgent.project.id,
+      subject,
       aiProvider: resolved,
       model: typedAgent.model ?? resolved.defaultModel,
     }),
@@ -111,4 +117,42 @@ export const assertModelOverride = async (args: {
     aiProviderId: pinned,
     model: args.model,
   });
+};
+
+/**
+ * A fresh generation cannot proceed without a model, so this path turns
+ * {@link resolveAgentModel}'s reported failure into the `AI_PROVIDER_NOT_FOUND`
+ * the API answers with. (The resumed path reports it as an unrecoverable
+ * pending generation instead — the one thing the two chains never shared.)
+ */
+export const resolveGenerationModel = async (args: {
+  agentId: string;
+  typedAgent: TypedAgent;
+  /** The turn's input, refused here when the model declares it cannot read it. */
+  messages: Array<{ role: string; content: unknown }>;
+  /** The request's `model`, already applied to `typedAgent`. */
+  modelOverride: string | undefined;
+  subject: CallSubject;
+}): Promise<{ model: LanguageModel }> => {
+  await assertModelOverride({
+    typedAgent: args.typedAgent,
+    model: args.modelOverride,
+  });
+  const resolution = await resolveAgentModel(args);
+
+  /* istanbul ignore next -- see the failure docs on resolveAgentModel */
+  if (resolution.failure) {
+    throw new DomainError(
+      'AI_PROVIDER_NOT_FOUND',
+      resolution.failure === 'no_binding'
+        ? `Agent '${args.agentId}' has neither an AI provider nor a model route.`
+        : `AI provider for agent '${args.agentId}' could not be resolved.`
+    );
+  }
+
+  assertModelAcceptsInput({
+    model: resolution.model,
+    required: readInputModalities(args.messages),
+  });
+  return { model: resolution.model };
 };

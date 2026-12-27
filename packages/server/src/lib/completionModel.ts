@@ -5,6 +5,7 @@ import { resolveAiProviderSecret } from 'src/lib/aiProviders';
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
 import { resolveAgentForGeneration } from './agentGenerationRecovery';
+import type { CallSubject } from './callSubject';
 import { buildPricedModel } from './modelPricingGate';
 import {
   buildRoutedModel,
@@ -58,6 +59,7 @@ const resolvePinnedCompletionModel = async (args: {
   agentId: string;
   providerId: string;
   projectId: number;
+  subject: CallSubject;
   /** True when the provider came from the config override, not the agent's pin. */
   isOverride: boolean;
   agentModel?: string | null;
@@ -93,7 +95,7 @@ const resolvePinnedCompletionModel = async (args: {
 
   return {
     model: await buildPricedModel({
-      spendProjectId: args.projectId,
+      subject: args.subject,
       aiProvider: resolved,
       model: modelName,
     }),
@@ -160,6 +162,8 @@ const loadCompletionAgent = async (args: {
  */
 export const resolveCompletionModel = async (args: {
   agentId: string;
+  /** Who the completion is; its spend is checked against it. */
+  subject: CallSubject;
   projectIds?: number[];
   aiProviderId?: string;
   model?: string;
@@ -183,7 +187,7 @@ export const resolveCompletionModel = async (args: {
       model: await buildRoutedModel({
         route,
         projectId,
-        spendProjectId: projectId,
+        subject: args.subject,
       }),
       modelName: route.id,
       projectId,
@@ -207,6 +211,7 @@ export const resolveCompletionModel = async (args: {
     agentId: args.agentId,
     providerId,
     projectId,
+    subject: args.subject,
     isOverride: Boolean(args.aiProviderId),
     agentModel: typedAgent.model,
     model: args.model,

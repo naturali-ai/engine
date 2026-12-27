@@ -1,4 +1,5 @@
 import { buildGenerationContext } from 'src/lib/agentGenerationContext';
+import { resolveGenerationSubject } from 'src/lib/callSubject';
 
 import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 
@@ -56,6 +57,7 @@ describe('buildGenerationContext — pinned agent version', () => {
 
   test('a pin with no archived config degrades to the live row rather than failing', async () => {
     const ctx = await buildGenerationContext({
+      subject: await resolveGenerationSubject({ agentId }),
       agentId,
       messages: [{ role: 'user', content: 'hi' }],
       pinnedAgentVersion: 99,
