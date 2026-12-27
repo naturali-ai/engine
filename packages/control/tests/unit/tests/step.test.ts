@@ -907,6 +907,13 @@ describe('what the host owes', () => {
       '/withdrawn_by',
     ],
     [
+      'a reading that withdraws itself',
+      {
+        readings: [{ ...level(9, 9), withdrawn_by: withdrawal(2, 'obs_1') }],
+      },
+      'withdrawn before',
+    ],
+    [
       'a reading withdrawn at its own place',
       {
         readings: [{ ...level(9, 9), withdrawn_by: withdrawal(1) }],

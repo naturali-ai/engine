@@ -284,8 +284,8 @@ or whose query fails, is `unreadable` and fails only the decision that reads it.
 `step` throws for whatever the audit of its record would refuse: a kind of another evaluator
 or that is not the one of the supervision, a field too many or too few, a sender with no
 role, a time in another form or before the last decision, an event after the `close`, a salt
-that is not 16 bytes, two readings of one stream in an input, and a reading, or what withdrew
-it, past what `seen` says of its stream. The two read the same shapes, in `src/supervision/shapes.ts`. It keeps
+that is not 16 bytes, two readings of one stream in an input, a reading withdrawn by itself or
+before it was made, and a reading, or what withdrew it, past what `seen` says of its stream. The two read the same shapes, in `src/supervision/shapes.ts`. It keeps
 the digest of each kind object it is given: one loaded anew is digested again, and one
 changed in place is not noticed.
 
@@ -372,12 +372,14 @@ answers `{ verified, diverged, unverifiable }`:
   The chain covers them, and their record still says a person decided. What is left
   of them must match its commitment, if its salt is left too, and name states,
   events and versions of the supervision. Their decision is what the record says.
+  So is one decided on a reading that was `redacted` by then: its body cannot be there.
 - `verified` is true only if every generation was redone.
 
 It proves that the rule gives these decisions for this evidence, and that nobody changed what
 the chain commits to. The rest is the word of the host: that it left out no reading and no
-withdrawal, what it says of `seen`, `now`, `cause` and `stop`, which credential sent what, and
-that the evidence is true. Nor can it tell a history written again from its opening: compare the
+withdrawal, what it says of `seen`, `now`, `cause` and `stop`, when each observation was
+recorded, which credential sent what, and that the evidence is true. Each generation is checked
+on its own evidence, so one that leaves out a withdrawal an earlier one names is not found. Nor can it tell a history written again from its opening: compare the
 head with one kept elsewhere. It throws for a header that is no supervision.
 
 The commitments cover each content whole, and the `kind` of a principal stays beside, in the

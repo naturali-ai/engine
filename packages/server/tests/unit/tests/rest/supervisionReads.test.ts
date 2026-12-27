@@ -758,10 +758,16 @@ describe('Reading supervisions', () => {
     });
 
     test.each([
-      [`creator = jsonb_set(creator::jsonb, '{identity}', '"another"')`, 1],
-      [`creator = '{}'`, 0],
-      [`creator_salt = 'x'`, 1],
-    ])('says that who opened it was changed: %s', async (change, at) => {
+      [`creator = jsonb_set(creator::jsonb, '{identity}', '"another"')`],
+      [`creator = '{}'`],
+      [`creator = '"x"'`],
+      [`creator = NULL`],
+      [`creator = '{"identity":"\\ud800"}'`],
+      [`creator = '{"identity":"x","acts_for":1e999}'`],
+      [`creator_salt = 'x'`],
+      [`creator_salt = NULL`],
+      [`config = '{"subject":"\\ud800"}'`],
+    ])('says that its opening was changed: %s', async (change) => {
       const id = await lived();
       await behindTheApplication(
         `UPDATE supervisions SET ${change} WHERE public_id = :id`,
@@ -769,8 +775,31 @@ describe('Reading supervisions', () => {
       );
       expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
         verified: false,
-        diverged: { at, reason: at === 0 ? 'input' : 'chain' },
+        diverged: { at: 1, reason: 'chain' },
       });
+    });
+
+    test.each([
+      ['{inputs,0,candidates,0}', 'null'],
+      ['{inputs,0,candidates,0,observation_id}', '5'],
+      ['{inputs,0,candidates,0,withdrawn_by}', '"obs_x"'],
+      ['{inputs,0,candidates,0,withdrawn_by}', '{"observation_id":{"a":1}}'],
+      ['{inputs,0,candidates,0,withdrawn_by}', '{"observation_id":["a"]}'],
+      ['{inputs}', '{}'],
+    ])('says that a record holds what none does: %s %s', async (at, value) => {
+      const id = await lived();
+      await behindTheApplication(
+        `UPDATE supervision_records
+            SET record = jsonb_set(record::jsonb, '${at}', '${value}')
+          WHERE generation = 1 AND supervision_id =
+            (SELECT id FROM supervisions WHERE public_id = :id)`,
+        id
+      );
+      expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
+        verified: false,
+        diverged: { at: 1, reason: 'record' },
+      });
+      expect(await auditOutside(await exported(id))).toContain('record');
     });
 
     test('shows the withdrawal that a decision was made without', async () => {

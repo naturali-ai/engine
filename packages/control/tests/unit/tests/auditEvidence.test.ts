@@ -22,7 +22,8 @@ const VERIFIED = { verified: true, diverged: null, unverifiable: [] };
 /** Commits the record to what the export holds, as who owns the table could. */
 const commitAgain = ({ record, observations }: AuditEntry) => {
   const named = record.inputs.flatMap(({ candidates }) => {
-    return candidates.flatMap(({ withdrawn_by, ...candidate }) => {
+    return candidates.flatMap((candidate) => {
+      const { withdrawn_by } = candidate;
       return withdrawn_by ? [withdrawn_by, candidate] : [candidate];
     });
   });
@@ -166,20 +167,35 @@ describe('what became of a reading', () => {
     });
   });
 
-  test('tells a reading that was erased then from one erased since', async () => {
+  const decidedOnErased = () => {
     const erased = { ...level(9, 1), redacted: true };
-    const { header, entries } = historyOf({
+    return historyOf({
       kind: restock,
       config: RESTOCK_CONFIG,
       moves: [{ now: at(10), readings: [erased] }],
     });
+  };
+
+  test('never verifies a decision on what was erased by then', async () => {
+    const { header, entries } = decidedOnErased();
     expect(entries[0].record.inputs[0].status).toBe('redacted');
-    expect(await audit({ header, entries })).toEqual(VERIFIED);
-    entries[0].record.inputs[0].candidates[0].redacted = false;
+    expect(entries[0].observations[0].body).toBeUndefined();
+    expect(await audit({ header, entries })).toEqual({
+      verified: false,
+      diverged: null,
+      unverifiable: [1],
+    });
+  });
+
+  test('finds a reading that is called erased, and is there', async () => {
+    const { header, entries } = decidedOnErased();
+    const [{ observations }] = restocked().entries;
+    entries[0].observations = observations;
+    commitAgain(entries[0]);
     rechain(entries, header);
     expect((await audit({ header, entries })).diverged).toEqual({
       at: 1,
-      reason: 'decision',
+      reason: 'input',
     });
   });
 });

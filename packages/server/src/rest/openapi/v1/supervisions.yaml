@@ -1398,8 +1398,8 @@ components:
               description: >-
                 What does not hold. `sequence` is a record out of order; `chain` a
                 digest, at `1` also of the kind, the config or who created it; `input` evidence,
-                an event or an action other than the one committed to, or at `0`
-                a malformed creator; `sender` somebody without the role; `decision` another answer of the
+                an event or an action other than the one committed to; `sender`
+                somebody without the role; `decision` another answer of the
                 rule; `memory` another memory than the rule gives, or than the
                 one committed to; `record` a malformed record; `head` a history
                 that ends elsewhere. With `kind` nothing was checked: this version
@@ -1422,8 +1422,7 @@ components:
           type: array
           description: >-
             The generations whose content was erased: their digests hold, and
-            their decisions cannot be taken again. `0` is the opening, when who
-            created it was erased.
+            their decisions cannot be taken again.
           items:
             type: integer
         generation:

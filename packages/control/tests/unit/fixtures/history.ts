@@ -127,12 +127,12 @@ const entryOf = (args: {
         const { observer } = observation;
         const bodies = [bodyOf(observation), ...withdrawalsOf(observation)];
         return bodies.map((body) => {
-          const { observation_id } = body;
+          const { observation_id, withdraws } = body;
           const salt = hex(SALT);
+          const isErased = observation.redacted && withdraws === null;
           return {
             observation_id,
-            body,
-            salt,
+            ...(isErased ? {} : { body, salt }),
             observer: { ...observer },
             observer_salt: salt,
           };

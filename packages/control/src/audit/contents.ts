@@ -120,7 +120,8 @@ const isOfOneStream = (
 };
 
 const candidateMatches = (candidate: Candidate, stored: Stored): Match[] => {
-  const { observation_id: id, withdrawn_by } = candidate;
+  const { observation_id: id, redacted, withdrawn_by } = candidate;
+  if (redacted && stored.get(id)?.body) return ['differs'];
   const matches = evidenceMatches(candidate, stored, null);
   if (!withdrawn_by) return matches;
   const withdrawal = stored.get(withdrawn_by.observation_id);

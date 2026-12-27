@@ -23,7 +23,7 @@ import {
   writeRecord,
 } from './record';
 import { readRequest, type Request } from './shapes';
-import type { Committed, Supervision } from './types';
+import type { Committed, Evidence, Observation, Supervision } from './types';
 import { wakeAt } from './wake';
 
 const MAX_INPUT_BYTES = 16 * 1024;
@@ -180,31 +180,34 @@ const requireTurn = (args: StepArgs): void => {
   }
 };
 
+/** Of one stream, only what comes after a reading takes it back. */
+const isTakenBack = (reading: Observation, by: Evidence): boolean => {
+  const { observation_id, stream_seq } = reading;
+  return by.observation_id !== observation_id && by.stream_seq > stream_seq;
+};
+
 const requireReadings = ({ candidates, seen }: StepArgs): void => {
   for (const [name, observations] of Object.entries(candidates)) {
+    const refuse = (what: string): never => {
+      throw new RangeError(`the input "${name}" has ${what}`);
+    };
     const streams = new Set(
       observations.map(({ stream_id }) => {
         return stream_id;
       })
     );
-    if (streams.size < observations.length) {
-      throw new RangeError(`the input "${name}" has two readings of a stream`);
-    }
+    if (streams.size < observations.length) refuse('two readings of a stream');
     for (const reading of observations) {
       const { stream_id, stream_seq } = reading;
-      const { observed_at, recorded_at, valid_until } = reading;
-      const last = reading.withdrawn_by?.stream_seq ?? stream_seq;
+      const { observed_at, recorded_at, valid_until, withdrawn_by } = reading;
+      const last = withdrawn_by?.stream_seq ?? stream_seq;
       requireTimes([observed_at, recorded_at, valid_until]);
       // `seen` may lack a stream: a host watches only so many.
       if (last > (own(seen, stream_id) ?? last)) {
-        throw new RangeError(
-          `the input "${name}" has a reading past what was seen of its stream`
-        );
+        refuse('a reading past what was seen of its stream');
       }
-      if (reading.withdrawn_by && last <= stream_seq) {
-        throw new RangeError(
-          `the input "${name}" has a reading withdrawn before it was made`
-        );
+      if (withdrawn_by && !isTakenBack(reading, withdrawn_by)) {
+        refuse('a reading withdrawn before it was made');
       }
     }
   }
