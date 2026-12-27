@@ -60,6 +60,14 @@ const splitMetadata = (
   };
 };
 
+/**
+ * What a caller wrote, cut to its column: one entry that did not fit would
+ * refuse the batch it is stored in, and the requests of everyone in it.
+ */
+const fitted = (text: string | null | undefined): string | null => {
+  return text?.slice(0, 255) ?? null;
+};
+
 const sourceColumns = (source: AuditSource | null) => {
   return { sourceType: source?.type ?? null, sourceName: source?.name ?? null };
 };
@@ -70,7 +78,7 @@ const columnRow = (columns: Partial<AuditColumns>) => {
     onBehalfOf: columns.onBehalfOf ?? null,
     projectId: columns.projectId ?? null,
     organizationId: columns.organizationId ?? null,
-    resourceSrn: columns.resourceSrn ?? null,
+    resourceSrn: fitted(columns.resourceSrn),
     resourcePathSrn: columns.resourcePathSrn ?? null,
     status: columns.status ?? null,
     ...sourceColumns(columns.source ?? null),
@@ -85,16 +93,16 @@ const toRow = (entry: AuditEntry) => {
     ...columnRow(columns),
     publicId: entry.id,
     createdAt: entry.occurredAt,
-    action: entry.action,
+    action: entry.action.slice(0, 255),
     outcome: entry.outcome,
     intentId: entry.intentId,
     principalType: entry.actor?.type ?? null,
     principalId: entry.actor?.id ?? null,
     resourceType: entry.resource?.type ?? null,
-    resourcePublicId: entry.resource?.id ?? columns.resourcePublicId ?? null,
+    resourcePublicId: fitted(entry.resource?.id ?? columns.resourcePublicId),
     requestId: entry.requestId,
     ip: entry.ip,
-    userAgent: entry.userAgent,
+    userAgent: fitted(entry.userAgent),
     detail,
   };
 };

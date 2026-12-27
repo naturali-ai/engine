@@ -32,7 +32,7 @@ import { readWritePrecondition } from 'src/lib/writePrecondition';
 import { admitAuthorized } from 'src/middleware/admission';
 import { recordAuthorizationDecision } from 'src/middleware/audit';
 import {
-  scopingSrn,
+  scopeSrn,
   type ScopingTarget,
 } from 'src/middleware/authProjectResolvers';
 
@@ -229,14 +229,6 @@ export const requireCallerUser = (
     throw callerDenied({ authUser: ctx.authUser, action, resource: null });
   }
   return { id, publicId };
-};
-
-/** The SRN a project-level check probes, or `null` when it names no project. */
-export const scopeSrn = (
-  args: ScopingTarget & { projectPublicId?: string }
-): string | null => {
-  if (!args.projectPublicId) return null;
-  return scopingSrn({ ...args, projectPublicId: args.projectPublicId });
 };
 
 /**

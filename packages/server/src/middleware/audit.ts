@@ -25,7 +25,7 @@ import {
   resolvedResource,
   selectPrimaryIndex,
 } from './auditTarget';
-import { scopingPathSrn, scopingSrn } from './authProjectResolvers';
+import { scopeSrn, scopingPathSrn } from './authProjectResolvers';
 
 const log = createDebug('naturali-engine:audit');
 
@@ -146,7 +146,7 @@ const instrumentAuthUser = (
       };
       checks.push({
         action: reqArgs.action,
-        resource: scopingSrn(target),
+        resource: scopeSrn(target),
         path: scopingPathSrn({ ...target, resourcePath: reqArgs.resourcePath }),
         projectPublicId: reqArgs.projectPublicId,
         resourceType: reqArgs.resourceType ?? null,

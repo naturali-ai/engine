@@ -45,16 +45,14 @@ const namedId = (id: unknown): string | undefined => {
 export const scopingPathSrn = (
   args: ScopingTarget & { projectPublicId: string }
 ): string | null => {
-  return args.resourcePath
-    ? projectPathSrn({
-        projectId: args.projectPublicId,
-        path: args.resourcePath,
-      })
+  const projectId = namedId(args.projectPublicId);
+  return projectId && args.resourcePath
+    ? projectPathSrn({ projectId, path: args.resourcePath })
     : null;
 };
 
 /** The identity name a probe asks on: the resource, else its collection, else the project. */
-export const scopingSrn = (
+const scopingSrn = (
   args: ScopingTarget & { projectPublicId: string }
 ): string => {
   return projectSrn({
@@ -66,6 +64,14 @@ export const scopingSrn = (
     },
     id: namedId(args.resourceId),
   });
+};
+
+/** That name, or `null` for no project or an id that no name can hold. */
+export const scopeSrn = (
+  args: ScopingTarget & { projectPublicId?: string }
+): string | null => {
+  const projectPublicId = namedId(args.projectPublicId);
+  return projectPublicId ? scopingSrn({ ...args, projectPublicId }) : null;
 };
 
 /**

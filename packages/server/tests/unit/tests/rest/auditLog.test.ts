@@ -126,6 +126,28 @@ describe('Audit Log — intents and results', () => {
     expect(intent).toMatchObject({ project_id: projectId });
   });
 
+  test.each([
+    ['a path', 'x'.repeat(300), 'agent'],
+    ['a user agent', 'sec_none', 'x'.repeat(300)],
+  ])(
+    '%s longer than its column is cut, never refused',
+    async (_, id, userAgent) => {
+      const res = await authenticatedTestClient(userToken)
+        .delete(`/api/v1/secrets/${id}`)
+        .set('User-Agent', userAgent);
+      expect(res.status).toBe(404);
+
+      const entries = (await listEntries()).filter((e) => {
+        return e.request_id === res.headers['x-request-id'];
+      });
+      expect(
+        entries.map((e) => {
+          return e.outcome;
+        })
+      ).toEqual(['failure', 'pending']);
+    }
+  );
+
   test('a denied mutation completes its intent as denied', async () => {
     const res = await authenticatedTestClient(noPermToken)
       .post('/api/v1/secrets')

@@ -24,6 +24,7 @@ import {
   resourceTagCheck,
 } from 'src/lib/tags';
 import { setAuditResourceHint } from 'src/middleware/audit';
+import { scopeSrn } from 'src/middleware/authProjectResolvers';
 
 import {
   type AuthenticatedContext,
@@ -31,7 +32,6 @@ import {
   parseNullableToolContextBody,
   parsePagination,
   requireAuth,
-  scopeSrn,
 } from './helpers';
 import { idempotencyKeyOf } from './idempotencyKey';
 import { resolveListScope } from './listScope';
