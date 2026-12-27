@@ -104,7 +104,7 @@ The `config` of a kind is a JSON Schema with the [keywords the format takes](htt
 }
 ```
 
-The config is checked once, when the supervision is created: against the schema and the invariants, that every role has at least one `{ type, id }`, and that the deadlines it gives can be counted. What does not fit is `422 SUPERVISION_CONFIG_INVALID`, each problem in `meta.problems` with its place. It never changes afterwards: for another config, [close](#closing) the supervision and create another.
+The config is checked once, when the supervision is created: against the schema and the invariants, that every role has at least one `{ type, id }`, and that the deadlines it gives can be counted. What does not fit is `422 SUPERVISION_CONFIG_INVALID`, with its place in `meta.problems`. A later check runs only once the ones before it pass, so correcting one problem may show another. It never changes afterwards: for another config, [close](#closing) the supervision and create another.
 
 ### What a kind reads
 
@@ -131,7 +131,9 @@ For each decision, a reading is chosen in this order:
 3. **Whether it counts.** It was recorded after the supervision was created or, by `since`, came after the `last_action` or the `last_settle`. With `causation`, it also names that action as its cause.
 4. **One, or all.** `latest` takes the one observed last among the streams, less those withdrawn. `all` gives the rule the last of every stream.
 
-The rule reads the `status` of the input, and the `value` only while it is `ok`. It is `missing` when no reading is left, and `expired` from the `valid_until` of the reading, or once the reading is older than the `max_age` of the input. An event lists in `needs` the inputs it cannot decide without, and `on_missing` says what it decides when one of them is not `ok`. [Preview](#previewing-an-event) shows what each input takes, and the [README of `packages/control`](https://github.com/naturali-ai/engine/blob/main/packages/control/README.md#supervisions) has the exact rules.
+With `latest`, the rule reads the `status` of the input, and its `value` only while that is `ok`. It is `missing` when no reading is left, and `expired` from the `valid_until` of the reading, or once the reading is older than the `max_age` of the input. With `all`, the `value` is the list, each reading with a `status` of its own, a withdrawn one included; the input is `ok` if one of them is, and `missing` if the list is empty.
+
+An event lists in `needs` the inputs it cannot decide without, and `on_missing` says what it decides when one of them is not `ok`. [Preview](#previewing-an-event) shows what each input takes, and the [README of `packages/control`](https://github.com/naturali-ai/engine/blob/main/packages/control/README.md#supervisions) has the exact rules.
 
 ### Creating a supervision
 
@@ -348,6 +350,7 @@ A [webhook](./webhooks.md) on `supervisions.decided` tells an executor to look, 
 
 ```json
 {
+  "project_id": "proj_ABC",
   "name": "executor",
   "url": "https://example.com/supervisions",
   "events": ["supervisions.decided"],
