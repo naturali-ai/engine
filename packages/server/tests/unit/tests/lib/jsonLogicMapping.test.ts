@@ -133,6 +133,74 @@ describe('jsonLogicMapping', () => {
     });
   });
 
+  describe('reduce', () => {
+    const sum = { '+': [{ var: 'current' }, { var: 'accumulator' }] };
+    const product = { '*': [{ var: 'current' }, { var: 'accumulator' }] };
+
+    test('answers the initial value when there is nothing to combine', () => {
+      const expression = { reduce: [{ var: 'items' }, product, 5] };
+      expect(evaluateLogic(expression, { items: [] })).toBe(5);
+      expect(evaluateLogic(expression, { items: null })).toBe(5);
+    });
+
+    test('fails on an empty list with no initial value', () => {
+      const expression = { reduce: [{ var: 'items' }, sum] };
+      expect(() => {
+        return evaluateLogic(expression, { items: [] });
+      }).toThrow('Reduce of empty array with no initial value');
+    });
+  });
+
+  describe('data and expressions of any size', () => {
+    const items = Array.from({ length: 40_000 }, (_, index) => {
+      return index;
+    });
+
+    test('iterates and merges a list past 32768 items', () => {
+      expect(
+        evaluateLogic(
+          { map: [{ var: 'items' }, { '+': [{ var: '' }, 1] }] },
+          { items }
+        )
+      ).toHaveLength(items.length);
+      expect(
+        evaluateLogic(
+          { merge: [{ var: 'items' }, { var: 'items' }] },
+          { items }
+        )
+      ).toHaveLength(items.length * 2);
+    });
+
+    test('takes more than a million steps', () => {
+      const few = items.slice(0, 1_100);
+      const longest = {
+        reduce: [
+          { var: '../../items' },
+          { max: [{ var: 'current' }, { var: 'accumulator' }] },
+          0,
+        ],
+      };
+      expect(
+        evaluateLogic({ map: [{ var: 'items' }, longest] }, { items: few })
+      ).toHaveLength(few.length);
+    });
+
+    test('builds a text past 4 MB', () => {
+      const text = 'a'.repeat(5_000_000);
+      expect(
+        evaluateLogic({ cat: [{ var: 'text' }, 'b'] }, { text })
+      ).toHaveLength(text.length + 1);
+    });
+
+    test('evaluates an expression nested past 500 levels', () => {
+      let expression: unknown = 1;
+      for (let level = 0; level < 300; level += 1) {
+        expression = { '+': [1, expression] };
+      }
+      expect(evaluateLogic(expression, {})).toBe(301);
+    });
+  });
+
   describe('round, floor and ceil', () => {
     test.each([
       [{ round: [2.345, 2] }, 2.35],

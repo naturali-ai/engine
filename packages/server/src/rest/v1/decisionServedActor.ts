@@ -51,11 +51,13 @@ export const servedActorDecisionAccess = <A extends { ctx: Context }>(access: {
     authorizeWrite: confined(access.authorizeWrite),
     wouldAuthorize: async (args: ItemQuestion): Promise<boolean> => {
       const { ctx, params } = args;
-      if (servedActor(ctx) !== null) {
-        const actorId = await findDecisionActorId({ id: params.decision_id });
-        if (outsideServedActor({ ctx, actorId })) return false;
-      }
-      return access.wouldAuthorize(args);
+      const outside =
+        servedActor(ctx) !== null &&
+        outsideServedActor({
+          ctx,
+          actorId: await findDecisionActorId({ id: params.decision_id }),
+        });
+      return !outside && access.wouldAuthorize(args);
     },
   };
 };

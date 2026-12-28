@@ -16,8 +16,13 @@ export const markStepRefusal = (error: DomainError): DomainError => {
 };
 
 /** The codes a payer refuses spend with; only {@link spendRefusal} builds them. */
-export type SpendRefusalCode =
-  'ACTOR_SPEND_UNPAYABLE' | 'SPEND_LIMIT_REACHED' | 'SPEND_UNPAYABLE';
+export const SPEND_REFUSAL_CODES = [
+  'ACTOR_SPEND_UNPAYABLE',
+  'SPEND_LIMIT_REACHED',
+  'SPEND_UNPAYABLE',
+] as const;
+
+export type SpendRefusalCode = (typeof SPEND_REFUSAL_CODES)[number];
 
 export const spendRefusal = (args: {
   code: SpendRefusalCode;

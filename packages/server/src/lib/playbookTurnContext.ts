@@ -343,7 +343,7 @@ const lastUserQuery = (
 /**
  * What a turn of an agent bound to a case tool starts with: for the session
  * actor's cases the turn names or the session wrote, the instructions of each
- * case's frontier and its playbook, or where a case with no frontier stands,
+ * case's frontier and its playbook, where a case that requires nothing stands,
  * what others changed in it since the session's last answer,
  * and one knowledge search over the frontier nodes' knowledge, read under each
  * playbook version's policies.

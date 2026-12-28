@@ -13,8 +13,16 @@ const log = createDebug('naturali-engine:jsonLogicMapping');
  * A single engine instance is reused across every mapping evaluation —
  * orchestration nodes and pipeline tool steps alike — so JSON Logic behaves
  * identically everywhere in the server.
+ *
+ * The library's own limits on size, steps and nesting are off: an expression
+ * fails only for what it says, never for how much data it reads.
  */
-const engine = new LogicEngine();
+const engine = new LogicEngine(undefined, {
+  maxArrayLength: Infinity,
+  maxStringLength: Infinity,
+  maxIterations: Infinity,
+  maxRuleDepth: Infinity,
+});
 
 const readNumber = (args: { operator: string; value: unknown }): number => {
   const number =
