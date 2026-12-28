@@ -12,6 +12,7 @@
 import createDebug from 'debug';
 
 import { db } from '../db';
+import { dropPastWindows } from './quotaWindowCounters';
 import { type QuotaWindow, windowKeyFor, windowStartsAt } from './quotaWindows';
 import { asSqlRow, readSqlCount } from './sqlRow';
 import { TOOL_EXECUTION_METER_TYPE } from './usageToolRecording';
@@ -125,11 +126,11 @@ export const carryDeletedProjectRuns = async (args: {
       runs
     );
     if (runs === 0) continue;
-    await db.sequelize.query(
-      `DELETE FROM "quota_window_counters"
-        WHERE "quota_id" = :quotaId AND "window_key" <> :windowKey`,
-      { replacements: { quotaId: internalId(quota), windowKey } }
-    );
+    await dropPastWindows({
+      quotaId: internalId(quota),
+      projectId: null,
+      windowKey,
+    });
     await db.sequelize.query(
       `INSERT INTO "quota_window_counters" ("quota_id", "window_key", "count", "updated_at")
        VALUES (:quotaId, :windowKey, :runs, :now)

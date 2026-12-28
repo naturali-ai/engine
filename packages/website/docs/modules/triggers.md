@@ -461,7 +461,7 @@ carries the chain.
 [quotas](./quotas.md) before dispatch (an event trigger bypasses the HTTP
 middleware that admits other requests). A breach records a `failed` firing with
 `error.code = QUOTA_EXCEEDED` and starts nothing. Only `project`-scope quotas
-apply; the firing arrives on no API key, and an `api_key`-scope cap is a cap on a credential.
+apply, and the organization's, which [only measures](./quotas.md#organization-request-quota); the firing arrives on no API key, and an `api_key`-scope cap is a cap on a credential.
 
 #### Delivery Guarantees
 

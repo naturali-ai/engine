@@ -1,4 +1,5 @@
 import { Op } from '@ttoss/postgresdb';
+import createDebug from 'debug';
 
 import { db } from '../db';
 import type { CallSubject } from './callSubject';
@@ -7,12 +8,15 @@ import {
   pricingCoverage,
   type UnpricedRow,
 } from './costEnforceability';
+import { loggableError } from './loggableError';
 import type { WindowedQuotaBreach } from './quotaBreach';
 import { fireQuotaExceeded, reportUnpricedCostQuota } from './quotaEvents';
 import { resolveOnUnpriced } from './quotaPricingPosture';
 import { countedProviderIds, targetsProviders } from './quotaProviderSelector';
 import { evaluateRunQuotas } from './quotaRuns';
 import { scopeRank, spendQuotaMatches } from './quotaScopeMatch';
+import { countsEachProject } from './quotaShape';
+import { incrementCounter, notifyOnce } from './quotaWindowCounters';
 import {
   type QuotaWindow,
   retryAfterSeconds,
@@ -31,6 +35,8 @@ export {
   type QuotaBreachReason,
   type WindowedQuotaBreach,
 } from './quotaBreach';
+
+const log = createDebug('naturali-engine:quotas');
 
 type QuotaInstance = InstanceType<(typeof db)['Quota']>;
 
@@ -57,54 +63,6 @@ const windowScopeWhere = (
   if (args.actorGroupId != null) where.actorGroupPublicId = args.actorGroupId;
   if (args.meterType != null) where.meterType = args.meterType;
   return where;
-};
-
-/**
- * Atomically increments (upserting on first hit) the counter for one
- * `(quota, window)` and returns the new count. A single statement is both the
- * increment and the check — no read-then-write race. Correct across replicas
- * because the composite primary key serializes conflicting upserts in Postgres.
- */
-const incrementCounter = async (args: {
-  quotaId: number;
-  windowKey: string;
-  now: Date;
-}): Promise<number> => {
-  // Postgres `sequelize.query` returns `[rows, metadata]`; the RETURNING clause
-  // puts the new count in `rows`.
-  const [rows] = await db.sequelize.query(
-    `INSERT INTO "quota_window_counters" ("quota_id", "window_key", "count", "updated_at")
-     VALUES (:quotaId, :windowKey, 1, :now)
-     ON CONFLICT ("quota_id", "window_key")
-     DO UPDATE SET "count" = "quota_window_counters"."count" + 1, "updated_at" = :now
-     RETURNING "count"`,
-    {
-      replacements: {
-        quotaId: args.quotaId,
-        windowKey: args.windowKey,
-        now: args.now,
-      },
-    }
-  );
-
-  // The upsert always returns exactly one row (the inserted or updated
-  // counter), so `rows[0]` is guaranteed present.
-  const returned = rows as Array<{ count: string | number }>;
-  const count = Number(returned[0].count);
-
-  // On the first hit of a new window, opportunistically garbage-collect this
-  // quota's expired windows — fixed windows never count a stale key again.
-  if (count === 1) {
-    await db.sequelize.query(
-      `DELETE FROM "quota_window_counters"
-       WHERE "quota_id" = :quotaId AND "window_key" <> :windowKey`,
-      {
-        replacements: { quotaId: args.quotaId, windowKey: args.windowKey },
-      }
-    );
-  }
-
-  return count;
 };
 
 // Builds the QuotaBreach attribution record for a breached windowed quota.
@@ -141,24 +99,48 @@ const evaluateRequestQuota = async (args: {
   const { quota, now } = args;
   const window = quota.window as QuotaWindow;
   const windowKey = windowKeyFor({ window, now });
-  const count = await incrementCounter({
+  const eachProject = countsEachProject(quota);
+  const counter = {
     quotaId: (quota as unknown as { id: number }).id,
+    projectId: eachProject ? args.projectId : null,
     windowKey,
-    now,
-  });
+  };
+  const { count, fired } = await incrementCounter({ counter, now });
 
   if (count <= Number(quota.limit)) return null;
 
-  await fireQuotaExceeded({
-    quota,
-    projectId: args.projectId,
-    windowKey,
-    observedValue: count,
-    now,
-  });
+  const notify = () => {
+    return fireQuotaExceeded({
+      quota,
+      projectId: args.projectId,
+      windowKey,
+      observedValue: count,
+      now,
+    });
+  };
+  try {
+    if (!eachProject) await notify();
+    else if (!fired) await notifyOnce({ counter, now, notify });
+  } catch (error) {
+    // The breach stands, announced or not.
+    log('evaluateRequestQuota: breach not notified %o', loggableError(error));
+  }
   return quota.mode === 'enforce'
     ? buildBreach({ quota, window, now, reason: 'limit_exceeded' })
     : null;
+};
+
+/**
+ * The most specific breach answers: a project's before its organization's,
+ * and among a project's, the narrowest scope.
+ */
+export const firstBreach = (
+  breaches: WindowedQuotaBreach[]
+): WindowedQuotaBreach | null => {
+  if (breaches.length === 0) return null;
+  return [...breaches].sort((a, b) => {
+    return scopeRank(b.scope) - scopeRank(a.scope);
+  })[0];
 };
 
 /**
@@ -169,24 +151,43 @@ const evaluateRequestQuota = async (args: {
  * Returns the most specific `enforce` breach, or `null`.
  *
  * Matching (`requests` metric): a `project`-scope quota applies to every key in
- * the project; an `api_key`-scope quota to all keys (null ref) or the one named.
+ * the project; an `api_key`-scope quota to all keys (null ref) or the one named;
+ * the organization's quota to every request of each of its projects.
  *
  * `apiKeyPublicId: null` admits work that arrived on no API key — an event
- * trigger the bus starts in-process. Only `project`-scope quotas match then: an
- * `api_key`-scope quota is a cap on *a credential*, and counting a keyless
- * admission against it would charge every key for traffic none of them sent.
+ * trigger the bus starts in-process. No `api_key`-scope quota matches then: it
+ * is a cap on *a credential*, and counting a keyless admission against it would
+ * charge every key for traffic none of them sent.
+ *
+ * `organizationOnly` measures a request no project quota counts: an actor
+ * token's.
  */
 export const evaluateRequestQuotas = async (args: {
   subject: CallSubject;
+  organizationOnly?: boolean;
 }): Promise<WindowedQuotaBreach | null> => {
   const now = new Date();
   const { projectId, apiKeyPublicId } = args.subject;
 
+  // Every counted request makes this read: one for both owners, with `=` and
+  // not `IN`, which would scan the table instead of its owner indexes.
+  const { sequelize } = db;
+  const organizationOfProject = sequelize.literal(
+    `(SELECT "organization_id" FROM "projects" WHERE "id" = ${sequelize.escape(projectId)})`
+  );
   const quotas = (await db.Quota.findAll({
-    where: { projectId, metric: 'requests' },
+    where: {
+      metric: 'requests',
+      [Op.or]: [
+        { projectId },
+        { organizationId: { [Op.eq]: organizationOfProject } },
+      ],
+    },
   })) as QuotaInstance[];
 
   const matching = quotas.filter((quota) => {
+    if (countsEachProject(quota)) return true;
+    if (args.organizationOnly) return false;
     if (quota.scope === 'project') return quota.scopeRef == null;
     if (quota.scope === 'api_key') {
       if (apiKeyPublicId === null) return false;
@@ -197,16 +198,16 @@ export const evaluateRequestQuotas = async (args: {
 
   const breaches: WindowedQuotaBreach[] = [];
   for (const quota of matching) {
-    const breach = await evaluateRequestQuota({ quota, projectId, now });
-    if (breach) breaches.push(breach);
+    try {
+      const breach = await evaluateRequestQuota({ quota, projectId, now });
+      if (breach) breaches.push(breach);
+    } catch (error) {
+      // One that cannot count fails open, alone: the others still answer.
+      log('evaluateRequestQuotas: failing open %o', loggableError(error));
+    }
   }
 
-  if (breaches.length === 0) return null;
-
-  breaches.sort((a, b) => {
-    return scopeRank(b.scope) - scopeRank(a.scope);
-  });
-  return breaches[0];
+  return firstBreach(breaches);
 };
 
 // ── Token / cost pre-generation check (Phase 2) ──────────────────────────────
@@ -471,19 +472,6 @@ export const evaluateGenerationQuota = async (args: {
         used: total,
       }
     : null;
-};
-
-/**
- * The most specific breach answers: a project's before its organization's,
- * and among a project's, the narrowest scope.
- */
-export const firstBreach = (
-  breaches: WindowedQuotaBreach[]
-): WindowedQuotaBreach | null => {
-  if (breaches.length === 0) return null;
-  return [...breaches].sort((a, b) => {
-    return scopeRank(b.scope) - scopeRank(a.scope);
-  })[0];
 };
 
 export const evaluateSpendQuotas = async (args: {

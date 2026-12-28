@@ -17,14 +17,14 @@ Four metrics measure a **flow** (accumulates inside a window, empties when it ro
 
 | Metric | Enforced |
 | --- | --- |
-| `requests` | Koa middleware after authentication; counts **API-key-authenticated requests only** and blocks the request that pushes the counter past the limit. JWT-user (interactive) requests are never counted or blocked, which removes the admin-lockout hazard |
+| `requests` | Koa middleware after authentication; counts **API-key-authenticated requests only** ([an organization's](#organization-request-quota) also counts actor access tokens') and blocks the request that pushes the counter past the limit. JWT-user (interactive) requests are never counted or blocked, which removes the admin-lockout hazard |
 | `tokens`, `cost_usd` | Pre-generation check: the current window's usage is aggregated from the [usage meter](./usage.md) and compared to the limit |
 | `storage_bytes` | The corpus write paths |
 | `runs` | Before every generation and every tool execution (see [Run enforcement](#run-enforcement)) |
 
 ### Which project a request counts against
 
-A `requests` quota is always project-scoped (see [Scope × metric validity](#scope--metric-validity)), so every counted request needs exactly one project:
+A `requests` quota counts within one project, an [organization's](#organization-request-quota) in each of its projects, so every counted request needs exactly one project:
 
 | Key | Project attributed | When |
 |---|---|---|
@@ -38,7 +38,7 @@ Unscoped attribution waits for authorization so a caller cannot burn an unrelate
 - **Residual exemption.** A request resolving to *no single* project is not counted: an unscoped key listing across every project it can reach (no `project_id` filter, or several projects accessible). Pass a `project_id`, bind the key to a project, or use `tokens`/`cost_usd` quotas, which aggregate from the usage meter.
 - **Capping one specific unscoped key** is not possible: an `api_key`-scope `scope_ref` must name a key in the quota's project. Use a null-`scope_ref` `api_key` quota (or a `project` quota).
 
-Counting scope mirrors [API-request metering](./usage.md#api-request-metering) exactly.
+Except for actor access tokens, counting scope mirrors [API-request metering](./usage.md#api-request-metering) exactly.
 
 > See the [Permissions Reference](../permissions.md) for the IAM action strings for this module.
 
@@ -64,7 +64,7 @@ Counting scope mirrors [API-request metering](./usage.md#api-request-metering) e
 | `provider_system_tags` | object | A `cost_usd` cap counts only providers whose system tags carry a listed value (see [Provider scope](#provider-scope)); `null` = every provider |
 | `exclude_provider_system_tags` | object | Providers whose system tags carry a listed value are left out of a `cost_usd` cap; `null` = none |
 | `on_unpriced`   | string  | `block` \| `allow` — what an `enforce` `cost_usd` quota does over a pricing blackout (see [Unpriced usage](#unpriced-usage)). Defaults to `block`; `null` for metrics with no pricing dependency |
-| `current_usage` | object  | Current fixed-window usage for `requests` and `runs` (`window_key`, `count`, `resets_at`), the window's total for `tokens` and `cost_usd` (what the check compares to `limit`; US dollars for `cost_usd`, over the projects, agent and providers the quota counts), the count for `triggers` and `channels`, and for `storage_bytes` the bytes the project, or every project of the organization, stored at its last [storage snapshot](./usage.md#storage-metering): what a refusal's `current_bytes` (or, for an organization, `used`) adds the refused write to (`window_key: current`, `resets_at: null`); `null` for an `actor` or `actor_group` quota without `scope_ref` (one budget per actor or group), and `null` in list responses |
+| `current_usage` | object  | Current fixed-window usage for `requests` and `runs` (`window_key`, `count`, `resets_at`), the window's total for `tokens` and `cost_usd` (what the check compares to `limit`; US dollars for `cost_usd`, over the projects, agent and providers the quota counts), the count for `triggers` and `channels`, and for `storage_bytes` the bytes the project, or every project of the organization, stored at its last [storage snapshot](./usage.md#storage-metering): what a refusal's `current_bytes` (or, for an organization, `used`) adds the refused write to (`window_key: current`, `resets_at: null`); `null` for an `actor` or `actor_group` quota without `scope_ref` (one budget per actor or group), for an `organization` `requests` quota (one count per project), and `null` in list responses |
 | `created_at`    | string  | ISO 8601 creation timestamp                                                       |
 | `updated_at`    | string  | ISO 8601 last-updated timestamp                                                   |
 
@@ -78,7 +78,7 @@ A quota is accepted only for a scope the metric can be aggregated by; anything e
 
 | Metric | Valid scopes |
 | --- | --- |
-| `requests` | `project`, `api_key` |
+| `requests` | `project`, `api_key`, `organization` (`monitor` only) |
 | `tokens` | `project`, `agent`, `actor`, `actor_group` |
 | `cost_usd` | `project`, `agent`, `actor`, `actor_group`, `organization`, `ai_provider` |
 | `storage_bytes` | `project`, `organization` |
@@ -89,6 +89,16 @@ A quota is accepted only for a scope the metric can be aggregated by; anything e
 Each metric is scoped by what measures it: the request middleware sees API key and project, not agent or end user; the [usage meter](./usage.md) carries project, agent, end user and actor group, not API key; the [storage snapshot](./usage.md#storage-metering) measures each project's footprint, which an `organization` quota sums.
 
 `window` is validated both ways: `storage_bytes`, `triggers` and `channels` accept only `current`; every other metric refuses it.
+
+### Organization request quota
+
+A `requests` quota with `scope: organization` applies its `limit` to **each project** of the [organization](./organizations.md) `scope_ref` names, separately; the projects are never summed. It measures and never refuses.
+
+- **Always `monitor`**: `mode: enforce`, the default when `mode` is omitted, is `400`, on create and on update.
+- **What it counts**: every request [a project's own `requests` quota counts](#which-project-a-request-counts-against), [event trigger firings](./triggers.md) included, plus every request made with an [actor access token](./actor-tokens.md), counted against the token's project on arrival. An actor token's request counts in no `project` or `api_key` quota and in no [API-request meter](./usage.md#api-request-metering). A signed-in user's request is not counted.
+- **One notice per project and window**: the first request past `limit` fires `quotas.exceeded` and writes the `quotas:MonitorBreach` audit entry in its project; the envelope's `project_id` names it and `observed_value` is the project's count. A notice that cannot be stored fires on the project's next request past `limit`; one cut short by a crash or an outage may be lost for that window.
+- **`current_usage` is `null`**: there is no single count.
+- Only an unrestricted credential writes one, as for the [organization storage quota](#organization-storage-quota).
 
 ### Token and cost enforcement
 
@@ -196,7 +206,7 @@ Delete content ([files](./files.md), [documents](./documents.md), [memories](./m
 A `storage_bytes` quota with `scope: organization` caps every project of the [organization](./organizations.md) `scope_ref` names **together**: the newest [`storage` event](./usage.md#storage-metering) of each project in it, summed, plus the request's own delta. It acts on every path in [Where the cap acts](#where-the-cap-acts) in any of those projects, formations included, except dataset items: the evaluations corpus counts toward the footprint, and the organization's cap refuses none of its writes. A project's own `storage_bytes` quota is checked first and answers with its own breach.
 
 - **Only an unrestricted credential** creates, reads, updates and deletes one: [`POST /api/v1/quotas`](/docs/api/quotas/create-quota) with `scope: organization`, `scope_ref` the organization and no `project_id`. Any other credential, the organization's own keys and its projects' keys included, is `403` on a write and `404` on a read, and its lists leave it out. A [formation](./formations.md) cannot declare one.
-- **Always `enforce`**: it has no project to deliver a `quotas.exceeded` event or a monitor audit entry in, so `mode: monitor` is `400` (an organization's [`runs`](#run-enforcement) and [`cost_usd`](#token-and-cost-enforcement) quotas take it).
+- **Always `enforce`**: it has no project to deliver a `quotas.exceeded` event or a monitor audit entry in, so `mode: monitor` is `400` (an organization's [`requests`](#organization-request-quota), [`runs`](#run-enforcement) and [`cost_usd`](#token-and-cost-enforcement) quotas take it).
 - **The refusal is the deployment's.** Unregistered, a breach is `409 QUOTA_STORAGE_EXCEEDED`. A deployment registers its own in the IAM registrations file, beside [`denial_codes`](./iam.md):
 
 ```json
@@ -394,7 +404,7 @@ It takes the same metrics, windows and modes as an `actor` quota, and the `quota
 
 ### Windows and counters
 
-For `requests`, rolling windows are fixed windows keyed by the truncated timestamp (`2026-07-07T12:31Z` for `rolling_1m`); `calendar_month` keys are `YYYY-MM`. Each `(quota, window)` is one row incremented with one atomic `UPDATE … RETURNING`, so counters are correct across replicas. Every request reaching the middleware increments it, including requests subsequently rejected.
+For `requests`, rolling windows are fixed windows keyed by the truncated timestamp (`2026-07-07T12:31Z` for `rolling_1m`); `calendar_month` keys are `YYYY-MM`. Each `(quota, window)`, or `(quota, project, window)` for an [organization's](#organization-request-quota), is one row incremented with one atomic `UPDATE … RETURNING`, so counters are correct across replicas. Every request reaching the middleware increments it, including requests subsequently rejected.
 
 - **Within a window the limit is exact at any concurrency**: increment and comparison are one statement.
 - **Across a boundary the count resets, not decays**: a `rolling_1m` cap of 60 admits 60 requests at `12:00:59` and 60 more at `12:01:00`. Size the window for the burst you will absorb, or use a longer window with a proportionally larger limit.
@@ -425,7 +435,7 @@ A **flow** breach returns HTTP `429` with a `Retry-After` header (seconds until 
 
 ### quotas.exceeded webhook
 
-Every breach fires `quotas.exceeded` **once per window**, for `enforce` and `monitor` quotas alike; the fire state is one stored window key, re-fired only when the window rolls (no hysteresis). `data` is the quota as [`GET /api/v1/quotas/{quota_id}`](/docs/api/quotas/get-quota) answers it, plus the breached `window_key` and the `observed_value`, so a consumer can tell which [meter](#meter-scope) breached without a fetch. Subscribe a [webhook](./webhooks.md) to `quotas.exceeded` (or a wildcard).
+Every breach fires `quotas.exceeded` **once per window** (an organization's `requests` quota: [once per project and window](#organization-request-quota)), for `enforce` and `monitor` quotas alike; it is armed again when the window rolls or `limit` changes, raised or lowered (no hysteresis). Take the notice as a signal, not a count: requests that breach at the same moment, or are counted after their window ended, may repeat it, and one that breaches while `limit` changes may use up the new `limit`'s notice. A `requests` quota that cannot be counted lets the request through, and the request's other quotas still apply. `data` is the quota as [`GET /api/v1/quotas/{quota_id}`](/docs/api/quotas/get-quota) answers it, plus the breached `window_key` and the `observed_value`, so a consumer can tell which [meter](#meter-scope) breached without a fetch. Subscribe a [webhook](./webhooks.md) to `quotas.exceeded` (or a wildcard).
 
 An organization's `runs` quota fires in the project whose run crossed it; `data.scope_ref` names the organization and `observed_value` is the runs used.
 
@@ -433,9 +443,9 @@ A `storage_bytes` quota's `window_key` is the **snapshot's own UTC day**: one re
 
 ### Monitor mode
 
-`mode: monitor` observes without blocking: a breach fires `quotas.exceeded` and lets the request, generation or corpus write through. Dry-run a cap, then flip `mode` to `enforce` via `PATCH`; the next breaching request is blocked. `enforce` quotas fire the same webhook beside the `429`.
+`mode: monitor` observes without blocking: a breach fires `quotas.exceeded` and lets the request, generation or corpus write through. Dry-run a cap, then flip `mode` to `enforce` via `PATCH` (refused for an [organization's `requests`](#organization-request-quota)); the next breaching request is blocked. `enforce` quotas fire the same webhook beside the `429`.
 
-A monitor breach leaves no trace on the request, so it also writes an [audit-log](./audit-log.md) entry once per window: `action: quotas:MonitorBreach` (`principal_type`/`principal_id` null), the quota as resource, `detail.kind` `quota_monitor_breach` with metric, meter scope, window, limit and observed value. `enforce` breaches need none: the audit log records the `429`.
+A monitor breach leaves no trace on the request, so it also writes an [audit-log](./audit-log.md) entry with [each notice](#quotasexceeded-webhook): `action: quotas:MonitorBreach` (`principal_type`/`principal_id` null), the quota as resource, `detail.kind` `quota_monitor_breach` with metric, meter scope, window, limit and observed value. `enforce` breaches need none: the audit log records the `429`.
 
 ### Formation resource
 

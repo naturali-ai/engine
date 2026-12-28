@@ -106,7 +106,8 @@ export const validateQuotaLimit = (args: {
  *
  * - `requests` is counted by the request middleware, which sees the API key and
  *   the project — but not the agent or end user behind the call, so `agent`,
- *   `actor` and `actor_group` are excluded.
+ *   `actor` and `actor_group` are excluded. `organization` counts each project
+ *   of the organization apart (`countsEachProject`).
  * - `tokens` / `cost_usd` aggregate the usage meter, which carries project,
  *   agent, end-user (actor) and actor-group attribution — but no API-key attribution, so
  *   `api_key` is excluded.
@@ -126,7 +127,7 @@ export const validateQuotaLimit = (args: {
  * Widening a row here is backward-compatible; narrowing one is not.
  */
 const SCOPES_BY_METRIC: Record<QuotaMetric, readonly QuotaScope[]> = {
-  requests: ['project', 'api_key'],
+  requests: ['project', 'api_key', 'organization'],
   tokens: ['project', 'agent', 'actor', 'actor_group'],
   cost_usd: [
     'project',
@@ -143,20 +144,34 @@ const SCOPES_BY_METRIC: Record<QuotaMetric, readonly QuotaScope[]> = {
 };
 
 /** The organization metrics whose breach is found in a project's work, and recorded there. */
-const ORGANIZATION_MONITORED_METRICS = ['runs', 'cost_usd'];
+const ORGANIZATION_MONITORED_METRICS = ['requests', 'runs', 'cost_usd'];
 
 /**
- * An organization's `runs` or `cost_usd` quota delivers its `quotas.exceeded`
- * event and monitor audit entry in the project whose work crossed it. Any other
- * organization quota has no project to record a breach in, so a `monitor`
- * one would record nothing. A record count records no breach anywhere.
+ * An organization's `requests` quota holds one count per project instead of one
+ * for them all, so it has no single usage and no single fired window.
+ */
+export const countsEachProject = (args: {
+  scope: string;
+  metric: string;
+}): boolean => {
+  return args.scope === 'organization' && args.metric === 'requests';
+};
+
+/**
+ * An organization's quota is `monitor` only where a project's work crosses it,
+ * the project its breach is recorded in. A count kept per project is `monitor`
+ * alone; a record count records no breach anywhere.
  */
 export const validateQuotaMode = (args: {
   scope: string;
   metric: string;
   mode: QuotaMode;
 }): string | null => {
-  if (args.mode === 'enforce') return null;
+  if (args.mode === 'enforce') {
+    return countsEachProject(args)
+      ? `mode must be "monitor" for scope "organization" and metric "${args.metric}".`
+      : null;
+  }
   if (isRecordCountMetric(args.metric)) {
     return `mode must be "enforce" for metric "${args.metric}".`;
   }

@@ -102,7 +102,7 @@ paths:
       summary: Create a quota
       description: >-
         Creates a quota. `requests` is valid for `scope:
-        project`/`api_key`; `tokens` is valid for `scope:
+        project`/`api_key`/`organization`; `tokens` is valid for `scope:
         project`/`agent`/`actor`/`actor_group`; `cost_usd` for those and
         `organization`/`ai_provider`; `storage_bytes`, `runs`, `triggers` and `channels` are
         valid for `scope: project`/`organization`. Any other scope/metric pair is rejected with
@@ -129,6 +129,17 @@ paths:
         in the project whose call crossed it), and its `enforce` breach is the
         deployment's registered refusal, else `429 QUOTA_EXCEEDED`, carrying
         `meta.used`, `meta.limit` and `meta.metric`.
+
+
+        An organization's `requests` quota applies its `limit` to each project
+        of the organization separately and only measures: `mode` must be
+        `monitor` (400 otherwise). It counts the requests a project's own
+        `requests` quota counts, plus those made with an actor access token.
+        Its breach fires `quotas.exceeded` once per project and window, in that
+        project, and again after `limit` changes. The notice is a signal, not a
+        count: a crash, an outage or a `limit` changing at that moment may lose
+        it, and requests counted after their window ended may repeat it. Its
+        `current_usage` is null.
 
 
         `storage_bytes` caps a stored total rather than a windowed one, so it
@@ -260,7 +271,8 @@ paths:
                     every generation and tool execution); monitor
                     observes without blocking — a breach fires the
                     quotas.exceeded webhook and writes a quotas:MonitorBreach
-                    audit entry, but the request is let through.
+                    audit entry, but the request is let through. Required to be
+                    monitor for metric requests at scope organization.
                   example: enforce
                 on_unpriced:
                   type: string
@@ -457,7 +469,9 @@ paths:
                 mode:
                   type: string
                   enum: [enforce, monitor]
-                  description: New mode
+                  description: >-
+                    New mode. An organization's `requests` quota takes
+                    `monitor` alone.
                   example: monitor
                 on_unpriced:
                   type: string
@@ -672,7 +686,8 @@ components:
             refusal's `current_bytes` (an organization's: `used`) adds the
             refused write to (`window_key: current`,
             `resets_at: null`). Null for an actor or actor group quota without
-            `scope_ref` (one budget per actor or group) and in list responses.
+            `scope_ref` (one budget per actor or group), for a requests quota
+            at scope organization (one count per project) and in list responses.
           properties:
             window_key:
               type: string

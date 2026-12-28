@@ -13,6 +13,7 @@ import { fileException } from './exceptions';
 import { loggableError } from './loggableError';
 import { loadCurrentUsage } from './quotaCurrentUsage';
 import { readWrittenQuota } from './quotas';
+import { countsEachProject } from './quotaShape';
 import { emitLoadedRecordEvent } from './recordEvents';
 
 const log = createDebug('naturali-engine:quotas');
@@ -113,7 +114,10 @@ const monitorBreachEntry = (args: {
   };
 };
 
-/** Marks the window fired, with the event that announces it. */
+/**
+ * Marks the window fired, with the event that announces it. A quota counting
+ * each project apart keeps that on each project's counter (`notifyOnce`).
+ */
 const markWindowFired = async (args: {
   quota: QuotaInstance;
   projectId: number;
@@ -127,7 +131,10 @@ const markWindowFired = async (args: {
   const usage = await loadCurrentUsage({ quota, now: args.now });
   await db.sequelize.transaction(async (transaction) => {
     await quota.update(
-      { firedWindowKey: args.windowKey, lastFiredAt: args.now },
+      {
+        ...(countsEachProject(quota) ? {} : { firedWindowKey: args.windowKey }),
+        lastFiredAt: args.now,
+      },
       { transaction }
     );
     await emitLoadedRecordEvent({
@@ -159,7 +166,8 @@ const markWindowFired = async (args: {
  * its audit entry is its only durable trace beyond the webhook: its intent is
  * stored before the window is marked fired. When it, or the event, cannot be
  * stored, nothing is marked and the next breaching request fires again. `enforce` breaches
- * surface as the `429` the audit middleware records.
+ * surface as the `429` the audit middleware records. Answers whether the
+ * window's breach is announced.
  */
 export const fireQuotaExceeded = async (args: {
   quota: QuotaInstance;
@@ -167,9 +175,9 @@ export const fireQuotaExceeded = async (args: {
   windowKey: string;
   observedValue: number;
   now: Date;
-}): Promise<void> => {
+}): Promise<boolean> => {
   const { quota } = args;
-  if (quota.firedWindowKey === args.windowKey) return;
+  if (quota.firedWindowKey === args.windowKey) return true;
 
   const projectPublicId = await resolveProjectPublicId({
     projectId: args.projectId,
@@ -184,7 +192,7 @@ export const fireQuotaExceeded = async (args: {
       intent = await beginSystemAudited(auditEntry);
     } catch (error) {
       log('fireQuotaExceeded: breach not audited %o', loggableError(error));
-      return;
+      return false;
     }
   }
 
@@ -199,7 +207,7 @@ export const fireQuotaExceeded = async (args: {
         outcome: 'failure',
       });
     }
-    return;
+    return false;
   }
 
   log(
@@ -219,4 +227,5 @@ export const fireQuotaExceeded = async (args: {
       outcome: 'success',
     });
   }
+  return true;
 };
