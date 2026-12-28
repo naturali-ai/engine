@@ -2,8 +2,8 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import type { DomainError } from '../errors';
-import { findActorSpendBinding } from './actorSpendBindings';
-import type { CallSubject, SubjectActor } from './callSubject';
+import { type EndUserPayer, findActorSpendBinding } from './actorSpendBindings';
+import type { CallSubject } from './callSubject';
 import type { Transaction } from './dbTransaction';
 import { multiplyLedgerDecimals } from './ledgerAmounts';
 import {
@@ -17,9 +17,9 @@ import { unpayable } from './spendBindingCharges';
 import { spendRefusal } from './stepRefusal';
 
 /**
- * Where an actor spend binding meets the meter: each priced row attributed to
- * an actor is a transfer from that actor's account, and new spend an actor
- * cannot pay is refused. Every ledger read and write goes through
+ * Where an actor spend binding meets the meter: each priced row an end user
+ * spent is a transfer from its payer's account (the group the call acts in,
+ * else the actor), and new spend that payer cannot pay is refused. Every ledger read and write goes through
  * `lib/ledgerInternal.ts`.
  */
 
@@ -30,17 +30,18 @@ type UsageEventRow = InstanceType<typeof db.UsageEvent>;
 const chargeInSavepoint = async (args: {
   binding: InstanceType<typeof db.ActorSpendBinding>;
   event: UsageEventRow;
-  actor: SubjectActor;
+  subject: CallSubject;
+  payer: EndUserPayer;
   transaction: Transaction;
 }): Promise<void> => {
-  const { binding, event, actor } = args;
+  const { binding, event, subject } = args;
   const project = await db.Project.findByPk(event.projectId, {
     attributes: ['publicId'],
     transaction: args.transaction,
   });
   const charged = await chargeWithinTransaction({
     ledgerId: binding.ledgerId,
-    from: actor.accountKey,
+    from: args.payer.accountKey,
     to: binding.toKey,
     cost: multiplyLedgerDecimals({
       value: String(event.costUsd),
@@ -50,7 +51,8 @@ const chargeInSavepoint = async (args: {
     description: `${event.meterType} ${event.model}`,
     metadata: {
       project_id: project?.publicId ?? null,
-      actor_id: actor.publicId,
+      actor_id: subject.actor?.publicId ?? null,
+      actor_group_id: subject.actorGroupPublicId,
       cost_usd: String(event.costUsd),
       units_per_usd: String(binding.unitsPerUsd),
       provider_id: event.aiProviderPublicId,
@@ -70,15 +72,15 @@ const chargeInSavepoint = async (args: {
 
 const chargeWithinSavepoint = async (args: {
   event: UsageEventRow;
-  projectId: number;
-  actor: SubjectActor;
+  subject: CallSubject;
+  payer: EndUserPayer;
   outer: Transaction;
 }): Promise<void> => {
   await db.sequelize.transaction(
     { transaction: args.outer },
     async (transaction) => {
       const binding = await findActorSpendBinding({
-        projectId: args.projectId,
+        projectId: args.subject.projectId,
         transaction,
       });
       if (!binding) return;
@@ -88,9 +90,8 @@ const chargeWithinSavepoint = async (args: {
 };
 
 /**
- * Charges a priced usage event to its subject's actor, from the account the
- * subject names in its project's actor spend binding, in the transaction that writes the
- * event, inside a savepoint: a charge that fails (a missing or frozen
+ * Charges a priced usage event to its subject's payer, in the ledger of its
+ * project's actor spend binding, in the transaction that writes the event, inside a savepoint: a charge that fails (a missing or frozen
  * account) is reported and never loses the event. The event's id is the
  * transfer's `external_ref`, so the charge is written once per ledger.
  */
@@ -99,14 +100,14 @@ export const chargeActorUsageEvent = async (args: {
   subject: CallSubject;
   transaction: Transaction;
 }): Promise<void> => {
-  const { event } = args;
-  const { actor, projectId } = args.subject;
-  if (!actor) return;
+  const { event, subject } = args;
+  const { payer } = subject;
+  if (!payer) return;
   if (event.costUsd === null || Number(event.costUsd) <= 0) return;
   await chargeWithinSavepoint({
     event,
-    projectId,
-    actor,
+    subject,
+    payer,
     outer: args.transaction,
   }).catch((error: unknown) => {
     // `console.error`, not `debug`, which is off in production: the spend
@@ -119,19 +120,27 @@ export const chargeActorUsageEvent = async (args: {
   });
 };
 
+const PAYER_NOUN: Record<EndUserPayer['type'], string> = {
+  actor: 'Actor',
+  actor_group: 'Actor group',
+};
+
 const refusal = (args: {
-  actor: SubjectActor;
+  subject: CallSubject;
+  payer: EndUserPayer;
   floor: AccountFloor | null;
 }): DomainError => {
-  const { floor, actor } = args;
+  const { floor, payer, subject } = args;
+  const cannotPay = `${PAYER_NOUN[payer.type]} '${payer.publicId}' cannot pay for new spend`;
   return spendRefusal({
     code: 'ACTOR_SPEND_UNPAYABLE',
     message: floor
-      ? `Actor '${actor.publicId}' cannot pay for new spend: its account is at its floor.`
-      : `Actor '${actor.publicId}' cannot pay for new spend: it has no account in the binding's ledger.`,
+      ? `${cannotPay}: its account is at its floor.`
+      : `${cannotPay}: it has no account in the binding's ledger.`,
     meta: {
-      actor_id: actor.publicId,
-      account_key: actor.accountKey,
+      actor_id: subject.actor?.publicId ?? null,
+      actor_group_id: subject.actorGroupPublicId,
+      account_key: payer.accountKey,
       balance: floor && formatFloorAmount({ floor, minor: floor.balance }),
       min_balance:
         floor && formatFloorAmount({ floor, minor: floor.minBalance }),
@@ -140,29 +149,30 @@ const refusal = (args: {
 };
 
 /**
- * Refuses new spend by the subject's actor when its project's actor spend
- * binding cannot charge it: the actor has no account, or its account is
- * frozen or at its floor (`at_floor`) or below it (`below_floor`). Asked by
- * every admission whose spend an actor pays; work already running is never
- * stopped. A subject with no actor is never refused here.
+ * Refuses new spend its project's actor spend binding cannot charge: the
+ * subject's payer has no account, or its account is frozen or at its floor
+ * (`at_floor`) or below it (`below_floor`). Asked by every admission whose
+ * spend an end user pays; work already running is never stopped. A subject
+ * with no payer is never refused here.
  */
 export const assertActorSpendPayable = async (args: {
   subject: CallSubject;
 }): Promise<void> => {
-  const { actor, projectId } = args.subject;
-  if (!actor) return;
+  const { subject } = args;
+  const { payer, projectId } = subject;
+  if (!payer) return;
   const binding = await findActorSpendBinding({ projectId });
   if (!binding) return;
   const floor = await readAccountFloor({
     ledgerId: binding.ledgerId,
-    key: actor.accountKey,
+    key: payer.accountKey,
   });
   if (floor && !unpayable({ refuseAt: binding.refuseAt, floor })) return;
   log(
-    'assertActorSpendPayable: refused project=%d actor=%s binding=%s',
+    'assertActorSpendPayable: refused project=%d account=%s binding=%s',
     projectId,
-    actor.publicId,
+    payer.accountKey,
     binding.publicId
   );
-  throw refusal({ actor, floor });
+  throw refusal({ subject, payer, floor });
 };

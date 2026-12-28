@@ -2,7 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { actorGroupOfWork } from './actorGroupCaps';
-import { actorPayerKey } from './actorSpendBindings';
+import { type EndUserPayer, endUserPayer } from './actorSpendBindings';
 import { type CallEndUser, resolveCallEndUser } from './generationAttribution';
 import { projectScopeWhere } from './projectScope';
 import { asSqlRow } from './sqlRow';
@@ -20,26 +20,36 @@ const log = createDebug('naturali-engine:callSubject');
 
 export type SubjectRow = { id: number; publicId: string };
 
-/** An actor and the account it pays from in its project's actor spend binding. */
-export type SubjectActor = SubjectRow & { accountKey: string };
-
 export type CallSubject = {
   projectId: number;
   /** The credential the call arrived on; null for work no key sent. */
   apiKeyPublicId: string | null;
   agent: SubjectRow | null;
-  actor: SubjectActor | null;
+  actor: SubjectRow | null;
   /** Public id of the group the call acts in; null outside any. */
   actorGroupPublicId: string | null;
+  /** Who the project's actor spend binding charges; null for no end user. */
+  payer: EndUserPayer | null;
 };
 
-const subjectActor = (actor: SubjectRow | null): SubjectActor | null => {
-  if (!actor) return null;
-  return {
-    id: actor.id,
-    publicId: actor.publicId,
-    accountKey: actorPayerKey(actor.publicId),
-  };
+/** A call in a group's context is paid by the group, any other by its actor. */
+const payerOf = (
+  args: Pick<CallSubject, 'actor' | 'actorGroupPublicId'>
+): EndUserPayer | null => {
+  if (args.actorGroupPublicId) {
+    return endUserPayer({
+      type: 'actor_group',
+      publicId: args.actorGroupPublicId,
+    });
+  }
+  return args.actor
+    ? endUserPayer({ type: 'actor', publicId: args.actor.publicId })
+    : null;
+};
+
+/** The one place a subject is built, so its payer always follows its group. */
+const subjectWithPayer = (args: Omit<CallSubject, 'payer'>): CallSubject => {
+  return { ...args, payer: payerOf(args) };
 };
 
 /** A call no agent runs and no end user makes: the project's own spend. */
@@ -47,13 +57,13 @@ export const projectSubject = (args: {
   projectId: number;
   apiKeyPublicId: string | null;
 }): CallSubject => {
-  return {
+  return subjectWithPayer({
     projectId: args.projectId,
     apiKeyPublicId: args.apiKeyPublicId,
     agent: null,
     actor: null,
     actorGroupPublicId: null,
-  };
+  });
 };
 
 /**
@@ -75,10 +85,13 @@ export const subjectOfRows = async (args: {
     actorId
   );
   if (agentId === null && actorId === null) {
-    return {
-      ...projectSubject({ projectId, apiKeyPublicId: null }),
+    return subjectWithPayer({
+      projectId,
+      apiKeyPublicId: null,
+      agent: null,
+      actor: null,
       actorGroupPublicId,
-    };
+    });
   }
   const [rows] = await db.sequelize.query(
     `SELECT (SELECT public_id FROM agents WHERE id = :agentId) AS "agent",
@@ -91,13 +104,13 @@ export const subjectOfRows = async (args: {
       ? { id, publicId }
       : null;
   };
-  return {
+  return subjectWithPayer({
     projectId,
     apiKeyPublicId: null,
     agent: ref(agentId, row.agent),
-    actor: subjectActor(ref(actorId, row.actor)),
+    actor: ref(actorId, row.actor),
     actorGroupPublicId,
-  };
+  });
 };
 
 /**
@@ -137,13 +150,13 @@ export const resolveEndUserSubject = async (args: {
     projectId: args.projectId,
   });
   return {
-    subject: {
+    subject: subjectWithPayer({
       projectId: args.projectId,
       apiKeyPublicId: null,
       agent: args.agent,
-      actor: subjectActor(actor),
+      actor: actor && { id: actor.id, publicId: actor.publicId },
       actorGroupPublicId,
-    },
+    }),
     sessionId: session?.id ?? null,
   };
 };

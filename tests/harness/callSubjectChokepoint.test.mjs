@@ -54,7 +54,7 @@ const READER_NAMES = Object.values(SUBJECT_READERS).flat();
 
 /** How a call's actor, its session, its group or its paying account is resolved. */
 const ACTOR_RESOLUTION =
-  /\b(?:resolveGenerationEndUser|resolveCallEndUser|resolveEndUserAttribution|actorPayerKey)\(|\bdb\.(?:Actor|ActorGroup|Session)\.find/;
+  /\b(?:resolveGenerationEndUser|resolveCallEndUser|resolveEndUserAttribution|endUserPayer)\(|\bdb\.(?:Actor|ActorGroup|Session)\.find/;
 
 const CALLS_A_READER = new RegExp(`\\b(?:${READER_NAMES.join('|')})\\(`);
 
@@ -87,11 +87,25 @@ describe('call subject chokepoint', () => {
     }
   });
 
-  test("an actor's paying account is named only by the subject module", () => {
+  test("a call's paying account is named only by the subject module", () => {
     const naming = sourceFiles.filter((file) => {
-      return /\bactorPayerKey\(/.test(code(file));
+      return /\bendUserPayer\(/.test(code(file));
     });
     assert.deepEqual(naming, [SUBJECT_MODULE]);
+  });
+
+  test('every subject is built with the payer its group and actor name', () => {
+    const source = code(SUBJECT_MODULE);
+    assert.equal(source.match(/\bpayerOf\(/g)?.length, 1);
+    assert.doesNotMatch(source, /\bpayer: (?!EndUserPayer|payerOf\()/);
+  });
+
+  test('a charge debits and a refusal reads the account of the payer', () => {
+    const source = code('lib/actorSpendBindingCharges.ts');
+    assert.deepEqual(source.match(/\b(?:from|key): [\w.]+/g), [
+      'from: args.payer.accountKey',
+      'key: payer.accountKey',
+    ]);
   });
 
   test("a call's group is resolved beside its actor, for its subject and its record", () => {

@@ -290,7 +290,7 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
   SPEND_LIMIT_REACHED:
     'Raise or clear `monthly_limit` with {{PATCH /spend-bindings/{spend_binding_id}}}, or wait for the next UTC calendar month.',
   ACTOR_SPEND_UNPAYABLE:
-    "Credit the actor's account in the binding's ledger above its `min_balance` (creating the account if it has none), then retry.",
+    "Credit the account `meta.account_key` names in the binding's ledger above its `min_balance` (creating the account if it has none), then retry.",
   ACTOR_SPEND_BINDING_CONFLICT:
     'Update the project’s existing actor spend binding, or delete it before creating another.',
   SPEND_BINDING_CONFLICT:

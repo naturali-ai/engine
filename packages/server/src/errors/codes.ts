@@ -1298,7 +1298,7 @@ export const ERROR_CODES = {
   ACTOR_SPEND_UNPAYABLE: {
     httpStatus: 402,
     description:
-      "The project's actor spend binding cannot charge the actor for new spend: the actor's account (`actor:<actor_id>`) is missing, frozen, or at or below its floor; `meta` carries `actor_id`, `account_key`, `balance` and `min_balance`.",
+      "The project's actor spend binding cannot charge new spend: the payer's account (`actor_group:<actor_group_id>` for a call in an actor group's context, else `actor:<actor_id>`) is missing, frozen, or at or below its floor; `meta` carries `actor_id`, `actor_group_id`, `account_key`, `balance` and `min_balance`.",
   },
   ACTOR_SPEND_BINDING_CONFLICT: {
     httpStatus: 409,
