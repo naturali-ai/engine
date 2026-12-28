@@ -155,6 +155,7 @@ import { sessionTurnIdempotencyKey } from './2026-12-27-sessionTurnIdempotencyKe
 import { supervisionRecordSettlesContracted } from './2026-12-27-supervisionRecordSettlesContracted';
 import { supervisionRecordSettlesNullable } from './2026-12-27-supervisionRecordSettlesNullable';
 import { recordIdsBigintContracted } from './2026-12-28-recordIdsBigintContracted';
+import { supervisionContentErasable } from './2026-12-28-supervisionContentErasable';
 import { supervisionWatchObserver } from './2026-12-28-supervisionWatchObserver';
 import { supervisionWatchObserverContracted } from './2026-12-28-supervisionWatchObserverContracted';
 
@@ -335,4 +336,5 @@ export const MIGRATIONS: Migration[] = [
   recordIdsBigintContracted,
   supervisionWatchObserver,
   supervisionWatchObserverContracted,
+  supervisionContentErasable,
 ];

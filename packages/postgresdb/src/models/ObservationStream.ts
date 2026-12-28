@@ -74,6 +74,7 @@ export class ObservationStream extends Model {
   )
   declare project: Project;
 
+  /** A code of this row alone once its observations are erased, as `subject`. */
   @Column({ type: DataType.TEXT, allowNull: false })
   declare observerIdentity: string;
 
