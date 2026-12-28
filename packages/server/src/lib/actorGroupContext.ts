@@ -22,8 +22,6 @@ const log = createDebug('naturali-engine:actorGroupContext');
 
 export const ACTOR_GROUP_ROLES = ['admin', 'member'] as const;
 
-export type ActorGroupRole = (typeof ACTOR_GROUP_ROLES)[number];
-
 type Membership = { groupRole: string; policyIds: string[] };
 
 /**
