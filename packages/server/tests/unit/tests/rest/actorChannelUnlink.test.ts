@@ -23,7 +23,7 @@ const HOUR_MS = 60 * 60 * 1000;
 const LINKED =
   'Done. This chat is linked to “Ana”. To unlink it, write UNLINK here.';
 const QUESTION =
-  'Unlink this contact from “Ana”? This covers every chat this contact has with this business. What was said in those chats is deleted. Everything saved in that account stays in it, including any cases, memories and connections that came from these chats, and you will not see it here anymore. Your next message starts as a new contact.\n\nReply YES within 10 minutes to unlink it. Any other answer unlinks nothing.';
+  'Unlink this contact from “Ana”?\n\nWhat was said in this contact’s chats with this business is deleted. The cases and everything saved stay in the account, and you will not see it here anymore. Your next message starts from scratch, as a new contact’s.\n\nReply YES within 10 minutes to unlink it. Any other answer unlinks nothing.';
 const UNLINKED =
   'Done. This chat is not linked to any account. Whatever you write from now on is from a new contact.';
 const KEPT =
