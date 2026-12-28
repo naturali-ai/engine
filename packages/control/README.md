@@ -96,8 +96,8 @@ of any schema. A kind has at most 256 KiB, and 16 inputs, so that a record can n
 revisions and what `validateConfig` evaluates, counted with the seconds of every
 `time_add`, visit at most 2^16 nodes each.
 
-The flow of the machine and its constant deadlines are read once all the rest is
-accepted. The flow is followed without reading its conditions, so for any config and any
+The flow of the machine, what its clock compares with `now` and its constant deadlines are
+read once all the rest is accepted. The flow is followed without reading its conditions, so for any config and any
 evidence:
 
 - the clock cannot wait forever, by the meaning of its statuses. The wait of a state ends
@@ -376,8 +376,8 @@ The core cannot see what a host does around it. A host:
 - sends the clock to a new supervision at once, and then at each `wake_at`, at each new
   observation of a subject it reads, and when a stop is lifted. After an event somebody sent it
   takes the earlier of the new `wake_at` and the one it had;
-- finds the last reading of each stream for every query, filtered by the `causation` after it takes
-  the last and by all else before, and does not leave out one it has:
+- finds the last reading of each stream for every query, filtered by the `causation` and
+  `since.observed_at` after it takes the last and by all else before, and does not leave out one it has:
   the core cannot tell an absent reading from one not looked for;
 - takes the events of one supervision one at a time, with a `now` that never goes back;
 - keeps the supervision as `step` answers it, and stores the record, the content and the

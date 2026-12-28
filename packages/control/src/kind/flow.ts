@@ -1,7 +1,7 @@
 import { readsRoot } from '../expr/reads';
 import { isJsonObject } from '../json';
 import { compileSchema } from '../schema';
-import { effectOf, expressionsIn, handlerIn, own, statusesOf } from './machine';
+import { effectOf, expressionsIn, handlerIn, own } from './machine';
 import type { KindProblem } from './problem';
 import { takesOnlyPeople } from './roles';
 import type { Effect, Exit, Kind, Outcome } from './types';
@@ -97,7 +97,7 @@ const handlerSteps = (args: {
       isStill: outcome.to === state && !!kind.machine.states[state].timeout,
       assured,
       isUnasked: kind.events[event].class === 'clock',
-      waits: statusesOf(kind)[outcome.status] === 'waits',
+      waits: kind.statuses[outcome.status] === 'waits',
     };
   };
   return [
@@ -132,7 +132,7 @@ const stepsOf = (args: {
       // A deadline comes whatever the evidence says.
       assured: effect === 'keeps',
       isUnasked: true,
-      waits: statusesOf(kind)[status] === 'waits',
+      waits: kind.statuses[status] === 'waits',
     };
   };
   return [
