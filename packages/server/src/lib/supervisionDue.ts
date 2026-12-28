@@ -4,7 +4,6 @@ import { db } from '../db';
 import { isLockNotAvailable } from './databaseErrorCode';
 import type { Transaction } from './dbTransaction';
 import { RELEASED } from './supervisionHolds';
-import { MAX_SEEN } from './supervisionInputs';
 import type { SupervisionRow } from './supervisions';
 
 /**
@@ -15,14 +14,14 @@ import type { SupervisionRow } from './supervisions';
 
 /** Of `stream`, what the clock of `supervision` did not see yet. */
 const UNSEEN = `stream.last_seq > COALESCE(
-  (supervision.seen_by_clock->>stream.public_id)::integer,
-  CASE WHEN supervision.seen_count < ${MAX_SEEN} THEN 0 ELSE stream.last_seq END)`;
+  (supervision.seen_by_clock->>stream.public_id)::integer, 0)`;
 
 /** Who watches `stream` and is behind it. */
 const BEHIND = `supervision_watches watch
   JOIN supervisions supervision ON supervision.id = watch.supervision_id
  WHERE watch.project_id = stream.project_id
    AND watch.subject = stream.subject AND watch.name = stream.name
+   AND stream.observer_identity = ANY(watch.observers)
    AND supervision.closed_at IS NULL AND ${UNSEEN}`;
 
 /** As many streams as one statement settles. */

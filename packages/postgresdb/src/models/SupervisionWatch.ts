@@ -51,6 +51,14 @@ export class SupervisionWatch extends Model {
   @Column({ type: DataType.TEXT, allowNull: false, primaryKey: true })
   declare name: string;
 
+  /** The identities of who may observe it: nobody else wakes the supervision. */
+  @Column({
+    type: DataType.ARRAY(DataType.TEXT),
+    allowNull: false,
+    defaultValue: [],
+  })
+  declare observers: string[];
+
   @ForeignKey(() => {
     return Project;
   })

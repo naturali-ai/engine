@@ -528,7 +528,6 @@ describe('a row starts', () => {
       held: true,
       nextWakeAt: later(9),
       seenByClock: { stream: 7 },
-      seenCount: 7,
       closedAt: later(9),
       wakeAttemptedAt: later(9),
     });
@@ -547,7 +546,6 @@ describe('a row starts', () => {
       nextWakeAt: new Date(START),
       closedAt: null,
       wakeAttemptedAt: null,
-      seenCount: 0,
       head: 'genesis',
     });
     expect(supervision.seenByClock).toEqual({});
@@ -877,7 +875,6 @@ describe('what wakes a supervision', () => {
     expect(supervision.nextWakeAt).toEqual(new Date(later(100)));
     expect(supervision).toMatchObject({
       seenByClock: { stream: 1 },
-      seenCount: 1,
     });
   });
 

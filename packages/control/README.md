@@ -126,7 +126,8 @@ no evidence. Nor can it read an input whose `revision` reads the event, which wo
 the sender choose it. It can read the memory, where a row may have kept what a sender
 said. Who observes for an input with `causation` is no agent. The `subject` of an input
 reads only the config, so `watchedReadings({ kind, config })` answers which observations wake
-a supervision: each `subject` and `name`, and `at`, the place in the kind that asks.
+a supervision: each `subject` and `name`, the `observers` that may make them, and `at`, the
+place in the kind that asks.
 
 `validateKind` accepts a kind where an agent's events move a supervision between waits, and so
 put off for ever the deadline that calls a person. It does not prove that a condition is ever true, nor that a `confirm` reads good
@@ -377,8 +378,9 @@ a stream, an observation or a stop: let none say who somebody is.
 The core cannot see what a host does around it. A host:
 
 - sends the clock to a new supervision at once, and then at each `wake_at`, at each new
-  observation of a subject it reads, and when a stop is lifted. After an event somebody sent it
-  takes the earlier of the new `wake_at` and the one it had;
+  observation that `watchedReadings` names, by one of its `observers`, and when a stop is
+  lifted. After an event somebody sent it takes the earlier of the new `wake_at` and the one it
+  had;
 - finds the last reading of each stream for every query, filtered by the `causation` and
   `since.observed_at` after it takes the last and by all else before, and does not leave out one it has:
   the core cannot tell an absent reading from one not looked for;

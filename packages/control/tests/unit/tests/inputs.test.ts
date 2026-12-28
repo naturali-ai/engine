@@ -286,14 +286,16 @@ describe('inputs', () => {
       const readings = watchedReadings({ kind, config });
       const queries = inputQueries({ kind, supervision, event: tick });
       expect(readings).toMatchObject(
-        Object.values(queries).map(({ subject, name }) => {
-          return { subject, name };
+        Object.values(queries).map(({ subject, name, observers }) => {
+          return { subject, name, observers };
         })
       );
       return readings.slice(1);
     };
     const at = '/inputs/1/observation/subject';
-    expect(watched({ other: 'x' })).toEqual([{ at, subject: 'x', name: 'n' }]);
+    expect(watched({ other: 'x' })).toEqual([
+      { at, subject: 'x', name: 'n', observers: RESTOCK_CONFIG.roles.meter },
+    ]);
     expect(watched({ other: '' })).toEqual([]);
     expect(watched({})).toEqual([]);
   });

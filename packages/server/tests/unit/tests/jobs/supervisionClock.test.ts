@@ -26,6 +26,7 @@ import {
   closeSupervisions,
   conformanceKind,
   createServiceKey,
+  crowd,
   makeDue,
   restockConfig,
   setBehind,
@@ -867,32 +868,24 @@ describe('the clock of supervisions', () => {
       expect(next).toContainEqual(expect.objectContaining({ public_id: id }));
     });
 
-    test('past as many streams as a record says it saw', async () => {
-      const { id, subject } = await atRest();
+    test('for who observes, however many others say something', async () => {
+      const meters = Array.from({ length: 17 }, (_, n) => {
+        return { type: 'user', id: `other:${n + 1}` };
+      });
+      meters.push({ type: 'service', id: 'meter' });
+      const reviewer = { type: 'user', id: person.id };
+      const { roles } = restockConfig({
+        subject: '',
+        meters,
+        person: reviewer,
+      });
+      const { id, subject } = await restock({ roles });
       const { projectId: project } = await rowOf(id);
-      await db.sequelize.query(
-        `WITH streams AS (
-           INSERT INTO observation_streams
-             (public_id, project_id, observer_identity, subject, name)
-           SELECT 'obs_str_clock' || n, :project, 'other' || n, :subject,
-                  'stock.level'
-             FROM generate_series(1, 2048) n
-           RETURNING id, observer_identity
-         )
-         INSERT INTO observations
-           (public_id, project_id, stream_id, stream_seq, value, value_salt,
-            value_commitment, observed_at, recorded_at, observer_type,
-            observer_id, observer_kind, observer_identity, observer_salt,
-            observer_commitment, request_digest)
-         SELECT 'obs_clock' || id, :project, id, 1, '1', 's', 'c', now(), now(),
-                'service', 'other', 'service', observer_identity, 's', 'c', 'd'
-           FROM streams`,
-        { replacements: { project, subject } }
-      );
+      await crowd({ project, subject, count: 2048, qty: 15 });
       expect(await dueOf(id)).toBeDefined();
       await quiet();
       const { seenByClock } = await rowOf(id);
-      expect(Object.keys(seenByClock as object)).toHaveLength(2048);
+      expect(Object.keys(seenByClock as object)).toHaveLength(17);
       expect((await causesOf(id)).at(-1)).toHaveProperty('streams.length', 16);
       await level(subject, 1);
       await quiet();

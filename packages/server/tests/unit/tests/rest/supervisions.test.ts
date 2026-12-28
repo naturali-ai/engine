@@ -13,6 +13,7 @@ import { pollFor } from '../../fixtures/poll';
 import {
   conformanceKind,
   createServiceKey,
+  crowd,
   sendAsHost,
   wake,
 } from '../../fixtures/supervisions';
@@ -761,27 +762,11 @@ describe('Supervisions', () => {
         ],
         rejectOnEmpty: true,
       });
-      await db.sequelize.query(
-        `WITH streams AS (
-           INSERT INTO observation_streams
-             (public_id, project_id, subject, name, observer_identity)
-           SELECT 'obs_str_crowd' || n, :project, :subject, 'stock.level',
-                  'other:' || n
-             FROM generate_series(1, 70) AS n
-           RETURNING id, project_id, observer_identity)
-         INSERT INTO observations (public_id, project_id, stream_id, stream_seq,
-           value, value_salt, value_commitment, observed_at, recorded_at,
-           observer_type, observer_id, observer_kind, observer_identity,
-           observer_salt, observer_commitment, request_digest)
-         SELECT 'obs_crowd' || id, project_id, id, 1, '{"qty":1}', 's', 'c',
-                now(), now(), 'user', observer_identity, 'service',
-                observer_identity, 's', 'c', 'd'
-           FROM streams`,
-        { replacements: { project: row.projectId, subject } }
-      );
+      const { projectId: project } = row;
+      await crowd({ project, subject, count: 70, qty: 1 });
       const { record } = await sendAsHost({ id });
       expect(record.record.decision.reason).toBe('level_ok');
-      expect(Object.keys(record.record.seen)).toHaveLength(71);
+      expect(Object.keys(record.record.seen)).toHaveLength(1);
     });
   });
 

@@ -189,6 +189,42 @@ describe('the format of a kind', () => {
     ).toEqual([made.subject]);
   });
 
+  test('whoever may observe a reading for any input wakes it', async () => {
+    const restock = conformanceKind('restock');
+    const [level] = restock.inputs as JsonObject[];
+    const roles = restock.roles as JsonObject;
+    const content = {
+      ...restock,
+      key: 'restock-watched',
+      roles: { ...roles, auditor: roles.meter },
+      inputs: [level, { ...level, name: 'twin', observer: 'auditor' }],
+    };
+    await post('/supervision-kinds', { project_id: projectId, content });
+    const { roles: held } = restockConfig({
+      subject: '',
+      person: {
+        type: 'user',
+        id: String(decodeJwtClaims(adminToken).publicId),
+      },
+    });
+    const auditor = [{ type: 'service', id: 'auditor' }];
+    const { body: made } = await create('restock-watched', {
+      roles: { ...(held as JsonObject), auditor },
+    });
+    const { id } = await db.Supervision.findOne({
+      where: { publicId: made.id },
+      rejectOnEmpty: true,
+    });
+    const watches = await db.SupervisionWatch.findAll({
+      where: { supervisionId: id },
+    });
+    expect(
+      watches.map(({ observers }) => {
+        return observers;
+      })
+    ).toEqual([['service:meter', 'service:auditor']]);
+  });
+
   test.each([
     ['control/3', 'supervision/3'],
     ['control/9', 'supervision/9'],

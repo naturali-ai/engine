@@ -21,6 +21,7 @@ import { db } from '../db';
 import { DomainError } from '../errors';
 import { databaseNow } from './databaseTime';
 import type { Transaction } from './dbTransaction';
+import { identitiesOf } from './identifiedPrincipal';
 import { type ProjectRef, writeInProject } from './projectHold';
 import { decidableKind, kindNotFound } from './supervisionKinds';
 import { assertSeparateRoles } from './supervisionRoles';
@@ -31,7 +32,7 @@ import { controlProblems, throwValidationProblems } from './validationProblems';
 const log = createDebug('naturali-engine:supervisions');
 
 type KindRow = InstanceType<(typeof db)['SupervisionKindVersion']>;
-type Watch = { subject: string; name: string };
+type Watch = { subject: string; name: string; observers: string[] };
 
 /** As long as an observation's, and as an index row holds. */
 const MAX_SUBJECT_LENGTH = 512;
@@ -60,11 +61,17 @@ const assertSubject = (args: { subject: string; at: string }): void => {
 };
 
 /** The readings that wake the supervision. */
-const watchesOf = (args: { kind: Kind; config: JsonObject }): Watch[] => {
+const watchesOf = async (args: {
+  kind: Kind;
+  config: JsonObject;
+}): Promise<Watch[]> => {
   const watches = new Map<string, Watch>();
-  for (const { at, subject, name } of watchedReadings(args)) {
+  for (const { at, subject, name, observers } of watchedReadings(args)) {
     assertSubject({ subject, at });
-    watches.set(JSON.stringify([subject, name]), { subject, name });
+    const key = JSON.stringify([subject, name]);
+    const known = watches.get(key)?.observers ?? [];
+    const identities = [...known, ...(await identitiesOf(observers)).flat()];
+    watches.set(key, { subject, name, observers: [...new Set(identities)] });
   }
   return [...watches.values()];
 };
@@ -203,7 +210,7 @@ export const createSupervision = async (
   const kind = decidableKind(kindRow);
   await acceptConfig({ kind, config, creator });
   assertSubject({ subject: String(config.subject), at: '/subject' });
-  const watches = watchesOf({ kind, config });
+  const watches = await watchesOf({ kind, config });
   try {
     const id = await writeInProject({
       projectId,

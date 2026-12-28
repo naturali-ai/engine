@@ -46,6 +46,33 @@ export const restockConfig = (args: {
   };
 };
 
+/** One reading by each of `other:1`, `other:2` and so on. */
+export const crowd = async (replacements: {
+  project: number;
+  subject: string;
+  count: number;
+  qty: number;
+}): Promise<void> => {
+  await db.sequelize.query(
+    `WITH streams AS (
+       INSERT INTO observation_streams
+         (public_id, project_id, subject, name, observer_identity)
+       SELECT 'obs_str_' || substr(md5(:subject || n), 1, 16), :project, :subject,
+              'stock.level', 'other:' || n
+         FROM generate_series(1, :count) AS n
+       RETURNING id, project_id, observer_identity)
+     INSERT INTO observations (public_id, project_id, stream_id, stream_seq,
+       value, value_salt, value_commitment, observed_at, recorded_at,
+       observer_type, observer_id, observer_kind, observer_identity,
+       observer_salt, observer_commitment, request_digest)
+     SELECT 'obs_crowd' || id, project_id, id, 1,
+            jsonb_build_object('qty', :qty), 's', 'c', now(), now(), 'user',
+            observer_identity, 'service', observer_identity, 's', 'c', 'd'
+       FROM streams`,
+    { replacements }
+  );
+};
+
 /** One thing that happens on a path, and what is then decided. */
 export type Step = {
   observes?: { stream_id: string; ago: number; value: JsonObject };

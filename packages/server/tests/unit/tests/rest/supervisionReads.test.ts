@@ -107,7 +107,6 @@ const FOLDED = {
   held: 'true',
   next_wake_at: `next_wake_at + interval '100 years'`,
   seen_by_clock: `'{}'`,
-  seen_count: '9',
   closed_at: 'last_evaluated_at',
 };
 
