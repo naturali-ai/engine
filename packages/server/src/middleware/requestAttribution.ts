@@ -80,6 +80,26 @@ export const attributeRequestToProject = async (args: {
 };
 
 /**
+ * Measures an actor token's request in its organization's `requests` quota and
+ * nowhere else: a project's quotas would refuse it and the meter would bill it.
+ * Fails open, as {@link attributeRequestToProject} does.
+ */
+const measureActorRequest = async (args: {
+  projectPublicId: string;
+}): Promise<void> => {
+  try {
+    const project = await findRequestProject(args.projectPublicId);
+    if (!project?.organization) return;
+    await evaluateRequestQuotas({
+      subject: projectSubject({ projectId: project.id, apiKeyPublicId: null }),
+      organizationOnly: true,
+    });
+  } catch (error) {
+    log('measureActorRequest: failing open %O', loggableError(error));
+  }
+};
+
+/**
  * Defers attribution for an **unscoped** API key until the route has resolved
  * *and authorized* a project, by wrapping the two functions every project
  * authorization goes through: `isAllowed` and `resolveProjectIds`. Attribution
@@ -169,9 +189,10 @@ const deferAttributionUntilAuthorized = (args: {
  * counted identity is known) and after `audit` (so the check that admitted the
  * request is recorded even when a quota then rejects it).
  *
- * Counts **API-key-authenticated requests only** (v1). JWT-user requests are
- * never counted or blocked — interactive users are not the runaway surface, and
- * exempting them removes the admin-lockout hazard.
+ * Counts **API-key-authenticated requests**, and an actor token's in its
+ * organization's quota alone ({@link measureActorRequest}). JWT-user requests
+ * are never counted or blocked — interactive users are not the runaway surface,
+ * and exempting them removes the admin-lockout hazard.
  *
  * A **project-scoped** key is attributed here, before routing, so no handler
  * work is wasted on a request a quota will reject. An **unscoped** key defers to
@@ -197,13 +218,11 @@ export const requestAttributionMiddleware = async (
   ctx: Context,
   next: Next
 ) => {
-  const authUser = ctx.authUser;
-  const apiKeyPublicId = authUser?.apiKeyPublicId;
+  const { authUser } = ctx;
 
   if (
     !ctx.path.startsWith('/api/v1') ||
     !authUser ||
-    apiKeyPublicId == null ||
     authUser.work !== undefined ||
     authUser.unrestricted
   ) {
@@ -211,7 +230,12 @@ export const requestAttributionMiddleware = async (
     return;
   }
 
-  if (authUser.apiKeyProjectId != null) {
+  const { apiKeyPublicId, terms } = authUser;
+  if (apiKeyPublicId == null) {
+    if (terms.principal.type === 'actor' && terms.pinned !== null) {
+      await measureActorRequest({ projectPublicId: terms.pinned });
+    }
+  } else if (authUser.apiKeyProjectId != null) {
     await attributeRequestToProject({
       ctx,
       projectId: authUser.apiKeyProjectId,

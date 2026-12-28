@@ -33,7 +33,10 @@ export class QuotaWindowCounter extends Model {
   })
   declare quota: Quota;
 
-  /** Truncated timestamp (`2026-07-07T12:31Z`) or `YYYY-MM`. */
+  /**
+   * Truncated timestamp (`2026-07-07T12:31Z`) or `YYYY-MM`, after `<project id>:`
+   * on an organization's `requests` quota, which counts each project apart.
+   */
   @Column({ type: DataType.STRING, allowNull: false, primaryKey: true })
   declare windowKey: string;
 

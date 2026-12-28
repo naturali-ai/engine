@@ -13,6 +13,7 @@ import { fileException } from './exceptions';
 import { loggableError } from './loggableError';
 import { loadCurrentUsage } from './quotaCurrentUsage';
 import { readWrittenQuota } from './quotas';
+import { countsEachProject } from './quotaShape';
 import { emitLoadedRecordEvent } from './recordEvents';
 
 const log = createDebug('naturali-engine:quotas');
@@ -113,7 +114,10 @@ const monitorBreachEntry = (args: {
   };
 };
 
-/** Marks the window fired, with the event that announces it. */
+/**
+ * Marks the window fired, with the event that announces it. A quota counting
+ * each project apart holds no one fired window: its evaluator fires once.
+ */
 const markWindowFired = async (args: {
   quota: QuotaInstance;
   projectId: number;
@@ -127,7 +131,10 @@ const markWindowFired = async (args: {
   const usage = await loadCurrentUsage({ quota, now: args.now });
   await db.sequelize.transaction(async (transaction) => {
     await quota.update(
-      { firedWindowKey: args.windowKey, lastFiredAt: args.now },
+      {
+        ...(countsEachProject(quota) ? {} : { firedWindowKey: args.windowKey }),
+        lastFiredAt: args.now,
+      },
       { transaction }
     );
     await emitLoadedRecordEvent({
