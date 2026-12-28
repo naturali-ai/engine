@@ -41,7 +41,11 @@ export const checkCreateTarget = async (args: {
     });
     return;
   }
-  const { path: _path, ...target } = await formationTarget({
+  const {
+    namedId: _namedId,
+    path: _path,
+    ...target
+  } = await formationTarget({
     authorization,
     resourceId: null,
     properties,

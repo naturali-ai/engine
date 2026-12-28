@@ -133,14 +133,6 @@ export const planFormation = async (args: {
     },
   });
 
-  // Surface resources the ledger still tracks but the new template no longer
-  // declares — they are about to be deleted on `update-formation` — so `plan`
-  // and `update` agree on the same set of changes.
-  const orphanedChanges = await computeOrphanedPlanChanges({
-    templateResourceKeys,
-    existingResources,
-  });
-
   // A plan is read-only, so it *reports* what an apply would refuse rather than
   // becoming a refusal itself — naming every action at once beats an
   // apply that fails at resource seven and rolls the rest back.
@@ -159,6 +151,19 @@ export const planFormation = async (args: {
           })
         : new Set(),
     }),
+  });
+
+  // Surface resources the ledger still tracks but the new template no longer
+  // declares — they are about to be deleted on `update-formation` — so `plan`
+  // and `update` agree on the same set of changes.
+  const orphanedChanges = await computeOrphanedPlanChanges({
+    templateResourceKeys,
+    existingResources,
+    denied: new Set(
+      unauthorizedActions.map(({ logicalId }) => {
+        return logicalId;
+      })
+    ),
   });
 
   const deployedTemplateErrors = storedTemplateErrors({
