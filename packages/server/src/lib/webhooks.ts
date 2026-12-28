@@ -263,6 +263,20 @@ const mapWebhookDelivery = (
   };
 };
 
+const webhookDeliveryIncludes = () => {
+  return [{ model: db.Webhook, as: 'webhook' }];
+};
+
+const webhookDeliveries = makeResourceAccessor<
+  InstanceType<typeof db.WebhookDelivery>
+>({
+  model: () => {
+    return db.WebhookDelivery;
+  },
+  includes: webhookDeliveryIncludes,
+  label: 'Webhook delivery',
+});
+
 export const listWebhookDeliveries = async (args: {
   webhookId: number;
   limit?: number;
@@ -278,7 +292,7 @@ export const listWebhookDeliveries = async (args: {
     query: ({ where, limit, order }) => {
       return db.WebhookDelivery.findAll({
         where,
-        include: [{ model: db.Webhook, as: 'webhook' }],
+        include: webhookDeliveryIncludes(),
         order,
         limit,
       });
@@ -290,7 +304,7 @@ export const listWebhookDeliveries = async (args: {
 export const getWebhookDelivery = async (args: { id: string }) => {
   const delivery = await db.WebhookDelivery.findOne({
     where: { publicId: args.id },
-    include: [{ model: db.Webhook, as: 'webhook' }],
+    include: webhookDeliveryIncludes(),
   });
   if (!delivery) return null;
   return mapWebhookDelivery(delivery);
@@ -321,10 +335,5 @@ export const redeliverWebhookDelivery = async (args: { id: string }) => {
     payload: original.payload,
   });
 
-  const reloaded = await db.WebhookDelivery.findOne({
-    where: { id: delivery.id },
-    include: [{ model: db.Webhook, as: 'webhook' }],
-  });
-
-  return mapWebhookDelivery(reloaded!);
+  return mapWebhookDelivery(await webhookDeliveries.reload(delivery));
 };
