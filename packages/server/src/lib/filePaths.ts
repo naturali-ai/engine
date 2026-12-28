@@ -153,7 +153,7 @@ export type SystemPath = string & { readonly [systemPathBrand]: true };
 
 /**
  * The module directories under {@link SYSTEM_ROOT}, each one plain segment.
- * Each has a release in `SYSTEM_FILE_RELEASES` (`systemFileRelease.ts`), so an
+ * Each has a release in `systemFileRelease.ts`, so an
  * owner's delete takes what its module wrote with it.
  */
 export const SYSTEM_MODULES = [
@@ -175,7 +175,7 @@ export const systemPath = (args: {
 }): SystemPath => {
   if (!isSystemModule(args.module)) {
     throw new Error(
-      `systemPath: module "${String(args.module)}" has no release in SYSTEM_FILE_RELEASES`
+      `systemPath: module "${String(args.module)}" has no release in systemFileRelease.ts`
     );
   }
   const directory = `${SYSTEM_ROOT}/${args.module}`;

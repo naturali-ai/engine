@@ -10,7 +10,7 @@ import {
 import type { Transaction } from './dbTransaction';
 import { emitResourceEvent } from './eventBus';
 import { turnDocumentOwner } from './filePaths';
-import { SYSTEM_FILE_RELEASES } from './systemFileRelease';
+import { releaseSystemFiles } from './systemFileRelease';
 
 /**
  * The one way a conversation or a message leaves the database. A turn document
@@ -136,18 +136,23 @@ export const destroyConversation = async (args: {
     where: { conversationId: args.conversationId },
     attributes: ['documentId'],
   });
-  await db.sequelize.transaction(async (transaction) => {
+  const release = await db.sequelize.transaction(async (transaction) => {
     await db.Conversation.destroy({
       where: { id: args.conversationId },
       transaction,
     });
     await args.announce(transaction);
+    return releaseSystemFiles({
+      module: 'conversations',
+      args: {
+        documentIds: messages.map((message) => {
+          return message.documentId;
+        }),
+      },
+      transaction,
+    });
   });
-  await SYSTEM_FILE_RELEASES.conversations({
-    documentIds: messages.map((message) => {
-      return message.documentId;
-    }),
-  });
+  await release();
 };
 
 export const destroyConversationMessage = async (args: {
@@ -156,11 +161,14 @@ export const destroyConversationMessage = async (args: {
   announce: ((transaction: Transaction) => Promise<void>) | null;
 }): Promise<void> => {
   log('destroyConversationMessage: documentId=%d', args.message.documentId);
-  await db.sequelize.transaction(async (transaction) => {
+  const release = await db.sequelize.transaction(async (transaction) => {
     await args.message.destroy({ transaction });
     await args.announce?.(transaction);
+    return releaseSystemFiles({
+      module: 'conversations',
+      args: { documentIds: [args.message.documentId] },
+      transaction,
+    });
   });
-  await SYSTEM_FILE_RELEASES.conversations({
-    documentIds: [args.message.documentId],
-  });
+  await release();
 };

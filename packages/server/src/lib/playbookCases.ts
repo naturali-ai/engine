@@ -34,7 +34,7 @@ import { registerResourceFieldMap } from './policyCompiler';
 import { projectScopeWhere } from './projectScope';
 import { rowSrn } from './srnNames';
 import { applyFilterWhere } from './structuredFilter';
-import { SYSTEM_FILE_RELEASES } from './systemFileRelease';
+import { releaseSystemFiles } from './systemFileRelease';
 
 export {
   appendEntries,
@@ -260,13 +260,22 @@ export const deletePlaybookCase = async (args: {
     publicId: row.publicId,
   });
   // Entries, exports and the case's own bindings cascade with the case.
-  const cancelled = await db.sequelize.transaction(async (transaction) => {
-    await row.destroy({ transaction });
-    return cancelCaseDecisions({ casePublicId: row.publicId, transaction });
-  });
+  const { cancelled, release } = await db.sequelize.transaction(
+    async (transaction) => {
+      await row.destroy({ transaction });
+      return {
+        cancelled: await cancelCaseDecisions({
+          casePublicId: row.publicId,
+          transaction,
+        }),
+        release: await releaseSystemFiles({
+          module: 'playbooks',
+          args: { projectId: row.projectId, casePublicId: row.publicId },
+          transaction,
+        }),
+      };
+    }
+  );
   await announceDecisions({ decisionDbIds: cancelled });
-  await SYSTEM_FILE_RELEASES.playbooks({
-    projectId: row.projectId,
-    casePublicId: row.publicId,
-  });
+  await release();
 };

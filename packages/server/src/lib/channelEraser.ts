@@ -8,7 +8,7 @@ import type { QueueItem } from './queue';
 import { removeSession } from './sessions';
 import {
   releaseConversationDirectory,
-  SYSTEM_FILE_RELEASES,
+  releaseSystemFiles,
 } from './systemFileRelease';
 
 /**
@@ -78,5 +78,12 @@ export const handleErasure = async (args: {
   }
   for (const publicId of actors) await eraseActor({ projectId, publicId });
   if (channel === null) return;
-  await SYSTEM_FILE_RELEASES.channels({ projectId, channelPublicId: channel });
+  const release = await db.sequelize.transaction((transaction) => {
+    return releaseSystemFiles({
+      module: 'channels',
+      args: { projectId, channelPublicId: channel },
+      transaction,
+    });
+  });
+  await release();
 };

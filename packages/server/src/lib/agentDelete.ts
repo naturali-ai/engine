@@ -19,9 +19,8 @@ import { countBackendDeciders } from './deciderDependents';
 import { emitResourceEvent } from './eventBus';
 import { countAcceptedShares, revokeResourceShares } from './shareLifecycle';
 import type { StoredError } from './storedError';
-import { SYSTEM_FILE_RELEASES } from './systemFileRelease';
+import { releaseSystemFiles } from './systemFileRelease';
 import { redactAgentToolSecrets } from './toolSecretRedaction';
-import { findTraceStepFiles } from './traceStepStore';
 
 const log = createDebug('naturali-engine:agents');
 
@@ -68,8 +67,8 @@ const findDependentIds = async (args: {
 };
 
 // Cross-references from other agents' rows are nulled first, since those
-// self-referencing FKs are RESTRICT. The traces' step files are released once
-// the transaction commits. The agent's sessions in its own project go with it;
+// self-referencing FKs are RESTRICT. The traces' files are released once the
+// transaction commits. The agent's sessions in its own project go with it;
 // a grantee's sessions on a shared agent keep their durable `agent_public_id`.
 const destroyOwnSessions = async (args: {
   agent: InstanceType<typeof db.Agent>;
@@ -91,7 +90,7 @@ const forceDeleteAgentWithDependents = async (args: {
     projectId: args.agent.projectId,
   });
 
-  await db.sequelize.transaction(async (transaction) => {
+  const release = await db.sequelize.transaction(async (transaction) => {
     if (generationIds.length > 0) {
       await db.Generation.update(
         { initiatorGenerationId: null },
@@ -120,19 +119,13 @@ const forceDeleteAgentWithDependents = async (args: {
     await destroyOwnSessions({ agent: args.agent, transaction });
     await args.agent.destroy({ transaction });
     await args.announce(transaction);
+    return releaseSystemFiles({
+      module: 'traces',
+      args: { fileIds, traces },
+      transaction,
+    });
   });
-
-  // Listed after the commit: a step writer finding its trace gone deletes what
-  // it wrote, so nothing lands after this listing.
-  const stepFiles = await findTraceStepFiles({ traces });
-  await SYSTEM_FILE_RELEASES.traces({
-    fileIds: [
-      ...fileIds,
-      ...stepFiles.map((file) => {
-        return file.id as number;
-      }),
-    ],
-  });
+  await release();
 };
 
 const countAgentDependents = async (args: {

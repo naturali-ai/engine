@@ -209,6 +209,7 @@ export const QUEUED_ACTOR_REFERENCES = {
   document_ingestion: { does: 'resolved', by: 'toIngestionTask' },
   eval_items: { does: 'none', holds: 'the dataset item' },
   'events_*': { does: 'kept', why: 'an event as it was announced' },
+  file_releases: { does: 'none', holds: 'the files and bytes of a deletion' },
   generation_settled: { does: 'none', holds: 'the generation and its reply' },
   memory_rule_runs: { does: 'none', holds: 'the generation and the rule' },
   orchestration_runs: { does: 'none', holds: 'the run' },

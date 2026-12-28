@@ -9,6 +9,7 @@ import './decisionEvaluationWorker';
 import './decisionExpiryWorker';
 import './documentIngestionWorker';
 import './evaluationWorker';
+import './fileReleaseWorker';
 import './exceptionAutoFile';
 import './generationEvents';
 import './generationWorker';

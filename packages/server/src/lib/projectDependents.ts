@@ -19,11 +19,11 @@ import { type Transaction } from './dbTransaction';
 import { discardTasksOfEvals } from './evaluationQueue';
 import { discardProjectEvents } from './eventOutbox';
 import { INCLUDING_EXPIRED_FILES } from './expiredFiles';
-import { deleteStorageObjects } from './fileStorage';
 import { discardRuleRuns } from './memoryRuleQueue';
 import { orchestrationQueue } from './orchestrationQueue';
 import { assertNoLegalHold } from './projectHold';
 import { discardItems } from './queue';
+import { releaseStorageObjects } from './storageRelease';
 import { discardTaskDeadlines } from './tasksDeadlines';
 import { discardTaskDispatch, taskRunWaitQueue } from './tasksQueue';
 
@@ -534,7 +534,7 @@ export const forceDeleteProjectWithDependents = async (args: {
     ids.traceIds.length
   );
 
-  await db.sequelize.transaction(async (transaction) => {
+  const release = await db.sequelize.transaction(async (transaction) => {
     // Before anything is deleted: an observation written between the deletes
     // of its own table and of its stream's would fail the second.
     await lockForTransaction({
@@ -575,10 +575,7 @@ export const forceDeleteProjectWithDependents = async (args: {
       transaction,
     });
     await args.project.destroy({ transaction });
+    return releaseStorageObjects({ objects: ids.files, transaction });
   });
-
-  // Storage cleanup happens after the transaction commits, once the File rows
-  // are truly gone — a failed object delete is logged and retryable, never a
-  // reason to roll back the DB.
-  await deleteStorageObjects(ids.files);
+  await release();
 };

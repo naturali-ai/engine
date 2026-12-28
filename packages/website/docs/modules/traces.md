@@ -117,7 +117,7 @@ Generation responses carry `generation_id` + `trace_id`; [`GET /generations?trac
 [`DELETE /traces/{trace_id}/content`](/docs/api/traces/purge-trace-content) deletes the trace's step files **from storage** and clears the content columns. Requires `traces:PurgeTraceContent`.
 
 - **The row survives as a skeleton**: `content_redacted_at`, ids, timestamps and `step_count` remain. Reads return the skeleton, never a 404.
-- **The bytes are deleted.** Row changes commit, then storage objects are deleted; a failed object delete is logged for reconciliation, not rolled back.
+- **The bytes are deleted.** Row changes commit with the deletion of the storage objects queued beside them; the objects go once the rows are gone, and a failed or interrupted delete is retried until they are.
 - **It cascades** to every descendant trace and their generations.
 
 Idempotent: re-purging leaves the original `content_redacted_at` untouched. The usage and audit ledger is untouched: each cascaded generation keeps `action_id`, `trigger_id`, `orchestration_run_id`, `node_id`, `agent_version`, `routing`, status and timestamps. Per-generation operation: [Generations](./generations.md#content-purge).

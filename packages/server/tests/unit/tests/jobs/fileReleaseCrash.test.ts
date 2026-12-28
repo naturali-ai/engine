@@ -1,0 +1,148 @@
+import type { ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { Op } from '@ttoss/postgresdb';
+import { db } from 'src/db';
+import { startQueueWorker, stopQueueWorker } from 'src/lib/queues';
+
+import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { query } from '../../fixtures/channels/crashHarness';
+import { startProcess } from '../../fixtures/channels/crashWorkerProcess';
+import { pollUntil } from '../../fixtures/poll';
+import { authenticatedTestClient } from '../../testClient';
+
+/**
+ * A process is killed with `SIGKILL` as a deletion commits, before what it
+ * releases after the commit; another process releases it all.
+ */
+
+let token: string;
+let projectId: string;
+
+beforeAll(async () => {
+  const project = await setupProjectWithUsers({
+    prefix: 'relcrash',
+    policyActions: [],
+  });
+  token = project.adminToken;
+  projectId = project.projectId;
+});
+
+afterAll(async () => {
+  await stopQueueWorker({ timeoutMs: 1000 });
+});
+
+const exited = (child: ChildProcess): Promise<NodeJS.Signals | null> => {
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return Promise.resolve(child.signalCode);
+  }
+  return new Promise((resolve) => {
+    child.removeAllListeners('exit').once('exit', (_code, signal) => {
+      resolve(signal);
+    });
+  });
+};
+
+const killedDeleting = async (target: string): Promise<void> => {
+  const child = await startProcess({
+    script: path.join(__dirname, '../../fixtures/releaseCrashProcess.ts'),
+    env: { RELEASE_CRASH_TARGET: target },
+  });
+  expect(await exited(child)).toBe('SIGKILL');
+};
+
+/** What another process finishes, its queued work made due. */
+const finishedByAnother = async (read: () => Promise<number>) => {
+  await query(`UPDATE queue_items SET available_at = 'epoch'`);
+  startQueueWorker();
+  try {
+    await pollUntil({
+      read,
+      done: (left) => {
+        return left === 0;
+      },
+    });
+  } finally {
+    await stopQueueWorker({ timeoutMs: 1000 });
+  }
+};
+
+const storedBytes = (storagePaths: string[]): number => {
+  return storagePaths.filter((storagePath) => {
+    return fs.existsSync(storagePath);
+  }).length;
+};
+
+test('killed deleting a conversation, its turn documents and their bytes go', async () => {
+  const client = authenticatedTestClient(token);
+  const created = await client
+    .post('/api/v1/conversations')
+    .send({ project_id: projectId });
+  const conversationId = created.body.id as string;
+  for (const message of ['first', 'second']) {
+    const res = await client
+      .post(`/api/v1/conversations/${conversationId}/messages`)
+      .send({ message, role: 'user' });
+    expect(res.status).toBe(201);
+  }
+  const conversation = await db.Conversation.findOne({
+    where: { publicId: conversationId },
+    rejectOnEmpty: true,
+  });
+  const files = await db.File.findAll({
+    where: {
+      path: { [Op.like]: `/.system/conversations/${conversationId}/%` },
+    },
+  });
+  expect(files).toHaveLength(2);
+  const storagePaths = files.map((file) => {
+    return file.storagePath;
+  });
+  expect(storedBytes(storagePaths)).toBe(2);
+
+  await killedDeleting(`conversation:${conversation.id}`);
+
+  const documentsLeft = () => {
+    return db.Document.count({
+      where: {
+        fileId: files.map((file) => {
+          return file.id as number;
+        }),
+      },
+    });
+  };
+  expect(
+    await db.Conversation.count({ where: { id: conversation.id as number } })
+  ).toBe(0);
+  expect(await documentsLeft()).toBe(2);
+
+  await finishedByAnother(async () => {
+    return (await documentsLeft()) + storedBytes(storagePaths);
+  });
+});
+
+test('killed deleting a document, its bytes go', async () => {
+  const created = await authenticatedTestClient(token)
+    .post('/api/v1/documents')
+    .send({ project_id: projectId, content: 'bytes', filename: 'bytes.txt' });
+  expect(created.status).toBe(201);
+  const document = await db.Document.findOne({
+    where: { publicId: created.body.id },
+    include: [{ model: db.File, as: 'file', required: true }],
+    rejectOnEmpty: true,
+  });
+  const storagePaths = [document.file.storagePath];
+  expect(storedBytes(storagePaths)).toBe(1);
+
+  await killedDeleting(`document:${document.publicId}`);
+
+  expect(
+    await db.Document.count({ where: { id: document.id as number } })
+  ).toBe(0);
+  expect(storedBytes(storagePaths)).toBe(1);
+
+  await finishedByAnother(async () => {
+    return storedBytes(storagePaths);
+  });
+});

@@ -13,7 +13,7 @@ import {
 import { mapDocument } from './documentMapper';
 import { documentVersionStore } from './documentVersionSnapshot';
 import { turnDocumentOwner } from './filePaths';
-import { getStorageProvider } from './fileStorage';
+import { releaseStorageObjects } from './storageRelease';
 
 /**
  * The one way a document row leaves the database, short of its project's
@@ -42,7 +42,7 @@ const removeDocument = async (args: {
   // Archives are owned by their document, so they go first and no orphan row
   // is left behind. `DELETE` is the permanent act; withdrawal is the one that
   // keeps the history.
-  const removed = await db.sequelize.transaction(async (transaction) => {
+  const release = await db.sequelize.transaction(async (transaction) => {
     // A message insert holds a key-share lock on the row it names: the lock
     // waits for one in flight, and the messages read after it see it.
     const locked = await db.Document.findByPk(doc.id as number, {
@@ -50,8 +50,8 @@ const removeDocument = async (args: {
       lock: transaction.LOCK.UPDATE,
       transaction,
     });
-    if (!locked) return false;
-    if (!(await args.releaseMessages(transaction))) return false;
+    if (!locked) return null;
+    if (!(await args.releaseMessages(transaction))) return null;
     await documentVersionStore.deleteVersions({
       resourceDbId: doc.id as number,
       transaction,
@@ -66,15 +66,11 @@ const removeDocument = async (args: {
       data: record,
       transaction,
     });
-    return true;
+    // The bytes go once no row references them, so a refused delete keeps them.
+    return releaseStorageObjects({ objects: file ? [file] : [], transaction });
   });
-  if (!removed) return false;
-
-  // The bytes go once no row references them, so a refused delete keeps them.
-  if (file?.storagePath) {
-    const provider = getStorageProvider({ storageType: file.storageType });
-    await provider.delete({ storagePath: file.storagePath });
-  }
+  if (!release) return false;
+  await release();
   return true;
 };
 
