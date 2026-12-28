@@ -2797,17 +2797,17 @@ components:
       properties:
         scope:
           type: string
-          enum: [project, api_key, agent, actor, ai_provider]
+          enum: [project, api_key, agent, actor, actor_group, ai_provider]
           description: The scope the quota applies to
         scope_ref:
           type: string
           nullable: true
           description: >-
-            Public id of the api key / agent / actor / AI provider the quota
-            applies to. For
-            `api_key` and `agent` scope, NULL means all entities of that scope
-            type in the project. For `actor` scope, NULL means one budget *per*
-            actor rather than a pooled total across all actors.
+            Public id of the api key / agent / actor / actor group / AI provider
+            the quota applies to. For `api_key` and `agent` scope, NULL means
+            all entities of that scope type in the project. For `actor` and
+            `actor_group` scope, NULL means one budget *per* actor or group
+            rather than a pooled total.
         metric:
           type: string
           enum: [requests, tokens, cost_usd, storage_bytes, runs, triggers, channels]

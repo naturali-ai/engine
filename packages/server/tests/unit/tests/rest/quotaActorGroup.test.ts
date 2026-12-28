@@ -302,6 +302,45 @@ describe('quotas scoped to an actor group', () => {
     expect(res.body.error.message).toContain('is not valid for metric');
   });
 
+  test('a formation declares one on a group of the same template', async () => {
+    const ctx = await fresh('groupquota-formation');
+    const res = await api()
+      .post('/api/v1/formations')
+      .send({
+        project_id: ctx.projectPublicId,
+        name: 'group plan',
+        template: {
+          resources: {
+            Clinic: { type: 'actor_group', properties: { name: 'Clinic' } },
+            Plan: {
+              type: 'quota',
+              properties: {
+                scope: 'actor_group',
+                scope_ref: { ref: 'Clinic' },
+                metric: 'tokens',
+                window: 'calendar_month',
+                limit: LIMIT,
+              },
+            },
+          },
+        },
+      });
+    expect(res.status).toBe(201);
+    expect(res.body.status).toBe('active');
+
+    const groups = await api()
+      .get('/api/v1/actor-groups')
+      .query({ project_id: ctx.projectPublicId });
+    const quotas = await api()
+      .get('/api/v1/quotas')
+      .query({ project_id: ctx.projectPublicId });
+    expect(quotas.body.data).toHaveLength(1);
+    expect(quotas.body.data[0]).toMatchObject({
+      scope: 'actor_group',
+      scope_ref: groups.body.data[0].id,
+    });
+  });
+
   test("refuses another project's group as scope_ref", async () => {
     const [ctx, other] = [
       await fresh('groupquota-here'),
