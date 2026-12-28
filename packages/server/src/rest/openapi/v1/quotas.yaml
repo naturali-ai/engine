@@ -136,8 +136,8 @@ paths:
         `monitor` (400 otherwise). It counts the requests a project's own
         `requests` quota counts, plus those made with an actor access token.
         Its breach fires `quotas.exceeded` once per project and window, in that
-        project, and again only once `limit` changes; its `current_usage` is
-        null.
+        project, and again after `limit` changes; a crash or an outage may lose
+        the notice. Its `current_usage` is null.
 
 
         `storage_bytes` caps a stored total rather than a windowed one, so it
@@ -467,7 +467,9 @@ paths:
                 mode:
                   type: string
                   enum: [enforce, monitor]
-                  description: New mode
+                  description: >-
+                    New mode. An organization's `requests` quota takes
+                    `monitor` alone.
                   example: monitor
                 on_unpriced:
                   type: string

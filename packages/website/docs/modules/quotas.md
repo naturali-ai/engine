@@ -435,7 +435,7 @@ A **flow** breach returns HTTP `429` with a `Retry-After` header (seconds until 
 
 ### quotas.exceeded webhook
 
-Every breach fires `quotas.exceeded` **once per window** (an organization's `requests` quota: [once per project and window](#organization-request-quota)), for `enforce` and `monitor` quotas alike; it fires again only when the window rolls or `limit` changes (no hysteresis): after a new `limit`, raised or lowered, the next breach in the same window is a new notice. `data` is the quota as [`GET /api/v1/quotas/{quota_id}`](/docs/api/quotas/get-quota) answers it, plus the breached `window_key` and the `observed_value`, so a consumer can tell which [meter](#meter-scope) breached without a fetch. Subscribe a [webhook](./webhooks.md) to `quotas.exceeded` (or a wildcard).
+Every breach fires `quotas.exceeded` **once per window** (an organization's `requests` quota: [once per project and window](#organization-request-quota)), for `enforce` and `monitor` quotas alike; it is armed again when the window rolls or `limit` changes, raised or lowered (no hysteresis). Take the notice as a signal, not a count: requests that breach at the same moment, or are counted after their window ended, may repeat it, and one that breaches while `limit` changes may use up the new `limit`'s notice. `data` is the quota as [`GET /api/v1/quotas/{quota_id}`](/docs/api/quotas/get-quota) answers it, plus the breached `window_key` and the `observed_value`, so a consumer can tell which [meter](#meter-scope) breached without a fetch. Subscribe a [webhook](./webhooks.md) to `quotas.exceeded` (or a wildcard).
 
 An organization's `runs` quota fires in the project whose run crossed it; `data.scope_ref` names the organization and `observed_value` is the runs used.
 

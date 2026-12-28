@@ -122,7 +122,7 @@ const evaluateRequestQuota = async (args: {
     if (!eachProject) await notify();
     else if (!fired) await notifyOnce({ counter, now, notify });
   } catch (error) {
-    // The request's other quotas are still to be asked.
+    // The breach stands, announced or not.
     log('evaluateRequestQuota: breach not notified %o', loggableError(error));
   }
   return quota.mode === 'enforce'
@@ -198,8 +198,13 @@ export const evaluateRequestQuotas = async (args: {
 
   const breaches: WindowedQuotaBreach[] = [];
   for (const quota of matching) {
-    const breach = await evaluateRequestQuota({ quota, projectId, now });
-    if (breach) breaches.push(breach);
+    try {
+      const breach = await evaluateRequestQuota({ quota, projectId, now });
+      if (breach) breaches.push(breach);
+    } catch (error) {
+      // One that cannot count fails open, alone: the others still answer.
+      log('evaluateRequestQuotas: failing open %o', loggableError(error));
+    }
   }
 
   return firstBreach(breaches);

@@ -1,6 +1,7 @@
 import { db } from 'src/db';
 import * as auditor from 'src/lib/auditor';
 import type { NaturaliEngineEvent } from 'src/lib/eventBus';
+import * as windowCounters from 'src/lib/quotaWindowCounters';
 import * as recordEvents from 'src/lib/recordEvents';
 import { flushRequestCounters } from 'src/lib/usageRequests';
 
@@ -520,22 +521,42 @@ describe("Quotas — an organization's requests, per project", () => {
       expect(await usageCount(own)).toBe(LIMIT + 1);
     });
 
-    test("a notice that fails lets no request past its project's limit", async () => {
-      const { tenants } = await monitored('or-unnoticed');
-      await createProjectQuota({ tenant: tenants[0] });
-      await request(tenants[0], LIMIT);
-      const failing = jest
-        .spyOn(db.QuotaWindowCounter, 'update')
-        .mockRejectedValue(new Error('store down'));
-      try {
-        const res = await authenticatedTestClient(tenants[0].key).get(
-          '/api/v1/quotas'
-        );
-        expect(res.status).toBe(429);
-      } finally {
-        failing.mockRestore();
+    test.each([
+      {
+        failing: 'notice',
+        // Sanctioned force-failure stub: no real write fails on demand.
+        fail: () => {
+          return jest
+            .spyOn(db.QuotaWindowCounter, 'update')
+            .mockRejectedValue(new Error('store down'));
+        },
+      },
+      {
+        failing: 'count',
+        fail: () => {
+          return jest
+            .spyOn(windowCounters, 'incrementCounter')
+            .mockRejectedValueOnce(new Error('store down'));
+        },
+      },
+    ])(
+      "a $failing that fails lets no request past its project's limit",
+      async ({ failing, fail }) => {
+        const { tenants } = await monitored(`or-open ${failing}`);
+        const own = await createProjectQuota({ tenant: tenants[0] });
+        await request(tenants[0], LIMIT);
+        const spy = fail();
+        try {
+          const res = await authenticatedTestClient(tenants[0].key).get(
+            '/api/v1/quotas'
+          );
+          expect(res.status).toBe(429);
+        } finally {
+          spy.mockRestore();
+        }
+        expect(await usageCount(own)).toBe(LIMIT + 1);
       }
-    });
+    );
 
     test('a project outside the organization is not counted', async () => {
       const { quotaId } = await monitored('or-inside');
