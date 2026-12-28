@@ -1,6 +1,10 @@
 import type { defineMigration } from '@ttoss/postgresdb';
 
-import { LOCK_TIMEOUT_MS } from './lockWait';
+import {
+  LOCK_TIMEOUT_MS,
+  RESET_LOCK_TIMEOUT,
+  setLockTimeout,
+} from './lockWait';
 
 export type MigrationContext = Parameters<
   Parameters<typeof defineMigration>[0]['up']
@@ -47,12 +51,12 @@ export const dropIndexConcurrently = async (args: {
   const connection = await connectionManager.getConnection({ type: 'write' });
   try {
     if (!isQueryable(connection)) return 'the connection cannot run a query';
-    await connection.query(`SET lock_timeout = ${LOCK_TIMEOUT_MS}`);
+    await connection.query(setLockTimeout({ timeoutMs: LOCK_TIMEOUT_MS }));
     try {
       await connection.query(dropIndexStatement(args.name));
       return undefined;
     } finally {
-      await connection.query('RESET lock_timeout');
+      await connection.query(RESET_LOCK_TIMEOUT);
     }
   } catch (error) {
     return error instanceof Error ? error.message : String(error);

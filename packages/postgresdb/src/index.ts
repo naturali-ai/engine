@@ -1,5 +1,12 @@
 export { MIGRATIONS } from './migrations';
 export { rewriteHumanInputGrants } from './migrations/humanInputGrantRewrite';
+export {
+  isLockNotAvailable,
+  LOCK_TIMEOUT_MS,
+  RESET_LOCK_TIMEOUT,
+  retryGivingWay,
+  setLockTimeout,
+} from './migrations/lockWait';
 export { rewritePlaybookConfirmGrants } from './migrations/playbookConfirmGrantRewrite';
 export * as models from './models';
 export type { AiProviderSlug } from './models/AiProvider';
@@ -21,6 +28,7 @@ export { MEMORY_RULE_EVENTS } from './models/MemoryRule';
 export { USAGE_EVENT_DURABLE_IDS } from './models/UsageEvent';
 export { DELETING_PROJECT_SETTING, ROW_INVARIANTS } from './rowInvariants';
 export { SCHEMA_SYNC_OPTIONS } from './schemaSync';
+export * from './utils/databaseErrorCode';
 export * from './utils/embedding';
 export * from './utils/lexicalIndex';
 export * from './utils/memoryContentHash';

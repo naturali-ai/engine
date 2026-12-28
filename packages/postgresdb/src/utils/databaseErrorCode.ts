@@ -1,0 +1,12 @@
+/** The PostgreSQL error code a query error carries, if any. */
+export const errorCodeOf = (error: unknown): string | undefined => {
+  if (typeof error !== 'object' || error === null) return undefined;
+  for (const key of ['original', 'parent'] as const) {
+    const nested: unknown = (error as Record<string, unknown>)[key];
+    if (typeof nested === 'object' && nested !== null) {
+      const code = (nested as Record<string, unknown>).code;
+      if (typeof code === 'string') return code;
+    }
+  }
+  return undefined;
+};

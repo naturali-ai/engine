@@ -1,13 +1,11 @@
-import { SCHEMA_SYNC_OPTIONS } from '@naturali/engine-postgresdb';
+import {
+  LOCK_TIMEOUT_MS,
+  RESET_LOCK_TIMEOUT,
+  retryGivingWay,
+  SCHEMA_SYNC_OPTIONS,
+  setLockTimeout,
+} from '@naturali/engine-postgresdb';
 import type { Sequelize } from '@ttoss/postgresdb';
-
-import { isLockNotAvailable } from './lib/databaseErrorCode';
-
-/** Longest single wait for a table: every later writer queues behind it. */
-const TABLE_LOCK_TIMEOUT_MS = 3_000;
-
-/** Lets those writers through before the next attempt. */
-const RETRY_PAUSE_MS = 1_000;
 
 const HOOK_NAME = 'boundTableLocks';
 
@@ -33,7 +31,7 @@ const withBoundedLockWaits = async (args: {
   sequelize.addHook('afterPoolAcquire', HOOK_NAME, async (connection) => {
     if (!isQueryable(connection) || bounded.has(connection)) return;
     bounded.add(connection);
-    await connection.query(`SET lock_timeout = ${timeoutMs}`);
+    await connection.query(setLockTimeout({ timeoutMs }));
   });
 
   try {
@@ -42,14 +40,14 @@ const withBoundedLockWaits = async (args: {
     sequelize.removeHook('afterPoolAcquire', HOOK_NAME);
     for (const connection of bounded) {
       // A connection the pool has closed has nothing left to reset.
-      await connection.query('RESET lock_timeout').catch(() => {});
+      await connection.query(RESET_LOCK_TIMEOUT).catch(() => {});
     }
   }
 };
 
 /**
  * Syncs the schema without ever holding a table's writers for longer than
- * `TABLE_LOCK_TIMEOUT_MS`: a statement that waits past it gives way, and the
+ * `LOCK_TIMEOUT_MS`: a statement that waits past it gives way, and the
  * sync starts over, which repeats nothing already done. Fails once `timeoutMs`
  * has passed.
  */
@@ -62,24 +60,17 @@ export const syncSchemaGivingWay = async (args: {
 
   await withBoundedLockWaits({
     sequelize,
-    timeoutMs: Math.min(TABLE_LOCK_TIMEOUT_MS, timeoutMs),
-    run: async () => {
-      for (;;) {
-        try {
-          await sequelize.sync(SCHEMA_SYNC_OPTIONS);
-          return;
-        } catch (error) {
-          if (!isLockNotAvailable(error) || Date.now() >= deadline) {
-            throw error;
-          }
-          process.stderr.write(
-            'schema sync: a table is in use by an open transaction, retrying\n'
-          );
-          await new Promise((resolve) => {
-            setTimeout(resolve, RETRY_PAUSE_MS);
-          });
-        }
-      }
+    timeoutMs: Math.min(LOCK_TIMEOUT_MS, timeoutMs),
+    run: () => {
+      return retryGivingWay({
+        deadline,
+        attempt: () => {
+          return sequelize.sync(SCHEMA_SYNC_OPTIONS);
+        },
+        say: (message) => {
+          process.stderr.write(`schema sync: ${message}\n`);
+        },
+      });
     },
   });
 };
