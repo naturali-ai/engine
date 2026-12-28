@@ -269,7 +269,7 @@ describe('the format of a kind', () => {
           return observerIdentity;
         })
         .sort()
-    ).toEqual(['service:meter', userId].sort());
+    ).toEqual(['service:meter', userId, key.id, kept.id].sort());
     for (const token of [meterKey, key.key]) {
       await wake(made.id);
       expect(await wake(made.id)).toBeNull();
@@ -280,6 +280,25 @@ describe('the format of a kind', () => {
     await wake(made.id);
     expect((await level(made.subject, kept.key)).status).toBe(201);
     expect(await wake(made.id)).toBeNull();
+
+    // Once deleted, a key an issuer still names is itself, not its owner.
+    const { body: issuer } = await post('/api-keys', {
+      project_id: projectId,
+      name: 'issuer',
+      trusted_issuer: true,
+    });
+    await authenticatedTestClient(adminToken).delete(
+      `/api/v1/api-keys/${key.id}`
+    );
+    const principal = { type: 'api_key', id: key.id };
+    const { body: issued } = await post(
+      '/iam/tokens',
+      { principal },
+      issuer.key
+    );
+    const { status: read, body } = await level(made.subject, issued.token);
+    expect([read, body.observer?.identity]).toEqual([201, key.id]);
+    expect(await wake(made.id)).not.toBeNull();
   });
 
   test.each([

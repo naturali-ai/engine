@@ -1,4 +1,8 @@
 import { db } from 'src/db';
+import { uniteActors } from 'src/lib/actorUnion';
+import { actorUnions } from 'src/lib/actorUnionQueue';
+import type { Transaction } from 'src/lib/dbTransaction';
+import { drainQueue } from 'src/lib/queue';
 
 import {
   ageUnions,
@@ -14,6 +18,7 @@ import {
   heldWrites,
   holdInsert,
   openGate,
+  query,
   removeHolds,
 } from '../../fixtures/channels/crashHarness';
 import { pollUntil } from '../../fixtures/poll';
@@ -180,4 +185,62 @@ test('a row a request writes on the actor after it was joined moves in the last 
   expect(await holdingsOf(from)).toEqual({});
   const memory = await project.api().get(`/api/v1/memories/${memoryId}`);
   expect(memory.body.actor_id).toBe(into);
+});
+
+/** Transactions waiting for a row another holds. */
+const waitingForRows = async (): Promise<number> => {
+  const [{ waiting }] = await query(
+    `SELECT count(*)::int AS waiting FROM pg_stat_activity
+      WHERE datname = current_database() AND wait_event_type = 'Lock'`
+  );
+  return Number(waiting);
+};
+
+test('the pass that meets the staying actor being joined moves the rows to where it leads', async () => {
+  const [from, into, last] = [
+    await project.actor(),
+    await project.actor(),
+    await project.actor(),
+  ];
+  await joinActors({ from, into, shape: 'accounts' });
+  const memoryId = await project.memory(into);
+  const rowOf = (publicId: string) => {
+    return db.Actor.findOne({ where: { publicId }, rejectOnEmpty: true });
+  };
+  // As late work would have: on the actor that went.
+  await db.Memory.update(
+    { actorId: (await rowOf(from)).id as number },
+    { where: { publicId: memoryId } }
+  );
+
+  let passing: Promise<unknown> = Promise.resolve();
+  await db.sequelize.transaction(async (transaction: Transaction) => {
+    await uniteActors({
+      from: into,
+      into: last,
+      shape: 'accounts',
+      transaction,
+    });
+    // Its own pass, which would repair what this one left, runs another day.
+    await db.QueueItem.update(
+      { availableAt: new Date(Date.now() + 24 * 60 * 60_000) },
+      { where: { queue: actorUnions.name, dedupeKey: into }, transaction }
+    );
+    passing = drainQueue({ queue: actorUnions });
+    held = passing;
+    await pollUntil({
+      read: waitingForRows,
+      done: (waiting) => {
+        return waiting > 0;
+      },
+    });
+  });
+  await passing;
+
+  expect((await rowOf(from)).mergedIntoId).toBe((await rowOf(last)).id);
+  const memory = await db.Memory.findOne({
+    where: { publicId: memoryId },
+    rejectOnEmpty: true,
+  });
+  expect(memory.actorId).toBe((await rowOf(last)).id);
 });

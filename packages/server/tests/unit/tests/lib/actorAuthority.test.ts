@@ -12,6 +12,7 @@ import {
   toIngestionTask,
 } from 'src/lib/documentIngestionQueue';
 import { claimItems } from 'src/lib/queue';
+import { resolveDispatchAuthority } from 'src/lib/tasksDispatchAuthority';
 import {
   type AuthorityCap,
   type AuthorityGrant,
@@ -153,4 +154,16 @@ test('a queued ingest is for the actor that stays', async () => {
   const task = item && (await toIngestionTask(item));
   expect(task?.input?.endUser.actorId).toBe(into);
   expect(task?.input?.authority?.actor).toBe(into);
+});
+
+test('a move by a run that is gone keeps the authority its task stores', async () => {
+  const stored = serializeWorkAuthority(authorityOn({ actor: from }));
+  const authority = await resolveDispatchAuthority({
+    args: {
+      principal: { kind: 'automation', id: null, actsFor: null },
+      orchestrationRunId: 'orch_run_gone',
+    },
+    task: { authority: stored },
+  });
+  expect(authority).toEqual(authorityOn({ actor: into }));
 });

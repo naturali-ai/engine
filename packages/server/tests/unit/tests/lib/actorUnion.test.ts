@@ -1,4 +1,5 @@
 import { db } from 'src/db';
+import { findActor, followActor } from 'src/lib/actorResolution';
 
 import {
   holdingsOf,
@@ -61,6 +62,29 @@ describe('the signpost', () => {
       tags: null,
       systemTags: {},
     });
+  });
+
+  test('read as the actor it leads to is joined in turn is followed to the end', async () => {
+    const [first, second, third] = [
+      await project.actor(),
+      await project.actor(),
+      await project.actor(),
+    ];
+    // Two reads, one before the second union and one after, see this.
+    const lead = async (args: { from: string; into: string }) => {
+      const { id: mergedIntoId } = await actorRow(args.into);
+      await db.Actor.update(
+        { mergedIntoId },
+        { where: { publicId: args.from } }
+      );
+    };
+    await lead({ from: first, into: second });
+    await lead({ from: second, into: third });
+
+    const found = await findActor({ where: { publicId: first } });
+    expect(found?.publicId).toBe(third);
+    const followed = await followActor(await actorRow(first));
+    expect(followed?.publicId).toBe(third);
   });
 
   test('is repointed when the actor it leads to is joined in turn', async () => {
