@@ -391,6 +391,15 @@ describe('a supervision', () => {
     expect(await isKept(supervision)).toEqual([{ holds: false }]);
   });
 
+  test('keeps who erased it, whoever erases it again', async () => {
+    const supervision = await createSupervision();
+    await eraseSupervision(supervision);
+    const again = `${SUPERVISION}, ${REDACTED.replace("'ana'", "'eve'")}`;
+    await expect(eraseSupervision(supervision, again)).rejects.toThrow();
+    await supervision.reload();
+    expect(supervision.contentRedactedByPrincipalId).toBe('ana');
+  });
+
   test('that was open ends there, with nothing to be done', async () => {
     const supervision = await append(await createSupervision(), {
       meaning: 'calls',

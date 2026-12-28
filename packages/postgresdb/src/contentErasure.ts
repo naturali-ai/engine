@@ -12,7 +12,8 @@ export const erasing = (args: {
   then?: string;
 }): string => {
   const { keys = [], content = [], marks = '', then = '' } = args;
-  const erased = [...keys, ...content];
+  // Content first: what tells that it is there, and so erased only once.
+  const erased = [...content, ...keys];
   const [first] = erased;
   const nulls = erased.map((column) => {
     return `OLD.${column} := NULL;`;

@@ -282,6 +282,7 @@ export const previewSubjectPurge = async (
   const { projectId, projectPublicId, subject } = args;
   log('previewSubjectPurge: projectId=%d', projectId);
   const rows = await db.Supervision.findAll({
+    attributes: ['id', 'publicId', 'closedAt'],
     where: aboutSubject({ projectId, subject }),
     include: [{ model: db.SupervisionKindVersion, as: 'kind' }],
     order: [['id', 'ASC']],
