@@ -29,9 +29,12 @@ type DocumentWithContext = NonNullable<
 
 const removeDocument = async (args: {
   doc: DocumentWithContext;
-  /** Clears the conversation messages naming it, in its transaction. */
-  releaseMessages: (transaction: Transaction) => Promise<void>;
-}): Promise<void> => {
+  /**
+   * Clears the conversation messages naming it, in its transaction, with the
+   * document row locked; false keeps the document.
+   */
+  releaseMessages: (transaction: Transaction) => Promise<boolean>;
+}): Promise<boolean> => {
   const { doc } = args;
   const file = doc.file;
   // Mapped before the delete: the event carries the document as it stood.
@@ -39,8 +42,16 @@ const removeDocument = async (args: {
   // Archives are owned by their document, so they go first and no orphan row
   // is left behind. `DELETE` is the permanent act; withdrawal is the one that
   // keeps the history.
-  await db.sequelize.transaction(async (transaction) => {
-    await args.releaseMessages(transaction);
+  const removed = await db.sequelize.transaction(async (transaction) => {
+    // A message insert holds a key-share lock on the row it names: the lock
+    // waits for one in flight, and the messages read after it see it.
+    const locked = await db.Document.findByPk(doc.id as number, {
+      attributes: ['id'],
+      lock: transaction.LOCK.UPDATE,
+      transaction,
+    });
+    if (!locked) return false;
+    if (!(await args.releaseMessages(transaction))) return false;
     await documentVersionStore.deleteVersions({
       resourceDbId: doc.id as number,
       transaction,
@@ -55,13 +66,16 @@ const removeDocument = async (args: {
       data: record,
       transaction,
     });
+    return true;
   });
+  if (!removed) return false;
 
   // The bytes go once no row references them, so a refused delete keeps them.
   if (file?.storagePath) {
     const provider = getStorageProvider({ storageType: file.storageType });
     await provider.delete({ storagePath: file.storagePath });
   }
+  return true;
 };
 
 export const deleteDocument = async (args: { id: string }) => {
@@ -70,19 +84,20 @@ export const deleteDocument = async (args: { id: string }) => {
 
   if (!doc) return null;
 
-  await removeDocument({
+  const removed = await removeDocument({
     doc,
-    releaseMessages: (transaction) => {
-      return releaseMessagesNamingDocument({
+    releaseMessages: async (transaction) => {
+      await releaseMessagesNamingDocument({
         documentId: doc.id as number,
         documentPublicId: doc.publicId,
         path: doc.file?.path,
         transaction,
       });
+      return true;
     },
   });
 
-  return true;
+  return removed || null;
 };
 
 /**
@@ -95,28 +110,28 @@ export const releaseTurnDocument = async (args: { id: string }) => {
   const owner = turnDocumentOwner({ path: doc?.file?.path });
   if (!doc || !owner) return false;
 
-  const held = await db.ConversationMessage.count({
-    where: { documentId: doc.id as number },
-    include: [
-      {
-        model: db.Conversation,
-        as: 'conversation',
-        where: { publicId: owner },
-        required: true,
-      },
-    ],
-  });
-  log('releaseTurnDocument: id=%s held=%d', args.id, held);
-  if (held > 0) return false;
-
-  await removeDocument({
+  return removeDocument({
     doc,
-    releaseMessages: (transaction) => {
-      return destroyMessagesNamingTurn({
+    releaseMessages: async (transaction) => {
+      const held = await db.ConversationMessage.count({
+        where: { documentId: doc.id as number },
+        include: [
+          {
+            model: db.Conversation,
+            as: 'conversation',
+            where: { publicId: owner },
+            required: true,
+          },
+        ],
+        transaction,
+      });
+      log('releaseTurnDocument: id=%s held=%d', args.id, held);
+      if (held > 0) return false;
+      await destroyMessagesNamingTurn({
         documentId: doc.id as number,
         transaction,
       });
+      return true;
     },
   });
-  return true;
 };

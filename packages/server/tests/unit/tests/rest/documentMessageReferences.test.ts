@@ -2,6 +2,7 @@ import { db } from 'src/db';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { captureEvents } from '../../fixtures/eventCapture';
+import { pollFor } from '../../fixtures/poll';
 import { authenticatedTestClient } from '../../testClient';
 
 /**
@@ -83,6 +84,56 @@ describe('Deleting a document a conversation message names', () => {
     return { ownerId, turns, referrer };
   };
 
+  /**
+   * Starts `DELETE /documents/{id}` while another transaction holds an
+   * uncommitted message naming the document in `conversationId`, commits that
+   * message once the delete waits on it, and answers the delete.
+   */
+  const deleteWhileMessageAdded = async (args: {
+    documentId: string;
+    conversationId: string;
+  }) => {
+    const [document, conversation] = await Promise.all([
+      db.Document.findOne({ where: { publicId: args.documentId } }),
+      db.Conversation.findOne({ where: { publicId: args.conversationId } }),
+    ]);
+    const adding = await db.sequelize.transaction();
+    try {
+      await db.ConversationMessage.create(
+        {
+          conversationId: conversation?.id,
+          documentId: document?.id,
+          role: 'user',
+          position: 0,
+        },
+        { transaction: adding }
+      );
+      // Supertest is lazy: `then` sends the request now.
+      const deleting = admin()
+        .delete(`/api/v1/documents/${args.documentId}`)
+        .then((res) => {
+          return res;
+        });
+      await pollFor({
+        read: async () => {
+          const [rows] = await db.sequelize.query(
+            `SELECT 1 FROM pg_stat_activity
+             WHERE datname = current_database() AND wait_event_type = 'Lock'`
+          );
+          return rows.length;
+        },
+        pick: (waiters) => {
+          return waiters === 1 || undefined;
+        },
+      });
+      await adding.commit();
+      return await deleting;
+    } catch (error) {
+      await adding.rollback().catch(() => {});
+      throw error;
+    }
+  };
+
   beforeAll(async () => {
     const setup = await setupProjectWithUsers({
       prefix: 'docrefs',
@@ -115,6 +166,21 @@ describe('Deleting a document a conversation message names', () => {
       expect(await documentStatus(turns[1])).toBe(404);
       expect(await messageDocumentIds(ownerId)).toEqual([turns[0]]);
       expect(await messageDocumentIds(referrer.conversationId)).toEqual([]);
+    });
+
+    test('DELETE /documents/{id} deletes a message added while it runs', async () => {
+      const { ownerId, turns } = await sharedTurns();
+      const addedTo = await createConversation();
+
+      const deleted = await deleteWhileMessageAdded({
+        documentId: turns[1],
+        conversationId: addedTo,
+      });
+      expect(deleted.status).toBe(204);
+
+      expect(await documentStatus(turns[1])).toBe(404);
+      expect(await messageDocumentIds(addedTo)).toEqual([]);
+      expect(await messageDocumentIds(ownerId)).toEqual([turns[0]]);
     });
 
     test('each message it takes is announced as deleted in its conversation', async () => {
@@ -261,6 +327,25 @@ describe('Deleting a document a conversation message names', () => {
           content: 'Quarterly notes',
         }),
       ]);
+    });
+
+    test('DELETE /documents/{id} is 409 when a message naming it is added while it runs', async () => {
+      const documentId = await createDocument('/notes/raced.txt');
+      const addedTo = await createConversation();
+
+      const refused = await deleteWhileMessageAdded({
+        documentId,
+        conversationId: addedTo,
+      });
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe('DOCUMENT_HAS_MESSAGES');
+      expect(refused.body.error.meta).toEqual({
+        conversation_ids: [addedTo],
+        conversation_count: 1,
+      });
+
+      expect(await documentStatus(documentId)).toBe(200);
+      expect(await messageDocumentIds(addedTo)).toEqual([documentId]);
     });
 
     test('DELETE /documents/{id} deletes it once no message names it', async () => {
