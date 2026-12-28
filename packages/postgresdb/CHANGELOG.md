@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.218.0](https://github.com/naturali-ai/engine/compare/v0.217.0...v0.218.0) (2026-12-28)
+
+### Bug Fixes
+
+* **postgresdb:** audit, usage and webhook delivery ids gain 64-bit copies ([#2924](https://github.com/naturali-ai/engine/issues/2924)) ([93c0e22](https://github.com/naturali-ai/engine/commit/93c0e22f6a41917f07dc3006483377c829c04b47))
+
 ## [0.217.0](https://github.com/naturali-ai/engine/compare/v0.216.0...v0.217.0) (2026-12-27)
 
 ### Features

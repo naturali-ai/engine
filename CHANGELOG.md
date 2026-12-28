@@ -3,6 +3,24 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.218.0](https://github.com/naturali-ai/engine/compare/v0.217.0...v0.218.0) (2026-12-28)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** a close with an action open answers 409 SUPERVISION_ACTION_OPEN, where it answered SUPERVISION_INTERVENTION_OPEN.
+
+### Bug Fixes
+
+* **chats:** a completion on a shared provider is checked and metered in the chat's project ([#2920](https://github.com/naturali-ai/engine/issues/2920)) ([82c8f30](https://github.com/naturali-ai/engine/commit/82c8f30b6b7145007b64ffa28a91d0725c433466))
+* **control:** a reading from before the last settle crowds out no other ([#2928](https://github.com/naturali-ai/engine/issues/2928)) ([c172162](https://github.com/naturali-ai/engine/commit/c1721624210d6d050edbc4d8abe0554a469ff848))
+* **postgresdb:** audit, usage and webhook delivery ids gain 64-bit copies ([#2924](https://github.com/naturali-ai/engine/issues/2924)) ([93c0e22](https://github.com/naturali-ai/engine/commit/93c0e22f6a41917f07dc3006483377c829c04b47))
+* **server:** a changed case block leaves the instructions cached ([#2932](https://github.com/naturali-ai/engine/issues/2932)) ([ed08f0b](https://github.com/naturali-ai/engine/commit/ed08f0b6cd9cf63020de4bdc2c2d1ae7f3fb72ba))
+* **server:** a long header or path no longer refuses the writes audited with it ([#2923](https://github.com/naturali-ai/engine/issues/2923)) ([7c53a73](https://github.com/naturali-ai/engine/commit/7c53a7394bbfc087eaf50a779a31449377968eb9))
+* **server:** an item's own name decides its action keys over any supplied context ([#2925](https://github.com/naturali-ai/engine/issues/2925)) ([ca17f5f](https://github.com/naturali-ai/engine/commit/ca17f5fcf9d8237fd59ed8daf1109ef2f500adbe))
+* **server:** closing a supervision with an action open answers SUPERVISION_ACTION_OPEN ([#2933](https://github.com/naturali-ai/engine/issues/2933)) ([d79e709](https://github.com/naturali-ai/engine/commit/d79e7099b5be0aa591bad8081308d0792fc6d74e))
+* **server:** deleting a project refuses no audited write of another ([#2927](https://github.com/naturali-ai/engine/issues/2927)) ([329e6e7](https://github.com/naturali-ai/engine/commit/329e6e79e4f427347007ae28e0a5f37291a4d02f))
+* **server:** price book operations declare no x-iam-resource-type ([#2931](https://github.com/naturali-ai/engine/issues/2931)) ([919edfd](https://github.com/naturali-ai/engine/commit/919edfd960fc4d96390205a084fb0154081c948a))
+
 ## [0.217.0](https://github.com/naturali-ai/engine/compare/v0.216.0...v0.217.0) (2026-12-27)
 
 ### Features
