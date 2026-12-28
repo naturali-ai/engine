@@ -2,6 +2,8 @@ export { ActionStop } from './ActionStop';
 export { ActivityEntry } from './ActivityEntry';
 export { Actor } from './Actor';
 export { ActorAuthStaticCode } from './ActorAuthStaticCode';
+export { ActorGroup } from './ActorGroup';
+export { ActorGroupMember } from './ActorGroupMember';
 export { ActorIdentity } from './ActorIdentity';
 export { ActorSignInCode } from './ActorSignInCode';
 export { ActorSignInRequest } from './ActorSignInRequest';

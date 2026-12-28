@@ -116,6 +116,7 @@ describe('Actor tokens', () => {
         id: expect.stringMatching(/^atok_/),
         project_id: setup.projectId,
         actor_id: actorId,
+        actor_group_id: null,
         audience: AUDIENCE,
         policy_ids: [tokenPolicy],
         expires_at: expect.any(String),

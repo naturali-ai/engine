@@ -259,6 +259,13 @@ export const POLICY_CARRIERS = {
       });
     },
   },
+  // A cap on every check a member makes in the group's context.
+  actorGroups: projectJsonbCarrier({
+    model: 'ActorGroup',
+    table: 'actor_groups',
+    noun: 'actor group',
+    meta: { count: 'actor_groups', sample: 'actor_group_sample' },
+  }),
   apiKeys: {
     models: ['ApiKey'],
     attach: 'bounded_by_owner',

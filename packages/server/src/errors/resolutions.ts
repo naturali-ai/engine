@@ -1,3 +1,4 @@
+import { ACTOR_GROUP_RESOLUTIONS } from './actorGroupResolutions';
 import { CHANNEL_RESOLUTIONS } from './channelResolutions';
 import { ERROR_CODES } from './codes';
 import { denialCodeHint } from './denialCodes';
@@ -37,6 +38,7 @@ export const errorCodesDocsUrl = (): string => {
  */
 export const ERROR_RESOLUTIONS: Record<string, string> = {
   ...SIGN_IN_RESOLUTIONS,
+  ...ACTOR_GROUP_RESOLUTIONS,
   ...CHANNEL_RESOLUTIONS,
   ...SUPERVISION_RESOLUTIONS,
   ORCHESTRATION_DECISION_REJECTED:
@@ -126,7 +128,7 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
   POLICY_OUTSIDE_PROJECT:
     "Name a policy whose `project_id` is this resource's project, whose `organization_id` is this organization or this key's, or a global one, in place of `meta.policy_id`.",
   POLICY_HAS_DEPENDENTS:
-    'Remove the policy from the `policy_ids` of the triggers `meta.sample` lists (`{{PATCH /triggers/{trigger_id}}}`), the agents `meta.agent_sample` lists (`{{PATCH /agents/{agent_id}}}`) the webhooks `meta.webhook_sample` lists (`{{PUT /webhooks/{webhook_id}}}`), the users `meta.user_sample` lists (`{{PUT /users/{user_id}/policies}}`), the organizations `meta.organization_sample` lists (`{{PATCH /organizations/{organization_id}}}`) and the API keys `meta.api_key_sample` lists (`{{PATCH /api-keys/{api_key_id}}}`), or delete them, and record the resources `meta.policy_attachment_sample` lists without it (`{{PUT /iam/policy-attachments}}`), then delete the policy.',
+    'Remove the policy from the `policy_ids` of the triggers `meta.sample` lists (`{{PATCH /triggers/{trigger_id}}}`), the agents `meta.agent_sample` lists (`{{PATCH /agents/{agent_id}}}`) the webhooks `meta.webhook_sample` lists (`{{PUT /webhooks/{webhook_id}}}`), the users `meta.user_sample` lists (`{{PUT /users/{user_id}/policies}}`), the organizations `meta.organization_sample` lists (`{{PATCH /organizations/{organization_id}}}`), the actor groups `meta.actor_group_sample` lists (`{{PATCH /actor-groups/{actor_group_id}}}`) and the API keys `meta.api_key_sample` lists (`{{PATCH /api-keys/{api_key_id}}}`), or delete them, and record the resources `meta.policy_attachment_sample` lists without it (`{{PUT /iam/policy-attachments}}`), then delete the policy.',
   ORGANIZATION_HAS_PROJECTS:
     'Take each project out of the organization (`{{DELETE /organizations/{organization_id}/projects/{project_id}}}`), then delete the organization.',
   SHARE_CAP_EXCEEDED:

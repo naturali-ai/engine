@@ -1,9 +1,9 @@
 import { DomainError, isDeclaredDenialCode } from '../errors';
+import type { ActingPrincipal } from './actingPrincipal';
 import type { PolicyDenial } from './iam';
 import { isPlainObject } from './plainObject';
 import { principalFromAuthUser } from './principals';
 import type { ResourceGrantPrincipalType } from './resourceGrantCarriers';
-import type { ActingPrincipal } from './workAuthority';
 
 type DeniedPrincipalType =
   | 'user'
@@ -15,6 +15,7 @@ type DeniedPrincipalType =
   | 'project'
   | 'organization'
   | 'actor'
+  | 'actor_group'
   | 'agent'
   | 'trigger'
   | ResourceGrantPrincipalType;
@@ -27,7 +28,7 @@ export type MintedPrincipal = { type: string; id: string };
  * `caller` where the site holds its policies but not its id), what narrows it
  * (an `iam_token` bound, an `on_behalf_of` assertion's cap, a `generation`'s
  * execution identity, a `project`'s `agent_policy_ids`, an `organization`'s attached
- * policies), an `actor` holding its actor token's `policy_ids`, or a
+ * policies, an `actor_group`'s), an `actor` holding its actor token's `policy_ids`, or a
  * resource acting under its own `policy_ids` (`agent`, `trigger`, or a
  * `RESOURCE_GRANT_PRINCIPALS` type). `id` is `null` where the refusing site holds the policy
  * but not its owner's id. An `iam_token` minted for a `principal` carries it.
@@ -67,6 +68,7 @@ const PRINCIPAL_LABELS: Record<DeniedPrincipal['type'], string> = {
   project: 'project',
   organization: 'organization',
   actor: 'actor',
+  actor_group: 'actor group',
   agent: 'agent',
   trigger: 'trigger',
   eval: 'eval',

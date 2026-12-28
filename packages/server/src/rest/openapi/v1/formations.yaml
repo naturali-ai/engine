@@ -2348,6 +2348,12 @@ components:
           x-naturali-engine-ref: actors
           type: string
           description: Public ID of an actor to associate with this session
+        actor_group_id:
+          x-naturali-engine-ref: actor-groups
+          type: string
+          description: >-
+            Actor group the session's turns act in, one its actor is a member
+            of. Fixed at create.
         auto_generate:
           type: boolean
           default: false
@@ -2691,6 +2697,22 @@ components:
           allOf:
             - $ref: './metadata.yaml#/components/schemas/NullableMetadataBag'
 
+    ActorGroupResourceProperties:
+      description: >-
+        An actor group of the project and the policies that cap its members.
+        Members are runtime data, added through the API.
+      type: object
+      additionalProperties: false
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: The group's name
+        policy_ids:
+          $ref: './actor-groups.yaml#/components/schemas/ActorGroupPolicyIds'
+
     ActorSpendBindingResourceProperties:
       description: >-
         Charges each actor's priced usage in the project to the actor's account
@@ -3005,7 +3027,7 @@ components:
           pattern: '^[a-z][a-z0-9_]*$'
           description: >
             Resource type. The built-in types are `ai_provider`, `tool`,
-            `agent`, `actor`, `actor_auth_static_code`, `actor_spend_binding`, `api_key`, `channel`,
+            `agent`, `actor`, `actor_auth_static_code`, `actor_group`, `actor_spend_binding`, `api_key`, `channel`,
             `chat`, `collection`, `conversation`, `dataset`,
             `dataset_item`, `decider`, `document`, `file`, `guardrail`, `ingestion_rule`,
             `ledger`, `ledger_account`, `memory_store`, `memory`, `memory_rule`, `metadata_schema`,

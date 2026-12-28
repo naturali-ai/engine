@@ -1,6 +1,12 @@
 import type { AuthUser } from '../Context';
 import { db } from '../db';
 import { DomainError } from '../errors';
+import { type ActingPrincipal, parsePrincipal } from './actingPrincipal';
+import {
+  actorGroupCap,
+  actorGroupCaps,
+  type ActorGroupContext,
+} from './actorGroupCaps';
 import { actsForOf } from './actsFor';
 import {
   type DeniedPrincipal,
@@ -16,10 +22,8 @@ import {
 import {
   type ActingResourceCarrier,
   isResourceGrantCarrier,
-  RESOURCE_GRANT_PRINCIPAL_TYPES,
   RESOURCE_GRANT_PRINCIPALS,
   type ResourceGrantCarrier,
-  type ResourceGrantPrincipalType,
 } from './resourceGrantCarriers';
 import { readToolContextLayer } from './toolContextLayer';
 
@@ -46,30 +50,18 @@ export type ResourceGrant = Extract<AuthorityGrant, { holder: 'resource' }>;
  * What narrows the grant, each read live at every check: another holder's
  * grant (`narrowAuthority`), an API key's own `policy_ids`, an OAuth consent,
  * a bound (an IAM token's, an `On-Behalf-Of` assertion's), a project's
- * `agent_policy_ids` over an agent's work, or a project's `actor_policy_ids`
- * over an actor token's, bound to its actor.
+ * `agent_policy_ids` over an agent's work, a project's `actor_policy_ids`
+ * over an actor token's, bound to its actor, or the policies of the actor
+ * group a call acts in, which allow nothing once `actor` is not a member.
  */
 export type AuthorityCap =
   | { kind: 'grant'; grant: AuthorityGrant }
   | { kind: 'key'; key: string }
   | { kind: 'project_agents'; project: string }
   | { kind: 'project_actors'; project: string; actor: string }
+  | ({ kind: 'actor_group' } & ActorGroupContext)
   | { kind: 'scope'; scope: string | null }
   | { kind: 'bound'; bound: PrincipalBound; by: DeniedPrincipal };
-
-/**
- * Every type a credential or stored work acts as, `ActingPrincipalType` in
- * `principals.yaml`; `principalFieldContract.test.ts` holds the two equal.
- */
-export const ACTING_PRINCIPAL_TYPES: readonly (
-  'user' | 'api_key' | 'actor' | ResourceGrantPrincipalType
-)[] = ['user', 'api_key', 'actor', ...RESOURCE_GRANT_PRINCIPAL_TYPES];
-
-/** The principal that acts: what records credit and refusals name. */
-export type ActingPrincipal = {
-  type: (typeof ACTING_PRINCIPAL_TYPES)[number];
-  id: string;
-};
 
 /** What a credential states, in the form work stores. */
 export type CredentialTerms = {
@@ -221,6 +213,11 @@ const CAP_READERS: Record<
       ? { kind: 'project_actors', project: value.project, actor: value.actor }
       : null;
   },
+  actor_group: (value) => {
+    return str(value.group) && str(value.actor)
+      ? actorGroupCap({ group: value.group, actor: value.actor })
+      : null;
+  },
   scope: (value) => {
     return value.scope === null || typeof value.scope === 'string'
       ? { kind: 'scope', scope: value.scope }
@@ -252,20 +249,6 @@ const parseCaps = (value: unknown): AuthorityCap[] | null => {
     caps.push(cap);
   }
   return caps;
-};
-
-const isActingPrincipalType = (
-  value: unknown
-): value is ActingPrincipal['type'] => {
-  return ACTING_PRINCIPAL_TYPES.some((type) => {
-    return type === value;
-  });
-};
-
-const parsePrincipal = (value: unknown): ActingPrincipal | null => {
-  if (!isPlainObject(value) || !str(value.id)) return null;
-  if (!isActingPrincipalType(value.type)) return null;
-  return { type: value.type, id: value.id };
 };
 
 const parseActsFor = (value: unknown): WorkAuthority['actsFor'] | undefined => {
@@ -506,7 +489,7 @@ const chainOf = (chain?: WorkAuthority | null): Omit<Chain, 'project'> => {
 
 /**
  * A resource's grant alone, acting as the resource on `chain`'s behalf: its
- * trigger, work id and the principal it acts for.
+ * trigger, work id, the principal it acts for and the group it acts in.
  */
 export const resourceGrantAuthority = (args: {
   carrier: ActingResourceCarrier;
@@ -517,7 +500,7 @@ export const resourceGrantAuthority = (args: {
   return {
     project: args.projectPublicId,
     grant: { holder: 'resource', carrier: args.carrier, id: args.id },
-    caps: [],
+    caps: actorGroupCaps(args.chain?.caps),
     principal: { type: RESOURCE_GRANT_PRINCIPALS[args.carrier], id: args.id },
     ...chainOf(args.chain),
   };

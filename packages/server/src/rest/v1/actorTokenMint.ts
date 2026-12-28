@@ -1,4 +1,5 @@
 import type { Context } from 'src/Context';
+import { actingGroup } from 'src/lib/actorGroupContext';
 import {
   createActorToken,
   findActorTokenActorScope,
@@ -7,6 +8,7 @@ import {
 import type { Transaction } from 'src/lib/dbTransaction';
 
 import { requireAuth, resolveWriteProjectId } from './helpers';
+import { servedActorGroup } from './servedActor';
 
 /**
  * The one way a request mints an actor token: `actors:CreateActorToken` on the
@@ -18,6 +20,8 @@ export const mintActorToken = async (args: {
   actorId: string;
   audience: unknown;
   policyIds: string[] | undefined;
+  /** The group the token acts in; null for a sign-in, which names none. */
+  actorGroupId: string | null;
   beforeIssue: ((transaction: Transaction) => Promise<void>) | null;
 }) => {
   const { ctx } = args;
@@ -35,6 +39,10 @@ export const mintActorToken = async (args: {
     actorId: args.actorId,
     audience,
     policyIds: args.policyIds,
+    actorGroupId: actingGroup({
+      credential: servedActorGroup(ctx),
+      named: args.actorGroupId,
+    }),
     writer: ctx.authUser,
     beforeIssue: args.beforeIssue,
   });

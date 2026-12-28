@@ -138,6 +138,12 @@ export const POLICY_CARRIER_ROLES = {
     field: 'actor_policy_ids',
     required: 'optional',
   },
+  actorGroup: {
+    label: 'Actor group',
+    role: 'cap',
+    field: 'policy_ids',
+    required: 'optional',
+  },
   organization: {
     label: 'Organization',
     role: 'cap',

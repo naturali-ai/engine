@@ -39,6 +39,8 @@ paths:
         they match no `actor`-scoped quota.
       operationId: createSession
       x-raises:
+        - ACTOR_GROUP_MEMBERSHIP_REQUIRED
+        - ACTOR_GROUP_MISMATCH
         - ACTOR_MISMATCH
         - ACTOR_NOT_FOUND
         - AGENT_NOT_FOUND
@@ -164,6 +166,13 @@ paths:
           description: Filter by actor public ID
           schema:
             type: string
+        - name: actor_group_id
+          in: query
+          required: false
+          description: Only the sessions that act in this actor group
+          schema:
+            type: string
+            example: agrp_V1StGXR8Z5jdHi6B
         - name: status
           in: query
           required: false
@@ -425,6 +434,8 @@ paths:
       operationId: addSessionMessage
       x-raises:
         - ACTION_NOT_HELD
+        - ACTOR_GROUP_MEMBERSHIP_REQUIRED
+        - ACTOR_GROUP_MISMATCH
         - ACTOR_ISSUER_NOT_CONFIGURED
         - ACTOR_NOT_FOUND
         - ACTOR_SPEND_UNPAYABLE
@@ -603,6 +614,8 @@ paths:
       operationId: generateSessionResponse
       x-raises:
         - ACTION_NOT_HELD
+        - ACTOR_GROUP_MEMBERSHIP_REQUIRED
+        - ACTOR_GROUP_MISMATCH
         - ACTOR_ISSUER_NOT_CONFIGURED
         - ACTOR_NOT_FOUND
         - ACTOR_SPEND_UNPAYABLE
@@ -846,6 +859,8 @@ paths:
       operationId: submitSessionToolOutputs
       x-raises:
         - ACTION_NOT_HELD
+        - ACTOR_GROUP_MEMBERSHIP_REQUIRED
+        - ACTOR_GROUP_MISMATCH
         - ACTOR_ISSUER_NOT_CONFIGURED
         - ACTOR_NOT_FOUND
         - ACTOR_SPEND_UNPAYABLE
@@ -1433,6 +1448,13 @@ components:
             Public ID of the user actor, or null when the session was created
             without one
           example: actor_V1StGXR8Z5jdHi6B
+        actor_group_id:
+          x-naturali-engine-ref: actor-groups
+          type: string
+          nullable: true
+          description: >
+            The actor group the session's turns act in, or null for none
+          example: agrp_V1StGXR8Z5jdHi6B
         tags:
           $ref: './tags.yaml#/components/schemas/TagBag'
         system_tags:
@@ -1596,6 +1618,18 @@ components:
             one. Omit it and the session has no end user, so its generations
             match no actor-scoped quota.
           example: actor_V1StGXR8Z5jdHi6B
+        actor_group_id:
+          x-naturali-engine-ref: actor-groups
+          type: string
+          nullable: true
+          description: >
+            The actor group the session's turns act in, one `actor_id` is a
+            member of, fixed at create: the group's policies cap every check of
+            a turn. Omitted, the group of the actor token that creates the
+            session, or none. Another than the token's is `400
+            ACTOR_GROUP_MISMATCH`; one the actor is not in is `403
+            ACTOR_GROUP_MEMBERSHIP_REQUIRED`.
+          example: agrp_V1StGXR8Z5jdHi6B
         auto_generate:
           type: boolean
           default: false

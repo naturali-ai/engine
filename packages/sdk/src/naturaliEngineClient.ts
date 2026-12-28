@@ -4,6 +4,7 @@ import type * as GeneratedSdk from './generated/sdk.gen.js';
 import {
   Activity as ActivitySdk,
   ActorAuth as ActorAuthSdk,
+  ActorGroups as ActorGroupsSdk,
   ActorIssuer as ActorIssuerSdk,
   Actors as ActorsSdk,
   ActorSpendBindings as ActorSpendBindingsSdk,
@@ -133,6 +134,7 @@ export interface NaturaliEngineClientOptions {
 export class NaturaliEngineClient {
   readonly activity: typeof ActivitySdk;
   readonly actorAuth: typeof ActorAuthSdk;
+  readonly actorGroups: typeof ActorGroupsSdk;
   readonly actorIssuer: typeof ActorIssuerSdk;
   readonly actors: typeof ActorsSdk;
   readonly actorTokens: typeof ActorTokensSdk;
@@ -250,6 +252,7 @@ export class NaturaliEngineClient {
     this.sessions = bindResource(SessionsSdk, httpClient);
     this.shares = bindResource(SharesSdk, httpClient);
     this.spendBindings = bindResource(SpendBindingsSdk, httpClient);
+    this.actorGroups = bindResource(ActorGroupsSdk, httpClient);
     this.actorSpendBindings = bindResource(ActorSpendBindingsSdk, httpClient);
     this.supervisions = bindResource(SupervisionsSdk, httpClient);
     this.tasks = bindResource(TasksSdk, httpClient);

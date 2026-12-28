@@ -33,6 +33,8 @@ export const ACTOR_REFERENCES = {
   'ActorToken.actorId': { fate: 'cascades', reported: 'actor_tokens' },
   'ActorIdentity.actorId': { fate: 'cascades', reported: 'identities' },
   'OauthSignInCode.actorId': { fate: 'cascades' },
+  'ActorGroupMember.actorId': { fate: 'cascades' },
+  'ActorGroupMember.actorPublicId': { fate: 'cascades' },
   'Document.pendingActorId': { fate: 'cleared' },
   'Generation.startedByActorId': { fate: 'cleared' },
   'UsageEvent.actorId': { fate: 'cleared' },

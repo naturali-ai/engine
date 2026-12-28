@@ -90,6 +90,8 @@ paths:
       operationId: createActorToken
       x-raises:
         - ACTION_NOT_HELD
+        - ACTOR_GROUP_MEMBERSHIP_REQUIRED
+        - ACTOR_GROUP_MISMATCH
         - ACTOR_ISSUER_NOT_CONFIGURED
         - ACTOR_NOT_FOUND
         - ACTOR_TOKEN_INVALID
@@ -136,6 +138,16 @@ paths:
                     must hold every grant they carry, else `403
                     POLICY_GRANT_NOT_HELD`.
                   example: ['pol_V1StGXR8Z5jdHi6B']
+                actor_group_id:
+                  x-naturali-engine-ref: actor-groups
+                  type: string
+                  nullable: true
+                  description: >-
+                    The actor group every request the access tokens make acts
+                    in, one the actor is a member of, else `403
+                    ACTOR_GROUP_MEMBERSHIP_REQUIRED`: the group's policies cap
+                    it too. Omitted, they act in no group.
+                  example: agrp_V1StGXR8Z5jdHi6B
       responses:
         '201':
           description: The actor token and its first tokens
@@ -315,6 +327,14 @@ components:
             `${iam:ActorId}` bound to the actor, capped by the project's
             `actor_policy_ids`. Read at each request.
           example: ['pol_V1StGXR8Z5jdHi6B']
+        actor_group_id:
+          x-naturali-engine-ref: actor-groups
+          type: string
+          nullable: true
+          description: >-
+            The actor group every request its access tokens make acts in, or
+            `null` for none. Refused once the actor is not a member.
+          example: agrp_V1StGXR8Z5jdHi6B
         expires_at:
           type: string
           format: date-time

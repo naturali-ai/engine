@@ -26,6 +26,26 @@ export const ERROR_CODES = {
     description:
       "A request serving an actor (an actor access token, a session turn of the actor, an `On-Behalf-Of` assertion naming it) reaches only that actor's sessions, conversations, memories and playbook cases: a create must name it in `actor_id`, and a listing's `actor_id` may name no other. `meta.actor_id` is the actor served.",
   },
+  ACTOR_GROUP_MEMBERSHIP_REQUIRED: {
+    httpStatus: 403,
+    description:
+      'The call names an actor group its actor is not a member of, or one that does not exist: an actor token or a session create naming it, or a turn of a session acting in it. `meta` carries `actor_group_id` and `actor_id`.',
+  },
+  ACTOR_GROUP_MISMATCH: {
+    httpStatus: 400,
+    description:
+      'The request acts in one actor group, the one its actor token or its session names, and names another. `meta.actor_group_id` is the group it acts in.',
+  },
+  ACTOR_GROUP_ADMIN_REQUIRED: {
+    httpStatus: 403,
+    description:
+      'A request serving an actor changes an actor group and its members only as an `admin` of it. `meta` carries `actor_group_id` and `actor_id`.',
+  },
+  ACTOR_GROUP_POLICIES_FORBIDDEN: {
+    httpStatus: 403,
+    description:
+      "An actor group's `policy_ids` cap its admins too, so a request serving an actor may not set them.",
+  },
   ACTOR_TOKEN_INVALID: {
     httpStatus: 401,
     description:
