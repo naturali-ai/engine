@@ -373,7 +373,13 @@ paths:
       x-iam-resource-type: actor_group
       parameters:
         - $ref: '#/components/parameters/ActorGroupId'
-        - $ref: '#/components/parameters/MemberActorId'
+        - name: actor_id
+          in: path
+          required: true
+          description: Actor public ID (actor_ prefix)
+          schema:
+            type: string
+            example: actor_V1StGXR8Z5jdHi6B
       requestBody:
         required: true
         content:
@@ -430,7 +436,13 @@ paths:
       x-iam-resource-type: actor_group
       parameters:
         - $ref: '#/components/parameters/ActorGroupId'
-        - $ref: '#/components/parameters/MemberActorId'
+        - name: actor_id
+          in: path
+          required: true
+          description: Actor public ID (actor_ prefix)
+          schema:
+            type: string
+            example: actor_V1StGXR8Z5jdHi6B
       responses:
         '204':
           description: Removed
@@ -466,14 +478,6 @@ components:
       schema:
         type: string
         example: agrp_V1StGXR8Z5jdHi6B
-    MemberActorId:
-      name: actor_id
-      in: path
-      required: true
-      description: Actor public ID (actor_ prefix)
-      schema:
-        type: string
-        example: actor_V1StGXR8Z5jdHi6B
   schemas:
     ActorGroupRole:
       type: string
