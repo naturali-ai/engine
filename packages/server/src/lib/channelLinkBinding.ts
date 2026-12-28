@@ -8,6 +8,7 @@ import { type ChannelLinkRow, isOver, type Stated } from './channelLinks';
 import { isReportedBefore, type Routing } from './channelRoutingSteps';
 import type { AddressRow } from './channelTurnRecord';
 import type { Transaction } from './dbTransaction';
+import { hasConnectedAccount } from './oauthConnectionStatus';
 
 /**
  * What a yes writes: the address becomes the account's, what was said from it
@@ -57,11 +58,11 @@ export const holdingsOf = async (args: {
   const saved =
     (await db.PlaybookCase.count({ where, transaction })) +
     (await db.Memory.count({ where, transaction }));
-  const connected = await db.OauthConnection.count({
-    where: { ...where, status: 'connected' },
+  const connections = await hasConnectedAccount({
+    actorDbId: contact.id,
     transaction,
   });
-  return { cases: saved > 0, connections: connected > 0 };
+  return { cases: saved > 0, connections };
 };
 
 /** Whether a yes would move or erase what the question did not speak of. */
