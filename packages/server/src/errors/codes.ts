@@ -49,7 +49,7 @@ export const ERROR_CODES = {
   ACTOR_GROUP_POLICIES_FORBIDDEN: {
     httpStatus: 403,
     description:
-      "An actor group's `policy_ids` cap its admins too, so a request serving an actor may not set them.",
+      "An actor group's `policy_ids` and `member_policy_ids` decide what its admins and members may do, so a request serving an actor may not set them.",
   },
   ACTOR_TOKEN_INVALID: {
     httpStatus: 401,

@@ -120,8 +120,10 @@ describe('the clock, while what it wakes waits', () => {
         delete process.env.SUPERVISION_CLOCK_WORKERS;
         pool.restore();
       }
+      // One that waited too long for its lock is left to a later round.
       await pollFor({
-        read: () => {
+        read: async () => {
+          await wakeDueSupervisions();
           return db.SupervisionRecord.count();
         },
         pick: (count) => {

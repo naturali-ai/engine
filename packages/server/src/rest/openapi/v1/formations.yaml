@@ -2699,8 +2699,9 @@ components:
 
     ActorGroupResourceProperties:
       description: >-
-        An actor group of the project and the policies that cap its members.
-        Members are runtime data, added through the API.
+        An actor group of the project, the policies that cap its members and
+        those that grant the `member` role. Members are runtime data, added
+        through the API.
       type: object
       additionalProperties: false
       required:
@@ -2712,6 +2713,8 @@ components:
           description: The group's name
         policy_ids:
           $ref: './actor-groups.yaml#/components/schemas/ActorGroupPolicyIds'
+        member_policy_ids:
+          $ref: './actor-groups.yaml#/components/schemas/ActorGroupMemberPolicyIds'
 
     ActorSpendBindingResourceProperties:
       description: >-

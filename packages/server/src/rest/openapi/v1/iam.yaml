@@ -38,7 +38,10 @@ paths:
         action the deployment registered (`IAM_REGISTRATIONS_CONFIG`) or any
         built-in action, such as one a resource the deployment stores will
         perform later, on an SRN, with the engine the runtime's own routes use. A denial is `200`
-        with `allowed: false`, never `403`. Only policies are evaluated: the
+        with `allowed: false`, never `403`. A registered action on an
+        `actor_group`, by a request serving an actor, also needs the actor to be
+        an admin of the group, or a member its `member_policy_ids` grant the
+        action. Only policies and that role are evaluated: the
         answer says nothing about whether the resource exists.
       operationId: checkIamPermission
       x-raises:

@@ -22,6 +22,7 @@ export const actorGroupsFormationModule = defineFormationModule({
       projectId,
       name: properties.name,
       policyIds: toNullableArray<string>(properties.policy_ids),
+      memberPolicyIds: toNullableArray<string>(properties.member_policy_ids),
       founder: null,
       writer: actor,
     });
@@ -32,6 +33,8 @@ export const actorGroupsFormationModule = defineFormationModule({
       id: physicalResourceId,
       name: properties.name,
       policyIds: toNullableArray<string>(properties.policy_ids) ?? null,
+      memberPolicyIds:
+        toNullableArray<string>(properties.member_policy_ids) ?? null,
       writer: actor,
     });
   },
