@@ -191,6 +191,49 @@ describe('The actor group a call acts in', () => {
       expect(free.status).toBe(200);
     });
 
+    test("refused by its group's policies, points at the group's policy_ids", async () => {
+      const actor = await createActor();
+      const group = await createGroup({
+        members: [actor],
+        policy: sessionsOnly,
+      });
+
+      const res = await (
+        await asActor({ actor, group })
+      ).get(`/api/v1/documents/${documentId}`);
+
+      expect(res.status).toBe(403);
+      expect(res.body.error).toMatchObject({
+        code: 'FORBIDDEN',
+        message: `Forbidden: actor group ${group}'s policies deny documents:GetDocument on srn:project/${turn.projectId}/document/${documentId}`,
+        hint: expect.stringContaining("actor group's `policy_ids`"),
+        meta: { denied_by: { type: 'actor_group', id: group } },
+      });
+      expect(res.body.error.hint).not.toContain('actor token');
+    });
+
+    test('refused once its actor is not a member, names the membership', async () => {
+      const actor = await createActor();
+      const group = await createGroup({ members: [actor] });
+      const inGroup = await asActor({ actor, group });
+      const list = `/api/v1/sessions?project_id=${turn.projectId}`;
+      expect((await inGroup.get(list)).status).toBe(200);
+
+      await removeMember({ group, actor });
+
+      const res = await inGroup.get(list);
+      expect(res.status).toBe(403);
+      expect(res.body.error).toMatchObject({
+        code: 'FORBIDDEN',
+        message: `Forbidden: actor ${actor} is not a member of actor group ${group}, so the group denies agents:ListSessions on srn:project/${turn.projectId}/agent/*/session`,
+        hint: expect.stringContaining('not a member'),
+        meta: {
+          action: 'agents:ListSessions',
+          denied_by: { type: 'actor_group', id: group, non_member: actor },
+        },
+      });
+    });
+
     test('names only a group its actor is a member of', async () => {
       const actor = await createActor();
       const group = await createGroup({ members: [] });

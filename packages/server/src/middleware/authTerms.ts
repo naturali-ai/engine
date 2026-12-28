@@ -323,11 +323,7 @@ const projectActorsCap = async (
 
 /** The policies of the actor group the call acts in, for its member. */
 const groupCap = async (args: CapArgs<'actor_group'>): Promise<Cap> => {
-  return {
-    principal: { type: 'actor_group', id: args.cap.group },
-    kind: 'other',
-    bound: await actorGroupBound(args.cap),
-  };
+  return { ...(await actorGroupBound(args.cap)), kind: 'other' };
 };
 
 const scopeCap = (args: CapArgs<'scope'>): Cap => {

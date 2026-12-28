@@ -611,7 +611,7 @@ describe('IAM tokens', () => {
         status: 403,
         error: {
           code: 'FORBIDDEN',
-          ...forbiddenHints(),
+          ...forbiddenHints({ type: 'iam_token' }),
           message: expect.stringMatching(
             /^Forbidden: IAM token \S+'s policies deny documents:GetDocument on srn:/
           ),

@@ -23,7 +23,7 @@ const projectRefusal = (args: { projectId: string; action: string }) => {
     status: 403,
     error: {
       code: 'FORBIDDEN',
-      ...forbiddenHints(),
+      ...forbiddenHints({ type: 'project' }),
       message: expect.stringMatching(
         new RegExp(
           `^Forbidden: project ${args.projectId}'s policies deny ${args.action}`

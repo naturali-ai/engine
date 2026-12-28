@@ -70,7 +70,11 @@ export const errorBody = (args: {
       ...(!errorHintsOmitted() && {
         hint:
           args.relayedHint ??
-          resolutionFor({ code: args.code, wireCode: args.wireCode }),
+          resolutionFor({
+            code: args.code,
+            wireCode: args.wireCode,
+            meta,
+          }),
       }),
       ...(!errorDocsUrlOmitted() && {
         docs_url: docsUrlFor({ code: wireCode }),

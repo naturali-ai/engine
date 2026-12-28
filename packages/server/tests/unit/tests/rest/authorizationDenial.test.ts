@@ -102,7 +102,7 @@ describe('authorization denials', () => {
       status: 403,
       error: {
         code: 'FORBIDDEN',
-        ...forbiddenHints(),
+        ...forbiddenHints({ type: 'user' }),
         message,
         meta: {
           action: 'tools:DeleteTool',
@@ -182,7 +182,7 @@ describe('authorization denials', () => {
       status: 403,
       error: {
         code: 'FORBIDDEN',
-        ...forbiddenHints(),
+        ...forbiddenHints({ type: 'agent' }),
         message: `Forbidden: agent ${agentId}'s policies deny files:GetFile on srn:project/${turn.projectId}/file`,
         meta: {
           action: 'files:GetFile',

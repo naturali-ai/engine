@@ -53,7 +53,7 @@ A token or a session naming a group its actor is not in is `403 ACTOR_GROUP_MEMB
 
 ### The group's cap
 
-`policy_ids` is a cap: a call in the group's context is allowed only what its own grant allows and these policies allow too. `${iam:ActorId}` is bound to the member. Empty, they narrow nothing. They are read at each check, so a change applies to the next one, and a refusal names the group: `meta.denied_by` is `{ "type": "actor_group", "id": "agrp_…" }`.
+`policy_ids` is a cap: a call in the group's context is allowed only what its own grant allows and these policies allow too. `${iam:ActorId}` is bound to the member. Empty, they narrow nothing. They are read at each check, so a change applies to the next one, and a refusal names the group: `meta.denied_by` is `{ "type": "actor_group", "id": "agrp_…" }`, and its `hint` points at these `policy_ids`.
 
 The caller must hold every grant the policies carry, else `403 POLICY_GRANT_NOT_HELD`. A policy a group names cannot be deleted.
 
@@ -65,7 +65,7 @@ In a project with an [actor spend binding](./actor-spend-bindings.md#who-pays), 
 
 ### Removing a member
 
-Removing an actor ends the group for it at once. An actor token naming the group is allowed nothing from then on, a turn of a session in the group is `403 ACTOR_GROUP_MEMBERSHIP_REQUIRED`, and the group's policies stop capping the actor's other calls. Deleting the group does so for every member; the actors stay. Deleting an actor removes its memberships.
+Removing an actor ends the group for it at once. An actor token naming the group is allowed nothing from then on, each refusal a `403 FORBIDDEN` saying the actor is not a member (`Forbidden: actor actor_… is not a member of actor group agrp_…`, `meta.denied_by` `{ "type": "actor_group", "id": "agrp_…", "non_member": "actor_…" }`), a turn of a session in the group is `403 ACTOR_GROUP_MEMBERSHIP_REQUIRED`, and the group's policies stop capping the actor's other calls. Deleting the group does so for every member; the actors stay. Deleting an actor removes its memberships.
 
 ### Roles
 
