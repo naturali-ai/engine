@@ -40,6 +40,20 @@ describe('self-answering is decided at one chokepoint', () => {
     );
   });
 
+  test('the answer route and a read of who may answer share one check', () => {
+    const naming = tsFiles('rest/v1/').filter((file) => {
+      return read(file).includes('deciders:AnswerDecision');
+    });
+    assert.deepEqual(
+      naming.filter((file) => {
+        return file !== 'rest/v1/decisionApprovalAccess.ts';
+      }),
+      ['rest/v1/decisionAccess.ts']
+    );
+    assert.match(read('rest/v1/deciders.ts'), /\bawait answerCheck\(/);
+    assert.match(read('rest/v1/decisionAccess.ts'), /\bisSelfAnswer\(/);
+  });
+
   test('no answer path refuses in-process work on its own', () => {
     const answerPaths = [
       ...tsFiles('rest/v1/').filter((file) => {

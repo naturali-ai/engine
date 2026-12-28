@@ -3124,6 +3124,15 @@ components:
             approve its inputs as they stand; answer it to confirm or reject
             the node. Null when none is pending.
           example: dec_V1StGXR8Z5jdHi6B
+        decision_answerable:
+          type: boolean
+          nullable: true
+          description: >-
+            Whether you may answer the decision in `decision_id`: your policies
+            allow `deciders:AnswerDecision` on it, and you are not the work it
+            holds. When false, answering it is refused, so do not ask a person
+            for an approval to record yourself. Null when none is pending.
+          example: true
         inputs:
           type: array
           items:
@@ -3344,6 +3353,7 @@ components:
             required:
               - node_id
               - decision_id
+              - decision_answerable
             properties:
               node_id:
                 type: string
@@ -3353,6 +3363,13 @@ components:
                 nullable: true
                 description: The pending decision; null until it is created
                 example: dec_V1StGXR8Z5jdHi6B
+              decision_answerable:
+                type: boolean
+                nullable: true
+                description: >-
+                  Whether you may answer it, as on the node of the case; null
+                  until it is created
+                example: true
         instructions:
           description: >-
             The instructions of the nodes `inputs` are on. On a create, those of

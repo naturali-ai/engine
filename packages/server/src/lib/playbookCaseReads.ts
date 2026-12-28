@@ -3,7 +3,10 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { DomainError } from '../errors';
 import { paginatedList } from './pagination';
-import { pendingDecisionIds } from './playbookCaseDecisions';
+import {
+  type CanAnswerDecision,
+  pendingCaseDecisions,
+} from './playbookCaseDecisions';
 import { caseDefinition, caseStates, playbookCases } from './playbookCases';
 import {
   type PlaybookCaseStatesOf,
@@ -197,6 +200,7 @@ const missingTowardFinals = async (args: {
 export const playbookCaseNext = async (args: {
   caseDbId: number;
   opening: boolean;
+  canAnswerDecision: CanAnswerDecision;
 }) => {
   const states = await caseStates({ caseDbId: args.caseDbId });
   const definitions: Definitions = new Map();
@@ -206,13 +210,14 @@ export const playbookCaseNext = async (args: {
     take: throughFirstRequired,
   });
   definitions.set(states.publicId, states.definition);
-  const decisionIds = await pendingDecisionIds({
+  const decisionOf = await pendingCaseDecisions({
     casePublicId: states.publicId,
+    canAnswerDecision: args.canAnswerDecision,
   });
   return {
     inputs,
     decisions: awaitingDecision(states).map(({ node_id }) => {
-      return { node_id, decision_id: decisionIds.get(node_id) ?? null };
+      return { node_id, ...decisionOf(node_id) };
     }),
     instructions: missingInstructions({
       caseId: states.publicId,

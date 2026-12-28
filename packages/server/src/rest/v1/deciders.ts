@@ -28,7 +28,6 @@ import {
   createDecision,
   createInlineDecision,
   DECISION_STATUSES,
-  decisions,
   getDecision,
 } from 'src/lib/decisions';
 import { parseMetadataBag } from 'src/lib/metadataBag';
@@ -39,11 +38,9 @@ import { readStructuredQuery } from 'src/lib/structuredFilter';
 import { captureAuthority } from 'src/lib/workAuthority';
 import { setAuditResourceHint } from 'src/middleware/audit';
 
+import { answerCheck, decisionAccess } from './decisionAccess';
 import { assertMayAnswerApproval } from './decisionApprovalAccess';
-import {
-  decisionListActor,
-  servedActorDecisionAccess,
-} from './decisionServedActor';
+import { decisionListActor } from './decisionServedActor';
 import {
   parseDateQuery,
   parseEnumListQuery,
@@ -67,20 +64,6 @@ const deciderAccess = makeItemRouteAuthorizer({
   param: 'decider_id',
   label: 'Decider',
 });
-
-/**
- * `/decisions/:decision_id` authorizes against the decision's own SRN, and a
- * request serving an actor reaches only that actor's decisions.
- */
-const decisionAccess = servedActorDecisionAccess(
-  makeItemRouteAuthorizer({
-    findScope: decisions.findScope,
-    resourceType: 'decision',
-    shownBy: readsShowing({ module: 'deciders', noun: 'Decision' }),
-    param: 'decision_id',
-    label: 'Decision',
-  })
-);
 
 const parseString = (value: unknown): string | undefined => {
   return typeof value === 'string' ? value : undefined;
@@ -445,8 +428,7 @@ decidersRouter.post('/decisions/:decision_id/answer', async (ctx: Context) => {
   const id = ctx.params.decision_id;
   const { projectIds } = await decisionAccess.authorizeWrite({
     ctx,
-    action: 'deciders:AnswerDecision',
-    actionContext: await decisionActionContext({ id }),
+    ...(await answerCheck({ id })),
   });
   requireAuth(ctx);
   const body = ctx.request.body as Record<string, unknown>;

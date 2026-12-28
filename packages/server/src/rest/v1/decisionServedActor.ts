@@ -6,8 +6,12 @@ import {
   findDecisionActorId,
 } from 'src/lib/decisionActors';
 
-import type { ResourceAccess } from './resourceAccess';
-import { assertServedActorItem, servedActor } from './servedActor';
+import type { ItemQuestion, ResourceAccess } from './resourceAccess';
+import {
+  assertServedActorItem,
+  outsideServedActor,
+  servedActor,
+} from './servedActor';
 
 type Authorize<A extends { ctx: Context }> = (
   args: A
@@ -40,10 +44,19 @@ const confined = <A extends { ctx: Context }>(
 export const servedActorDecisionAccess = <A extends { ctx: Context }>(access: {
   authorizeRead: Authorize<A>;
   authorizeWrite: Authorize<A>;
+  wouldAuthorize: (args: ItemQuestion) => Promise<boolean>;
 }) => {
   return {
     authorizeRead: confined(access.authorizeRead),
     authorizeWrite: confined(access.authorizeWrite),
+    wouldAuthorize: async (args: ItemQuestion): Promise<boolean> => {
+      const { ctx, params } = args;
+      if (servedActor(ctx) !== null) {
+        const actorId = await findDecisionActorId({ id: params.decision_id });
+        if (outsideServedActor({ ctx, actorId })) return false;
+      }
+      return access.wouldAuthorize(args);
+    },
   };
 };
 

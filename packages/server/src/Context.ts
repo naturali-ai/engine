@@ -43,6 +43,11 @@ export type AuthUser = {
     context?: Record<string, string>;
   }) => Promise<boolean>) & { refusedBy: RefusedBy };
   /**
+   * `isAllowed`'s answer for a call the request only asks about: no observer
+   * audits, meters or admits it. Never gates anything.
+   */
+  wouldAllow: (args: Parameters<AuthUser['isAllowed']>[0]) => Promise<boolean>;
+  /**
    * The internal project ids the caller may read for `action`
    * (`resolveReachableProjectIds`): `null` when refused, `undefined` (no
    * project filter) only for an {@link AuthUser.unrestricted} authority.

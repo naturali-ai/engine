@@ -136,19 +136,25 @@ const isSourceType = (type: string): type is ApprovalSourceType => {
   return Object.hasOwn(HOLDS_ANSWERING, type);
 };
 
+/** A decision and the work it holds; `source` is null when it holds none. */
+export type SourcedDecision = {
+  id: string;
+  source: { type: string; id: string } | null;
+};
+
 /**
- * Refuses an answer from the work a decision holds: the generation chain
- * whose call or question it holds, the run, the task, or the case (or a case
- * reading it). An agent never settles the decision on its own action.
+ * Whether the caller is the work a decision holds: the generation chain whose
+ * call or question it holds, the run, the task, or the case (or a case
+ * reading it).
  */
-export const assertNotSelfAnswer = async (args: {
+export const isSelfAnswer = async (args: {
   authUser: AuthUser;
-  decision: { id: string; source: { type: string; id: string } | null };
-}): Promise<void> => {
+  decision: SourcedDecision;
+}): Promise<boolean> => {
   const { source } = args.decision;
-  if (!source) return;
+  if (!source) return false;
   const answering = await answeringWorkOf(args.authUser);
-  if (!answering) return;
+  if (!answering) return false;
   if (!isSourceType(source.type)) {
     throw new Error(`No self-answer rule for source type '${source.type}'.`);
   }
@@ -157,13 +163,21 @@ export const assertNotSelfAnswer = async (args: {
     answering,
   });
   log(
-    'assertNotSelfAnswer: decision=%s source=%s:%s held=%s',
+    'isSelfAnswer: decision=%s source=%s:%s held=%s',
     args.decision.id,
     source.type,
     source.id,
     held
   );
-  if (!held) return;
+  return held;
+};
+
+/** An agent never settles the decision on its own action. */
+export const assertNotSelfAnswer = async (args: {
+  authUser: AuthUser;
+  decision: SourcedDecision;
+}): Promise<void> => {
+  if (!(await isSelfAnswer(args))) return;
   throw new DomainError(
     'DECISION_SELF_ANSWER',
     `Decision '${args.decision.id}' holds the work answering it, which cannot answer it.`,

@@ -94,6 +94,7 @@ export type AuthorityTerms = {
 export type Authority = Pick<
   AuthUser,
   | 'isAllowed'
+  | 'wouldAllow'
   | 'getPolicies'
   | 'getLabeledPolicies'
   | 'resolveProjectIds'
@@ -349,6 +350,7 @@ export const buildAuthority = (args: {
   };
   return {
     isAllowed,
+    wouldAllow: isAllowed,
     getLabeledPolicies,
     getPolicies: async (projectPublicId) => {
       return unlabelPolicySets(await getLabeledPolicies(projectPublicId));

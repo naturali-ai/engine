@@ -2,7 +2,10 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { caseHasOwnWork } from './playbookCaseAutomation';
-import { decisionsOpened } from './playbookCaseDecisions';
+import {
+  type CanAnswerDecision,
+  decisionsOpened,
+} from './playbookCaseDecisions';
 import type { SelectPlaybookCaseNodes } from './playbookCaseNodes';
 import { playbookCaseNext } from './playbookCaseReads';
 import {
@@ -88,9 +91,10 @@ export type AnsweredPlaybookCase = MappedPlaybookCase & {
 export const answerPlaybookCase = async (args: {
   row: PlaybookCaseRow;
   wait: boolean;
+  canAnswerDecision: CanAnswerDecision;
   changes: { select: SelectPlaybookCaseNodes; opening: boolean } | null;
 }): Promise<AnsweredPlaybookCase> => {
-  const { row, changes } = args;
+  const { row, changes, canAnswerDecision } = args;
   if (args.wait) {
     await waitUntil({
       label: row.publicId,
@@ -99,16 +103,18 @@ export const answerPlaybookCase = async (args: {
       },
     });
   }
-  const answered = await mapPlaybookCase(
-    await playbookCases.reload(row),
-    changes?.select
-  );
+  const answered = await mapPlaybookCase({
+    row: await playbookCases.reload(row),
+    canAnswerDecision,
+    select: changes?.select,
+  });
   if (!changes) return answered;
   return {
     ...answered,
     next: await playbookCaseNext({
       caseDbId: row.id as number,
       opening: changes.opening,
+      canAnswerDecision,
     }),
   };
 };
