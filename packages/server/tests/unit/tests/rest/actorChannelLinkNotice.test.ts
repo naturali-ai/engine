@@ -259,6 +259,34 @@ describe('the notice', () => {
     expect(rest).toEqual([]);
   });
 
+  test('refused on its last attempt is given up with why, and the link stands', async () => {
+    receiver.state.status = 500;
+    const chat = await linkedChat({ external_id: `email:${newEmail()}` });
+    const [refused] = await pollUntil({
+      read: queued,
+      done: ([item]) => {
+        return Boolean(item?.error);
+      },
+    });
+    await refused.update({
+      failures: linkNoticeQueue.attempts - 1,
+      availableAt: new Date(),
+    });
+    const [failed] = await pollUntil({
+      read: queued,
+      done: ([item]) => {
+        return Boolean(item?.failedAt);
+      },
+    });
+
+    expect(failed.error?.code).toBe('ACTOR_SIGN_IN_CODE_DELIVERY_FAILED');
+    expect(receiver.notices()).toHaveLength(2);
+    expect(await link.addressOf(chat.identifier)).toMatchObject({
+      actor_id: chat.actorId,
+    });
+    await failed.destroy();
+  });
+
   test('is sent once when the process fails while it binds', async () => {
     const chat = await link.startChat();
     const actorId = await link.createActor({
