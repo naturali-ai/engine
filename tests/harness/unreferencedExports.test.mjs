@@ -34,6 +34,7 @@ const TEST_SEAMS = [
   'packages/server/src/lib/formationsRegistry.ts builtInResourceTypes',
   'packages/server/src/lib/formationsRegistry.ts enableFormationResourceTypes',
   'packages/server/src/lib/formationsRegistry.ts unregisterFormationResourceTypes',
+  'packages/server/src/lib/generationSweepScheduler.ts stopGenerationSweepScheduler',
   'packages/server/src/lib/generationWakeup.ts closeGenerationWakeup',
   'packages/server/src/lib/iamRegistrations.ts loadIamRegistrationConfig',
   'packages/server/src/lib/iamRegistrations.ts unregisterIamRegistrations',
