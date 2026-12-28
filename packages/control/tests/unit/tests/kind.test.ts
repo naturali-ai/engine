@@ -337,14 +337,30 @@ describe('validateKind', () => {
     accepted(change({ kind: 'restock', set: { [at]: 'blind' } }));
   });
 
-  test('two states that rest in turns', () => {
+  test('a call with a deadline that waits, and calls again', () => {
+    const said = { status: 'WAIT', reason: 'in_review' };
+    const timeout = { ...said, after: 60, to: 'blind' };
+    const at = '/machine/states/review_silent/timeout';
+    accepted(change({ kind: 'restock', set: { [at]: timeout } }));
+  });
+
+  test.each<[string, JsonObject]>([
+    ['with no evidence to need', { needs: [] }],
+    [
+      'and call without their evidence',
+      {
+        needs: ['level'],
+        on_missing: { status: 'WAIT', reason: 'no_reading', to: 'blind' },
+      },
+    ],
+  ])('two states that rest in turns, %s', (_, tick) => {
     const states = '/machine/states';
     const state = (to: string) => {
       const said = { status: 'OK', reason: 'level_ok' };
       return {
         meaning: 'rests',
         timeout: { ...said, after: 60, to },
-        on: { tick: { needs: [], rows: [{ ...said, id: 'o', when: true }] } },
+        on: { tick: { ...tick, rows: [{ ...said, id: 'o', when: true }] } },
       };
     };
     accepted(

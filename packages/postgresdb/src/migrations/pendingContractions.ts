@@ -16,10 +16,15 @@ export const PENDING_CONTRACTIONS: PendingContraction[] = [
   {
     expand: '2026-12-28-supervision-watch-observer',
     oldShape:
-      "supervision_watches rows whose observer_identity is '', of who wrote before it, and the default",
+      "supervision_watches rows whose observer_identity is '', of who wrote before it, and the default; supervisions.seen_count",
     shims: [
+      'packages/postgresdb/src/models/Supervision.ts',
+      'packages/postgresdb/src/rowInvariants.ts',
+      'packages/postgresdb/tests/unit/tests/rowInvariants.test.ts',
+      'packages/postgresdb/tests/unit/tests/supervisionHistory.ts',
       'packages/server/src/lib/supervisionDue.ts',
       'packages/server/tests/unit/tests/rest/supervisionFormat.test.ts',
+      'packages/server/tests/unit/tests/rest/supervisionReads.test.ts',
     ],
   },
 ];
