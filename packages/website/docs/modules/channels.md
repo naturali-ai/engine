@@ -97,7 +97,7 @@ Work a stopped server left is taken over by another:
 | After the turn, before the send | One answer, the one the turn gave |
 | After the provider took the answer, before that was recorded | The answer, twice where the provider takes no idempotency key. Never none |
 
-A [link code](./actor-auth.md#linking-a-channel-address) and the answer to its question are taken before step 2: no route, address action or agent reads them.
+A [link code](./actor-auth.md#linking-a-channel-address) and the answer to its question are taken before step 2: no route, address action or agent reads them. The chat answers in the language the app stated for the link, else in the action's.
 
 ### When no answer comes
 

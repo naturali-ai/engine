@@ -257,7 +257,11 @@ actorAuthRouter.post('/actor-auth/link/verify', async (ctx: Context) => {
 actorAuthRouter.post('/actor-auth/link/channel-code', async (ctx: Context) => {
   requireAuth(ctx);
   const actorPublicId = requireServedActor(ctx);
-  const body = ctx.request.body as { project_id?: string; channel_id: string };
+  const body = ctx.request.body as {
+    project_id?: string;
+    channel_id: string;
+    language?: string | null;
+  };
   const { projectId } = await resolveLinkProject({
     ctx,
     projectPublicId: body.project_id,
@@ -268,6 +272,7 @@ actorAuthRouter.post('/actor-auth/link/channel-code', async (ctx: Context) => {
     projectId,
     actorPublicId,
     channelPublicId: body.channel_id,
+    language: body.language ?? null,
   });
 });
 

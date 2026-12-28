@@ -13,6 +13,7 @@ import {
   claimLinkCode,
   closeQuestions,
   guessedTooOften,
+  languageOfLink,
   openQuestionOf,
 } from './channelLinks';
 import { resolveChannelAction } from './channelResolver';
@@ -44,8 +45,14 @@ const placeOfLink = ({ row, identifier }: Routing) => {
   return { channelDbId: row.channelId, identifier };
 };
 
-/** The language of what would have answered the message. */
-const withLanguage = async (routing: Routing): Promise<Linking> => {
+/**
+ * The message with the language its answer is in: its link's, or without one
+ * that of what would have answered the message.
+ */
+const withLanguage = async (
+  args: Routing & { link: ChannelLinkRow | null }
+): Promise<Linking> => {
+  const { link, ...routing } = args;
   const { address, definition, message, row } = routing;
   const { action } = await resolveChannelAction({
     definition,
@@ -55,7 +62,8 @@ const withLanguage = async (routing: Routing): Promise<Linking> => {
     attributes: message.attributes,
     senderIdentifier: senderIdentifierOf({ definition, message }),
   });
-  return { ...routing, language: action.language };
+  const channelLanguage = action.language;
+  return { ...routing, language: languageOfLink({ link, channelLanguage }) };
 };
 
 const say = (
@@ -88,11 +96,11 @@ const heldByAnother = (args: {
 const askToConfirm = async (
   args: Linking & { code: string; transaction: Transaction }
 ): Promise<string> => {
-  const { address, code, identifier, language, row, transaction } = args;
+  const { address, code, identifier, row, transaction } = args;
   const place = placeOfLink(args);
   await closeQuestions({ ...place, transaction });
   if (await guessedTooOften({ ...place, transaction })) {
-    return linkLine({ line: 'limited', language });
+    return linkLine({ line: 'limited', language: args.language });
   }
   const link = await claimLinkCode({
     ...place,
@@ -106,8 +114,9 @@ const askToConfirm = async (
       { channelId: row.channelId, identifier, guessedAt: new Date() },
       { transaction }
     );
-    return linkLine({ line: 'invalid', language });
+    return linkLine({ line: 'invalid', language: args.language });
   }
+  const language = languageOfLink({ link, channelLanguage: args.language });
   const actorDbId = link.actorId;
   if (heldByAnother({ address, actorDbId })) {
     await link.update({ status: 'spent' }, { transaction });
@@ -126,11 +135,14 @@ const refuseExposed = async (
   args: Routing & { code: string }
 ): Promise<void> => {
   const { message, row } = args;
-  await burnLinkCode({ projectId: row.channel.projectId, code: args.code });
+  const link = await burnLinkCode({
+    projectId: row.channel.projectId,
+    code: args.code,
+  });
   if (!message.addressedToBot) {
     return leaveUnanswered({ row, reason: 'link_code_exposed' });
   }
-  const linking = await withLanguage(args);
+  const linking = await withLanguage({ ...args, link });
   return say({
     ...linking,
     text: linkLine({ line: 'exposed', language: linking.language }),
@@ -257,7 +269,7 @@ const takeFromOne = async (routing: Routing): Promise<Routing | null> => {
   const { message, row } = routing;
   const code = linkCodeIn(message.text);
   if (code !== null) {
-    const linking = await withLanguage(routing);
+    const linking = await withLanguage({ ...routing, link: null });
     await say({
       ...linking,
       text: (transaction) => {
@@ -273,7 +285,7 @@ const takeFromOne = async (routing: Routing): Promise<Routing | null> => {
     return withoutQuotedCode(routing);
   }
   log('takeFromOne: inbound=%d answers a question', row.id);
-  await confirm({ ...(await withLanguage(routing)), link });
+  await confirm({ ...(await withLanguage({ ...routing, link })), link });
   return null;
 };
 
