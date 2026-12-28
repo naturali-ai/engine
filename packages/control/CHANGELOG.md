@@ -3,6 +3,25 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.220.0](https://github.com/naturali-ai/engine/compare/v0.219.0...v0.220.0) (2026-12-28)
+
+### ⚠ BREAKING CHANGES
+
+* **control:** a kind is written in `kind/4`, for `control/4`: each state
+  has a `meaning`, `statuses` is a list of names, `events` has no `class` and
+  does not declare the clock, and every state decides `tick`. A supervision of a
+  `control/3` kind is read, listed and exported, and decides nothing more.
+
+### Features
+
+* **control:** a state says whether a person is needed, and the clock is the core's own event ([#2961](https://github.com/naturali-ai/engine/issues/2961)) ([912ad24](https://github.com/naturali-ai/engine/commit/912ad245d6d5b05079fff352a86b8b5570b19de3))
+
+### Bug Fixes
+
+* **control:** a deadline goes round too, and through a state that rests ([#2972](https://github.com/naturali-ai/engine/issues/2972)) ([da9a9dd](https://github.com/naturali-ai/engine/commit/da9a9ddc19949699b18e26774918052759a5eaf3))
+* **control:** a kind whose clock goes round with no evidence is refused ([#2965](https://github.com/naturali-ai/engine/issues/2965)) ([a2c44aa](https://github.com/naturali-ai/engine/commit/a2c44aa4e4e38d58fae96e0fe92b2dd52ed76ae5))
+* **server:** only who may observe a reading wakes a supervision ([#2962](https://github.com/naturali-ai/engine/issues/2962)) ([310f070](https://github.com/naturali-ai/engine/commit/310f0706177429567d2471a1e7e0e4c5e8647b42))
+
 ## [0.219.0](https://github.com/naturali-ai/engine/compare/v0.218.0...v0.219.0) (2026-12-28)
 
 **Note:** Version bump only for package @naturali/control
