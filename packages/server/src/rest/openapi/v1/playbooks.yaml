@@ -1021,7 +1021,9 @@ paths:
       summary: Get a case
       description: >-
         Returns a case with every node's state, computed from its entries on
-        each read and never stored.
+        each read and never stored. With `node_id`, only those nodes, and with
+        `input` only those inputs of them; an answer so narrowed gives each
+        value once, where it is written.
       operationId: getPlaybookCase
       x-raises:
         - AGENT_NOT_FOUND
@@ -1040,6 +1042,40 @@ paths:
         - $ref: '#/components/parameters/CaseId'
         - $ref: '#/components/parameters/CasePlaybookId'
         - $ref: './actor-ownership.yaml#/components/parameters/ActorPin'
+        - name: node_id
+          in: query
+          required: false
+          description: >-
+            Only the nodes with these IDs, up to 100. Repeat the parameter to
+            name each. An input that reads another node or the case's subject
+            then names its `source` in place of a value, and a `collect` or
+            `decision` node's output, made of its inputs, gives only its
+            `revision`. An ID naming no node of the case's version is a `400`.
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 100
+            items:
+              type: string
+          style: form
+          explode: true
+          example:
+            - regime
+        - name: input
+          in: query
+          required: false
+          description: >-
+            Of the nodes in `node_id`, only the inputs with these names, up to
+            100, and no output. Repeat the parameter to name each. A name none
+            of those nodes declares, or `input` without `node_id`, is a `400`.
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 100
+            items:
+              type: string
+          style: form
+          explode: true
       responses:
         '200':
           description: The case
@@ -1154,7 +1190,10 @@ paths:
         node the write makes runnable is queued to run, unless the case is
         paused. With `wait: true` it answers once
         every execution queued, and every one those queue, has settled or
-        parked. A write made with a credential the case's own work runs as — the
+        parked. With `view: changes` it answers only the nodes the write
+        changed, without their values, and in `next` what the case needs next;
+        that also takes `playbooks:GetPlaybookCaseMissing`, refused `403`
+        before anything is written. A write made with a credential the case's own work runs as — the
         case, one of its executions in flight, or the task or run one started —
         or on a project key with the `On-Behalf-Of` of a tool call that work's
         generation made, or by the work of a case reading it as an upstream, at
@@ -1191,7 +1230,7 @@ paths:
               $ref: '#/components/schemas/WritePlaybookCaseInputsRequest'
       responses:
         '200':
-          description: The case after the write
+          description: The case after the write, or with `view` `changes` the part it changed
           content:
             application/json:
               schema:
@@ -3084,7 +3123,17 @@ components:
               name:
                 type: string
               value:
-                description: The value it reads now; null when unset
+                description: >-
+                  The value it reads now; null when unset. Absent on a write
+                  with `view` `changes`, and on a narrowed read when `source`
+                  is present
+              source:
+                description: >-
+                  Where a value that is not written on this input comes from:
+                  a field of another node, or the case's subject. Present only
+                  on a narrowed read and a write with `view` `changes`
+                allOf:
+                  - $ref: '#/components/schemas/PlaybookInputSource'
               revision:
                 type: integer
                 nullable: true
@@ -3092,9 +3141,14 @@ components:
         output:
           type: object
           nullable: true
+          description: >-
+            Null until the node has one; absent on a read narrowed by `input`
           properties:
             value:
-              description: The node's latest output
+              description: >-
+                The node's latest output. Absent on a write with `view`
+                `changes`, and on a narrowed read of a `collect` or `decision`
+                node, whose output is made of its inputs
             revision:
               type: integer
     PlaybookCaseSummary:
@@ -3187,9 +3241,14 @@ components:
           properties:
             nodes:
               type: array
-              description: Every node of the case's version, in definition order
+              description: >-
+                Every node of the case's version, in definition order; only the
+                ones asked for on a narrowed read, only the changed ones on a
+                write with `view` `changes`
               items:
                 $ref: '#/components/schemas/PlaybookCaseNode'
+            next:
+              $ref: '#/components/schemas/PlaybookCaseNext'
     PlaybookInputWrite:
       type: object
       additionalProperties: false
@@ -3234,6 +3293,60 @@ components:
           description: >-
             Answer once every execution the write queued, and every one those
             queue in turn, has settled or parked, instead of right away
+        view:
+          type: string
+          enum:
+            - case
+            - changes
+          default: case
+          description: >-
+            What to answer. `case` is the whole case with every value.
+            `changes` is the case with only the nodes the write changed, each
+            with its state and revisions and no value, and `next`: what the
+            case needs next, so no other read is needed before the next write
+    PlaybookCaseNext:
+      type: object
+      description: >-
+        What the case needs next; present only on a write with `view`
+        `changes`. Nothing in it means nothing to ask, not that the case is
+        finished: `automation_status` and each node's `state` say where it
+        stands.
+      required:
+        - inputs
+        - decisions
+        - instructions
+      properties:
+        inputs:
+          type: array
+          description: >-
+            The missing inputs before each final node, each once, wave by wave
+            up to the first wave with a required one: nothing after it can run
+            before that one is filled
+          items:
+            $ref: '#/components/schemas/PlaybookMissingInput'
+        decisions:
+          type: array
+          description: The `decision` nodes waiting on a person's answer
+          items:
+            type: object
+            required:
+              - node_id
+              - decision_id
+            properties:
+              node_id:
+                type: string
+                example: approval
+              decision_id:
+                type: string
+                nullable: true
+                description: The pending decision; null until it is created
+                example: dec_V1StGXR8Z5jdHi6B
+        instructions:
+          description: >-
+            The instructions of the nodes `inputs` are on. A playbook's own are
+            left out: read them from the case's missing inputs.
+          allOf:
+            - $ref: '#/components/schemas/PlaybookMissingInstructions'
     PlaybookMissingInput:
       type: object
       properties:

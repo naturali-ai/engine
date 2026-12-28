@@ -38,6 +38,7 @@ import {
   requestPrincipalFromCtx,
   requireAuth,
 } from './helpers';
+import { LIST_IDS_MAX, parseIdListQuery } from './idListQuery';
 import { playbookCaseKnowledgeAccess } from './knowledgeSearchAccess';
 import { resolveListScope } from './listScope';
 import {
@@ -140,7 +141,12 @@ playbookCasesRouter.get('/playbook-cases/:case_id', async (ctx: Context) => {
     ctx,
     action: 'playbooks:GetPlaybookCase',
   });
-  ctx.body = await getPlaybookCase({ projectIds, id: ctx.params.case_id });
+  ctx.body = await getPlaybookCase({
+    projectIds,
+    id: ctx.params.case_id,
+    nodeIds: parseIdListQuery({ ctx, name: 'node_id', max: LIST_IDS_MAX }),
+    inputs: parseIdListQuery({ ctx, name: 'input', max: LIST_IDS_MAX }),
+  });
 });
 
 /**
@@ -173,6 +179,14 @@ playbookCasesRouter.post(
     });
     requireAuth(ctx);
     const body = ctx.request.body as Record<string, unknown>;
+    const view = body.view === 'changes' ? 'changes' : 'case';
+    if (view === 'changes') {
+      // `next` answers what the missing read does, so it takes its action too.
+      await playbookCaseAccess.authorizeWrite({
+        ctx,
+        action: 'playbooks:GetPlaybookCaseMissing',
+      });
+    }
 
     ctx.body = await writePlaybookCaseInputs({
       projectIds,
@@ -183,6 +197,7 @@ playbookCasesRouter.post(
       generationId: writingGenerationOf(ctx.authUser),
       runWorkPublicId: ctx.authUser.work?.work ?? undefined,
       wait: body.wait === true,
+      view,
     });
   }
 );
