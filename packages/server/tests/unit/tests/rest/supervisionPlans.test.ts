@@ -1,5 +1,5 @@
 import { db } from 'src/db';
-import { findDue } from 'src/lib/supervisionDue';
+import { findDue, settleStreams } from 'src/lib/supervisionDue';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { decodeJwtClaims } from '../../fixtures/jwtClaims';
@@ -59,6 +59,20 @@ const heldIn = (projects: number) => {
     FROM generate_series(1, ${ROWS}) AS n;
   ANALYZE action_stops;`;
 };
+
+/** Every copy watches one reading, of which everybody else says something. */
+const READERS = `
+  SET LOCAL session_replication_role = replica;
+  INSERT INTO supervision_watches
+    (supervision_id, project_id, subject, name, observer_identity)
+  SELECT copy.id, copy.project_id, watch.subject, watch.name,
+         watch.observer_identity
+    FROM supervisions copy, supervision_watches watch
+   WHERE copy.public_id LIKE 'sup_plan%';
+  UPDATE observation_streams
+     SET project_id = (SELECT min(project_id) FROM supervision_watches),
+         subject = '${SUBJECT}', observer_identity = public_id, moved_at = now()
+   WHERE public_id LIKE 'obs_str_plan%';`;
 
 /** One subject and name alone, observed by many, a hundred times each. */
 const CROWD = `
@@ -202,6 +216,35 @@ describe('the plans of supervisions and observations', () => {
       try {
         // The few stops are counted again long before the supervisions are.
         await db.sequelize.query(heldIn(projects), { transaction });
+        const work = await workOf({ query, transaction });
+        expect(work).toBeLessThan(50 * ROWS);
+      } finally {
+        await transaction.rollback();
+      }
+    }
+  );
+
+  test.each([
+    [
+      'a search',
+      'action_stops',
+      () => {
+        return findDue({ limit: 500 });
+      },
+    ],
+    ['a settling', 'checked AS MATERIALIZED', settleStreams],
+  ])(
+    '%s goes through who reads and who observes, not one times the other',
+    async (_, naming, during) => {
+      const batch = await queryOf(naming, during);
+      const query = batch.replace(/^SET LOCAL [^;]*;/, '');
+      const transaction = await db.sequelize.transaction();
+      try {
+        await db.sequelize.query(READERS, { transaction });
+        await db.sequelize.query(
+          'ANALYZE supervision_watches, observation_streams',
+          { transaction }
+        );
         const work = await workOf({ query, transaction });
         expect(work).toBeLessThan(50 * ROWS);
       } finally {

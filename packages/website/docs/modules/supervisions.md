@@ -287,13 +287,13 @@ Every kind says what each state decides at the event `tick`, the clock. The serv
 | What happened | `record.event.cause` in [the records](/docs/api/supervisions/list-supervision-records) |
 | --- | --- |
 | `next_wake_at` came: it was just created, a deadline passed, or something recorded expired | `due`, the time it was for |
-| An observation was recorded, or withdrawn, under a subject and name the kind reads | `streams`, the first of those that moved |
+| Whom a role lets observe it recorded, or withdrew, an observation under a subject and name the kind reads | `streams`, the first of those that moved |
 | The last stop was released, or the project resumed, and it had held what the clock would do | `released` |
 
 - **Nothing is lost.** Each is a state of the supervision and not a message, so it lasts until the clock decides. A server that stops, a wake that fails and an event of a person in between all leave it there, and several servers record one decision.
 - **It does not repeat what failed.** After a `CONTROL_INVALID` it decides again when one of these happens, not before.
 - **It decides what is, not what was.** Between two decisions only the last reading of each stream counts. Record what must not be missed as the state it leads to.
-- **Readings of up to 2,048 streams wake one supervision**, the oldest ones. Others count when something else wakes it.
+- **Nobody else wakes it.** What an identity with no role to observe records under the same subject and name changes nothing.
 
 `?due=true` lists the supervisions for which one of these happened and the clock has not decided yet, and `?due=false` the others. It asks what the server itself asks when it looks, so one that just came due is there for a moment, and one that stays is late. Where time is the cause, `next_wake_at` says since when.
 

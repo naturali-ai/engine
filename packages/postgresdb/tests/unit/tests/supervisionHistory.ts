@@ -63,7 +63,6 @@ export const AT_REST = {
   held: false,
   nextWakeAt: START,
   seenByClock: {},
-  seenCount: 0,
   closedAt: null,
 };
 
@@ -83,7 +82,6 @@ export const FROZEN: [Row, object][] = [
       status: 'IDLE',
       nextWakeAt: later(100),
       seenByClock: { a: 1 },
-      seenCount: 1,
     },
   ],
   [
@@ -104,7 +102,6 @@ export const FROZEN: [Row, object][] = [
       actionUntil: later(50),
       nextWakeAt: later(50),
       seenByClock: { a: 1, b: 4 },
-      seenCount: 2,
     },
   ],
   [
@@ -132,7 +129,6 @@ export const FROZEN: [Row, object][] = [
       reviewGeneration: 5,
       nextWakeAt: null,
       seenByClock: {},
-      seenCount: 0,
     },
   ],
   [

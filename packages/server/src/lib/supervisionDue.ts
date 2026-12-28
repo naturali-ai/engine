@@ -4,7 +4,6 @@ import { db } from '../db';
 import { isLockNotAvailable } from './databaseErrorCode';
 import type { Transaction } from './dbTransaction';
 import { RELEASED } from './supervisionHolds';
-import { MAX_SEEN } from './supervisionInputs';
 import type { SupervisionRow } from './supervisions';
 
 /**
@@ -15,15 +14,24 @@ import type { SupervisionRow } from './supervisions';
 
 /** Of `stream`, what the clock of `supervision` did not see yet. */
 const UNSEEN = `stream.last_seq > COALESCE(
-  (supervision.seen_by_clock->>stream.public_id)::integer,
-  CASE WHEN supervision.seen_count < ${MAX_SEEN} THEN 0 ELSE stream.last_seq END)`;
+  (supervision.seen_by_clock->>stream.public_id)::integer, 0)`;
 
 /** Who watches `stream` and is behind it. */
 const BEHIND = `supervision_watches watch
   JOIN supervisions supervision ON supervision.id = watch.supervision_id
  WHERE watch.project_id = stream.project_id
    AND watch.subject = stream.subject AND watch.name = stream.name
+   AND watch.observer_identity = stream.observer_identity
    AND supervision.closed_at IS NULL AND ${UNSEEN}`;
+
+/**
+ * A watch of the previous release, which names nobody: only that release says
+ * who read the stream. expand-contract: 2026-12-28-supervision-watch-observer
+ */
+const WATCHED_BEFORE = `supervision_watches watch
+ WHERE watch.project_id = stream.project_id
+   AND watch.subject = stream.subject AND watch.name = stream.name
+   AND watch.observer_identity = ''`;
 
 /** As many streams as one statement settles. */
 const SETTLED_AT_ONCE = 5000;
@@ -55,6 +63,7 @@ export const settleStreams = async (): Promise<void> => {
            SELECT stream.id, stream.last_seq FROM observation_streams stream
             WHERE stream.moved_at IS NOT NULL
               AND NOT EXISTS (SELECT FROM ${BEHIND})
+              AND NOT EXISTS (SELECT FROM ${WATCHED_BEFORE})
             LIMIT ${SETTLED_AT_ONCE}
          )
          UPDATE observation_streams stream SET moved_at = NULL FROM checked

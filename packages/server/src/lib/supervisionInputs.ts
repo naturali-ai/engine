@@ -27,12 +27,6 @@ type Row = {
 const MAX_STREAMS = 65;
 
 /**
- * deferred: a stream past this many of one supervision wakes it no more, until
- * who may observe a subject and name is limited when it is written.
- */
-export const MAX_SEEN = 2048;
-
-/**
  * A stream follows the person, and a role the exact credential: what another
  * one of theirs says after does not hide the reading of who observes.
  *
@@ -88,16 +82,14 @@ const READINGS = `
     JOIN observations reading ON reading.id = stream.last_id
     LEFT JOIN observations withdrawal ON withdrawal.withdraws_id = reading.id`;
 
-/** Every stream it watches, whoever observes it. */
+/** Every stream it watches. */
 const SEEN = `
-  SELECT COALESCE(json_object_agg(public_id, last_seq), '{}') AS seen FROM (
-    SELECT public_id, last_seq FROM observation_streams
-     WHERE project_id = :projectId AND (subject, name) IN (
-       SELECT subject, name FROM supervision_watches
-        WHERE supervision_id = :supervisionId
-     )
-     ORDER BY id LIMIT ${MAX_SEEN}
-  ) streams`;
+  SELECT COALESCE(json_object_agg(heard.public_id, heard.last_seq), '{}') AS seen
+    FROM supervision_watches watch JOIN observation_streams heard
+      ON heard.project_id = watch.project_id
+     AND heard.subject = watch.subject AND heard.name = watch.name
+     AND heard.observer_identity = watch.observer_identity
+   WHERE watch.supervision_id = :supervisionId`;
 
 const readingOf = (row: Row): Observation => {
   const { seen: _seen, input: _input, valid_until, ...reading } = row;

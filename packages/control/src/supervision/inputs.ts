@@ -65,15 +65,16 @@ const textOf = (expression: JsonValue, scope: JsonObject): string => {
 export const watchedReadings = (args: {
   kind: Kind;
   config: JsonObject;
-}): { at: string; subject: string; name: string }[] => {
+}): { at: string; subject: string; name: string; observers: Holder[] }[] => {
   const { kind, config } = args;
-  return kind.inputs.flatMap(({ observation }, index) => {
+  return kind.inputs.flatMap(({ observation, observer }, index) => {
     const { name, subject: expression } = observation;
+    const observers = holdersOf(config, observer);
     const subject = orNone(() => {
       return textOf(expression, { config });
     });
     const at = `/inputs/${index}/observation/subject`;
-    return subject === null ? [] : [{ at, subject, name }];
+    return subject === null ? [] : [{ at, subject, name, observers }];
   });
 };
 
