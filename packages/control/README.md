@@ -457,10 +457,9 @@ Of each entry, the first of these that does not hold is why it diverges:
     second is the deadline of the state it leads to: where only an erased config tells it, a number of whole seconds,
     one at least, after `evaluated_at`. `wake_at` is `null`, as after a `close`, or a second at least after `evaluated_at`.
 
-The clear text does not tell which of those decisions the erased content gives, when it wakes, nor what its
-`inputs` or a tick's `event` input were: a record that says another of them, another later `wake_at`, other
-`inputs` (names, `status`, `chosen` and `deadline` too) or an input it was not sent is only unverifiable. What is
-still there of their evidence is checked by the points above.
+Of a record that is not redone, these points are all that is checked. Whatever else in it is not what the step
+would give or take is only unverifiable: another decision the kind allows there, another `wake_at`, other
+`inputs`, an event the step would refuse, such as a `close` with an action open, or a content committed to again.
 
 A redone step needs each content, but for the memory, and each salt of what it commits to. It also
 needs the config, and the memory before it: that of the opening is known, and another where that step was redone, or where that memory and its
