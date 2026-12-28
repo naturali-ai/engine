@@ -108,9 +108,11 @@ evidence:
   state that does not wait, or whose wait ends. A clock that never stays there ends it only
   in the second case. Going round a circle of waits ends nothing, because each move starts
   the deadline again;
-- with no evidence, the clock alone brings no state back to itself, unless every state on the
-  way rests with none missing, or a person may leave that state, or one on the way before its
-  deadline. What a `confirm` says is taken for evidence;
+- the clock alone brings no state back to itself, by deadlines and for want of evidence, unless
+  every state on the way rests and has its evidence, or a person may leave that state. A
+  deadline counts only where no person may leave before it. Going round by what a `confirm`
+  says, or a row whose evidence is needed, is not refused. A row of a clock without `needs`
+  counts whatever it reads, so evidence that leads out of there belongs in a `confirm`;
 - an action leads to another state that has a timeout, and none is decided while
   another is open;
 - no outcome names the state it is already in, if that has a timeout: to stay does not

@@ -8205,5 +8205,264 @@
       "code": "no_exit",
       "at": "/machine/states/normal"
     }
+  },
+  {
+    "name": "a state that rests on the way of a call taken back",
+    "kind": "restock",
+    "set": {
+      "/machine/states/pa": {
+        "meaning": "rests",
+        "timeout": {
+          "after": 60,
+          "status": "WAIT",
+          "reason": "in_review",
+          "to": "pb"
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          }
+        }
+      },
+      "/machine/states/pb": {
+        "meaning": "calls",
+        "on": {
+          "tick": {
+            "needs": ["level"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "in_review",
+              "to": "pa"
+            },
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          },
+          "resolve": {
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review",
+                "to": "normal"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/pa"
+    }
+  },
+  {
+    "name": "two deadlines that go round, though missing evidence leads out",
+    "kind": "restock",
+    "set": {
+      "/machine/states/pa": {
+        "meaning": "waits",
+        "timeout": {
+          "after": 60,
+          "status": "WAIT",
+          "reason": "in_review",
+          "to": "pb"
+        },
+        "on": {
+          "tick": {
+            "needs": ["level"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "in_review",
+              "to": "pc"
+            },
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          }
+        }
+      },
+      "/machine/states/pb": {
+        "meaning": "calls",
+        "timeout": {
+          "after": 60,
+          "status": "WAIT",
+          "reason": "in_review",
+          "to": "pa"
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          }
+        }
+      },
+      "/machine/states/pc": {
+        "meaning": "rests",
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/pa"
+    }
+  },
+  {
+    "name": "a row that reads the evidence of a clock without needs",
+    "kind": "restock",
+    "set": {
+      "/machine/states/pa": {
+        "meaning": "waits",
+        "timeout": {
+          "after": 60,
+          "status": "WAIT",
+          "reason": "in_review",
+          "to": "pb"
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          }
+        }
+      },
+      "/machine/states/pb": {
+        "meaning": "rests",
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "c",
+                "when": {
+                  "==": [
+                    {
+                      "var": "inputs.level.status"
+                    },
+                    "ok"
+                  ]
+                },
+                "status": "WAIT",
+                "reason": "in_review",
+                "to": "pa"
+              },
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/pa"
+    }
+  },
+  {
+    "name": "two states that rest in turns, one without its evidence",
+    "kind": "restock",
+    "set": {
+      "/machine/states/pa": {
+        "meaning": "rests",
+        "timeout": {
+          "after": 60,
+          "status": "WAIT",
+          "reason": "in_review",
+          "to": "pb"
+        },
+        "on": {
+          "tick": {
+            "needs": ["level"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "in_review"
+            },
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          }
+        }
+      },
+      "/machine/states/pb": {
+        "meaning": "rests",
+        "timeout": {
+          "after": 60,
+          "status": "WAIT",
+          "reason": "in_review",
+          "to": "pa"
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/pa"
+    }
   }
 ]
