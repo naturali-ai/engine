@@ -24,7 +24,11 @@ import { db } from '../db';
 import { observationsForAudit } from './observations';
 import { type Page, paginatedList } from './pagination';
 import { servedPrincipal } from './principals';
-import { supervisionNotFound, type SupervisionRow } from './supervisions';
+import {
+  loadSupervision,
+  supervisionNotFound,
+  type SupervisionRow,
+} from './supervisions';
 
 /**
  * The records of a supervision, read in the order of their generations. They
@@ -279,14 +283,16 @@ const givenOf = async (
 
 /**
  * Whether the row, as it is now, is what its records add up to by the function
- * that writes it. One statement, so an event decided meanwhile is in both.
+ * that writes it. One statement, so an event decided meanwhile is in both. One
+ * erased meanwhile, which happens once, is asked again for what it is since.
  */
 const isItsRecords = async (
   supervision: SupervisionRow,
   header: AuditHeader
 ): Promise<boolean> => {
   const [rows] = await db.sequelize.query(
-    `SELECT supervisions_holds(it, :given) AS holds
+    `SELECT supervisions_holds(it, :given) AS holds,
+            content_redacted_at IS NOT NULL AS erased
        FROM supervisions it WHERE id = :id`,
     {
       replacements: {
@@ -295,8 +301,11 @@ const isItsRecords = async (
       },
     }
   );
-  const [row] = rows as { holds: boolean }[];
+  const [row] = rows as { holds: boolean; erased: boolean }[];
   if (!row) throw supervisionNotFound(supervision.publicId);
+  if (row.erased && !supervision.contentRedactedAt) {
+    return isItsRecords(await loadSupervision(supervision.publicId), header);
+  }
   return row.holds;
 };
 

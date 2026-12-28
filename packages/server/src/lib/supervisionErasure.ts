@@ -219,11 +219,15 @@ const aboutSubject = ({ projectId, subject }: Subject) => {
   };
 };
 
-/** A stream with nothing left to say is found no more. */
-const HAS_NONE = Sequelize.literal(`NOT EXISTS (
-  SELECT FROM observations
+/**
+ * A stream with nothing left to say is found no more. What is left is among the
+ * last: looked for from there, it is not behind all that was erased.
+ */
+const HAS_NONE = Sequelize.literal(`(
+  SELECT id FROM observations
    WHERE stream_id = "observation_streams"."id"
-     AND content_redacted_at IS NULL)`);
+     AND content_redacted_at IS NULL
+   ORDER BY stream_seq DESC LIMIT 1) IS NULL`);
 
 /** The streams are held first: who records waits, and then finds what is left. */
 export const eraseObservations = async (

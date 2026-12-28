@@ -4,6 +4,7 @@ import { sweepExpiredTraceContent } from 'src/lib/contentRetention';
 
 import { captureEvents } from '../../fixtures/eventCapture';
 import { decodeJwtClaims } from '../../fixtures/jwtClaims';
+import { pollFor } from '../../fixtures/poll';
 import {
   setupSupervisedProject,
   tablesWith,
@@ -148,6 +149,17 @@ describe('a supervision past the window', () => {
     });
     await world.done(world.call('delete', `/supervisions/${id}/content`));
     expect(await erasedOf(id)).toEqual([true, true]);
+  });
+
+  test('open, keeps what was decided within it', async () => {
+    const id = await openShelf('shelf:window');
+    await note({ id, text: 'aged', at: 0 });
+    const cutoff = await moment();
+    await note({ id, text: 'within', at: 1 });
+    await note({ id, text: 'last', at: 2 });
+    await sweepUpTo(cutoff);
+
+    expect(await erasedOf(id)).toEqual([true, false, false]);
   });
 
   test('open, keeps all but its first records, and still decides', async () => {
@@ -342,6 +354,78 @@ describe('an observation past the window', () => {
     for (const each of [revised, next]) {
       expect(await get(`/observations/${each.id}`)).toEqual(each);
     }
+  });
+
+  test.each([
+    { observerType: 'user' },
+    { observerId: 'another' },
+    { observerKind: 'agent' },
+    { revision: 'r1' },
+  ])('is kept while the later one differs in %o', async (more) => {
+    const subject = `level:${Object.keys(more)[0]}`;
+    await openShelf(subject);
+    const first = await level(subject, 1);
+    const later = await level(subject, 2);
+    await db.sequelize.transaction(async (transaction) => {
+      // What the API records of another credential of the same identity.
+      await db.sequelize.query('SET LOCAL session_replication_role = replica', {
+        transaction,
+      });
+      await db.Observation.update(more, {
+        where: { publicId: later.id },
+        transaction,
+      });
+    });
+    await sweepUpTo(await moment());
+    for (const { id } of [first, later]) {
+      expect(await get(`/observations/${id}`)).toMatchObject(KEPT);
+    }
+  });
+
+  test('goes where only another name of its subject is read', async () => {
+    const subject = 'level:name';
+    await openShelf(subject);
+    const read = await level(subject, 1);
+    const unread = await level(subject, 1, { name: 'stock.colour' });
+    await sweepUpTo(await moment());
+    expect(await get(`/observations/${read.id}`)).toEqual(read);
+    expect(await get(`/observations/${unread.id}`)).toMatchObject(BY_SWEEP);
+  });
+
+  test('holds off no decision while it goes', async () => {
+    const id = await openShelf('level:deciding');
+    const { stream_id } = await level('level:slow', 1);
+    const cutoff = await moment();
+    const { sweeping } = await db.sequelize.transaction(async (transaction) => {
+      await db.ObservationStream.findOne({
+        where: { publicId: stream_id },
+        lock: transaction.LOCK.UPDATE,
+        transaction,
+      });
+      const swept = sweepUpTo(cutoff);
+      await pollFor({
+        read: async () => {
+          const [rows] = await db.sequelize.query(
+            `SELECT 1 FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'`
+          );
+          return rows.length;
+        },
+        pick: (found) => {
+          return found > 0 || undefined;
+        },
+      });
+      expect(await note({ id, text: 'meanwhile', at: 0 })).toMatchObject({
+        record: { generation: 1 },
+      });
+      return { sweeping: swept };
+    });
+    await sweeping;
+    const { data } = await get('/observations', {
+      project_id: projectId,
+      subject: 'level:slow',
+    });
+    expect(data).toEqual([]);
   });
 
   test('goes with its subject once nobody reads it', async () => {

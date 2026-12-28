@@ -2,7 +2,7 @@ import { Op } from '@ttoss/postgresdb';
 
 import { db } from '../db';
 import type { RecordedPrincipal } from './principals';
-import { isUnderLegalHold, lockActions, type ProjectRef } from './projectHold';
+import { isUnderLegalHold, type ProjectRef } from './projectHold';
 import {
   eraseInProject,
   eraseObservations,
@@ -45,36 +45,51 @@ const DUE_RECORDS = `
      ORDER BY 1, 2 LIMIT :limit
   ) due GROUP BY 1 ORDER BY 1`;
 
+/** Its observer read the same again before the window. */
+const readAgain = (revision: string): string => {
+  return `(SELECT true FROM observations later
+            WHERE later.stream_id = reading.stream_id AND ${revision}
+              AND later.stream_seq > reading.stream_seq
+              AND later.withdraws_id IS NULL AND later.recorded_at < :cutoff
+              AND later.observer_type = reading.observer_type
+              AND later.observer_id = reading.observer_id
+              AND later.observer_kind = reading.observer_kind
+            ORDER BY later.stream_seq LIMIT 1)`;
+};
+
 /**
- * An observation no decision within the window read, nor any will: its observer
- * read the same again before the window, or no supervision is left that asks for
- * it: each has a watch on every subject it reads. A withdrawal goes with what it
- * withdrew.
+ * The next observations from before the window, and which of them no decision
+ * within it read, nor any will: read again, or of no supervision that is left,
+ * as each has a watch on every subject it reads, and reads nothing recorded
+ * before it was opened. So whoever decides meanwhile is not held off. One
+ * condition for both cases of the revision would use the index of neither.
  */
-const DUE_OBSERVATIONS = `
-  SELECT it.id, it.stream_id, it.recorded_at, it.public_id
-    FROM observations it
-    JOIN observation_streams stream ON stream.id = it.stream_id
-    JOIN observations reading
-      ON reading.id = COALESCE(it.withdraws_id, it.id)
-   WHERE it.project_id = :projectId AND it.content_redacted_at IS NULL
-     AND it.recorded_at < :cutoff
-     AND (it.recorded_at, it.public_id) > (:recorded_at, :public_id)
-     AND (reading.content_redacted_at IS NOT NULL
-       OR EXISTS (
-         SELECT FROM observations later
-          WHERE later.stream_id = reading.stream_id
-            AND later.stream_seq > reading.stream_seq
-            AND later.withdraws_id IS NULL AND later.recorded_at < :cutoff
-            AND later.revision IS NOT DISTINCT FROM reading.revision
-            AND later.observer_type = reading.observer_type
-            AND later.observer_id = reading.observer_id
-            AND later.observer_kind = reading.observer_kind)
-       OR NOT EXISTS (
-         SELECT FROM supervision_watches watch
-          WHERE watch.project_id = stream.project_id
-            AND watch.subject = stream.subject AND watch.name = stream.name))
-   ORDER BY it.recorded_at, it.public_id LIMIT :limit`;
+const AGED_OBSERVATIONS = `
+  WITH aged AS (
+    SELECT id, stream_id, recorded_at, public_id,
+           COALESCE(withdraws_id, id) AS reading_id
+      FROM observations
+     WHERE project_id = :projectId AND content_redacted_at IS NULL
+       AND recorded_at < :cutoff
+       AND (recorded_at, public_id) > (:recorded_at::timestamptz, :public_id)
+     ORDER BY recorded_at, public_id LIMIT :limit
+  )
+  SELECT aged.id, aged.stream_id, aged.public_id,
+         aged.recorded_at::text AS recorded_at,
+         (reading.content_redacted_at IS NOT NULL
+           OR COALESCE(
+             ${readAgain('later.revision = reading.revision')},
+             reading.revision IS NULL AND ${readAgain('later.revision IS NULL')},
+             false)
+           OR NOT EXISTS (
+             SELECT FROM supervision_watches watch
+              WHERE watch.project_id = stream.project_id
+                AND watch.subject = stream.subject
+                AND watch.name = stream.name)) AS due
+    FROM aged
+    JOIN observations reading ON reading.id = aged.reading_id
+    JOIN observation_streams stream ON stream.id = aged.stream_id
+   ORDER BY aged.recorded_at, aged.public_id`;
 
 /**
  * Batch after batch, each from where the one before ended and in a transaction
@@ -142,39 +157,41 @@ const eraseDueSupervisions = (sweep: Sweep): Promise<void> => {
   });
 };
 
-type Due = {
+type Aged = {
   id: string;
   stream_id: string;
-  recorded_at: Date;
+  /** As the database writes it, which a `Date` would cut short. */
+  recorded_at: string;
   public_id: string;
+  due: boolean;
 };
 
 const eraseDueObservations = (sweep: Sweep): Promise<void> => {
   const { projectId, cutoff, batchSize: limit } = sweep;
-  return drain<Pick<Due, 'recorded_at' | 'public_id'>>({
+  return drain<Pick<Aged, 'recorded_at' | 'public_id'>>({
     sweep,
-    from: { recorded_at: new Date(0), public_id: '' },
-    erase: async ({ from, ...erasing }) => {
-      const { recorded_at, public_id } = from;
-      // Nobody decides by a reading that is being erased.
-      await lockActions({ projectId, transaction: erasing.transaction });
-      const [found] = await db.sequelize.query(DUE_OBSERVATIONS, {
+    from: { recorded_at: '-infinity', public_id: '' },
+    erase: async ({ from: { recorded_at, public_id }, ...erasing }) => {
+      const [found] = await db.sequelize.query(AGED_OBSERVATIONS, {
         replacements: { projectId, cutoff, limit, recorded_at, public_id },
         transaction: erasing.transaction,
       });
-      const due = found as Due[];
-      const idsOf = (key: 'id' | 'stream_id') => {
-        return due.map((row) => {
-          return row[key];
+      const aged = found as Aged[];
+      const streams = new Set<string>();
+      const observations: string[] = [];
+      for (const { id, stream_id, due } of aged) {
+        if (!due) continue;
+        streams.add(stream_id);
+        observations.push(id);
+      }
+      if (observations.length > 0) {
+        await eraseObservations({
+          ...erasing,
+          streams: { id: [...streams] },
+          observations: { id: observations },
         });
-      };
-      if (due.length === 0) return undefined;
-      await eraseObservations({
-        ...erasing,
-        streams: { id: idsOf('stream_id') },
-        observations: { id: idsOf('id') },
-      });
-      return due.at(-1);
+      }
+      return aged.at(-1);
     },
   });
 };
