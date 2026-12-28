@@ -2,6 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { caseHasOwnWork } from './playbookCaseAutomation';
+import { decisionsOpened } from './playbookCaseDecisions';
 import type { SelectPlaybookCaseNodes } from './playbookCaseNodes';
 import {
   caseDefinition,
@@ -42,9 +43,9 @@ export const waitUntil = async (args: {
 
 /**
  * At rest when the case is paused, or when nothing of its own is in flight and
- * nothing is left to queue. Both are read in one snapshot: a settle commits
- * before it queues the next wave, so two reads could see a node neither
- * runnable nor queued.
+ * nothing is left to queue or to open a decision for. All are read in one
+ * snapshot: a settle commits before the cascade queues the next wave and opens
+ * its decisions, so two reads could see a node neither runnable nor queued.
  */
 const atRest = async (row: PlaybookCaseRow): Promise<boolean> => {
   if (row.pauseRequestedAt || row.project.pausedAt) return true;
@@ -62,16 +63,20 @@ const atRest = async (row: PlaybookCaseRow): Promise<boolean> => {
       definition,
       transaction,
     });
-    return ![...views.values()].some((view) => {
+    const runnable = [...views.values()].some((view) => {
       return view.runnable;
     });
+    return (
+      !runnable && decisionsOpened({ row, definition, views, transaction })
+    );
   });
 };
 
 /**
  * The case as a write leaves it. With `wait`, once every execution the write
  * queued, and every one those queue in turn, has settled or parked on a task
- * or run, or the case is paused; bounded by the wait limit.
+ * or run and the decisions they lead to are open, or the case is paused;
+ * bounded by the wait limit.
  */
 export const answerPlaybookCase = async (args: {
   row: PlaybookCaseRow;
