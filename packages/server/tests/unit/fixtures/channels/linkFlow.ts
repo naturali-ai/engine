@@ -264,6 +264,7 @@ export const startLinkFlow = async (args: { prefix: string }) => {
   });
   return {
     flow,
+    linkPolicy,
     ...appOf({ flow, linkPolicy }),
     startChat: chatStarter(flow),
     settling,

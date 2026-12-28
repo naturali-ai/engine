@@ -91,7 +91,7 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
     await settledOutcomes({ channelId, events: 2 });
     expect(flow.posts(driver)[1]).toEqual({
       person: '42',
-      text: 'Done. This chat is linked to “Ana Souza”.',
+      text: 'Done. This chat is linked to “Ana Souza”. To unlink it, write UNLINK here.',
     });
     expect(await link.addressOf(identifier)).toMatchObject({
       actor_id: actorId,
@@ -128,7 +128,7 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
     const [question, answer] = flow.posts(driver);
     expect(question.text).toContain('Responda SIM');
     expect(answer.text).toBe(
-      'Pronto. Esta conversa está vinculada a “Ana Souza”.'
+      'Pronto. Esta conversa está vinculada a “Ana Souza”. Para desvincular, escreva DESVINCULAR aqui.'
     );
   });
 
@@ -866,7 +866,7 @@ describe('the language of a link', () => {
     await chat.say('hola');
     await boundTo({ identifier: chat.identifier, actorId: chat.actorId });
     expect(await chat.say(chat.code)).toEqual([
-      'Esta conversa já está vinculada a “Ana”.',
+      'Esta conversa já está vinculada a “Ana”. Para desvincular, escreva DESVINCULAR aqui.',
     ]);
 
     const other = await link.codeFor({
@@ -901,7 +901,7 @@ describe('the language of a link', () => {
       channelId: chat.channelId,
     });
     expect(await chat.say(next)).toEqual([
-      'Este chat ya está vinculado a “Ana”.',
+      'Este chat ya está vinculado a “Ana”. Para desvincularlo, escribe DESVINCULAR aquí.',
     ]);
   });
 });

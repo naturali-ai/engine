@@ -3,6 +3,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { purgeChannelLinks } from './channelLinks';
+import { purgeUnlinkQuestions } from './channelUnlinking';
 import { createScheduler } from './scheduler';
 
 const log = createDebug('naturali-engine:channel-flow');
@@ -34,7 +35,7 @@ const scheduler = createScheduler({
   log,
   defaultIntervalMs: DAY_MS,
   disabledEnvVar: 'CHANNEL_WORKER_DISABLED',
-  sweeps: [purgeSettledChannelRecords, purgeChannelLinks],
+  sweeps: [purgeSettledChannelRecords, purgeChannelLinks, purgeUnlinkQuestions],
 });
 
 export const startChannelRetentionScheduler = scheduler.start;

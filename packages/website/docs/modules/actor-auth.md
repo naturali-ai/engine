@@ -136,7 +136,7 @@ A signed-in person links the chat they write from, so their [playbook](./playboo
 3. The chat answers with the account's name in quotes and part of an email it proved, says what linking does and asks for a yes. Nothing is bound yet. An email written in the name is left out.
 4. Only `yes`, `sim`, `sí` or `si`, as the next message of the same address and within 10 minutes, binds the [address](./addresses.md#the-actor-an-address-speaks-as) to the actor.
 
-The app reads the outcome in [`GET /api/v1/addresses?actor_id=`](/docs/api/addresses/list-addresses). To unlink, [`PATCH /api/v1/addresses/{address_id}`](/docs/api/addresses/update-address) with `actor_id: null`: the chat's conversations are erased, the account keeps its cases, and the next message is a new contact's.
+The app reads the outcome in [`GET /api/v1/addresses?actor_id=`](/docs/api/addresses/list-addresses). The person unlinks [from the chat](#unlinking-from-the-chat), or the app with [`PATCH /api/v1/addresses/{address_id}`](/docs/api/addresses/update-address) and `actor_id: null`: the chat's conversations are erased, the account keeps its cases, and the next message is a new contact's.
 
 An address is the project's, so linking it covers the person's chats on every channel that names them the same. It erases what they held before, as changing `actor_id` does: the conversations and the actor created for the address, with that actor's cases, memories and connections. Cases started before linking are not carried over. The yes binds the address and ends those conversations at once: no later message continues one. Their data is [deleted right after](./addresses.md#when-the-data-is-deleted), whatever happens to the channel or the account meanwhile.
 
@@ -148,7 +148,7 @@ The app states the language the person reads it in as `language`, a tag such as 
 | --- | --- |
 | A code that is wrong, used, expired, replaced by the actor's next one or of another channel | The same answer for all; nothing is bound. After five in an hour, the address's codes are not read for the rest of the hour |
 | A code in a group, server or thread others read | The code stops working, where the channel receives the message: a Discord channel reads a server only with `mention_threads` on. Nothing is bound |
-| A code from an address bound to another actor | Refused, naming nobody. It is moved only once it is unlinked |
+| A code from an address bound to another actor | Refused, naming nobody. It is moved only once it is unlinked, and the chat says how |
 | A code from an address bound to the same actor | The chat says it is already linked |
 | Anything but a yes after the question | Nothing is bound, and a later yes binds nothing |
 | A yes from another address, in a group, written before the question arrived or told twice by the provider | Nothing is bound |
@@ -179,9 +179,30 @@ Each link emails the account's owner, so a link they did not make does not go un
 | `contact`    | string         | The contact, masked, such as `•••7777`                                                       |
 | `linked_at`  | string         | When the chat was linked                                                                     |
 
-It holds no code and no name the contact chose. The text sends the owner to your application to unlink, so list the account's [addresses](./addresses.md) there and let the person release one.
+It holds no code and no name the contact chose. The text sends an owner who did not make the link to your application to undo it, so list the account's [addresses](./addresses.md) there and let the person release one. It tells one who did the [word that unlinks from the chat](#unlinking-from-the-chat).
 
 The notice is queued with the link and sent after it: the link neither waits for it nor is undone by it. A `2xx` ends it; anything else is retried with the same body for about three hours, so a receiver that mails and then fails to answer may get it again. It is not sent to an account that proved no email, which links as usual, nor where no delivery URL is set.
+
+### Unlinking from the chat
+
+The person of a linked chat releases it without the account or an operator. The chat tells the word when it says it is linked.
+
+1. The person sends `UNLINK`, or `DESVINCULAR` in Portuguese and Spanish, alone in a direct message. Either is taken in any language, in any case.
+2. The chat names the account, says that what was said in the contact's chats is deleted and that everything saved in the account stays in it, and asks for a yes.
+3. Only a yes, as the next message of the same address on the same channel and within 10 minutes, releases the [address](./addresses.md#the-actor-an-address-speaks-as), on every channel at once.
+
+It releases an address as `actor_id: null` does, whoever bound it: a code or [`PATCH /api/v1/addresses/{address_id}`](/docs/api/addresses/update-address). Cases, memories and connections stay in the account, those that came from the chat included. The next message is a new contact's, and the address can be linked again. No agent reads the word, the question or its answer.
+
+The chat asks and answers in the `language` the app stated for the link. A link's request is kept for two days: after them, and for an address bound another way, it is the language of the channel's [action](./channels.md#actions).
+
+| What is sent | What happens |
+| --- | --- |
+| A message that has the word among others | The agent reads it |
+| The word in a group, server or thread others read, or in a chat bound to no actor | The agent reads it |
+| Anything but a yes after the question | Nothing is unlinked, and a later yes unlinks nothing |
+| A link code after the question | The question is over, and the code is read |
+| A yes from another address or channel, in a group, or written before the question arrived | Nothing is unlinked |
+| A yes after the address was released or bound to another actor | Nothing changes |
 
 ### Static codes
 

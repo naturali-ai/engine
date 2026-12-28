@@ -24,6 +24,7 @@ export { ChannelDelivery } from './ChannelDelivery';
 export { ChannelInbound } from './ChannelInbound';
 export { ChannelLinkGuess } from './ChannelLinkGuess';
 export { ChannelRoute } from './ChannelRoute';
+export { ChannelUnlinkQuestion } from './ChannelUnlinkQuestion';
 export { Chat } from './Chat';
 export { Collection } from './Collection';
 export { CollectionItem } from './CollectionItem';
