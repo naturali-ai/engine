@@ -86,8 +86,16 @@ const watchesOf = async (args: {
   const watches = new Map<string, Watch>();
   for (const { at, subject, name, observers } of watchedReadings(args)) {
     assertSubject({ subject, at });
-    // Only as the first is the holder one who observes: `vouchedBy`.
-    for (const [observerIdentity] of await identitiesOf(observers)) {
+    // Only as the first is the holder one who observes: `vouchedBy`. A key
+    // that is deleted has no owner, and is itself.
+    const identities = await identitiesOf(observers);
+    const keyIds = observers.flatMap(({ type, id }) => {
+      return type === 'api_key' ? [id] : [];
+    });
+    const first = identities.map(([identity]) => {
+      return identity;
+    });
+    for (const observerIdentity of [...first, ...keyIds]) {
       assertIdentity(observerIdentity);
       const key = JSON.stringify([subject, name, observerIdentity]);
       watches.set(key, { subject, name, observerIdentity });
