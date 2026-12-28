@@ -750,13 +750,33 @@ describe('Reading supervisions', () => {
     });
 
     test.each([
-      ['', '{"evaluated_at":"2026-01-01T00:00:00.000Z"}'],
-      ['inputs', '['.repeat(5000) + ']'.repeat(5000)],
-      ['inputs,0,candidates,0', 'null'],
-      ['inputs,0,candidates,0,observation_id', '5'],
-      ['inputs,0,candidates,0,withdrawn_by', '"obs_x"'],
-      ['inputs,0,candidates,0,withdrawn_by', '{"observation_id":["a"]}'],
-    ])('says which record is none: %s %.30s', async (at, value) => {
+      {
+        name: 'a whole record of one field',
+        at: '',
+        value: '{"evaluated_at":"2026-01-01T00:00:00.000Z"}',
+      },
+      {
+        name: 'inputs nested 5000 deep',
+        at: 'inputs',
+        value: '['.repeat(5000) + ']'.repeat(5000),
+      },
+      { name: 'a null candidate', at: 'inputs,0,candidates,0', value: 'null' },
+      {
+        name: 'a numeric observation_id',
+        at: 'inputs,0,candidates,0,observation_id',
+        value: '5',
+      },
+      {
+        name: 'withdrawn_by a bare id',
+        at: 'inputs,0,candidates,0,withdrawn_by',
+        value: '"obs_x"',
+      },
+      {
+        name: 'withdrawn_by an array id',
+        at: 'inputs,0,candidates,0,withdrawn_by',
+        value: '{"observation_id":["a"]}',
+      },
+    ])('says which record is none: $name', async ({ at, value }) => {
       const id = await lived();
       const whole = `jsonb_set(record::jsonb, '{${at}}', '${value}')`;
       await behindTheApplication(
