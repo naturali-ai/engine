@@ -182,7 +182,9 @@ describe('the API decides as the core explored', () => {
   const repeat = async (steps: Step[], kind: object, config: JsonObject) => {
     const { subject } = config;
     const body = { project_id: projectId, kind, config };
-    const { id } = await post('/supervisions', body, people.p);
+    const opened = Date.now() + ahead * 1000;
+    const { id, created_at } = await post('/supervisions', body, people.p);
+    expect(Date.parse(created_at)).toBeGreaterThan(opened - SECOND);
     const act = hostOf(id, String(subject));
     for (const [index, step] of steps.entries()) {
       const { reason, state, pending, takes } = step;

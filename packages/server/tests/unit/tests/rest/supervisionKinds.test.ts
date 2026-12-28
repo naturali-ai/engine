@@ -1,4 +1,4 @@
-import { digest, type JsonObject } from '@naturali/control';
+import { canonicalJson, digest, type JsonObject } from '@naturali/control';
 import { db } from 'src/db';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
@@ -94,6 +94,23 @@ describe('Supervision kinds', () => {
       expect(body.content).toEqual(content);
     }
   );
+
+  test('the longest kind the format takes is published', async () => {
+    const reasons = { ...(RESTOCK.reasons as JsonObject) };
+    const content = { ...RESTOCK, key: 'restock-longest', reasons };
+    const room = () => {
+      return 256 * 1024 - Buffer.byteLength(canonicalJson(content));
+    };
+    for (let index = 0; room() > 1; index += 1) {
+      const name = `pad_${index}`;
+      reasons[name] = '';
+      reasons[name] = 'x'.repeat(Math.min(1024, room()));
+    }
+    await created(
+      post('/supervision-kinds', { project_id: projectId, content })
+    );
+    expect(room()).toBe(0);
+  });
 
   test('concurrent publications of one content publish it once', async () => {
     const content = { ...RESTOCK, key: 'restock-raced' };

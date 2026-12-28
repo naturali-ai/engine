@@ -403,8 +403,13 @@ describe('what an input reads', () => {
     });
     const input = { outcome: 'cancelled', note: 'the supplier closed' };
     const event = { id: unique('event'), type: 'settle', input };
-    await post(`/supervisions/${id}/events`, { event, expected_generation });
-    const last = await level(bound.key, 9);
+    const { record } = await post(`/supervisions/${id}/events`, {
+      event,
+      expected_generation,
+    });
+    const last = await level(bound.key, 9, {
+      observed_at: record.record.evaluated_at,
+    });
     await crowd(before, new Date().toISOString());
     expect(await decisionOf(id)).toEqual({
       reason: 'level_ok',

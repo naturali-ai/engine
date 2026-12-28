@@ -314,7 +314,9 @@ describe('Observations', () => {
           lock: true,
           transaction,
         });
+        const sent = performance.now();
         const res = await post({ subject });
+        expect(performance.now() - sent).toBeLessThan(5000);
         expect(res.status).toBe(409);
         expect(res.body.error).toMatchObject({
           code: 'OBSERVATION_BUSY',
@@ -814,7 +816,7 @@ describe('Observations', () => {
     test('takes back one reading after another, the last that stands first', async () => {
       const subject = newSubject();
       const first = await record({ subject, observed_at: ago(30) });
-      const second = await record({ subject, observed_at: ago(20) });
+      const second = await record({ subject, observed_at: first.observed_at });
       await record({ subject, withdraws: second.id });
       await record({ subject, withdraws: first.id });
       expect(await refusal({ subject, withdraws: first.id })).toEqual({

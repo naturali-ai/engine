@@ -350,11 +350,14 @@ describe('a stream', () => {
   test('does not move without an observation', async () => {
     const stream = await openStream();
     await observe(stream, 1);
-    await stream.reload();
+    await observe(stream, 2);
 
-    await expect(stream.update({ lastSeq: 2 })).rejects.toThrow(
-      'only by its next observation'
-    );
+    for (const lastSeq of [1, 3]) {
+      await stream.reload();
+      await expect(stream.update({ lastSeq })).rejects.toThrow(
+        'only by its next observation'
+      );
+    }
   });
 
   test('says since when it moved, until a sweep settles it', async () => {

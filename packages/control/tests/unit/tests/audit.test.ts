@@ -817,7 +817,7 @@ describe('audit', () => {
     [
       'a state the kind has not',
       ({ record, content }) => {
-        record.decision.state_to = 'nowhere';
+        record.decision.state_to = 'constructor';
         delete content.memory;
       },
     ],

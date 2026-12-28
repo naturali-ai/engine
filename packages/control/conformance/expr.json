@@ -570,6 +570,21 @@
       "error": "type_mismatch"
     },
     {
+      "name": "set_difference by a key every object inherits",
+      "expression": {
+        "set_difference": [
+          {
+            "var": "items"
+          },
+          {
+            "var": "items"
+          },
+          ["constructor"]
+        ]
+      },
+      "error": "missing_key"
+    },
+    {
       "name": "set_difference needs the key",
       "expression": {
         "set_difference": [

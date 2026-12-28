@@ -210,7 +210,11 @@ describe('supervisions of two projects', () => {
     }
     const { body } = await authenticatedTestClient(adminToken)
       .get(`/api/v1${path}`)
-      .query({ project_id: mine.projectId, limit: 100 });
+      .query({
+        project_id: mine.projectId,
+        limit: 100,
+        ...(path === '/observations' && { subject }),
+      });
     const projects = body.data.map((each: { project_id: string }) => {
       return each.project_id;
     });
