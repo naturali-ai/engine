@@ -42,7 +42,7 @@ const turnOf = async (item: QueueItem): Promise<HeldTurn | null> => {
   if (held) return held;
   const turn = await restoreQueuedTurn({
     generationId,
-    ...openQueuedTurn(item.payload),
+    ...(await openQueuedTurn(item.payload)),
   });
   return turn && { turn };
 };

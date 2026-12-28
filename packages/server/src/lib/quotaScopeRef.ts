@@ -1,5 +1,6 @@
 import { db } from '../db';
 import { DomainError } from '../errors';
+import { findActor } from './actorResolution';
 import type { QuotaScope } from './quotaShape';
 import { agentReferences, aiProviderReferences } from './resourceReferences';
 
@@ -32,7 +33,7 @@ const SCOPE_REF_TARGETS: Record<
   actor: {
     label: 'an actor',
     find: (where) => {
-      return db.Actor.findOne({ where, attributes: ['id'] });
+      return findActor({ where, attributes: ['id'] });
     },
   },
   actor_group: {

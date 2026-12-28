@@ -62,7 +62,12 @@ export {
   saveProgress,
   startEffect,
 } from './settle';
-export { type QueueReport, queueStats, queueStatsBy } from './stats';
+export {
+  holdsClaimFrom,
+  type QueueReport,
+  queueStats,
+  queueStatsBy,
+} from './stats';
 export type { EnqueuedItem, Queue, QueueClaim, QueueItem } from './types';
 export { doublingRetryDelayMs } from './types';
 export {

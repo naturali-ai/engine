@@ -1,4 +1,6 @@
 import { db } from '../db';
+import { readWorkAuthority } from './actorAuthority';
+import { currentActorId } from './actorResolution';
 import { type Answer, settleWithAnswer } from './channelAnswers';
 import {
   ensureAddress,
@@ -25,7 +27,7 @@ import { addConversationNotice } from './conversationMessages';
 import { openToolContext, openValue } from './queuedSecrets';
 import { addResolvedSessionUserMessage } from './sessionMessageHelpers';
 import { generateSessionResponse } from './sessions';
-import { parseWorkAuthority, type WorkAuthority } from './workAuthority';
+import { type WorkAuthority } from './workAuthority';
 
 /** What a run leaves: its generation settled, or waiting on a client. */
 export type TurnRun = 'settled' | 'paused';
@@ -270,7 +272,7 @@ export const runDialogueTurn = async (args: {
 };
 
 /** The turn that continues an earlier one, under the authority that one stored. */
-export const runContinuation = (args: {
+export const runContinuation = async (args: {
   row: InboundRow;
   turn: ContinuedTurn;
   conversation: ConversationRow;
@@ -282,9 +284,9 @@ export const runContinuation = (args: {
     row,
     conversation: args.conversation,
     ids: [row.id as number],
-    authorId: turn.actorId ?? undefined,
-    authority: parseWorkAuthority(openValue(sealed.authority)),
-    toolContext: openToolContext(sealed) ?? null,
+    authorId: turn.actorId ? await currentActorId(turn.actorId) : undefined,
+    authority: await readWorkAuthority(openValue(sealed.authority)),
+    toolContext: (await openToolContext(sealed)) ?? null,
     connectionNotice: false,
     initiatorGenerationId: turn.initiatorGenerationId,
     started: turn.holdsCredential ? { ...turn, sealed: null } : turn,

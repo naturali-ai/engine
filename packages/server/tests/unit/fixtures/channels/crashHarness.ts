@@ -24,10 +24,13 @@ export const holdInsert = async (args: { table: string; when: string }) => {
   );
 };
 
-/** Holds the transaction of a delete, once its rows are taken. */
-export const holdDelete = async (args: { table: string }) => {
+/** Holds the transaction of a write, once its rows are taken. */
+export const holdAfter = async (args: {
+  table: string;
+  on: 'INSERT' | 'UPDATE' | 'DELETE';
+}) => {
   await query(
-    `CREATE TRIGGER crash_hold AFTER DELETE ON "${args.table}"
+    `CREATE TRIGGER crash_hold AFTER ${args.on} ON "${args.table}"
        FOR EACH ROW EXECUTE FUNCTION crash_hold()`
   );
 };
@@ -63,6 +66,10 @@ export const heldWrites = async (): Promise<number> => {
 
 export const closeGate = () => {
   return query('UPDATE crash_gate SET closed = true');
+};
+
+export const openGate = () => {
+  return query('UPDATE crash_gate SET closed = false');
 };
 
 export const removeHolds = async (tables: string[]): Promise<void> => {

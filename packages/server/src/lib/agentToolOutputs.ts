@@ -1,5 +1,6 @@
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
+import { readWorkAuthority, servesCurrentActor } from './actorAuthority';
 import { pendingGenerations } from './agentGenerationHelpers';
 import { recoverPendingFromDb } from './agentGenerationRecovery';
 import {
@@ -31,11 +32,7 @@ import {
 } from './modelMessages';
 import { assertProjectAcceptsWork } from './projectPause';
 import { assertToolOutputFilesReadable } from './toolResultFiles';
-import {
-  parseWorkAuthority,
-  sameWorkAuthority,
-  type WorkAuthority,
-} from './workAuthority';
+import { sameWorkAuthority, type WorkAuthority } from './workAuthority';
 
 /**
  * The ids a caller may answer are the ones this pause opened.
@@ -128,13 +125,14 @@ const storedGenerationAuthority = async (
     where: { publicId: generationId },
     attributes: ['authority'],
   });
-  return parseWorkAuthority(gen?.authority);
+  return readWorkAuthority(gen?.authority);
 };
 
 /**
  * The paused turn, with its tools bound to `authority`. The in-memory tools
  * are bound to the authority the turn started under, so a segment running
- * under another resumes through the rebuild.
+ * under another resumes through the rebuild, as does one serving an actor
+ * joined into another since.
  */
 const loadPendingFor = async (args: {
   projectIds?: number[];
@@ -144,7 +142,9 @@ const loadPendingFor = async (args: {
 }): Promise<PendingGeneration> => {
   const memory = pendingGenerations.get(args.generationId);
   const pending =
-    memory && sameWorkAuthority({ a: memory.toolsAuthority, b: args.authority })
+    memory &&
+    sameWorkAuthority({ a: memory.toolsAuthority, b: args.authority }) &&
+    (await servesCurrentActor(memory.toolContext))
       ? memory
       : await recoverPendingFromDb({
           generationId: args.generationId,

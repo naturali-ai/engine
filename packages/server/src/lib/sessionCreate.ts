@@ -1,6 +1,7 @@
 import { db } from '../db';
 import { DomainError } from '../errors';
 import { assertActorGroupMember } from './actorGroupContext';
+import { findActor } from './actorResolution';
 import type { Transaction } from './dbTransaction';
 import { sessions } from './sessionAccessor';
 import {
@@ -16,7 +17,7 @@ import type { SystemTags } from './tags';
 import { acceptStoredToolContext } from './toolContextCarrier';
 
 const resolveActorId = async (args: { actorId: string; projectId: number }) => {
-  const existingActor = await db.Actor.findOne({
+  const existingActor = await findActor({
     where: { publicId: args.actorId, projectId: args.projectId },
   });
   if (!existingActor) {

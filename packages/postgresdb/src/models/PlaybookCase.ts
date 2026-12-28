@@ -115,6 +115,15 @@ export class PlaybookCase extends Model {
   declare actor: Actor | null;
 
   /**
+   * Since when the case is its actor's, for one another actor's union gave it
+   * (`lib/actorUnion.ts` in the server); null for a case that is its creator's.
+   * Reuse picks the actor's earliest case, so one it was given comes after
+   * those it had.
+   */
+  @Column({ type: DataType.DATE(6), allowNull: true })
+  declare actorSince: Date | null;
+
+  /**
    * The subject of a case created with `reuse_existing`, else null: the unique
    * index over it keeps one reusable case per playbook, actor and subject.
    */

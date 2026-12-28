@@ -4,6 +4,7 @@ import { db } from 'src/db';
 import type { AuthUser } from '../Context';
 import { DomainError, notFound } from '../errors';
 import { workCaller } from '../middleware/auth';
+import { readWorkAuthority } from './actorAuthority';
 import { currentCausationChain } from './eventCausation';
 import type { GenerationInputMessage } from './generationInputMessages';
 import { describeViolations, schemaViolations } from './jsonSchemaValidator';
@@ -30,7 +31,6 @@ import { readWorkflowTargetConfig } from './triggerWorkflowTarget';
 import { isUniqueViolation } from './uniqueViolation';
 import {
   captureAuthority,
-  parseWorkAuthority,
   requireWorkAuthority,
   type WorkAuthority,
   workAuthorityMissing,
@@ -233,7 +233,7 @@ const resolveDispatchCredentials = async (args: {
 }> => {
   const { authority, actedAs } = await resolveFiringIdentity({
     trigger: args.trigger,
-    authority: parseWorkAuthority(args.stored),
+    authority: await readWorkAuthority(args.stored),
   });
 
   const effectiveToolContext = await resolveStoredToolContext({

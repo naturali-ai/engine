@@ -3,6 +3,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { notFound } from '../errors';
+import { findActor } from './actorResolution';
 import type { ActsFor } from './actsFor';
 import type { Transaction } from './dbTransaction';
 import { emptyPage, type Page, paginatedList } from './pagination';
@@ -93,7 +94,7 @@ const actorTraceWhere = async (args: {
   actorId: string;
   projectIds?: number[];
 }): Promise<object | null> => {
-  const actor = await db.Actor.findOne({
+  const actor = await findActor({
     where: scopedWhere({ id: args.actorId, projectIds: args.projectIds }),
     attributes: ['id'],
   });

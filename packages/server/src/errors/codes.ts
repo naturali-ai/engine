@@ -16,6 +16,11 @@ export const ERROR_CODES = {
     httpStatus: 400,
     description: 'A referenced actor does not exist.',
   },
+  ACTOR_JOINED: {
+    httpStatus: 409,
+    description:
+      'The actor was joined into another of the same person, whose data its id reaches, so it is not deleted through its own id. `meta.actor_id` is the actor that stays.',
+  },
   ACTOR_ISSUER_NOT_CONFIGURED: {
     httpStatus: 503,
     description:

@@ -47,6 +47,8 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     'Check with the service the tool calls whether the request under `error.meta.idempotency_key` took effect; add a `condition: "unknown"` edge from the node in `error.meta.node_id` to route this case in the graph.',
   ORCHESTRATION_DECISION_EXPIRED:
     'Add a `condition: "expired"` edge from the node named in `error.meta.node_id` to handle the expiry, or answer the next decision before it expires (a guardrail or node `expires_in` sets the window).',
+  ACTOR_JOINED:
+    'To delete the person, call {{DELETE /actors/{actor_id}}} with the id in `error.meta.actor_id`; the ids that lead to it go with it. In a formation, set `deletion_policy: retain` on the actor to let go of it.',
   ACTOR_TOKEN_INVALID:
     'Create a new actor token with {{POST /actor-tokens}} once the person signs in again; a refresh token works once.',
   OAUTH_CONNECTION_REQUIRED:

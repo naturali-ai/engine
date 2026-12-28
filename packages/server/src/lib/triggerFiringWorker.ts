@@ -94,7 +94,7 @@ const start = async (args: {
   const { runFiring } = await import('./triggerDispatch');
   await runFiring({
     firing,
-    toolContext: openToolContext(item.payload),
+    toolContext: await openToolContext(item.payload),
     markStarted: () => {
       return startEffect({
         queue: triggerFirings,

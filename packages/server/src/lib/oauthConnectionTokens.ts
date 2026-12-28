@@ -3,6 +3,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import { findActor } from './actorResolution';
 import { lockForTransaction } from './advisoryLocks';
 import type { AgentAuthority } from './agentAuthority';
 import { type OauthClientRow, resolveOauthClient } from './oauthClients';
@@ -145,7 +146,7 @@ const loadConnection = async (args: {
       },
     });
   }
-  const actor = await db.Actor.findOne({
+  const actor = await findActor({
     where: { publicId: args.actorId, projectId: args.projectId },
     attributes: ['id'],
   });

@@ -1,5 +1,6 @@
 import { db } from '../db';
 import { notFound } from '../errors';
+import { findActor } from './actorResolution';
 import { destroyConversation } from './conversationTurnDocuments';
 import { assertEnumField } from './enumField';
 import { emitResourceEvent } from './eventBus';
@@ -66,7 +67,7 @@ const resolveSessionListFilters = async (args: {
   }
 
   if (args.actorId !== undefined) {
-    const actor = await db.Actor.findOne({
+    const actor = await findActor({
       where: { publicId: args.actorId },
     });
     if (!actor) return false;

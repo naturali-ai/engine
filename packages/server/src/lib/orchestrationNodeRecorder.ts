@@ -1,4 +1,5 @@
 import { db } from '../db';
+import { currentToolContext } from './actorAuthority';
 import { applyInputMapping } from './jsonLogicMapping';
 import type { NodeOutcome, ReservedRow } from './orchestrationIdempotency';
 import {
@@ -255,7 +256,10 @@ const runNodeAndRecord = async (
     triggerId: ctx.runRecord.triggerId ?? undefined,
     // Read off the run row like `triggerId` above, so every drive of the run
     // carries the same context without having to thread it.
-    toolContext: ctx.runRecord.toolContext ?? undefined,
+    // Per node: the run outlives a union of its actor into another.
+    toolContext: ctx.runRecord.toolContext
+      ? await currentToolContext(ctx.runRecord.toolContext)
+      : undefined,
     traceId: ctx.traceId,
     authority: ctx.authority,
     pollAttempt: ctx.pollAttempt,

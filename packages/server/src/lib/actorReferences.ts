@@ -16,6 +16,7 @@ type ActorReference =
 
 /** Keyed `Model.column`. */
 export const ACTOR_REFERENCES = {
+  'Actor.mergedIntoId': { fate: 'cascades' },
   'PlaybookCase.actorId': { fate: 'deleted', reported: 'playbook_cases' },
   'Session.actorId': { fate: 'deleted', reported: 'sessions' },
   'Conversation.actorId': { fate: 'deleted', reported: 'conversations' },

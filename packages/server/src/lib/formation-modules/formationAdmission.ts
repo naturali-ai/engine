@@ -24,7 +24,11 @@ export const admitWrite = async (args: {
   if (action === undefined || !isAdmissionDeclared(action)) return;
   const projectPublicId = await findProjectPublicId({ id: args.projectId });
   // A path is asked on its alias; the admission chain names the collection.
-  const { path: _path, ...target } = await formationTarget({
+  const {
+    namedId: _namedId,
+    path: _path,
+    ...target
+  } = await formationTarget({
     authorization,
     resourceId: args.resourceId,
     properties: args.properties,

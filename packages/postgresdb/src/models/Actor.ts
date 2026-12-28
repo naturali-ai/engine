@@ -53,6 +53,10 @@ import { Project } from './Project';
       unique: true,
       fields: ['project_id', 'external_id'],
     },
+    {
+      name: 'actors_merged_into_id_idx',
+      fields: ['merged_into_id'],
+    },
   ],
 })
 export class Actor extends Model {
@@ -120,6 +124,26 @@ export class Actor extends Model {
    */
   @Column({ type: DataType.JSONB, allowNull: false, defaultValue: {} })
   declare systemTags: Record<string, string>;
+
+  /**
+   * The actor this one was joined into: the row is then an empty signpost, and
+   * its public id names that actor wherever it is read
+   * (`lib/actorResolution.ts` in the server). A signpost leads straight to an
+   * actor, never to another signpost, and goes with it: CASCADE.
+   */
+  @ForeignKey(() => {
+    return Actor;
+  })
+  @Column({ type: DataType.INTEGER, allowNull: true })
+  declare mergedIntoId: number | null;
+
+  @BelongsTo(
+    () => {
+      return Actor;
+    },
+    { foreignKey: 'mergedIntoId', as: 'mergedInto', onDelete: 'CASCADE' }
+  )
+  declare mergedInto: Actor | null;
 
   @HasMany(() => {
     return ActorIdentity;

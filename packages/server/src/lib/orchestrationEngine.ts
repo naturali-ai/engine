@@ -3,6 +3,7 @@ import createDebug from 'debug';
 import type { AuthUser } from '../Context';
 import { db } from '../db';
 import { notFound } from '../errors';
+import { readWorkAuthority } from './actorAuthority';
 import { openApprovalDecision } from './decisionApprovals';
 import { registerDecisionSettledHandler } from './decisionHeldWork';
 import { type DecisionRow } from './decisionRecord';
@@ -81,12 +82,7 @@ import { kickWorker } from './orchestrationWorker';
 import { assertProjectAcceptsWork } from './projectPause';
 import { writeRunAtRest } from './tasksQueue';
 import { acceptStoredToolContext } from './toolContextCarrier';
-import {
-  forWork,
-  parseWorkAuthority,
-  storedAuthority,
-  type WorkAuthority,
-} from './workAuthority';
+import { forWork, storedAuthority, type WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:orchestrations');
 
@@ -843,10 +839,10 @@ export const startOrchestrationRun = async (
  * The authority a background-driven run acts under: the one stored on the run,
  * driving it. Null for a run that stores none, whose calls are refused.
  */
-const runAuthority = (args: {
+const runAuthority = async (args: {
   run: InstanceType<typeof db.OrchestrationRun>;
-}): WorkAuthority | null => {
-  const authority = parseWorkAuthority(args.run.authority);
+}): Promise<WorkAuthority | null> => {
+  const authority = await readWorkAuthority(args.run.authority);
   return authority
     ? forWork({ authority, work: args.run.publicId as string })
     : null;
@@ -974,7 +970,7 @@ export const driveQueuedRun = async (args: {
     artifacts,
     projectIds: [run.projectId as number],
     traceId: run.traceId ?? null,
-    authority: runAuthority({ run }),
+    authority: await runAuthority({ run }),
     inlineWaits: false,
   });
 };
@@ -1036,7 +1032,7 @@ export const wakeRun = async (args: {
     artifacts,
     projectIds: [run.projectId as number],
     traceId: run.traceId ?? null,
-    authority: runAuthority({ run }),
+    authority: await runAuthority({ run }),
     inlineWaits: false,
     entry,
   });
@@ -1149,7 +1145,7 @@ const applyResumeNodeOutcome = async (args: {
       projectId: run.projectId as number,
       orchestrationRunId: run.publicId as string,
       approvedArguments: args.approvedArguments ?? {},
-      authority: runAuthority({ run }),
+      authority: await runAuthority({ run }),
     });
     const toolArtifact =
       execResult.kind === 'artifact' ? execResult.artifact : {};
@@ -1421,7 +1417,7 @@ export const resumeOrchestrationRunExecution = async (args: {
     // A resumed run acts as the principal that started it, not as whoever
     // submitted the input or resolved the approval — the graph's remaining
     // nodes are the original run's work.
-    authority: runAuthority({ run }),
+    authority: await runAuthority({ run }),
     inlineWaits: true,
     entry: {
       ...emptyLoopEntry(),
@@ -1513,7 +1509,7 @@ export const redriveRun = async (args: {
     artifacts,
     projectIds: [run.projectId as number],
     traceId: run.traceId ?? null,
-    authority: runAuthority({ run }),
+    authority: await runAuthority({ run }),
     inlineWaits: false,
     entry,
   });

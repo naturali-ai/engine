@@ -4,6 +4,8 @@ import { API_KEY_RAW_PREFIX } from '@naturali/engine-postgresdb';
 import bcrypt from 'bcryptjs';
 
 import type { AuthUser, Context } from '../Context';
+import { onCurrentActors } from '../lib/actorAuthority';
+import { currentActorId } from '../lib/actorResolution';
 import { AUTH_USER_ATTRIBUTES, verifyApiKey } from '../lib/apiKeyVerifier';
 import { carriedPolicyIds } from '../lib/attachedPolicies';
 import { readBcryptRounds } from '../lib/bcryptRounds';
@@ -83,8 +85,13 @@ const withAuthority = async (args: {
   callerContext: CallerContext;
 }): Promise<AuthUser | undefined> => {
   if (!args.resolved) return undefined;
-  const terms = await resolveTerms({
+  // Before any check: an id that leads to another actor is checked as that one.
+  const current = await onCurrentActors({
     terms: args.resolved.authUser.terms,
+    actor: args.resolved.authUser.actor ?? null,
+  });
+  const terms = await resolveTerms({
+    terms: current.terms,
     replayed: args.replayed,
     db: args.db,
     preloaded: args.resolved.preloaded,
@@ -93,6 +100,8 @@ const withAuthority = async (args: {
   const { db, callerContext } = args;
   return {
     ...args.resolved.authUser,
+    terms: current.terms,
+    ...(current.actor ? { actor: current.actor } : {}),
     ...buildAuthority({ terms, db, callerContext }),
   };
 };
@@ -418,7 +427,7 @@ const authenticate = async (ctx: Context, next: Next) => {
     ctx.authUser = {
       ...authUser,
       work: { trigger: work.authority.trigger, work: work.authority.work },
-      actor: work.actor,
+      actor: work.actor && (await currentActorId(work.actor)),
       fromGeneration: work.generation,
       toolCall: work.call ?? null,
     };

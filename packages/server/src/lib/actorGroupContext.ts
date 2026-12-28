@@ -10,6 +10,7 @@ import {
   type ActorGroupContext,
   actorGroupOf,
 } from './actorGroupCaps';
+import { currentActorId } from './actorResolution';
 import { narrowAuthority } from './authorityNarrowing';
 import { type WorkAuthority } from './workAuthority';
 
@@ -32,7 +33,7 @@ export const findActorGroupMembership = async (
   context: ActorGroupContext
 ): Promise<Membership | null> => {
   const member = await db.ActorGroupMember.findOne({
-    where: { actorPublicId: context.actor },
+    where: { actorPublicId: await currentActorId(context.actor) },
     attributes: ['role'],
     include: [
       {

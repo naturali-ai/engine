@@ -8,6 +8,7 @@ import { paginatedList } from 'src/lib/pagination';
 import { makeResourceAccessor } from 'src/lib/resourceAccessor';
 
 import { DomainError } from '../errors';
+import { findActor } from './actorResolution';
 import { loggableError } from './loggableError';
 import type { ResourceIncludes } from './modelIncludes';
 import {
@@ -143,7 +144,7 @@ const loadActorRowId = async (args: {
   actorId: string;
   projectId: number;
 }): Promise<number> => {
-  const actor = await db.Actor.findOne({
+  const actor = await findActor({
     where: { publicId: args.actorId, projectId: args.projectId },
   });
   if (!actor) {
@@ -303,7 +304,7 @@ export const listOauthConnections = async (args: {
 }) => {
   const actorId = await resolveFilterId({
     find: (where) => {
-      return db.Actor.findOne({ where, attributes: ['id'] });
+      return findActor({ where, attributes: ['id'] });
     },
     publicId: args.actorId,
     projectIds: args.projectIds,

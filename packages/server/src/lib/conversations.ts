@@ -1,6 +1,7 @@
 import { hasPolicyConstraints } from '@ttoss/iam-postgresdb';
 
 import { db } from '../db';
+import { findActor } from './actorResolution';
 import { mapMessage } from './conversationMessages';
 import {
   embedConversationBacklog,
@@ -91,7 +92,7 @@ export const listConversations = async (args: {
   applyTagFilter({ where, tags: args.tags });
 
   if (args.actorId !== undefined) {
-    const actor = await db.Actor.findOne({ where: { publicId: args.actorId } });
+    const actor = await findActor({ where: { publicId: args.actorId } });
     if (!actor) {
       return emptyPage(args);
     }

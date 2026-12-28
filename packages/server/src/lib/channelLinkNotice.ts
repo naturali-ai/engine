@@ -2,6 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import { findActor } from './actorResolution';
 import { postToDeliveryUrl } from './actorSignInCodeDelivery';
 import { readActorSignInCodeDelivery } from './actorSignInCodeSettings';
 import { provedEmailOf } from './channelLinkAccount';
@@ -73,13 +74,15 @@ export const handleLinkNotice = async (args: {
 }): Promise<void> => {
   const { channel, contact, language, ...notice } = payloadOf(args.item);
   const delivery = readActorSignInCodeDelivery();
-  const actor = await db.Actor.findByPk(notice.actor_id, {
+  const actor = await findActor({
+    where: { id: notice.actor_id },
     attributes: ['id'],
     include: [
       { model: db.Project, as: 'project', attributes: ['publicId', 'name'] },
     ],
   });
-  const email = await provedEmailOf({ actorDbId: notice.actor_id });
+  const email =
+    actor && (await provedEmailOf({ actorDbId: actor.id as number }));
   if (!delivery || !actor || !email) {
     log(
       'handleLinkNotice: item=%s not sent url=%s actor=%s email=%s',

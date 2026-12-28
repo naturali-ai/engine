@@ -2,6 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { resolveOwnerActorDbId } from './actorOwnership';
+import { currentActorId } from './actorResolution';
 import { advancePlaybookCase } from './playbookCascade';
 import type { CanAnswerDecision } from './playbookCaseDecisions';
 import { type PlaybookCaseView, standingCaseNodes } from './playbookCaseNodes';
@@ -104,8 +105,12 @@ export const createPlaybookCase = async (args: {
     projectIds: args.projectIds,
     id: args.playbookId,
   });
+  const actorId =
+    typeof args.actorId === 'string'
+      ? await currentActorId(args.actorId)
+      : args.actorId;
   const actorDbId = await resolveOwnerActorDbId({
-    actorId: args.actorId,
+    actorId,
     projectId: playbook.projectId,
     projectLabel: "the playbook's project",
   });
@@ -115,7 +120,7 @@ export const createPlaybookCase = async (args: {
   const subject = resolveCaseSubject({
     declared: definition.subject,
     subject: args.subject,
-    actorId: args.actorId,
+    actorId,
   });
   // A declared subject is the actor's key: every create reuses.
   const reusable =

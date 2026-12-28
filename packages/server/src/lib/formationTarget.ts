@@ -114,7 +114,11 @@ export const formationTarget = async (args: {
       ...(id ? { id } : {}),
     };
   }
-  if (resourceId) return storedTarget({ type, path, resourceId });
+  if (resourceId) {
+    const current = (await authorization.currentId?.(resourceId)) ?? resourceId;
+    const target = await storedTarget({ type, path, resourceId: current });
+    return current === resourceId ? target : { ...target, namedId: resourceId };
+  }
   return createTarget({ type, path, properties });
 };
 

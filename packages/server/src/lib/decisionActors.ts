@@ -2,6 +2,7 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
+import { findActor } from './actorResolution';
 
 const log = createDebug('naturali-engine:decisions');
 
@@ -54,7 +55,7 @@ export type ActorDecisionsWhere = { [Op.or]: Record<string, unknown>[] };
 export const actorDecisionsWhere = async (args: {
   actorId: string;
 }): Promise<ActorDecisionsWhere> => {
-  const actor = await db.Actor.findOne({
+  const actor = await findActor({
     where: { publicId: args.actorId },
     attributes: ['id'],
   });

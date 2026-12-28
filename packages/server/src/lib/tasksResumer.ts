@@ -1,10 +1,7 @@
+import { readWorkAuthority } from './actorAuthority';
 import { resumedAuthority } from './authorityNarrowing';
 import { isPlainObject } from './plainObject';
-import {
-  parseWorkAuthority,
-  storedAuthority,
-  type WorkAuthority,
-} from './workAuthority';
+import { storedAuthority, type WorkAuthority } from './workAuthority';
 
 /**
  * Who resumed a dispatch, as its queue item states it. `unreadable` is someone
@@ -49,13 +46,13 @@ export const storedResumer = async (args: {
  * The authority a dispatch runs under: the task's own, held to whoever resumed
  * it. None when that resumer does not read.
  */
-export const dispatchAuthority = (args: {
+export const dispatchAuthority = async (args: {
   stored: object | null;
   resumer: Resumer;
-}): WorkAuthority | null => {
-  const stored = parseWorkAuthority(args.stored);
+}): Promise<WorkAuthority | null> => {
+  const stored = await readWorkAuthority(args.stored);
   if (args.resumer.kind === 'none') return stored;
   if (args.resumer.kind === 'unreadable') return null;
-  const resumer = parseWorkAuthority(args.resumer.authority);
+  const resumer = await readWorkAuthority(args.resumer.authority);
   return resumer && resumedAuthority({ stored, resumer });
 };

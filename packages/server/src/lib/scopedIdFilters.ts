@@ -1,4 +1,5 @@
 import { db } from '../db';
+import { findActor } from './actorResolution';
 import { scopedWhere } from './resourceAccessor';
 import { agentReferences, toolReferences } from './resourceReferences';
 
@@ -42,7 +43,7 @@ export type ScopedIdResource =
 /** The table each one resolves against. */
 const SCOPED_ID_MODELS: Record<ScopedIdResource, Finder> = {
   actor: (where) => {
-    return db.Actor.findOne({ where });
+    return findActor({ where });
   },
   agent: (where) => {
     return db.Agent.findOne({ where });
