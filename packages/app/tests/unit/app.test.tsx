@@ -11,7 +11,7 @@ describe('App', () => {
     ).toBeInTheDocument();
   });
 
-  test('shows the workspace when a session is restored', async () => {
+  test('shows the console when a session is restored', async () => {
     localStorage.setItem('naturali_engine_token', 'test-token');
     render(<App />);
     expect(
