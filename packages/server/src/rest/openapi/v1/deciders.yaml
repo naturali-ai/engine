@@ -1246,7 +1246,8 @@ paths:
 
         Holding `deciders:AnswerDecision` on the decision is what lets a caller
         answer, whatever kind of principal it is; on a decision the engine
-        opened, the check carries `deciders:SourceType`. Answering an
+        opened, the check carries `deciders:SourceType`, `deciders:Source` and
+        `deciders:SourceNode`. Answering an
         `approval` resumes the work it holds: approved, the proposed action
         runs with the answer's `arguments` in place of the proposed ones; a
         rejection does not run it. Editing `arguments` also needs what making
@@ -1367,8 +1368,8 @@ paths:
 
 
         Holding `deciders:CancelDecision` on the decision is what lets a caller
-        cancel it; the check carries `deciders:SourceType` and
-        `deciders:Source`, empty on a decision opened through the API. A
+        cancel it; the check carries `deciders:SourceType`,
+        `deciders:Source` and `deciders:SourceNode`, empty on a decision opened through the API. A
         decision the engine opened for work that waits on it (it has a
         `source`) is settled only by that work: `409 DECISION_PRODUCER_OWNED`.
         A settled decision, or a `pending` one past `expires_at`, which settles

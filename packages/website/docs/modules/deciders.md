@@ -801,7 +801,23 @@ It also carries `deciders:Source`, the SRN of that work, the decision's `source.
 }
 ```
 
-A decision opened through the API carries both keys empty, so an `Allow` conditioned on a source does not reach it and a `Deny` conditioned on one does not refuse it. One whose work was deleted carries no `deciders:Source`: an `Allow` conditioned on it does not reach it and a `Deny` conditioned on it applies.
+`deciders:SourceNode` is the id of the node that opened it, the decision's `source.node`: a playbook's `decision` node or an orchestration's. A `Deny` on it keeps one node's decision from a caller that answers the rest of the case's:
+
+```json
+{
+  "effect": "Deny",
+  "action": ["deciders:AnswerDecision"],
+  "resource": ["srn:project/proj_…/decision/*"],
+  "condition": {
+    "StringLike": { "deciders:Source": "srn:project/proj_…/playbook/pbk_…/*" },
+    "StringEquals": { "deciders:SourceNode": "sign_contract" }
+  }
+}
+```
+
+It is empty on a decision no node opened, so a `Deny` conditioned on it does not refuse that one.
+
+A decision opened through the API carries every key empty, so an `Allow` conditioned on a source does not reach it and a `Deny` conditioned on one does not refuse it. One whose work was deleted carries no `deciders:Source`: an `Allow` conditioned on it does not reach it and a `Deny` conditioned on it applies.
 
 - **The work a decision holds never answers it** (`403 DECISION_SELF_ANSWER`): a [`builtin`](./tools.md#builtin) `answer-decision` call, or a project key carrying the [`On-Behalf-Of`](./tools.md#writing-on-behalf-of-a-tool-call) of a tool call, made by that work. That work is, per `source.type`:
 
@@ -904,7 +920,7 @@ A `pending` decision whose work no longer asks its question is settled `cancelle
 
 [`POST /api/v1/decisions/{decision_id}/cancel`](/docs/api/deciders/cancel-decision) `{ reason? }` settles a decision opened through the API that is not yet settled (`queued`, `running` or `pending`) as `cancelled`, with `reason` in `cancel_reason`. `decisions.cancelled` fires, and a [task waiting on it](./workflows.md#task-dependencies) is freed. An evaluation still running finds the decision settled and records nothing.
 
-Holding `deciders:CancelDecision` on the decision is what lets a caller cancel it, whatever kind of principal it is; the check carries `deciders:SourceType` and `deciders:Source`, as answering does, both empty on a decision opened through the API. A decision the engine opened for work that waits on it (it has a `source`) is settled only by that work: cancelling it is `409 DECISION_PRODUCER_OWNED`. A settled decision is `409 DECISION_NOT_PENDING`, and so is a `pending` one past `expires_at`, which settles `expired`.
+Holding `deciders:CancelDecision` on the decision is what lets a caller cancel it, whatever kind of principal it is; the check carries `deciders:SourceType`, `deciders:Source` and `deciders:SourceNode`, as answering does, all empty on a decision opened through the API. A decision the engine opened for work that waits on it (it has a `source`) is settled only by that work: cancelling it is `409 DECISION_PRODUCER_OWNED`. A settled decision is `409 DECISION_NOT_PENDING`, and so is a `pending` one past `expires_at`, which settles `expired`.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
