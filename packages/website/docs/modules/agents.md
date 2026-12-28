@@ -577,7 +577,7 @@ curl -X PATCH https://api.example.com/api/v1/agents/agent_xyz \
 </TabItem>
 </Tabs>
 
-Up to three breakpoints are marked on every request — the request is ordered tools → system → messages, and each mark caches everything up to it:
+Up to three breakpoints are marked on a request — the request is ordered tools → system → messages, and each mark caches everything up to it:
 
 | Mark                         | Covers                                         | Read back by                                                         |
 | ---------------------------- | ---------------------------------------------- | -------------------------------------------------------------------- |
@@ -585,13 +585,14 @@ Up to three breakpoints are marked on every request — the request is ordered t
 | The last system block        | all of the above, plus the system text the turn adds: its [playbook cases](./playbooks.md), the unavailable-tools note, a conversation's persona | every step, and the next turn while that text is unchanged |
 | The last message of the step | all of the above, plus the conversation so far | the next step, and the next turn of the session within the cache TTL |
 
+On a model that takes a system message inside the conversation, a turn with [playbook cases](./playbooks.md#what-an-agent-working-cases-is-given) or injected knowledge is sent in another order, with up to four: see [context that changes between turns](#context-that-changes-between-turns).
+
 Each step reads the previous step's whole prefix at the cache-read rate and writes only what it appended. The message mark moves every step and is never stored: a turn that pauses for a client tool or an approval (see [Generation Loop](#generation-loop)) persists its messages unmarked, and the resumed step marks its own last message.
 
 Consequences worth knowing before turning it on:
 
 - **It is off by default, per agent.** A cache write costs more than an uncached token, so an agent whose prefix is never re-read pays for the privilege. It pays off where the prefix is large and repeatedly re-sent — a multi-step tool-using agent, a long-running session — and not on one-shot calls with short instructions.
 - **Below the model's minimum, nothing is cached.** A provider caches a prefix only from a minimum length per breakpoint (for Anthropic, 1,024–4,096 tokens depending on the model; Claude Haiku 4.5 needs 4,096) and reports nothing when a prefix falls short. Short instructions and a few tools often miss it alone; the message mark reaches it once the conversation and tool results grow.
-- **System text that changes between turns re-buys the conversation, not the instructions.** The turn's system text precedes the conversation, so when a playbook case changes, the next turn reads the tools and the instructions from cache and writes the rest again.
 - **Reasoning is replayed where the cache serves it.** The next turn sends an Anthropic model's earlier reasoning back while the prompt before it is unchanged, so it reads the previous turn whole, tool results included. The replayed reasoning is input tokens on every later turn, at the cache-read rate while the entry lives. See [Vendor options](./generations.md#vendor-options).
 - **A turn with no system text has no system mark.** Its message mark still caches the tool definitions with the conversation.
 - **Who honors it.** Anthropic, and the Bedrock models that cache (Claude 3.5 Haiku, Claude 3.7 Sonnet, the Claude 4 family and later, Amazon Nova), cache by explicit breakpoint and act on the mark. Providers that cache automatically (OpenAI) and providers that do not cache at all are unaffected — the mark travels as provider-specific metadata each one either reads or ignores, so a `model_route` that fails over between them needs no per-provider configuration. Bedrock refuses a mark on a model that does not cache, so naturali engine sends none to any other Bedrock model; one addressed by an application inference-profile ARN names no model and is sent none either.
@@ -601,7 +602,20 @@ Consequences worth knowing before turning it on:
 
 - **An [instruction token](#instruction-tokens) that renders a new value writes a new system entry.** Every step of a turn renders the same instant, so steps still read it; across turns, a coarse format and a token at the end of `instructions` keep the entry stable.
 
-Apart from the replayed reasoning, the model sees the prompt it would see without caching.
+Apart from the replayed reasoning and the order below, the model sees the prompt it would see without caching.
+
+#### Context that changes between turns
+
+A turn's playbook cases and injected knowledge belong to that turn alone: the next one sends its own. Where they go decides what a change in them costs:
+
+| Model | Order of the prompt | When the context changes, the next turn |
+| --- | --- | --- |
+| Claude Opus 4.8 and later, Fable 5 and later, Sonnet 5.5 and 5.6, and Haiku 5.5, on the `anthropic` provider | instructions, history, injected knowledge, the user's message, playbook cases | reads the history up to the message the previous turn answered, and writes that turn's own steps again |
+| Every other model, and every model on `bedrock` | instructions, playbook cases, injected knowledge, history, the user's message | reads the tools and the instructions, and writes the rest again |
+
+The cases keep the `system` role in both orders and the knowledge keeps the `user` role. The first order marks the end of the system block, the message the previous turn answered, the last message the next turn sends again, and the last message of the step. Reasoning issued with the turn's cases in the conversation is not replayed, since the next turn no longer sends them.
+
+Each target of a `model_route` is sent the order it takes. If the provider refuses the first order with a `400`, the call goes out once more in the second. A turn that does not end in a user message is sent in the second order.
 
 ### Context Window Limiting
 

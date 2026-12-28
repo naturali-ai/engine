@@ -1,4 +1,5 @@
 /** What an Anthropic model takes back of a conversation, by provider. */
+import { anthropicModelCapabilities } from '@ai-sdk/anthropic';
 import type { AiProviderSlug } from '@naturali/engine-postgresdb';
 
 import { bedrockModelCaches } from './promptCaching';
@@ -17,4 +18,21 @@ export const replaysReasoning = (args: ServedModel): boolean => {
     args.vendorModel.includes('anthropic.claude-') &&
     bedrockModelCaches({ modelId: args.vendorModel })
   );
+};
+
+/** The SDK's catalog lists it; Anthropic's documentation does not. */
+const UNDOCUMENTED = 'claude-sonnet-5';
+
+/**
+ * Whether the model takes a system message inside the conversation. Bedrock is
+ * reached through Converse, which has no such message for any model.
+ */
+export const takesSystemInConversation = (args: ServedModel): boolean => {
+  if (args.provider !== 'anthropic' || args.vendorModel === UNDOCUMENTED) {
+    return false;
+  }
+  const { midConversationSystemMessages } =
+    anthropicModelCapabilities(args.vendorModel)?.endpoints.messages
+      .providerOptions ?? {};
+  return midConversationSystemMessages?.support === true;
 };

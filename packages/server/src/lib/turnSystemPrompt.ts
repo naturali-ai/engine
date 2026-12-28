@@ -26,6 +26,7 @@ import {
 import { isPlainObject } from './plainObject';
 import { withPromptCacheBreakpoint } from './promptCaching';
 import { readTurnSystem, writeTurnSystem } from './traceStepStore';
+import { notingTurnContext } from './turnContextPlacement';
 
 const log = createDebug('naturali-engine:turn-system-prompt');
 
@@ -110,13 +111,18 @@ export const composeTurnMessages = (args: {
     instructions,
     citesSources: args.citesSources,
   });
+  const noted = notingTurnContext({
+    promptCaching: args.typedAgent.promptCaching,
+    context: args.context,
+    input: args.input,
+  });
   const allMessages = withPromptCacheBreakpoint({
     promptCaching: args.typedAgent.promptCaching,
     leadsWithInstructions: Boolean(leading),
     // The note goes in before the marks are placed: one belongs at the end of
     // the system block, and the note is part of it.
     messages: withUnavailableToolsNote({
-      messages: buildAllMessages(leading, [...args.context, ...args.input]),
+      messages: buildAllMessages(leading, [...noted.context, ...noted.input]),
       unavailableTools: args.unavailableTools,
       connectionNotice: args.connectionNotice,
     }),

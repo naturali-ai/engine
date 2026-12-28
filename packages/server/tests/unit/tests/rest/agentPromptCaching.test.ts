@@ -24,6 +24,8 @@ describe('Agent prompt caching', () => {
   let userToken: string;
   let projectId: string;
   let aiProviderId: string;
+  let refusesSystemMessages = false;
+  let downModel: string | null = null;
 
   const anthropicResponse = {
     id: 'msg_stub',
@@ -41,6 +43,21 @@ describe('Agent prompt caching', () => {
     },
   };
 
+  type WireMessage = {
+    role: string;
+    content: string | Array<Record<string, unknown>>;
+  };
+
+  const wireMessages = (body: Record<string, unknown>): WireMessage[] => {
+    return body.messages as WireMessage[];
+  };
+
+  const systemMessageAt = (body: Record<string, unknown>): number => {
+    return wireMessages(body).findIndex((message) => {
+      return message.role === 'system';
+    });
+  };
+
   const startStubServer = async (): Promise<string> => {
     stubServer = createServer((req, res: ServerResponse) => {
       let raw = '';
@@ -48,7 +65,26 @@ describe('Agent prompt caching', () => {
         raw += chunk;
       });
       req.on('end', () => {
-        requestBodies.push(JSON.parse(raw));
+        const body = JSON.parse(raw);
+        requestBodies.push(body);
+        if (body.model === downModel) {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end('{}');
+          return;
+        }
+        if (refusesSystemMessages && systemMessageAt(body) !== -1) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              type: 'error',
+              error: {
+                type: 'invalid_request_error',
+                message: "role 'system' is not supported on this model",
+              },
+            })
+          );
+          return;
+        }
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(anthropicResponse));
       });
@@ -365,27 +401,34 @@ describe('Agent prompt caching', () => {
       return (JSON.stringify(body).match(/"cache_control"/g) ?? []).length;
     };
 
-    test('a changed case leaves the instructions a marked prefix of their own', async () => {
+    /**
+     * Two turns of one session, with an answer to the case written between
+     * them, on an agent that serves `target`.
+     */
+    const turnsAcrossACaseChange = async (args: {
+      target: Record<string, unknown>;
+      name: string;
+      node?: Record<string, unknown>;
+    }) => {
       const actorId = await create('/api/v1/actors', { name: 'Person' });
       const playbookId = await create('/api/v1/playbooks', {
         policy_ids: await testGrant({ token: adminToken }),
-        name: 'cached-case',
+        name: args.name,
         definition: {
           nodes: [
-            collectNode('regime'),
-            { ...collectNode('margin'), final: true },
+            { ...collectNode('regime'), ...args.node },
+            { ...collectNode('margin'), ...args.node, final: true },
           ],
         },
       });
       const toolId = await create('/api/v1/tools', {
-        name: 'cached_cases',
+        name: `${args.name}_cases`,
         type: 'builtin',
         actions: ['get-playbook-case-missing'],
       });
       const agentId = await create('/api/v1/agents', {
-        ai_provider_id: aiProviderId,
-        model: 'claude-haiku-4-5',
-        name: 'Cached Case Agent',
+        ...args.target,
+        name: args.name,
         instructions: INSTRUCTIONS,
         tool_bindings: [{ tool_id: toolId }],
         prompt_caching: { enabled: true },
@@ -420,27 +463,185 @@ describe('Agent prompt caching', () => {
           ],
         });
       expect(written.status).toBe(200);
-      const second = await takeTurn({ sessionId, message: 'And now?' });
+      return { first, second: await takeTurn({ sessionId, message: 'Next?' }) };
+    };
 
-      const [firstMarks, secondMarks] = [first, second].map(systemMarks);
-      const [firstCases, secondCases] = [firstMarks, secondMarks].map(
-        (marks) => {
-          return marks.find(({ text }) => {
-            return text.includes('<playbook_cases>');
-          })?.text;
-        }
-      );
-      expect(firstCases).toBeDefined();
-      expect(secondCases).toBeDefined();
-      expect(secondCases).not.toBe(firstCases);
-      expect(second.tools).toEqual(first.tools);
-      for (const marks of [firstMarks, secondMarks]) {
-        expect(marks[0]).toEqual({ text: INSTRUCTIONS, marked: true });
-        expect(marks.at(-1)?.marked).toBe(true);
-      }
-      // The provider refuses a request with more than four marks.
-      expect(markCount(second)).toBe(3);
+    const served = (model: string) => {
+      return { ai_provider_id: aiProviderId, model };
+    };
+
+    /** Each block of the request in prefix order, and whether it is marked. */
+    const prefixBlocks = (body: Record<string, unknown>) => {
+      const messages = wireMessages(body).flatMap(({ role, content }) => {
+        return (Array.isArray(content) ? content : [{ content }]).map(
+          (block): Record<string, unknown> => {
+            return { role, ...block };
+          }
+        );
+      });
+      const system = body.system as Array<Record<string, unknown>>;
+      return [{ tools: body.tools }, ...system, ...messages].map((block) => {
+        const { cache_control: mark, ...bare } = block as Record<
+          string,
+          unknown
+        >;
+        return { text: JSON.stringify(bare), marked: mark !== undefined };
+      });
+    };
+
+    /**
+     * What `second` reads of the cache `first` wrote: the longest prefix that
+     * ends at a mark of `first` and within the vendor's lookback of one of
+     * `second`'s.
+     */
+    const readBlocks = (
+      first: Record<string, unknown>,
+      second: Record<string, unknown>
+    ): string[] => {
+      const LOOKBACK = 20;
+      const written = prefixBlocks(first);
+      const sent = prefixBlocks(second);
+      const prefixOf = (blocks: typeof sent, end: number): string => {
+        return JSON.stringify(
+          blocks.slice(0, end + 1).map(({ text }) => {
+            return text;
+          })
+        );
+      };
+      const ends = sent.flatMap((_, end) => {
+        const reachable = sent.some(({ marked }, at) => {
+          return marked && at >= end && at - end < LOOKBACK;
+        });
+        return reachable &&
+          written[end]?.marked &&
+          prefixOf(written, end) === prefixOf(sent, end)
+          ? [end]
+          : [];
+      });
+      return sent.slice(0, Math.max(-1, ...ends) + 1).map(({ text }) => {
+        return text;
+      });
+    };
+
+    const caseSystemMessage = (body: Record<string, unknown>): string => {
+      const at = systemMessageAt(body);
+      expect(wireMessages(body)[at - 1]?.role).toBe('user');
+      expect(at).toBe(wireMessages(body).length - 1);
+      return JSON.stringify(wireMessages(body)[at]);
+    };
+
+    afterEach(() => {
+      refusesSystemMessages = false;
+      downModel = null;
     });
+
+    test('a changed case leaves the history a prefix the next turn reads', async () => {
+      const { first, second } = await turnsAcrossACaseChange({
+        target: served('claude-sonnet-5-5'),
+        name: 'moved-case',
+      });
+
+      expect(caseSystemMessage(first)).toContain('<playbook_cases>');
+      expect(caseSystemMessage(second)).toContain('<playbook_cases>');
+      expect(caseSystemMessage(second)).not.toBe(caseSystemMessage(first));
+      for (const body of [first, second]) {
+        expect(JSON.stringify(body.system)).not.toContain('<playbook_cases>');
+        expect(markCount(body)).toBeLessThanOrEqual(4);
+      }
+      const read = readBlocks(first, second).join('');
+      expect(read).toContain('Continue case');
+      expect(read).not.toContain('Next?');
+    });
+
+    test('the knowledge a case injects does not precede the history', async () => {
+      const document = await authenticatedTestClient(adminToken)
+        .post('/api/v1/documents')
+        .send({
+          project_id: projectId,
+          content: 'The simples regime pays a single tax.',
+          path: '/moved/knowledge.md',
+        });
+      expect(document.status).toBe(201);
+      const { first, second } = await turnsAcrossACaseChange({
+        target: served('claude-sonnet-5-5'),
+        name: 'moved-knowledge',
+        node: { knowledge: { document_paths: ['/moved/'] } },
+      });
+
+      const blocks = prefixBlocks(second).map(({ text }) => {
+        return text;
+      });
+      const at = (needle: string): number => {
+        return blocks.findIndex((text) => {
+          return text.includes(needle);
+        });
+      };
+      expect(at('<knowledge>')).toBeGreaterThan(at('all set'));
+      expect(at('<knowledge>')).toBeLessThan(at('Next?'));
+      expect(blocks[at('<knowledge>')]).toContain('"role":"user"');
+      expect(markCount(first)).toBeLessThanOrEqual(4);
+      expect(markCount(second)).toBeLessThanOrEqual(4);
+    });
+
+    test('a model that refuses the message is sent the case ahead of the conversation', async () => {
+      refusesSystemMessages = true;
+      const { second } = await turnsAcrossACaseChange({
+        target: served('claude-sonnet-5-5'),
+        name: 'refused-case',
+      });
+
+      expect(systemMessageAt(second)).toBe(-1);
+      expect(JSON.stringify(second.system)).toContain('<playbook_cases>');
+    });
+
+    test.each([
+      { answers: 'claude-sonnet-5-5', down: null, moved: true },
+      { answers: 'claude-haiku-4-5', down: 'claude-sonnet-5-5', moved: false },
+    ])('a model route sends $answers an order it accepts', async (route) => {
+      downModel = route.down;
+      const routeId = await create('/api/v1/model-routes', {
+        name: `route-${route.answers}`,
+        targets: ['claude-sonnet-5-5', 'claude-haiku-4-5'].map((model) => {
+          return { ai_provider_id: aiProviderId, model };
+        }),
+      });
+      const { second } = await turnsAcrossACaseChange({
+        target: { model_route_id: routeId },
+        name: `routed-${route.answers}`,
+      });
+      expect(second.model).toBe(route.answers);
+      expect(systemMessageAt(second) !== -1).toBe(route.moved);
+      expect(JSON.stringify(second)).toContain('<playbook_cases>');
+    });
+
+    test.each(['claude-haiku-4-5', 'claude-sonnet-5'])(
+      '%s keeps the instructions a marked prefix of their own',
+      async (model) => {
+        const { first, second } = await turnsAcrossACaseChange({
+          target: served(model),
+          name: `cached-case-${model}`,
+        });
+
+        const [firstMarks, secondMarks] = [first, second].map(systemMarks);
+        const [firstCases, secondCases] = [firstMarks, secondMarks].map(
+          (marks) => {
+            return marks.find(({ text }) => {
+              return text.includes('<playbook_cases>');
+            })?.text;
+          }
+        );
+        expect(firstCases).toBeDefined();
+        expect(secondCases).toBeDefined();
+        expect(secondCases).not.toBe(firstCases);
+        expect(second.tools).toEqual(first.tools);
+        for (const marks of [firstMarks, secondMarks]) {
+          expect(marks[0]).toEqual({ text: INSTRUCTIONS, marked: true });
+          expect(marks.at(-1)?.marked).toBe(true);
+        }
+        // The provider refuses a request with more than four marks.
+        expect(markCount(second)).toBe(3);
+      }
+    );
   });
 
   describe('what the write is metered as', () => {

@@ -26,7 +26,10 @@ import {
   assertAmbientCredentialsAllowed,
   usesAnthropicTenantEndpoint,
 } from './ambientCredentials';
-import { replaysReasoning } from './anthropicConversation';
+import {
+  replaysReasoning,
+  takesSystemInConversation,
+} from './anthropicConversation';
 import {
   ANTHROPIC_API_URL,
   requireAnthropicFederationSettings,
@@ -47,6 +50,7 @@ import {
 } from './linkedProviderSecret';
 import { bedrockModelCaches, withoutBedrockCachePoints } from './promptCaching';
 import { throughShare } from './sharedProviderModel';
+import { placingTurnContext } from './turnContextPlacement';
 import { withAwsWorkloadIdentity } from './vertexAwsCredentials';
 
 type BuildModelArgs = {
@@ -356,6 +360,9 @@ const servingFromCache = (args: {
   return wrapLanguageModel({
     model,
     middleware: [
+      ...(takesSystemInConversation({ provider, vendorModel })
+        ? [placingTurnContext]
+        : []),
       replayingReasoning({ binds, model }),
       ...(binds ? [notingReasoningPrompt({ model })] : []),
     ],

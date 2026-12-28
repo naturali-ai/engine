@@ -2255,10 +2255,13 @@ components:
       nullable: true
       description: >-
         Prompt caching for this agent's turns. `{"enabled": true}` marks up to
-        three cache breakpoints: the end of the instructions, which covers them
+        four cache breakpoints: the end of the instructions, which covers them
         and the tool definitions; the end of the system block, when the turn
-        adds system text after the instructions; and the last message of each
-        step, which covers the conversation so far. A provider that caches by
+        adds system text after the instructions; the last message of each step,
+        which covers the conversation so far; and, on a model that takes a
+        system message inside the conversation, the end of the history a later
+        turn sends again, with the turn's playbook cases and injected knowledge
+        sent after it. A provider that caches by
         explicit breakpoint then reads, on every later step and every later
         turn of the session, the whole prefix it shares with the previous
         one, and writes only the rest. Null or omitted is off: a cache write

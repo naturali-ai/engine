@@ -41,6 +41,8 @@ describe('vendor options', () => {
 
   test('providerOptions is named only where a model call is built', () => {
     assert.deepEqual(filesMatching(/\bproviderOptions\b/), [
+      // The SDK's catalog of a model's options.
+      'lib/anthropicConversation.ts',
       // The prompt a call sends, nearest the vendor.
       'lib/boundReasoning.ts',
       // The system message's cache breakpoint, lifted into `instructions`.
@@ -48,6 +50,8 @@ describe('vendor options', () => {
       // Cache breakpoints, placed on the call's messages.
       'lib/preferredPrompt.ts',
       'lib/promptCaching.ts',
+      // Where a turn's own context goes, noted on its messages.
+      'lib/turnContextPlacement.ts',
       'lib/vendorOptions.ts',
     ]);
   });

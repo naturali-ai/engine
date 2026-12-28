@@ -40,6 +40,8 @@ describe('vendor model chokepoint', () => {
         // Embedding models only: operator settings, never a provider row.
         'lib/embedding.ts',
         'lib/agentModel.ts',
+        // The SDK's model catalog, which builds nothing.
+        'lib/anthropicConversation.ts',
         // The SDK versions a stored digest names.
         'lib/boundReasoning.ts',
       ].sort()

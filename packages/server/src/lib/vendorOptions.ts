@@ -35,6 +35,8 @@ export type EngineNote = {
   issued_under?: string;
   /** Reasoning of a finished turn, rather than of the turn being taken. */
   finished?: boolean;
+  /** Where the message stands in its turn (`turnContextPlacement.ts`). */
+  place?: 'turn_context' | 'turn_question';
 };
 
 type Lifted = { value: unknown; options?: Record<string, unknown> };

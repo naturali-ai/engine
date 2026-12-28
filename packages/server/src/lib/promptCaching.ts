@@ -14,7 +14,7 @@
  * `buildStepCacheBreakpoint` and never stored: each step then reads the whole
  * prefix the previous step wrote — history, knowledge and tool results — and
  * writes only what it appended. Three marks stay under the provider's ceiling
- * of four per request.
+ * of four per request, which `turnContextPlacement.ts` reaches.
  *
  * Caching is off unless the agent asks for it: a cache write costs more than an
  * uncached token, so an agent whose prefix is never re-read would pay for the
@@ -95,7 +95,11 @@ export const assertValidPromptCaching = (value: unknown): void => {
  * repeats.
  */
 export const withPromptCacheBreakpoint = <
-  T extends { role: string; content: unknown },
+  T extends {
+    role: string;
+    content: unknown;
+    providerOptions?: Record<string, unknown>;
+  },
 >(args: {
   promptCaching: unknown;
   messages: T[];
@@ -114,7 +118,10 @@ export const withPromptCacheBreakpoint = <
   return args.messages.map((message, index) => {
     const endsInstructions = args.leadsWithInstructions && index === 0;
     if (!endsInstructions && index !== lastSystemIndex) return message;
-    return { ...message, providerOptions: CACHE_BREAKPOINT };
+    return {
+      ...message,
+      providerOptions: { ...message.providerOptions, ...CACHE_BREAKPOINT },
+    };
   });
 };
 
@@ -138,6 +145,22 @@ export const withBreakpoint = <T extends MarkedMessage>(message: T): T => {
   return {
     ...message,
     providerOptions: mergeBreakpoint(message.providerOptions),
+  };
+};
+
+/** The message with no breakpoint, its other vendor options kept. */
+export const withoutBreakpoint = <T extends MarkedMessage>(message: T): T => {
+  const vendors = Object.entries(message.providerOptions ?? {});
+  return {
+    ...message,
+    providerOptions: Object.fromEntries(
+      vendors.map(([vendor, options]) => {
+        const kept = Object.entries(options).filter(([option]) => {
+          return !isCacheBreakpoint(option);
+        });
+        return [vendor, Object.fromEntries(kept)];
+      })
+    ),
   };
 };
 

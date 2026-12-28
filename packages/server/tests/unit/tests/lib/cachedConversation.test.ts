@@ -8,6 +8,7 @@ import {
   buildStepCacheBreakpoint,
   withPromptCacheBreakpoint,
 } from 'src/lib/promptCaching';
+import { notingTurnContext } from 'src/lib/turnContextPlacement';
 import {
   ENGINE_OPTIONS,
   replayStoredTurn,
@@ -218,6 +219,25 @@ describe('a finished turn on Bedrock', () => {
       expect(lastBody()).not.toContain(SIGNATURE);
     }
   );
+
+  test('a changed context stays in the system prompt, which Converse accepts', async () => {
+    const noted = notingTurnContext({
+      promptCaching: CACHING,
+      context: [{ role: 'system', content: 'case' }],
+      input: [FIRST],
+    });
+
+    await generateText(
+      callArgs({
+        model: bedrock(SONNET),
+        prompt: [SYSTEM, ...noted.context, ...noted.input],
+      })
+    );
+
+    const body = JSON.parse(lastBody());
+    expect(JSON.stringify(body.system)).toContain('case');
+    expect(body.messages).toHaveLength(1);
+  });
 });
 
 describe('a finished turn on Anthropic', () => {
@@ -291,4 +311,47 @@ describe('a finished turn on Anthropic', () => {
       expect(lastBody()).not.toContain(SIGNATURE);
     }
   );
+
+  test('a long turn before this one leaves its question a mark within four', async () => {
+    const steps = Array.from({ length: 12 }, (_, index) => {
+      const toolCallId = `toolu_${index}`;
+      return [
+        {
+          role: 'assistant',
+          content: [
+            { type: 'tool-call', toolCallId, toolName: 'look', input: {} },
+          ],
+        },
+        {
+          role: 'tool',
+          content: [
+            {
+              type: 'tool-result',
+              toolCallId,
+              toolName: 'look',
+              output: { type: 'text', value: 'found' },
+            },
+          ],
+        },
+      ];
+    }).flat();
+    const noted = notingTurnContext({
+      promptCaching: CACHING,
+      context: [{ role: 'system', content: 'case' }],
+      input: [FIRST, ...steps, { role: 'assistant', content: 'done' }, NEXT],
+    });
+
+    await streamed([SYSTEM, ...noted.context, ...noted.input]);
+
+    const body = JSON.parse(lastBody());
+    const marked = [...body.system, ...body.messages].filter((entry) => {
+      return JSON.stringify(entry).includes('"cache_control"');
+    });
+    expect(
+      marked.map((entry) => {
+        return JSON.stringify(entry).match(/Be terse\.|first|next/)?.[0];
+      })
+    ).toEqual(['Be terse.', 'first', 'next']);
+    expect(body.messages.at(-1).role).toBe('system');
+  });
 });
