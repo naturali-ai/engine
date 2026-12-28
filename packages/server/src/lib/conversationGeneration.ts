@@ -22,6 +22,7 @@ import {
   sumProvenance,
 } from './generationProvenance';
 import { agentReferences } from './resourceReferences';
+import { storeReplyOnce } from './turnReplyOnce';
 import type { WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:generation');
@@ -237,7 +238,7 @@ const replyContent = (output: GenerationResult['output']) => {
  * `conversation_messages.generated`. Every route that completes a conversation
  * turn — generate, and either tool-outputs route after a client-tool pause —
  * stores it here, so a turn lands and is announced the same way whichever
- * route finished it.
+ * route finished it, once: a reply already stored is answered, not repeated.
  *
  * The reply goes right after the last message the turn read, so a message that
  * arrived while it ran stays after the reply it did not see. Extraction is a
@@ -256,26 +257,35 @@ const storeGeneratedTurn = async (args: {
   Extract<GenerateConversationMessageResult, { status: 'completed' }>
 > => {
   const content = args.output?.content ?? '';
-  const message = await addConversationMessage({
-    conversationId: args.conversation.publicId,
-    message: content,
-    role: 'assistant',
-    agentId: args.agentId,
-    position:
-      args.snapshotPosition === null ? undefined : args.snapshotPosition + 1,
-    ...replyContent(args.output),
-    provenance: await readGenerationProvenance({
-      generationId: args.generationId,
-      withoutReplayed: true,
-    }),
-    embedAs: await generationPrincipal({ generationId: args.generationId }),
-    answers: { generationId: args.generationId, traceId: args.traceId },
-    within: (transaction) => {
-      return turnStoring({
-        generationId: args.generationId,
-        content,
-        citations: args.output?.citations?.citations ?? [],
-        transaction,
+  const message = await storeReplyOnce({
+    conversationId: args.conversation.id as number,
+    generationId: args.generationId,
+    write: async (claim) => {
+      return addConversationMessage({
+        conversationId: args.conversation.publicId,
+        message: content,
+        role: 'assistant',
+        agentId: args.agentId,
+        position:
+          args.snapshotPosition === null
+            ? undefined
+            : args.snapshotPosition + 1,
+        ...replyContent(args.output),
+        provenance: await readGenerationProvenance({
+          generationId: args.generationId,
+          withoutReplayed: true,
+        }),
+        embedAs: await generationPrincipal({ generationId: args.generationId }),
+        answers: { generationId: args.generationId, traceId: args.traceId },
+        within: async (transaction) => {
+          await claim(transaction);
+          await turnStoring({
+            generationId: args.generationId,
+            content,
+            citations: args.output?.citations?.citations ?? [],
+            transaction,
+          });
+        },
       });
     },
   });
