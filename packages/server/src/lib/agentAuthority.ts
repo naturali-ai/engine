@@ -1,4 +1,5 @@
 import { db } from '../db';
+import { currentActorId } from './actorResolution';
 import { type AgentRunAs, readAgentRunAs } from './agentRunAs';
 import { resolveCarriedPolicies } from './attachedPolicies';
 import type { DeniedPrincipal } from './authorizationDenial';
@@ -67,7 +68,8 @@ const resolveProjectCap = async (args: {
 
 /**
  * The authority of agent `agentId` for a turn in `projectPublicId`, its
- * `policy_ids` and its owner project's `agent_policy_ids` bound to `actorId`.
+ * `policy_ids` and its owner project's `agent_policy_ids` bound to the actor
+ * `actorId` names now, which the generation that recorded it may not know.
  */
 export const resolveAgentAuthority = async (args: {
   agentId: string;
@@ -81,13 +83,14 @@ export const resolveAgentAuthority = async (args: {
   servedVersion?: number | null;
 }): Promise<AgentAuthority> => {
   const runAs: AgentRunAs = readAgentRunAs(args.runAs);
+  const actorId = args.actorId ? await currentActorId(args.actorId) : null;
   const [policies, cap] = await Promise.all([
     resolveCarriedPolicies({
       carrier: runAs === 'agent' ? 'agentRunAsAgent' : 'agentRunAsCaller',
       policyIds: args.policyIds,
-      actorId: args.actorId,
+      actorId,
     }),
-    resolveProjectCap(args),
+    resolveProjectCap({ ownerProjectId: args.ownerProjectId, actorId }),
   ]);
   const policy = documentOf(policies);
   const caps: AgentCap[] = [];
@@ -104,7 +107,7 @@ export const resolveAgentAuthority = async (args: {
   return {
     runAs,
     agentId: args.agentId,
-    actorId: args.actorId ?? null,
+    actorId,
     version: args.servedVersion ?? null,
     caps,
     projectPublicId: args.projectPublicId,

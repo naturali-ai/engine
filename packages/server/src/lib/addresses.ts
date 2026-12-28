@@ -1,6 +1,7 @@
 import createDebug from 'debug';
 
 import { db } from '../db';
+import { findActor } from './actorResolution';
 import { bindableActor } from './addressActor';
 import { definitionOfIdentifier } from './addressIdentifiers';
 import {
@@ -186,7 +187,7 @@ export const findOrCreateAddress = async (
   }
 };
 
-export const listAddresses = (args: {
+export const listAddresses = async (args: {
   projectIds: ProjectScope;
   identifier?: string;
   actorId?: string;
@@ -194,7 +195,12 @@ export const listAddresses = (args: {
   limit?: number;
   cursor?: string;
 }): Promise<Page<MappedAddress>> => {
-  const { actorId, identifier, projectIds } = args;
+  const { identifier, projectIds } = args;
+  const { actorId } = args;
+  const actor =
+    actorId === undefined
+      ? null
+      : await findActor({ where: { publicId: actorId }, attributes: ['id'] });
   return paginatedList({
     limit: args.limit,
     cursor: args.cursor,
@@ -202,7 +208,7 @@ export const listAddresses = (args: {
     where: {
       ...projectScopeWhere({ projectIds }),
       ...(identifier !== undefined && { identifier }),
-      ...(actorId !== undefined && { '$actor.public_id$': actorId }),
+      ...(actorId !== undefined && { actorId: actor?.id ?? null }),
       ...args.policyWhere,
     },
     order: [['createdAt', 'DESC']],

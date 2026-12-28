@@ -1,6 +1,7 @@
 import { DomainError } from '../../errors';
 import { createActor } from '../actorCreation';
-import { deleteActor } from '../actorDeletion';
+import { deleteActor, findActorDeletionBlocker } from '../actorDeletion';
+import { currentActorId } from '../actorResolution';
 import {
   getActor,
   resolveActorLinkedIds,
@@ -27,6 +28,7 @@ export const actorsFormationModule = defineFormationModule({
   resourceType: 'actor',
   authorization: {
     srnResourceType: 'actor',
+    currentId: currentActorId,
     create: 'actors:CreateActor',
     update: 'actors:UpdateActor',
     delete: 'actors:DeleteActor',
@@ -78,7 +80,11 @@ export const actorsFormationModule = defineFormationModule({
   },
 
   remove: async ({ physicalResourceId }) => {
-    await deleteActor({ id: physicalResourceId });
+    await deleteActor({ named: physicalResourceId });
+  },
+
+  deletionBlocker: ({ physicalResourceId }) => {
+    return findActorDeletionBlocker({ id: physicalResourceId });
   },
 
   fetch: ({ physicalResourceId }) => {

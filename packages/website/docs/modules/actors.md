@@ -152,6 +152,22 @@ A project's [actor issuer](./actor-issuer.md) signs short-lived tokens naming an
 
 The answer is `200` with the actor's `id` and `removed`, a count per kind. Records of the project's operation stay: a generation's and a usage event's attribution to the actor is cleared, a usage event keeps the actor's ID for billing, and an [exception](./exceptions.md) keeps the ID it was filed under.
 
+### Joined actors
+
+The server may join an actor into another of the same person, such as a chat's contact into the person's account. No route does, and it cannot be undone. The actor that goes keeps its id and nothing else:
+
+- Its id names the actor that stays: in a path, in `actor_id`, in a quota's `scope_ref` and as a case's `subject`. Permissions are checked on the actor that stays.
+- `DELETE` with its id is `409 ACTOR_JOINED` and deletes nothing; `meta.actor_id` names the actor that stays, to a caller who may delete it. A [formation](./formations.md) holding it is refused the same way: set `deletion_policy: retain` to let go of it. Deleting the actor that stays deletes every id that leads to it.
+- Its access and refresh tokens are refused. Work started with them goes on, for the actor that stays.
+- Its [playbook cases](./playbooks.md#cases-of-an-end-user), [memories](./memories.md), [addresses](./addresses.md), [identities](#identities), groups and quotas are the other's. In a group with both, the higher role stays.
+- An account's sessions, conversations and [OAuth connections](./oauth-connections.md) are the other's too; of two connections of one client, the staying actor's is kept and the other is revoked. A chat's are erased, like its messages.
+- Records of who did what (usage, generations, audit) keep the id they were written with.
+
+| Environment Variable | Required | Description |
+| --- | --- | --- |
+| `ACTOR_UNION_WORKER_DISABLED` | No | `true` keeps this process from finishing joins: erasing what is not kept, and moving what work already running still writes |
+| `ACTOR_UNION_WORKER_INTERVAL_MS` | No | How often each process looks for a join to finish. Default `5000` |
+
 ### Tags
 
 Key-value string pairs managed via `tags` or the tag sub-endpoints, matched by `iam:ResourceTag/<key>`. `tags` on [`PATCH /api/v1/actors/{actor_id}`](/docs/api/actors/update-actor) replaces the whole bag; omit it to keep the bag. [`GET /api/v1/actors`](/docs/api/actors/list-actors) filters by pair with `?tags=key:value` (repeatable, all must match). SRN type `actor` (`srn:project/proj_ABC/actor/actor_123`). See [IAM — Tags](iam.md#tags) and [SRNs](iam.md#naturali-engine-resource-names-srns).

@@ -20,6 +20,7 @@ import { setupMcpMiddleware } from './mcp/server';
 import { auditMiddleware } from './middleware/audit';
 import { authMiddleware } from './middleware/auth';
 import { causationMiddleware } from './middleware/causation';
+import { currentActorsMiddleware } from './middleware/currentActors';
 import { errorLoggerMiddleware } from './middleware/errorLogger';
 import { hookRawBodyMiddleware } from './middleware/hookRawBody';
 import { rawUploadBodyMiddleware } from './middleware/rawUploadBody';
@@ -89,6 +90,9 @@ app.use(toolAssertionKeysRouter.routes());
 // API verifies actor tokens against.
 app.use(actorIssuerKeysRouter.routes());
 
+// Ahead of the router, which reads the path's ids as it matches: every check
+// of a request then sees the actor that an id joined into another leads to.
+app.use(currentActorsMiddleware);
 app.use(restRouter.routes());
 app.use(restRouter.allowedMethods());
 

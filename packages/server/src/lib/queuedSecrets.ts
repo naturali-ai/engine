@@ -3,6 +3,7 @@
  * until the turn it is for starts. An item that starts, or fails, keeps what
  * its queue names, never these.
  */
+import { currentToolContext } from './actorAuthority';
 import { decryptValue, encryptValue } from './secrets';
 import { isStringRecord } from './stringBag';
 import { acceptQueuedToolContext } from './toolContextCarrier';
@@ -38,13 +39,13 @@ export const sealValue = (value: unknown): string => {
 };
 
 /** The bag an item stores, or undefined for none. */
-export const openToolContext = (
+export const openToolContext = async (
   payload: Record<string, unknown>
-): Record<string, string> | undefined => {
+): Promise<Record<string, string> | undefined> => {
   if (payload.tool_context === undefined) return undefined;
   const bag = openValue(payload.tool_context);
   if (!isStringRecord(bag)) {
     throw new Error('A queued item stores a tool_context it cannot read.');
   }
-  return bag;
+  return currentToolContext(bag);
 };

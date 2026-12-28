@@ -2,6 +2,7 @@ import { Op } from '@ttoss/postgresdb';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import { findActor } from './actorResolution';
 import type { Transaction } from './dbTransaction';
 
 /**
@@ -45,7 +46,7 @@ export const bindableActor = async (args: {
   actorId: string;
   addressDbId?: number;
 }): Promise<number> => {
-  const actor = await db.Actor.findOne({
+  const actor = await findActor({
     where: { publicId: args.actorId, projectId: args.projectId },
     attributes: ['id'],
   });

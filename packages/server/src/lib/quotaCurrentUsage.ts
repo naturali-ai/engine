@@ -4,6 +4,7 @@
  * a budget held per actor or per actor group.
  */
 import { db } from '../db';
+import { findActor } from './actorResolution';
 import { quotaWindowAggregate } from './quotaEnforcement';
 import { usedRecords } from './quotaRecordCount';
 import { RUNS_METRIC, usedRuns } from './quotaRunCount';
@@ -53,9 +54,7 @@ const scopeRefInternalId = async (args: {
     attributes: ['id'],
   };
   const row =
-    scope === 'agent'
-      ? await db.Agent.findOne(query)
-      : await db.Actor.findOne(query);
+    scope === 'agent' ? await db.Agent.findOne(query) : await findActor(query);
   return row ? Number(row.get('id')) : null;
 };
 

@@ -6,6 +6,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { notFound } from '../errors';
+import { currentToolContext } from './actorAuthority';
 import { agents } from './agentAccessor';
 import { type AgentAuthority, resolveAgentAuthority } from './agentAuthority';
 import {
@@ -373,6 +374,16 @@ const buildPendingFromState = async (args: {
   };
 };
 
+/** The stored state, its tool context on the actor it names now. */
+const currentPendingState = async (
+  stored: Record<string, unknown> | null
+): Promise<PendingStateDb | undefined> => {
+  const state = (stored ?? undefined) as PendingStateDb | undefined;
+  return state?.toolContext
+    ? { ...state, toolContext: await currentToolContext(state.toolContext) }
+    : state;
+};
+
 export const recoverPendingFromDb = async (args: {
   generationId: string;
   agentId: string;
@@ -386,7 +397,7 @@ export const recoverPendingFromDb = async (args: {
     }),
     getGenerationPendingState({ publicId: args.generationId }),
   ]);
-  const pendingState = (storedState ?? undefined) as PendingStateDb | undefined;
+  const pendingState = await currentPendingState(storedState);
 
   if (!gen?.trace || gen.agentPublicId !== args.agentId) return undefined;
 

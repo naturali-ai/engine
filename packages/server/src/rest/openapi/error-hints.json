@@ -46,6 +46,16 @@
       "hint": "Set `TOOL_ASSERTION_PRIVATE_KEY` on the deployment to an Ed25519 PEM private key; actor tokens are signed with it.",
       "routes": []
     },
+    "ACTOR_JOINED": {
+      "http_status": 409,
+      "hint": "To delete the person, call DELETE /api/v1/actors/{actor_id} with the id in `error.meta.actor_id`; the ids that lead to it go with it. In a formation, set `deletion_policy: retain` on the actor to let go of it.",
+      "routes": [
+        {
+          "method": "DELETE",
+          "path": "/actors/{actor_id}"
+        }
+      ]
+    },
     "ACTOR_MINTED_FOR_ADDRESS": {
       "http_status": 409,
       "hint": "Create an actor of your own with POST /api/v1/actors and bind that one.",

@@ -1,6 +1,7 @@
 import createDebug from 'debug';
-import { db } from 'src/db';
 import { DomainError } from 'src/errors';
+
+import { findActor } from './actorResolution';
 
 /**
  * An item that belongs to one end user: a playbook case, a memory. Its
@@ -27,7 +28,7 @@ export const resolveOwnerActorDbId = async (args: {
   if (args.actorId === undefined || args.actorId === null) return null;
   const actor =
     typeof args.actorId === 'string'
-      ? await db.Actor.findOne({
+      ? await findActor({
           where: { publicId: args.actorId, projectId: args.projectId },
           attributes: ['id'],
         })
@@ -50,7 +51,7 @@ export const ownerActorWhere = async (args: {
 }): Promise<{ actorId?: number }> => {
   log('ownerActorWhere: actorId=%s', args.actorId);
   if (args.actorId === undefined) return {};
-  const actor = await db.Actor.findOne({
+  const actor = await findActor({
     where: { publicId: args.actorId },
     attributes: ['id'],
   });

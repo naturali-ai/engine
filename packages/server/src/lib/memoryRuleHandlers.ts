@@ -1,13 +1,14 @@
 import createDebug from 'debug';
 
 import { db } from '../db';
+import { readWorkAuthority } from './actorAuthority';
 import { createGeneration } from './agentGeneration';
 import { loggableError } from './loggableError';
 import { runBuiltInExtractor } from './memoryExtraction';
 import { isPlainObject } from './plainObject';
 import { resourceWorkAuthority } from './resourceWork';
 import { callTool } from './tools';
-import { parseWorkAuthority, type WorkAuthority } from './workAuthority';
+import { type WorkAuthority } from './workAuthority';
 import { startOf } from './writerRule';
 
 const log = createDebug('naturali-engine:memoryRules');
@@ -128,7 +129,7 @@ const handlerAuthority = async (args: {
     id: turn.ruleId,
     projectId: turn.projectId,
     startedBy: null,
-    chain: parseWorkAuthority(generation?.authority),
+    chain: await readWorkAuthority(generation?.authority),
     starts: [startOf(args.handler)],
   });
 };

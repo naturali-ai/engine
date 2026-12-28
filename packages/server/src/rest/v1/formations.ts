@@ -72,6 +72,18 @@ const writesUnknownRequestTag = async (args: {
   });
 };
 
+/** The name a refusal gives the resource: by its physical id, never by where that leads. */
+const refusedName = (args: {
+  projectPublicId: string;
+  request: FormationAuthorizationRequest;
+  resource: string;
+}): string => {
+  const { namedId, type } = args.request.target;
+  return namedId === undefined
+    ? args.resource
+    : projectSrn({ projectId: args.projectPublicId, type, id: namedId });
+};
+
 /**
  * Answers the per-resource authorization questions the deploy path asks, for
  * one request and one project.
@@ -90,7 +102,7 @@ const formationAuthorizer = (args: {
     check: async (request) => {
       // A path-addressed resource is asked on its name and its path alias, as
       // its REST routes ask; a refusal names the alias only when no id is known.
-      const { path, ...target } = request.target;
+      const { namedId: _namedId, path, ...target } = request.target;
       const name = projectSrn({ projectId: args.projectPublicId, ...target });
       const alias =
         path === undefined
@@ -124,7 +136,7 @@ const formationAuthorizer = (args: {
       if (allowed) return { allowed, resource };
       return {
         allowed,
-        resource,
+        resource: refusedName({ ...args, request, resource }),
         refusal: unknownTag
           ? { principal: callerPrincipal(authUser), denial: null }
           : requestRefusal({ authUser, action: request.action, resource }),

@@ -10,32 +10,27 @@ const SERVER_DIR = path.join(__dirname, '../../../..');
 /** Names the worker's connections, so killing it cuts no other. */
 export const WORKER_NAME = 'crash_worker';
 
-/** A worker in a process of its own (`crashWorker.ts`), over this test's database. */
-export const startWorker = async (args: {
-  providerUrl: string;
+/** A script in a process of its own, over this test's database. */
+export const startProcess = async (args: {
+  script: string;
+  env: Record<string, string>;
 }): Promise<ChildProcess> => {
   const connection = readTestDatabaseConnection();
-  const worker = spawn(
-    process.execPath,
-    ['--import', 'tsx', path.join(__dirname, 'crashWorker.ts')],
-    {
-      cwd: SERVER_DIR,
-      env: {
-        ...process.env,
-        TSX_TSCONFIG_PATH: path.join(SERVER_DIR, 'tests/tsconfig.json'),
-        CHANNEL_WORKER_DISABLED: 'false',
-        SESSION_TURN_WORKER_DISABLED: 'false',
-        PGAPPNAME: WORKER_NAME,
-        CRASH_PROVIDER_URL: args.providerUrl,
-        DATABASE_HOST: connection.host,
-        DATABASE_PORT: String(connection.port),
-        DATABASE_NAME: db.sequelize.getDatabaseName(),
-        DATABASE_USER: connection.username,
-        DATABASE_PASSWORD: connection.password,
-      },
-      stdio: ['ignore', 'pipe', 'inherit'],
-    }
-  );
+  const worker = spawn(process.execPath, ['--import', 'tsx', args.script], {
+    cwd: SERVER_DIR,
+    env: {
+      ...process.env,
+      TSX_TSCONFIG_PATH: path.join(SERVER_DIR, 'tests/tsconfig.json'),
+      PGAPPNAME: WORKER_NAME,
+      DATABASE_HOST: connection.host,
+      DATABASE_PORT: String(connection.port),
+      DATABASE_NAME: db.sequelize.getDatabaseName(),
+      DATABASE_USER: connection.username,
+      DATABASE_PASSWORD: connection.password,
+      ...args.env,
+    },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
   await new Promise<void>((resolve, reject) => {
     worker.stdout?.once('data', () => {
       resolve();
@@ -45,6 +40,20 @@ export const startWorker = async (args: {
     });
   });
   return worker;
+};
+
+/** The queues' worker (`crashWorker.ts`). */
+export const startWorker = (args: {
+  providerUrl: string;
+}): Promise<ChildProcess> => {
+  return startProcess({
+    script: path.join(__dirname, 'crashWorker.ts'),
+    env: {
+      CHANNEL_WORKER_DISABLED: 'false',
+      SESSION_TURN_WORKER_DISABLED: 'false',
+      CRASH_PROVIDER_URL: args.providerUrl,
+    },
+  });
 };
 
 /** Kills the worker with no cleanup; whether it was running. */

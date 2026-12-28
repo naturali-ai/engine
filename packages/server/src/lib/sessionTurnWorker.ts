@@ -8,6 +8,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { workCaller } from '../middleware/auth';
+import { readWorkAuthority } from './actorAuthority';
 import { fireAgentContinuation } from './agentContinuation';
 import {
   type ContinuedWork,
@@ -40,7 +41,6 @@ import {
 } from './sessionTurnQueue';
 import { isStandingRefusal } from './standingRefusal';
 import type { StoredError } from './storedError';
-import { parseWorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:sessions');
 
@@ -75,7 +75,7 @@ const runTurn = async (args: {
 
 const runDelayedTurn = async (item: QueueItem): Promise<void> => {
   const { payload } = item;
-  const authority = parseWorkAuthority(openValue(payload.authority));
+  const authority = await readWorkAuthority(openValue(payload.authority));
   const sessionId = String(payload.session_id);
   await runTurn({
     item,
@@ -89,7 +89,7 @@ const runDelayedTurn = async (item: QueueItem): Promise<void> => {
         agentId: Number(payload.agent_id),
         sessionId,
         actorId: textOrNull(payload.actor_id) ?? undefined,
-        toolContext: openToolContext(payload),
+        toolContext: await openToolContext(payload),
         connectionNotice:
           typeof payload.connection_notice === 'boolean'
             ? payload.connection_notice
@@ -130,7 +130,7 @@ const messageOf = async (args: {
   return resumeHeldCall({
     item: held,
     decision: decisionOutputOf(row),
-    toolContext: openToolContext(item.payload),
+    toolContext: await openToolContext(item.payload),
     startEffect: () => {
       return startItemEffect({ queue: sessionTurns, item });
     },
@@ -184,7 +184,7 @@ const runContinuationTurn = async (item: QueueItem): Promise<void> => {
         message: String(openValue(item.payload.message)),
         messageKey: `continuation:${row.publicId}`,
         authority: await resolveContinuationAuthority({ item: workOf(row) }),
-        toolContext: openToolContext(item.payload),
+        toolContext: await openToolContext(item.payload),
         onRecorded,
       });
     },

@@ -2,6 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { workCaller } from '../middleware/auth';
+import { readWorkAuthority } from './actorAuthority';
 import { advancePlaybookCase } from './playbookCascade';
 import { isParkedExecution } from './playbookCaseAutomation';
 import {
@@ -24,7 +25,6 @@ import { resourceWorkAuthority } from './resourceWork';
 import type { StoredError } from './storedError';
 import {
   forWork,
-  parseWorkAuthority,
   requireWorkAuthority,
   type WorkAuthority,
 } from './workAuthority';
@@ -177,7 +177,7 @@ const startQueued = async (execution: ExecutionRow): Promise<ExecutionWait> => {
         title: `${row.subject} · ${node.title}`,
         runAs: await resolveRunAs({
           row,
-          authority: parseWorkAuthority(execution.authority),
+          authority: await readWorkAuthority(execution.authority),
           workPublicId: execution.publicId,
         }),
       });

@@ -3,6 +3,27 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.220.0](https://github.com/naturali-ai/engine/compare/v0.219.0...v0.220.0) (2026-12-28)
+
+### ⚠ BREAKING CHANGES
+
+* **control:** a kind is written in `kind/4`, for `control/4`: each state
+  has a `meaning`, `statuses` is a list of names, `events` has no `class` and
+  does not declare the clock, and every state decides `tick`. A supervision of a
+  `control/3` kind is read, listed and exported, and decides nothing more.
+
+### Features
+
+* **actor-auth:** a channel link speaks the language the app states ([#2968](https://github.com/naturali-ai/engine/issues/2968)) ([5727b7b](https://github.com/naturali-ai/engine/commit/5727b7b9436ba020ff742823f72b468e4a8c1023))
+* **actor-auth:** a signed-in person links their own channel address ([#2956](https://github.com/naturali-ai/engine/issues/2956)) ([a91df2b](https://github.com/naturali-ai/engine/commit/a91df2be8e47515d6e7a9c88968124cee93fef2d))
+* **control:** a state says whether a person is needed, and the clock is the core's own event ([#2961](https://github.com/naturali-ai/engine/issues/2961)) ([912ad24](https://github.com/naturali-ai/engine/commit/912ad245d6d5b05079fff352a86b8b5570b19de3))
+* **quotas:** cap an actor group's usage with scope actor_group ([#2959](https://github.com/naturali-ai/engine/issues/2959)) ([d58b9af](https://github.com/naturali-ai/engine/commit/d58b9af46d6c04d134b27f6f3b82c5c5fea693eb))
+
+### Bug Fixes
+
+* **server:** a watch is only of who may be the observer, and of an identity its index holds ([#2971](https://github.com/naturali-ai/engine/issues/2971)) ([91f155a](https://github.com/naturali-ai/engine/commit/91f155ad8d865953d02e62bc9628590411c415b3))
+* **server:** only who may observe a reading wakes a supervision ([#2962](https://github.com/naturali-ai/engine/issues/2962)) ([310f070](https://github.com/naturali-ai/engine/commit/310f0706177429567d2471a1e7e0e4c5e8647b42))
+
 ## [0.219.0](https://github.com/naturali-ai/engine/compare/v0.218.0...v0.219.0) (2026-12-28)
 
 ### Features

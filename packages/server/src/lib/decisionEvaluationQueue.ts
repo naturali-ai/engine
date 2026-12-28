@@ -5,6 +5,7 @@
  */
 import createDebug from 'debug';
 
+import { readWorkAuthority } from './actorAuthority';
 import type { Transaction } from './dbTransaction';
 import type { Escalation } from './deciderEscalation';
 import type { DecisionRequest } from './decisionBackends';
@@ -12,7 +13,7 @@ import { currentCausationChain } from './eventCausation';
 import { isPlainObject } from './plainObject';
 import { enqueue, type Queue } from './queue';
 import { openValue, sealValue } from './queuedSecrets';
-import { parseWorkAuthority, storedAuthority } from './workAuthority';
+import { storedAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:decisions');
 
@@ -62,9 +63,9 @@ export const enqueueEvaluation = async (args: {
   });
 };
 
-export const openEvaluation = (
+export const openEvaluation = async (
   payload: Record<string, unknown>
-): { request: DecisionRequest; escalation: Escalation | null } => {
+): Promise<{ request: DecisionRequest; escalation: Escalation | null }> => {
   const evaluation = openValue(payload.evaluation);
   if (!isEvaluation(evaluation)) {
     throw new Error('A queued decision stores an evaluation it cannot read.');
@@ -72,7 +73,7 @@ export const openEvaluation = (
   return {
     request: {
       ...evaluation.request,
-      authority: parseWorkAuthority(openValue(payload.authority)),
+      authority: await readWorkAuthority(openValue(payload.authority)),
     },
     escalation: evaluation.escalation,
   };

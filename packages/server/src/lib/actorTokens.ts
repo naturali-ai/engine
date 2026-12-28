@@ -15,6 +15,7 @@ import {
   ACTOR_REFRESH_TOKEN_TTL_SECONDS,
   mintActorAccessToken,
 } from './actorIssuer';
+import { findActor } from './actorResolution';
 import { actors } from './actors';
 import type { Transaction } from './dbTransaction';
 import type { ResourceIncludes } from './modelIncludes';
@@ -323,7 +324,7 @@ export const listActorTokens = async (args: {
 }) => {
   const now = args.now ?? new Date();
   const actor = args.actorId
-    ? await db.Actor.findOne({
+    ? await findActor({
         where: {
           publicId: args.actorId,
           ...projectScopeWhere({ projectIds: args.projectIds }),

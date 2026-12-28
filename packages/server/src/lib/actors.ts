@@ -12,6 +12,7 @@ import {
   type IdentitySource,
   linkIdentityInTransaction,
 } from './actorIdentityStore';
+import { findActor } from './actorResolution';
 import type { Transaction } from './dbTransaction';
 import { orderedHasMany, type ResourceIncludes } from './modelIncludes';
 import { emptyPage, paginatedList } from './pagination';
@@ -79,7 +80,7 @@ export const actorIncludes = (): ResourceIncludes => {
 
 export const actors = makeResourceAccessor<ActorRow>({
   model: () => {
-    return db.Actor;
+    return { findOne: findActor };
   },
   includes: actorIncludes,
   label: 'Actor',

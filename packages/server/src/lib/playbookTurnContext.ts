@@ -4,6 +4,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { servedMemoryOwner } from './actorOwnership';
+import { currentActorId } from './actorResolution';
 import type { TypedAgent } from './agentGenerationTypes';
 import {
   type KnowledgeConfig,
@@ -122,7 +123,7 @@ const touchedCases = async (args: {
         model: db.Actor,
         as: 'actor',
         attributes: ['publicId'],
-        where: { publicId: args.actorId },
+        where: { publicId: await currentActorId(args.actorId) },
         required: true,
       },
     ],

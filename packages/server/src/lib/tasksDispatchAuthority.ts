@@ -1,6 +1,7 @@
 import { db } from '../db';
+import { readWorkAuthority } from './actorAuthority';
 import type { TaskPrincipal } from './tasks';
-import { parseWorkAuthority, type WorkAuthority } from './workAuthority';
+import { type WorkAuthority } from './workAuthority';
 
 /**
  * The authority the *next* state's automation runs under.
@@ -20,7 +21,7 @@ export const resolveDispatchAuthority = async (args: {
   task: { authority: object | null };
 }): Promise<WorkAuthority | null> => {
   const move = args.args;
-  const stored = parseWorkAuthority(args.task.authority);
+  const stored = await readWorkAuthority(args.task.authority);
   const { kind } = move.principal;
   if (kind === 'user' || kind === 'api_key' || kind === 'trigger') {
     return move.authority === undefined ? stored : move.authority;
@@ -30,5 +31,5 @@ export const resolveDispatchAuthority = async (args: {
     where: { publicId: move.orchestrationRunId },
     attributes: ['authority'],
   });
-  return parseWorkAuthority(run?.authority) ?? stored;
+  return (await readWorkAuthority(run?.authority)) ?? stored;
 };

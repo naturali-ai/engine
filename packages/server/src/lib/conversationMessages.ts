@@ -1,5 +1,6 @@
 import type { AuthUser } from '../Context';
 import { db } from '../db';
+import { findActor } from './actorResolution';
 import type { Citation } from './citationVerification';
 import {
   readMessageDocument,
@@ -130,7 +131,7 @@ const resolveParticipantDbIds = async (args: {
 }): Promise<{ actorDbId: number | null; agentDbId: number | null } | null> => {
   const [actor, agent] = await Promise.all([
     args.actorId
-      ? db.Actor.findOne({
+      ? findActor({
           where: { publicId: args.actorId, projectId: args.projectId },
         })
       : null,

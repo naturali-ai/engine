@@ -6,6 +6,7 @@
 import createDebug from 'debug';
 
 import { DomainError } from '../errors';
+import { readWorkAuthority } from './actorAuthority';
 import { failedProbes, type ProbeReport, runProbes } from './evaluationProbes';
 import {
   discardEvalItemTasks,
@@ -25,7 +26,7 @@ import {
   type StoredError,
   toStoredError,
 } from './storedError';
-import { parseWorkAuthority, type WorkAuthority } from './workAuthority';
+import { type WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:evaluations');
 
@@ -173,7 +174,7 @@ export const openRunProbeGate = async (
   }
   const refusal = await settleOnProbes({
     ...args,
-    authority: parseWorkAuthority(run.authority),
+    authority: await readWorkAuthority(run.authority),
   });
   if (refusal !== null) return false;
   // A cancel that landed while the probes ran settled the run: no item runs.

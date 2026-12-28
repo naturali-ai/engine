@@ -12,6 +12,7 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
+import { readWorkAuthority } from './actorAuthority';
 import { openRunProbeGate } from './evaluationProbeRuns';
 import {
   countPendingEvalItemTasks,
@@ -44,7 +45,6 @@ import {
   type OwnStoredError,
   toStoredError,
 } from './storedError';
-import { parseWorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:evaluations');
 
@@ -302,9 +302,9 @@ const handleEvalItemTask = async (args: {
     args.task.attempts
   );
 
-  await stopOnRefusal({ run, projectId: context.projectId }, () => {
+  await stopOnRefusal({ run, projectId: context.projectId }, async () => {
     return executeAndRecordItem({
-      authority: parseWorkAuthority(run.authority),
+      authority: await readWorkAuthority(run.authority),
       projectId: context.projectId,
       runDbId: run.id as number,
       agent,

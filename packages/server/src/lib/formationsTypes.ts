@@ -175,6 +175,11 @@ export type FormationModuleAuthorization =
        * on their container rather than each on itself (a price on its book).
        */
       srnResourceId?: string;
+      /**
+       * The id an operation on a stored resource is checked on, where its
+       * physical id may lead to another's (an actor joined into another).
+       */
+      currentId?: (physicalResourceId: string) => Promise<string>;
       create: string;
       update?: string;
       delete: string;
@@ -253,6 +258,8 @@ export type FormationPath = {
 export type FormationTarget = {
   type: string;
   id?: string;
+  /** The physical id that led to `id`: a refusal names it, and not `id`. */
+  namedId?: string;
   parent?: Required<SrnParent>;
   /**
    * A path-addressed resource's path, asked on its alias too: the path a

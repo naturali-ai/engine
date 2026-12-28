@@ -1,3 +1,5 @@
+import { Op } from '@ttoss/postgresdb';
+
 import { db } from '../../db';
 import { registeredConsumers } from './registry';
 import type { Queue } from './types';
@@ -25,6 +27,14 @@ type ReportRow = {
   running: string;
   oldest: Date | null;
   failed: string;
+};
+
+/** Whether a claim made at `at` or before is still held, by a live worker or not. */
+export const holdsClaimFrom = async (args: { at: Date }): Promise<boolean> => {
+  const held = await db.QueueItem.count({
+    where: { claimedAt: { [Op.lte]: args.at }, failedAt: null },
+  });
+  return held > 0;
 };
 
 /** One report per registered queue, or per queue given, ordered by name. */

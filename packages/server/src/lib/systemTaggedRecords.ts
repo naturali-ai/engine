@@ -1,4 +1,5 @@
 import { db } from '../db';
+import { findActor } from './actorResolution';
 import { findSrnType } from './srnRegistry';
 import type { SystemTags } from './tags';
 
@@ -72,9 +73,10 @@ export const findSystemTaggedRow = (args: {
   type: SystemTaggedType;
   publicId: string;
 }): Promise<SystemTaggedRow | null> => {
-  return systemTaggedModels()[args.type].findOne({
-    where: { publicId: args.publicId },
-  });
+  const where = { publicId: args.publicId };
+  // An actor's id may lead to another actor, whose bags then decide.
+  if (args.type === 'actor') return findActor({ where });
+  return systemTaggedModels()[args.type].findOne({ where });
 };
 
 /** A check's bags: one pair per tagged node, root first. */

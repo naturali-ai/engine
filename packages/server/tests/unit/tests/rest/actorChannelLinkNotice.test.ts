@@ -3,6 +3,7 @@ import { DELIVERY_URL_ENV } from 'src/lib/actorSignInCodeSettings';
 import { linkNoticeQueue } from 'src/lib/channelQueueNames';
 import { channelDefinition } from 'src/lib/channelRegistry';
 
+import { joinActors } from '../../fixtures/actorUnions';
 import { settledOutcomes } from '../../fixtures/channels/channelFlow';
 import {
   KIND_DRIVERS,
@@ -359,4 +360,34 @@ describe('the notice', () => {
 
     expect(await sentNotices()).toHaveLength(1);
   });
+});
+
+test('a notice waiting as its account is joined into another still reaches the owner', async () => {
+  receiver.state.status = 500;
+  const email = newEmail();
+  const { actorId: from } = await linkedChat({
+    name: 'Ana Souza',
+    external_id: `email:${email}`,
+  });
+  await pollUntil({
+    read: async () => {
+      return receiver.notices();
+    },
+    done: (notices) => {
+      return notices.length > 0;
+    },
+  });
+  const into = await link.createActor();
+  expect(await joinActors({ from, into, shape: 'accounts' })).toEqual({
+    status: 'joined',
+  });
+  receiver.state.deliveries.length = 0;
+  receiver.state.status = 200;
+
+  const notices = await sentNotices();
+  expect(
+    notices.map(({ body }) => {
+      return body.email;
+    })
+  ).toEqual([email]);
 });
