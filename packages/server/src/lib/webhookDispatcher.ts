@@ -106,7 +106,7 @@ const recordOutcome = async (args: {
     if (!held) return;
     await db.WebhookDelivery.update(
       { ...outcome, lastAttemptAt: new Date() },
-      { where: { id: delivery.id as number, status: 'queued' }, transaction }
+      { where: { id: delivery.id, status: 'queued' }, transaction }
     );
   });
   log(

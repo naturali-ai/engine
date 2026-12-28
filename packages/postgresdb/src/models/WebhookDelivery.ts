@@ -37,6 +37,10 @@ import { Webhook } from './Webhook';
   },
 })
 export class WebhookDelivery extends Model {
+  /** Rows only accumulate. BIGINT reads back as a string. */
+  @Column({ type: DataType.BIGINT, primaryKey: true, autoIncrement: true })
+  declare id: string;
+
   @Column({
     type: DataType.STRING(32),
     allowNull: false,

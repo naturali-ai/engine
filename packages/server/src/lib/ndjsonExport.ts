@@ -18,7 +18,7 @@ import { Op } from '@ttoss/postgresdb';
  */
 
 /** The last row emitted, as the position the next batch resumes after. */
-export type ExportCursor = { createdAt: Date; id: number };
+export type ExportCursor = { createdAt: Date; id: number | string };
 
 /**
  * Rows fetched per round trip. Bounds the exporter's memory to one batch
@@ -78,7 +78,7 @@ export const whereAfterCursor = <Where extends Record<string, unknown>>(args: {
  * describe the same row differently.
  */
 export async function* streamNdjson<
-  Row extends { id?: number; createdAt?: Date },
+  Row extends { id?: number | string; createdAt?: Date },
 >(args: {
   findBatch: (batch: {
     after: ExportCursor | undefined;

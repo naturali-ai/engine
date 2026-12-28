@@ -322,7 +322,7 @@ export const redeliverWebhookDelivery = async (args: { id: string }) => {
   });
 
   const reloaded = await db.WebhookDelivery.findOne({
-    where: { id: delivery.id as number },
+    where: { id: delivery.id },
     include: [{ model: db.Webhook, as: 'webhook' }],
   });
 

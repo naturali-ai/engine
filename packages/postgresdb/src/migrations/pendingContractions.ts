@@ -12,11 +12,4 @@ export type PendingContraction = {
   shims: string[];
 };
 
-export const PENDING_CONTRACTIONS: PendingContraction[] = [
-  {
-    expand: '2026-12-27-record-ids-bigint',
-    oldShape:
-      'the integer id of audit_entries, usage_events, usage_components and webhook_deliveries, and usage_components.usage_event_id',
-    shims: [],
-  },
-];
+export const PENDING_CONTRACTIONS: PendingContraction[] = [];

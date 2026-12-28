@@ -741,10 +741,7 @@ describe('Audit Log — append-only', () => {
       where: { publicId: all[0].id as string },
     });
     await expect(
-      db.AuditEntry.update(
-        { status: 999 },
-        { where: { id: entry!.id as number } }
-      )
+      db.AuditEntry.update({ status: 999 }, { where: { id: entry!.id } })
     ).rejects.toThrow(/append-only/i);
   });
 });

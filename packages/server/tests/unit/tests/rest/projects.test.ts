@@ -1184,7 +1184,7 @@ describe('Projects', () => {
       ).toBeNull();
       expect(
         await db.UsageComponent.findOne({
-          where: { usageEventId: usageEvent.get('id') as number },
+          where: { usageEventId: usageEvent.get('id') as string },
         })
       ).toBeNull();
     });

@@ -108,7 +108,7 @@ describe('Webhook deliveries on the internal queue', () => {
     const row = await db.WebhookDelivery.findOne({ where: { publicId: id } });
     const items = await db.QueueItem.findAll({ where: { queue: QUEUE } });
     return {
-      rowId: row!.id as number,
+      rowId: row!.id,
       item: items.find(({ payload }) => {
         return payload.delivery_id === row!.id;
       }),

@@ -63,7 +63,7 @@ export const createQueuedDelivery = async (args: {
     // them, and one waiting for an answer or a retry holds back no other.
     await enqueue({
       queue: webhookDeliveryQueue,
-      payload: { delivery_id: delivery.id as number },
+      payload: { delivery_id: delivery.id },
       group: String(delivery.webhookId),
       thread: id,
       dedupeKey: id,
@@ -79,7 +79,7 @@ export const findQueuedDelivery = async (
   item: QueueItem
 ): Promise<WebhookDeliveryRow | null> => {
   return db.WebhookDelivery.findOne({
-    where: { id: Number(item.payload.delivery_id), status: 'queued' },
+    where: { id: String(item.payload.delivery_id), status: 'queued' },
   });
 };
 
