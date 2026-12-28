@@ -159,9 +159,15 @@ const declaresPath = (schema: unknown, path: string): boolean => {
   return level !== null;
 };
 
+/** Enum values the create route takes and a template refuses, by field. */
+const TEMPLATE_REFUSES: Record<string, Record<string, string[]>> = {
+  // An organization's quota belongs to no project; a formation is a project's.
+  quota: { scope: ['organization'] },
+};
+
 describe('formation enums match the create route', () => {
   test.each(RESOURCE_TYPES)(
-    '%s constrains every enum field the create route constrains',
+    '%s takes exactly the values the create route takes',
     (resourceType) => {
       const route = createRouteFor(resourceType);
       if (route === null) return;
@@ -178,7 +184,13 @@ describe('formation enums match the create route', () => {
           const extra = (declared ?? []).filter((value) => {
             return value !== null && !allowed.includes(value);
           });
-          return declared && extra.length === 0
+          const refused = TEMPLATE_REFUSES[resourceType]?.[field] ?? [];
+          const missing = allowed.filter((value) => {
+            return value !== null && !declared?.includes(value);
+          });
+          return declared &&
+            extra.length === 0 &&
+            isDeepStrictEqual(missing, refused)
             ? []
             : [
                 `${field}: template ${JSON.stringify(declared)}, create ${JSON.stringify(allowed)}`,
