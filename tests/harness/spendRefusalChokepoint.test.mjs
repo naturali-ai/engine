@@ -62,3 +62,95 @@ describe('spend refusal chokepoint', () => {
     ]);
   });
 });
+
+/** Each code of the registry with its declared status. */
+const registryCodes = [
+  ...code(path.join(srcDir, 'errors/codes.ts')).matchAll(
+    /^ {2}([A-Z][A-Z0-9_]*): \{\s*httpStatus: (\d+)/gm
+  ),
+].map(([, name, status]) => {
+  return { name, status };
+});
+
+/** The modules that refuse spend for a payer. */
+const SPEND_MODULE =
+  /^lib\/(?:actorS|s)pendBinding\w*Charges\.ts$|MonthlyLimit\.ts$/;
+
+/**
+ * What a refused step comes to (`lib/stepRefusal.ts`) is one answer for
+ * admission and for every payer: the mark is made where the refusal is built,
+ * and each kind of work asks that one predicate.
+ */
+describe('step refusal chokepoint', () => {
+  const module = code(path.join(srcDir, 'lib/stepRefusal.ts'));
+  const spendCodes = [
+    ...module
+      .match(/export type SpendRefusalCode =([^;]*);/)[1]
+      .matchAll(/'(\w+)'/g),
+  ].map((match) => {
+    return match[1];
+  });
+
+  test('every code answered 402 is a spend refusal', () => {
+    const payment = registryCodes.filter(({ status }) => {
+      return status === '402';
+    });
+    assert.ok(payment.length > 0);
+    for (const { name } of payment) assert.ok(spendCodes.includes(name), name);
+  });
+
+  test('only spendRefusal builds a spend refusal', () => {
+    const built = new RegExp(
+      `new DomainError\\(\\s*['"\`](?:${spendCodes.join('|')})\\b`
+    );
+    assert.deepEqual(filesMatching(built), []);
+  });
+
+  test('a module that charges a payer throws only marked or validation refusals', () => {
+    const modules = sourceFiles.filter((entry) => {
+      return SPEND_MODULE.test(entry);
+    });
+    assert.ok(modules.length >= 3);
+    for (const entry of modules) {
+      const thrown = [
+        ...code(path.join(srcDir, entry)).matchAll(
+          /new DomainError\(\s*([^,\s]+)/g
+        ),
+      ].map((match) => {
+        return match[1];
+      });
+      assert.deepEqual(
+        thrown.filter((name) => {
+          return name !== "'VALIDATION_FAILED'";
+        }),
+        [],
+        entry
+      );
+    }
+  });
+
+  test('a refusal is marked only by its module and by admission', () => {
+    assert.deepEqual(filesMatching(/\bmarkStepRefusal\(/), [
+      'lib/admission.ts',
+      'lib/stepRefusal.ts',
+    ]);
+    assert.deepEqual(filesMatching(/\bspendRefusal\(/), [
+      'lib/actorSpendBindingCharges.ts',
+      'lib/spendBindingCharges.ts',
+      'lib/spendBindingMonthlyLimit.ts',
+    ]);
+  });
+
+  test('each kind of work asks isStepRefusal', () => {
+    assert.deepEqual(filesMatching(/\bisStepRefusal\(/), [
+      'lib/decisionEvaluation.ts',
+      'lib/evaluationDeciderScorer.ts',
+      'lib/evaluationRunExecution.ts',
+      'lib/evaluationWorker.ts',
+      'lib/orchestrationRetry.ts',
+      'lib/orchestrationRunLoop.ts',
+      'lib/playbookExecutionSettle.ts',
+      'lib/tasksAutomation.ts',
+    ]);
+  });
+});

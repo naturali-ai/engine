@@ -1,7 +1,6 @@
 import createDebug from 'debug';
 
 import { DomainError } from '../errors';
-import { isAdmissionRefusal } from './admission';
 import { errorLabel, hasConditionRoute } from './orchestrationGraph';
 import type { NodeExecutionResult } from './orchestrationNodeTypes';
 import type {
@@ -9,6 +8,7 @@ import type {
   OrchestrationNode,
   RetryBackoffStrategy,
 } from './orchestrations';
+import { isStepRefusal } from './stepRefusal';
 import type { StoredError } from './storedError';
 
 const log = createDebug('naturali-engine:orchestrations');
@@ -122,8 +122,8 @@ export const nextAfterFailure = (args: {
   edges: OrchestrationEdge[];
 }): Extract<NodeExecutionResult, { kind: 'wait' | 'routed' }> | null => {
   const { nodeId, nodeDefn, attempt } = args;
-  // Admission's refusal parks the run (`executeRunLoop`); no retry or error edge.
-  if (!nodeDefn || isAdmissionRefusal(args.error)) return null;
+  // A step's refusal parks the run (`executeRunLoop`); no retry or error edge.
+  if (!nodeDefn || isStepRefusal(args.error)) return null;
   const policy = resolveRetryPolicy(nodeDefn);
   if (isRetriableError(args.error) && attempt < policy.maxAttempts) {
     log(

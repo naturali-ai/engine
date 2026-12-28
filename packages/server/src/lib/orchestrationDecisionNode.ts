@@ -248,6 +248,7 @@ const openDecision = (args: DecisionNodeArgs): Promise<MappedDecision> => {
   const common = {
     input: resolved(node.input, args.state) ?? {},
     wait: true,
+    onStepRefusal: 'raise' as const,
     expiresIn: node.expiresIn,
     authority: args.authority,
     source: DECIDER_USAGE_SOURCE,

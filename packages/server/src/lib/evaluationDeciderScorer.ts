@@ -15,6 +15,7 @@ import {
 } from './evaluationDeciderScorerContract';
 import { SCORER_USAGE_SOURCE } from './evaluationToolScorer';
 import { isPlainObject } from './plainObject';
+import { isStepRefusal } from './stepRefusal';
 import type { WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:evaluations');
@@ -123,10 +124,12 @@ export const runDeciderScorerCall = async (args: {
     },
     source: SCORER_USAGE_SOURCE,
     personAnswers: 'machine_only',
+    onStepRefusal: 'raise',
   }).catch((error: unknown) => {
     // Admission refusals (paused project, quota, an uncallable tool) write no
     // decision; name the scorer so the item error says which one.
-    if (!(error instanceof DomainError)) throw error;
+    // A step refusal passes as it is: it stops the run, not the item.
+    if (isStepRefusal(error) || !(error instanceof DomainError)) throw error;
     throw new DomainError(error.code, `scorer '${name}': ${error.message}`);
   });
 

@@ -134,6 +134,7 @@ const startDecider = async (args: StartArgs): Promise<ExecutorOutcome> => {
     caller: undefined,
     source: DECIDER_USAGE_SOURCE,
     personAnswers: 'settled_only',
+    onStepRefusal: 'raise',
   });
   if (decision.status !== 'completed') {
     throw failed('The decision failed.', {

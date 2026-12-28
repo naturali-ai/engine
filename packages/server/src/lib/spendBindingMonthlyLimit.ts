@@ -9,6 +9,7 @@ import {
 import type { Transaction } from './dbTransaction';
 import { formatLedgerAmount, parseLedgerDecimal } from './ledgerAmounts';
 import { ledgers } from './ledgers';
+import { spendRefusal } from './stepRefusal';
 
 const log = createDebug('naturali-engine:spend-bindings');
 
@@ -190,14 +191,14 @@ export const assertWithinMonthlyLimit = async (args: {
   log('assertWithinMonthlyLimit: refused binding=%s', binding.publicId);
   const { scale } = await ledgers.reload({ id: binding.ledgerId });
   const registered = organizationQuotaRefusal({ metric: 'spend_limit' });
-  throw new DomainError(
-    'SPEND_LIMIT_REACHED',
-    "The organization's spend binding reached its monthly limit.",
-    {
+  throw spendRefusal({
+    code: 'SPEND_LIMIT_REACHED',
+    message: "The organization's spend binding reached its monthly limit.",
+    meta: {
       ...registered?.meta,
       used: formatLedgerAmount({ minor: used, scale }),
       limit: formatLedgerAmount({ minor: binding.monthlyLimit, scale }),
     },
-    relayedRefusal(registered)
-  );
+    options: relayedRefusal(registered),
+  });
 };

@@ -2,12 +2,12 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
-import { isAdmissionRefusal, refusalPauseReason } from './admission';
 import { applyInputMapping } from './jsonLogicMapping';
 import { loggableError } from './loggableError';
 import { mapRunWithIncludes } from './orchestrationRunHelpers';
 import type { MappedOrchestrationRun } from './orchestrations';
 import type { QueueClaim } from './queue';
+import { isStepRefusal, refusalPauseReason } from './stepRefusal';
 import { emitTaskEvent } from './taskEvents';
 import { presentTask, stateByName } from './tasks';
 import {
@@ -147,7 +147,7 @@ const failAttempt = async (args: { attempt: Attempt; error: unknown }) => {
   if (task) await routeDispatch({ attempt, task });
 };
 
-/** Pauses the task on admission's refusal and announces it like an operator pause. */
+/** Pauses the task on the step's refusal and announces it like an operator pause. */
 const pauseRefusedAttempt = async (args: {
   attempt: Attempt;
   error: DomainError;
@@ -169,7 +169,7 @@ const pauseRefusedAttempt = async (args: {
 };
 
 /**
- * What a failed attempt comes to: a pause when admission refused it, the next
+ * What a failed attempt comes to: a pause when its step was refused, the next
  * attempt while `retry` leaves one, else the state's failure. Only execution is
  * retried, never routing.
  */
@@ -178,7 +178,7 @@ const settleFailure = async (args: {
   error: unknown;
 }): Promise<void> => {
   const { attempt, error } = args;
-  if (isAdmissionRefusal(error)) {
+  if (isStepRefusal(error)) {
     await pauseRefusedAttempt({ attempt, error });
     return;
   }

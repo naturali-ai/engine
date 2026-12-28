@@ -2,7 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import {
-  DomainError,
+  type DomainError,
   organizationQuotaRefusal,
   relayedRefusal,
 } from '../errors';
@@ -27,6 +27,7 @@ import {
   getSpendBinding,
   type SpendBindingRow,
 } from './spendBindings';
+import { spendRefusal } from './stepRefusal';
 import { EMBEDDING_USAGE_SOURCE } from './usageEmbeddingRecording';
 
 /**
@@ -379,17 +380,17 @@ export const unpayable = (args: {
 
 const refusal = (floor: AccountFloor | null): DomainError => {
   const registered = organizationQuotaRefusal({ metric: 'wallet' });
-  return new DomainError(
-    'SPEND_UNPAYABLE',
-    "The organization's spend binding cannot pay for new spend.",
-    {
+  return spendRefusal({
+    code: 'SPEND_UNPAYABLE',
+    message: "The organization's spend binding cannot pay for new spend.",
+    meta: {
       ...registered?.meta,
       balance: floor && formatFloorAmount({ floor, minor: floor.balance }),
       min_balance:
         floor && formatFloorAmount({ floor, minor: floor.minBalance }),
     },
-    relayedRefusal(registered)
-  );
+    options: relayedRefusal(registered),
+  });
 };
 
 /** Refuses new spend `binding` cannot pay, whatever the spend is. */

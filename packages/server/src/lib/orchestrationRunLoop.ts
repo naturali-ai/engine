@@ -2,7 +2,6 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
-import { isAdmissionRefusal, refusalPauseReason } from './admission';
 import { loggableError } from './loggableError';
 import { processNodeResultBatch } from './orchestrationBatchResults';
 import {
@@ -23,6 +22,7 @@ import type {
   OrchestrationEdge,
   OrchestrationNode,
 } from './orchestrations';
+import { isStepRefusal, refusalPauseReason } from './stepRefusal';
 import type { WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:orchestrations');
@@ -107,7 +107,7 @@ type RunBatchResult = {
 };
 
 /**
- * Admission's refusal of a step parks the run under the operator pause, the
+ * A step's refusal (`stepRefusal.ts`) parks the run under the operator pause, the
  * refusal as its reason, so `resume` re-drives the frontier. Anything else fails it.
  */
 const pauseOnRefusal = async (args: {
@@ -115,9 +115,9 @@ const pauseOnRefusal = async (args: {
   runRecord: InstanceType<typeof db.OrchestrationRun>;
   frontier: string[];
 }): Promise<RunLoopResult['pause']> => {
-  if (!isAdmissionRefusal(args.error)) return null;
+  if (!isStepRefusal(args.error)) return null;
   const reason = refusalPauseReason(args.error);
-  log('executeRun: admission refused run=%s', args.runRecord.publicId);
+  log('executeRun: step refused run=%s', args.runRecord.publicId);
   await flagRunTreePaused({
     runPublicId: args.runRecord.publicId,
     reason,

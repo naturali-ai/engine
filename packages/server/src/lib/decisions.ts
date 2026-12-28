@@ -73,6 +73,20 @@ const log = createDebug('naturali-engine:decisions');
  */
 export type PersonAnswers = 'wait' | 'machine_only' | 'settled_only';
 
+/**
+ * What a waited-on machine refused as a step of work (`stepRefusal.ts`) comes
+ * to, its decision `failed` either way: `raise` throws the refusal, so the work
+ * waiting pauses; `record` answers the decision.
+ */
+export type OnStepRefusal = 'raise' | 'record';
+
+const raiseRefusal = (args: {
+  refusal: DomainError | null;
+  on: OnStepRefusal;
+}): void => {
+  if (args.refusal && args.on === 'raise') throw args.refusal;
+};
+
 const waitsOnPersonError = (deciderId: string): DomainError => {
   return new DomainError(
     'DECIDER_WAITS_ON_PERSON',
@@ -137,6 +151,7 @@ const recordForPerson = async (
 const recordAndEvaluate = async (
   args: DecisionRecord & {
     wait: boolean;
+    onStepRefusal: OnStepRefusal;
     request: DecisionRequest;
     escalation: DeciderEscalation | null;
   }
@@ -179,7 +194,7 @@ const recordAndEvaluate = async (
     });
   };
   if (args.wait) {
-    await evaluate();
+    raiseRefusal({ refusal: await evaluate(), on: args.onStepRefusal });
     return mapDecision(await decisions.reload(decision));
   }
 
@@ -232,6 +247,7 @@ type CreateDecisionArgs = {
    */
   source: string;
   personAnswers: PersonAnswers;
+  onStepRefusal: OnStepRefusal;
   /** The work that waits on the decision. */
   origin?: DecisionOrigin;
   /** The generation whose turn asks it, continued when a person answers. */
@@ -317,6 +333,7 @@ export const createDecision = async (
   return recordAndEvaluate({
     ...record,
     wait: args.wait,
+    onStepRefusal: args.onStepRefusal,
     request,
     escalation: args.personAnswers === 'wait' ? questionSet.escalation : null,
   });
@@ -334,6 +351,7 @@ export const createInlineDecision = async (args: {
   input: unknown;
   metadata?: Record<string, unknown>;
   wait: boolean;
+  onStepRefusal: OnStepRefusal;
   expiresIn?: unknown;
   authority: WorkAuthority | null;
   /**
@@ -393,6 +411,7 @@ export const createInlineDecision = async (args: {
   return recordAndEvaluate({
     ...record,
     wait: args.wait,
+    onStepRefusal: args.onStepRefusal,
     request,
     escalation: null,
   });

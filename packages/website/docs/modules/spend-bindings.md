@@ -83,6 +83,7 @@ A frozen or missing payer account is refused too; an unbounded account (`min_bal
 
 - A model call is asked once its model is resolved: a generation, a chat completion, a decision, a judge or a memory extraction is refused when the binding charges its provider. A model route is refused when the binding charges any of its targets, since a failover bills whichever target answers.
 - An embedding write is refused when `charges.embeddings` is `true`. A knowledge search's query embedding is charged and never refused.
+- A request is answered the refusal. Refused work the runtime runs on its own pauses, a [playbook case](./playbooks.md#pausing-a-case) included, and continues on resume once the account pays; an eval run fails. The [monthly limit](#monthly-limit) refuses the same way. What each kind of work does is in [steps of internal work](./iam.md#steps-of-internal-work).
 - A tool execution runs no model of its own and is never refused; a model call it makes is asked as any other.
 
 ### Monthly limit

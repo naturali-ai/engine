@@ -788,6 +788,7 @@ describe("the turn after a person's answer", () => {
       ],
       input: 'The order is ready.',
       wait: false,
+      onStepRefusal: 'record',
       authority: null,
       source: 'decider',
       askedBy: generationId as string,

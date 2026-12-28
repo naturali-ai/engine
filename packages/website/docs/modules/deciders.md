@@ -518,7 +518,7 @@ A settled agent decision on the decider above reads:
 }
 ```
 
-Everything that can refuse the request runs before the decision is written, so a refusal is never a polled failure: invalid `input` or questions, the agent's tool surface or a tool that cannot answer (`400`), a [paused project](./projects.md) (`409 PROJECT_PAUSED`) and, for an agent, quota admission (`429 QUOTA_EXCEEDED`).
+Everything that can refuse the request runs before the decision is written, so a refusal is never a polled failure: invalid `input` or questions, the agent's tool surface or a tool that cannot answer (`400`), a [paused project](./projects.md) (`409 PROJECT_PAUSED`) and, for an agent, quota admission (`429 QUOTA_EXCEEDED`). A payer that cannot pay for the answer ([spend bindings](./spend-bindings.md#refusing-spend), [actor spend bindings](./actor-spend-bindings.md#refusing-spend)) settles the decision `failed` with the refusal as its `error`; a playbook node or orchestration run waiting on it [pauses](./iam.md#steps-of-internal-work), and asks a new decision on resume.
 
 A decision that settles `failed` carries the reason in `error.code` — for example `DECISION_ANSWER_INVALID` when the agent or tool answered outside the answer space. Failure is terminal: request a new decision.
 
