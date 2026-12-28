@@ -1,4 +1,5 @@
 import { db } from 'src/db';
+import { sweepPendingReplies } from 'src/lib/conversationTurnRecovery';
 import { sweepExpiredGenerations } from 'src/lib/generationSweep';
 
 import {
@@ -573,6 +574,79 @@ describe('POST /api/v1/sessions/:session_id/generate with an idempotency key', (
         expect(repeats[1].body.content).toBe(ANSWER);
         expect(readStream(repeats[2].text).text).toBe(ANSWER);
         expect((await repliesTo(session, generationId)).replies).toBe(1);
+      });
+
+      test('the sweep stores the reply once with no repeat', async () => {
+        const session = await openSession();
+        const first = await waited({ session, key: newKey() });
+        const generationId = first.body.generation_id;
+        await loseReply(generationId);
+
+        await sweepPendingReplies();
+        await sweepPendingReplies();
+
+        const { messages, replies } = await repliesTo(session, generationId);
+        expect(replies).toBe(1);
+        expect(messages.at(-1)).toMatchObject({
+          role: 'assistant',
+          content: ANSWER,
+        });
+        const generation = await db.Generation.findOne({
+          where: { publicId: generationId },
+        });
+        expect(generation?.replyPending).toBe(false);
+        expect(stub.completions).toHaveLength(1);
+      });
+
+      test('the sweep leaves a turn within its grace to its own process', async () => {
+        const session = await openSession();
+        const first = await waited({ session, key: newKey() });
+        const generationId = first.body.generation_id;
+        await loseReply(generationId);
+        await db.Generation.update(
+          { completedAt: new Date() },
+          { where: { publicId: generationId } }
+        );
+
+        await sweepPendingReplies();
+
+        expect((await repliesTo(session, generationId)).replies).toBe(0);
+      });
+
+      test('the sweep stops on a turn whose content was not kept', async () => {
+        const agent = await createAgent({ trace_content_mode: 'none' });
+        const session = await openSession({ agent });
+        const first = await waited({ session, key: newKey() });
+        const generationId = first.body.generation_id;
+        await loseReply(generationId);
+
+        await sweepPendingReplies();
+
+        const generation = await db.Generation.findOne({
+          where: { publicId: generationId },
+        });
+        expect(generation?.replyPending).toBe(false);
+        expect((await repliesTo(session, generationId)).replies).toBe(0);
+      });
+
+      test('the sweep never brings back a deleted reply', async () => {
+        const session = await openSession();
+        const first = await waited({ session, key: newKey() });
+        const read = await api().get(`/api/v1/sessions/${session}`);
+        const deleted = await api().delete(
+          `/api/v1/conversations/${read.body.conversation_id}/messages/${first.body.message.document_id}`
+        );
+        expect(deleted.status).toBe(204);
+        await db.Generation.update(
+          { completedAt: new Date(Date.now() - 60_000) },
+          { where: { publicId: first.body.generation_id } }
+        );
+
+        await sweepPendingReplies();
+
+        expect(
+          (await repliesTo(session, first.body.generation_id)).replies
+        ).toBe(0);
       });
     });
 

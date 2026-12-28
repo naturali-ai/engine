@@ -2,6 +2,7 @@
  * A conversation turn read back after its process stopped: what its generation
  * came to, and the reply a completed one never stored.
  */
+import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
@@ -13,11 +14,16 @@ import {
   loadGenerationWithTrace,
   readGenerationSteps,
 } from './generationTurn';
+import { loggableError } from './loggableError';
 import type { StoredError } from './storedError';
 
 const log = createDebug('naturali-engine:conversation-turn-recovery');
 
 const POLL_MS = 1000;
+
+/** How long a completed turn's own process has to store its reply. */
+const REPLY_GRACE_MS = 30 * 1000;
+const SWEEP_BATCH_LIMIT = 50;
 
 /** Polls until `holds`, for as long as a generation may run. */
 export const waitUntil = async (args: {
@@ -100,9 +106,9 @@ export const readRecordedTurn = async (
 export const storeRecordedReply = async (args: {
   generationId: string;
   text: string;
-}): Promise<void> => {
+}): Promise<boolean> => {
   const { agentPublicId, trace } = await loadGenerationWithTrace(args);
-  await storeResumedConversationTurn({
+  const stored = await storeResumedConversationTurn({
     agentId: agentPublicId,
     result: {
       id: args.generationId,
@@ -111,6 +117,15 @@ export const storeRecordedReply = async (args: {
       output: { model: '', content: args.text, finishReason: 'stop' },
     },
   });
+  return stored !== null;
+};
+
+/** A pending reply nothing can store: its content or conversation is gone. */
+const dropPendingReply = async (generationId: string): Promise<void> => {
+  await db.Generation.update(
+    { replyPending: false },
+    { where: { publicId: generationId, replyPending: true }, silent: true }
+  );
 };
 
 /**
@@ -132,7 +147,39 @@ export const recoverPendingReply = async (args: {
   if (!pending) return false;
   const recorded = await readRecordedTurn(args.generationId);
   log('recoverPendingReply: %s is %s', args.generationId, recorded.state);
-  if (recorded.state !== 'completed') return false;
-  await storeRecordedReply({ ...args, text: recorded.text });
-  return true;
+  const stored =
+    recorded.state === 'completed' &&
+    (await storeRecordedReply({ ...args, text: recorded.text }));
+  if (!stored) await dropPendingReply(args.generationId);
+  return stored;
+};
+
+/**
+ * Stores the reply of every completed turn still pending past its grace, so a
+ * turn whose process died after settling gets its reply with no repeat.
+ */
+export const sweepPendingReplies = async (args?: {
+  now?: Date;
+}): Promise<number> => {
+  const now = args?.now ?? new Date();
+  const due = await db.Generation.findAll({
+    where: {
+      status: 'completed',
+      replyPending: true,
+      completedAt: { [Op.lt]: new Date(now.getTime() - REPLY_GRACE_MS) },
+    },
+    attributes: ['publicId'],
+    order: [['completedAt', 'ASC']],
+    limit: SWEEP_BATCH_LIMIT,
+  });
+  let stored = 0;
+  for (const { publicId } of due) {
+    try {
+      if (await recoverPendingReply({ generationId: publicId })) stored += 1;
+    } catch (error) {
+      log('sweepPendingReplies: %s failed %o', publicId, loggableError(error));
+    }
+  }
+  log('sweepPendingReplies: due=%d stored=%d', due.length, stored);
+  return stored;
 };
