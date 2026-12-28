@@ -2,6 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { caseHasOwnWork } from './playbookCaseAutomation';
+import type { SelectPlaybookCaseNodes } from './playbookCaseNodes';
 import {
   caseDefinition,
   caseNodeStates,
@@ -75,6 +76,7 @@ const atRest = async (row: PlaybookCaseRow): Promise<boolean> => {
 export const answerPlaybookCase = async (args: {
   row: PlaybookCaseRow;
   wait: boolean;
+  select?: SelectPlaybookCaseNodes;
 }) => {
   if (args.wait) {
     await waitUntil({
@@ -84,5 +86,5 @@ export const answerPlaybookCase = async (args: {
       },
     });
   }
-  return mapPlaybookCase(await playbookCases.reload(args.row));
+  return mapPlaybookCase(await playbookCases.reload(args.row), args.select);
 };

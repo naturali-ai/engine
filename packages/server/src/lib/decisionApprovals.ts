@@ -343,26 +343,34 @@ export const DECISION_SOURCE_TYPE_KEY = 'deciders:SourceType';
 /** The action key naming the SRN of the work a decision holds. */
 export const DECISION_SOURCE_KEY = 'deciders:Source';
 
+/** The action key naming the node of that work which opened the decision. */
+export const DECISION_SOURCE_NODE_KEY = 'deciders:SourceNode';
+
 /**
- * What a check to answer or cancel a decision carries: the type and SRN of the work it
- * holds. A decision opened through the API carries both empty, which matches
- * as an absent key would yet keeps a `Deny` conditioned on either from holding.
+ * What a check to answer or cancel a decision carries: the type, SRN and node of
+ * the work it holds. What it has none of is empty, which matches as an absent
+ * key would yet keeps a `Deny` conditioned on it from holding.
  */
 export const decisionActionContext = async (args: {
   id: string;
 }): Promise<Record<string, string>> => {
   const row = await db.Decision.findOne({
     where: { publicId: args.id },
-    attributes: ['projectId', 'sourceType', 'sourceId'],
+    attributes: ['projectId', 'sourceType', 'sourceId', 'sourceNode'],
     include: [{ model: db.Project, as: 'project', attributes: ['publicId'] }],
   });
   if (!row) return {};
   if (!row.sourceType) {
-    return { [DECISION_SOURCE_TYPE_KEY]: '', [DECISION_SOURCE_KEY]: '' };
+    return {
+      [DECISION_SOURCE_TYPE_KEY]: '',
+      [DECISION_SOURCE_KEY]: '',
+      [DECISION_SOURCE_NODE_KEY]: '',
+    };
   }
   const resource = await decisionSourceResource(row);
   return {
     [DECISION_SOURCE_TYPE_KEY]: row.sourceType,
+    [DECISION_SOURCE_NODE_KEY]: row.sourceNode ?? '',
     ...(resource ? { [DECISION_SOURCE_KEY]: resource } : {}),
   };
 };

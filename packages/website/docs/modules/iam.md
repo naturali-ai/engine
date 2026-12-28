@@ -519,6 +519,7 @@ An action key, `<module>:<Key>`, holds a value only the actions declaring it sup
 | `tasks:State`         | `tasks:CreateTask`                                   | The state the task is created in: the named `state`, else the workflow's initial                                                                                   |
 | `deciders:SourceType` | `deciders:AnswerDecision`, `deciders:CancelDecision` | The work an engine-opened decision holds: `generation`, `orchestration_run`, `task` or `playbook_case`; empty on a decision opened through the API                 |
 | `deciders:Source`     | `deciders:AnswerDecision`, `deciders:CancelDecision` | The SRN of the work an engine-opened decision holds, its [`source.resource`](./deciders.md#who-may-answer-an-approval); empty on a decision opened through the API |
+| `deciders:SourceNode` | `deciders:AnswerDecision`, `deciders:CancelDecision` | The id of the node that opened the decision, its `source.node`; empty when no node did |
 
 - A statement naming an action key must name only actions that declare it: a wildcard (`tasks:*`, `*`) or any other action is `400 VALIDATION_FAILED` when the policy is written.
 - A check that does not carry the key, such as a [playbook](./playbooks.md) executor starting a workflow or the [writer rule](#the-writer-rule) of a carrier that would, treats it as absent: a `Deny` conditioned on it applies and an `Allow` conditioned on it grants nothing.

@@ -85,7 +85,8 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 | `automation_status`  | string         | `paused` while a [pause](#pausing-a-case) of the case or of its [project](./projects.md) stands, else `running` while an execution is queued or runs its executor, else `waiting` while every execution in flight waits on a task or run it started, else `idle` |
 | `pause_requested_at` | string \| null | When the case was paused                                                                                                                                                                                                                                         |
 | `upgrade_error`      | object \| null | Why the playbook's `auto_upgrade` left the case on its version, `{ code, message, meta? }`; null once the case moves to another version. See [Upgrading automatically](#upgrading-automatically)                                                                 |
-| `nodes`              | array          | On a single-case read: every node's `id`, `state`, `missing`, `blocked_by`, `run`, `decision_id` (a `decision` node's pending decision, else null), `inputs` and `output`                                                                                        |
+| `nodes`              | array          | On a single-case read: every node's `id`, `state`, `missing`, `blocked_by`, `run`, `decision_id` (a `decision` node's pending decision, else null), `inputs` and `output`; [part of them](#answering-part-of-a-case) when the caller asks for it                 |
+| `next`               | object         | What the case needs next; only on a write with [`view: changes`](#answering-part-of-a-case)                                                                                                                                                                      |
 
 ### Entry
 
@@ -222,6 +223,28 @@ A `waiting` node names what it waits on in `run`, read live on every case read a
 - an input the case's version does not declare, one that reads another node, or a value its schema refuses is `400 PLAYBOOK_INPUT_INVALID`;
 - a value equal to the field's current one writes no revision;
 - a write made with a credential the case's own work runs as is `403 PLAYBOOK_SELF_WRITE` ([own work](#writes-from-a-cases-own-work)).
+
+### Answering part of a case
+
+A case answers with every node and every value, a value again on each node that reads it. A caller that keeps every answer, such as an agent's conversation, asks for less:
+
+| Call                                                                                                                    | Answers                                                                                                                                             |
+| ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`POST /api/v1/playbook-cases/{case_id}/inputs`](/docs/api/playbooks/write-playbook-case-inputs) with `view: changes`   | The case with only the nodes the write left different (written, or with another `state`, input or output), their revisions and no value, and `next` |
+| [`GET /api/v1/playbook-cases/{case_id}`](/docs/api/playbooks/get-playbook-case) with `node_id`, repeated for more nodes | The case with only those nodes                                                                                                                      |
+| The same with `input` too, repeated for more inputs                                                                     | Of those nodes, only those inputs, and no `output`                                                                                                  |
+
+Each value is given once, where it is written: an input that reads another node, or the case's subject, has a `source` in place of its `value`, and the `output` of a `collect` or `decision` node, made of its inputs, has only its `revision`. Read the node `source` names for the value.
+
+`next` is what the case needs next, so no other read is needed before the next write:
+
+| Field          | Description                                                                                                                             |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `inputs`       | The [missing inputs](#what-a-node-still-needs) before the final nodes, each once, wave by wave up to the first wave with a required one |
+| `decisions`    | The [decision nodes](#decision-nodes) waiting on a person, each `{ node_id, decision_id }`                                              |
+| `instructions` | The [instructions](#instructions) of the nodes `inputs` are on. The playbook's own are left out                                         |
+
+With `wait: true` too, a node the write made run is in `nodes` as it settled, `failed` included; without it, as it was queued. `view: changes` also takes `playbooks:GetPlaybookCaseMissing` on the case: without it the write is refused with `403`, and nothing is written. A `node_id` the case's version does not declare, an `input` none of those nodes declares, or `input` without `node_id` is `400 VALIDATION_FAILED`.
 
 ### Acting only on what was read
 
@@ -519,7 +542,7 @@ A finished case also lists its other nodes that are not `done`, and a [paused](#
 - **Changes from outside.** In the same block, what others changed in each case since the session's last answer: each decision approved or rejected and each input written that this session did not write, with its time and its value, the latest one per field. A decision answered on a screen is listed; one the agent answered with `answer-decision` in this session is not, nor is an answer whose inputs changed after it. Executor outputs are not listed. A value past 500 characters is cut and marked `[truncated]`. A session with no answer yet lists none. Later turns keep listing a change that still stands, under a second heading and without its value, so the agent can tell where its earlier answer came from.
 - **Knowledge.** One search over the frontier nodes' [knowledge](#knowledge), each node's merged over its playbook's, with the turn's last user message as the query, injected in a `<knowledge>` block as an agent's [`knowledge_config`](./agents.md#knowledge-config) is. Each case's sources are read under the `policy_ids` of its playbook version, as [searching knowledge](#searching-knowledge) is, and memories are the actor's. The turn takes the largest `limit` of the frontier nodes (default 10), at most 50 results in total, and the lowest `min_score` (none when a node declares none). A case with no frontier brings no knowledge. The generation's [`retrieval`](./generations.md#what-retrieval-served) names what was served, after what the agent's own `knowledge_config` served. A case whose version's `policy_ids` deny `knowledge:SearchKnowledge` (a policy edited after the write) injects none of its knowledge; the turn's system prompt then names the case, its playbook (name and `playbook_id`) and version and the denied action, so the model can say so, and the generation's [transcript](./generations.md#transcript) records it in `input`.
 
-Within a turn the context does not change: after a write, [`get-playbook-case-missing`](/docs/api/playbooks/get-playbook-case-missing) returns the next frontier's instructions, and [searching knowledge](#searching-knowledge) reads the next node's.
+Within a turn the context does not change: a write with [`view: changes`](#answering-part-of-a-case) answers what the case needs next with its nodes' instructions, [`get-playbook-case-missing`](/docs/api/playbooks/get-playbook-case-missing) returns them at any time, and [searching knowledge](#searching-knowledge) reads the next node's.
 
 ### Who a node runs as
 
@@ -933,6 +956,77 @@ curl -X POST https://api.example.com/api/v1/playbook-cases/pbk_case_…/inputs \
 </TabItem>
 </Tabs>
 
+Add `view: changes` to answer only what the write changed and what the case needs next:
+
+```json
+{
+  "id": "pbk_case_…",
+  "revision": 2,
+  "automation_status": "running",
+  "nodes": [
+    {
+      "id": "revenue",
+      "state": "running",
+      "missing": [],
+      "blocked_by": [],
+      "run": null,
+      "decision_id": null,
+      "inputs": [{ "name": "amount", "revision": 1 }],
+      "output": null
+    },
+    {
+      "id": "pricing",
+      "state": "blocked",
+      "missing": [],
+      "blocked_by": ["revenue"],
+      "run": null,
+      "decision_id": null,
+      "inputs": [
+        {
+          "name": "revenue",
+          "source": { "node_id": "revenue", "field": "output.amount" },
+          "revision": null
+        },
+        { "name": "margin", "revision": 2 }
+      ],
+      "output": null
+    }
+  ],
+  "next": { "inputs": [], "decisions": [], "instructions": [] }
+}
+```
+
+### Read one input
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine get-playbook-case --case-id pbk_case_… --node-id revenue --input amount
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data, error } = await naturaliEngine.playbooks.getPlaybookCase({
+  path: { case_id: 'pbk_case_…' },
+  query: { node_id: ['revenue'], input: ['amount'] },
+});
+if (error) throw new Error(JSON.stringify(error));
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl "https://api.example.com/api/v1/playbook-cases/pbk_case_…?node_id=revenue&input=amount" \
+  -H "Authorization: Bearer <token>"
+```
+
+</TabItem>
+</Tabs>
+
 ### Approve a decision node
 
 Read the node's `decision_id` on the case, then answer it ([Decision nodes](#decision-nodes)):
@@ -1156,7 +1250,7 @@ curl -X POST https://api.example.com/api/v1/playbook-cases/pbk_case_…/resume \
 
 | Code                              | Status | When                                                                                                                                                                                                                                                                                                             |
 | --------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VALIDATION_FAILED`               | 400    | The definition's shape cannot be read, a missing `subject`, or an unknown `node_id` on `missing` or `node` on a run; on an export, a node without transformations, an undeclared transformation or a revision that is no output of the node                                                                      |
+| `VALIDATION_FAILED`               | 400    | The definition's shape cannot be read, a missing `subject`, an unknown `node_id` or `input` on a case read, an unknown `node_id` on `missing` or `node` on a run; on an export, a node without transformations, an undeclared transformation or a revision that is no output of the node                         |
 | `ACTOR_NOT_FOUND`                 | 400    | An `actor_id` on a case create that names no actor of the playbook's project                                                                                                                                                                                                                                     |
 | `PLAYBOOK_VALIDATION_FAILED`      | 400    | The definition has graph problems; `meta.problems` lists them                                                                                                                                                                                                                                                    |
 | `PLAYBOOK_INPUT_INVALID`          | 400    | An input write names an undeclared or non-manual input, or a value its schema refuses                                                                                                                                                                                                                            |

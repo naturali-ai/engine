@@ -4286,6 +4286,71 @@ describe('MCP tools - happy path', () => {
       expect(parseResult(one).output_revision).toBeNull();
     });
 
+    test('write-playbook-case-inputs and get-playbook-case answer only the part asked for', async () => {
+      const playbook = await mcpCall('create-playbook', {
+        policy_ids: grant,
+        project_id: projectId,
+        name: 'mcp-narrow-answers',
+        definition: {
+          nodes: [
+            {
+              id: 'petition',
+              title: 'Petition',
+              kind: 'collect',
+              final: true,
+              inputs: ['text', 'court'].map((name) => {
+                return {
+                  name,
+                  schema: { type: 'string' },
+                  required: true,
+                  source: 'manual',
+                };
+              }),
+            },
+          ],
+        },
+      });
+      const created = await createPlaybookCaseOverMcp({
+        call: mcpCall,
+        body: { playbook_id: parseResult(playbook).id, subject: 'Narrow Ltda' },
+      });
+      const narrowCaseId = parseResult(created).id;
+
+      const written = parseResult(
+        await mcpCall('write-playbook-case-inputs', {
+          case_id: narrowCaseId,
+          inputs: [
+            {
+              node_id: 'petition',
+              name: 'text',
+              value: 'The petition',
+              expected_revision: null,
+            },
+          ],
+          view: 'changes',
+        })
+      );
+      expect(written.nodes[0].inputs).toEqual([
+        { name: 'text', revision: 1 },
+        { name: 'court', revision: null },
+      ]);
+      expect(written.next.inputs).toHaveLength(1);
+      expect(written.next.inputs[0].input).toBe('court');
+
+      const read = parseResult(
+        await mcpCall('get-playbook-case', {
+          case_id: narrowCaseId,
+          node_id: ['petition'],
+          input: ['text'],
+        })
+      );
+      expect(read.nodes).toHaveLength(1);
+      expect(read.nodes[0].inputs).toEqual([
+        { name: 'text', value: 'The petition', revision: 1 },
+      ]);
+      expect(read.nodes[0].output).toBeUndefined();
+    });
+
     test('export-playbook-case-node waits for the file and the exports read it back', async () => {
       // Its tool never answers, so the export settles failed.
       const exportPlaybook = await mcpCall('create-playbook', {

@@ -8,6 +8,7 @@ import {
   enqueue,
   enqueueMany,
   HELD_UNTIL,
+  heldItemCount,
   kickQueue,
   type Queue,
   type QueueItem,
@@ -1047,16 +1048,16 @@ describe('the worker', () => {
   test('past its timeout a stop releases what may be repeated, at no cost in attempts', async () => {
     await startTicking();
     const work = gate();
-    let running = 0;
     handle = () => {
-      running += 1;
       return work.opened;
     };
     const { id } = await add();
     const kept = await add({ queue: once });
     await pollUntil({
+      // The claim commits before this process holds what it took.
       read: () => {
-        return running;
+        const repeated = heldItemCount({ queue: repeating });
+        return repeated + heldItemCount({ queue: once });
       },
       done: (count) => {
         return count === 2;

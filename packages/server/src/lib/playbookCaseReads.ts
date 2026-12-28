@@ -3,6 +3,7 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { DomainError } from '../errors';
 import { paginatedList } from './pagination';
+import { pendingDecisionIds } from './playbookCaseDecisions';
 import { caseDefinition, caseStates, playbookCases } from './playbookCases';
 import {
   type PlaybookCaseStatesOf,
@@ -15,6 +16,7 @@ import {
   playbookMissingInputs,
 } from './playbookMissing';
 import { missingInstructions } from './playbookMissingInstructions';
+import { throughFirstRequired } from './playbookRequired';
 import { servedPrincipal } from './principals';
 
 const log = createDebug('naturali-engine:playbookCases');
@@ -164,6 +166,59 @@ const awaitingDecision = (states: CaseStates): PlaybookFrontierNode[] => {
     });
 };
 
+/** The waves `take` keeps toward each final node, each input once. */
+const missingTowardFinals = async (args: {
+  states: CaseStates;
+  definitions: Definitions;
+  take: (waves: MissingWaves) => MissingWaves;
+}): Promise<MissingWaves[number]> => {
+  const finals = args.states.definition.nodes.filter((node) => {
+    return node.final;
+  });
+  const taken = await Promise.all(
+    finals.map(async (node) => {
+      return args.take(await missingAcrossCases({ ...args, node: node.id }));
+    })
+  );
+  const byField = new Map(
+    taken.flat(2).map((input) => {
+      return [`${input.case_id}/${input.node_id}/${input.input}`, input];
+    })
+  );
+  return [...byField.values()];
+};
+
+/**
+ * What a case needs next, for the answer to a write: the inputs to ask, the
+ * decisions awaited, and the instructions of the nodes those inputs are on. A
+ * playbook's own instructions are the same after every write, so are left out.
+ */
+export const playbookCaseNext = async (args: { caseDbId: number }) => {
+  const states = await caseStates(args);
+  const definitions: Definitions = new Map();
+  const inputs = await missingTowardFinals({
+    states,
+    definitions,
+    take: throughFirstRequired,
+  });
+  const decisionIds = await pendingDecisionIds({
+    casePublicId: states.publicId,
+  });
+  return {
+    inputs,
+    decisions: awaitingDecision(states).map(({ node_id }) => {
+      return { node_id, decision_id: decisionIds.get(node_id) ?? null };
+    }),
+    instructions: missingInstructions({
+      caseId: states.publicId,
+      waves: [inputs],
+      definitions,
+    }).filter((instruction) => {
+      return instruction.node_id !== null;
+    }),
+  };
+};
+
 /**
  * What a case needs now, nothing later: the first wave of its missing read
  * toward each final node, across bound upstream cases, and the decision nodes
@@ -179,29 +234,21 @@ export const playbookCaseFrontier = async (args: {
 }> => {
   const states = await caseStates({ caseDbId: args.caseDbId });
   const definitions: Definitions = new Map();
-  const finals = states.definition.nodes.filter((node) => {
-    return node.final;
+  const inputs = await missingTowardFinals({
+    states,
+    definitions,
+    take: (waves) => {
+      return waves.slice(0, 1);
+    },
   });
-  const firstWaves = await Promise.all(
-    finals.map(async (node) => {
-      const waves = await missingAcrossCases({
-        states,
-        node: node.id,
-        definitions,
-      });
-      return waves[0] ?? [];
-    })
-  );
   definitions.set(states.publicId, states.definition);
   const seen = new Set<string>();
-  const nodes = [...firstWaves.flat(), ...awaitingDecision(states)].flatMap(
-    (input) => {
-      const key = `${input.case_id}/${input.node_id}`;
-      if (seen.has(key)) return [];
-      seen.add(key);
-      return [{ case_id: input.case_id, node_id: input.node_id }];
-    }
-  );
+  const nodes = [...inputs, ...awaitingDecision(states)].flatMap((input) => {
+    const key = `${input.case_id}/${input.node_id}`;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{ case_id: input.case_id, node_id: input.node_id }];
+  });
   return { nodes, definitions, views: states.views };
 };
 
