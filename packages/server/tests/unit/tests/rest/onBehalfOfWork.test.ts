@@ -169,7 +169,7 @@ describe('work a capped callback starts', () => {
         status: 403,
         error: {
           code: 'FORBIDDEN',
-          ...forbiddenHints(),
+          ...forbiddenHints({ type: 'on_behalf_of' }),
           message: expect.stringMatching(
             /^Forbidden: the On-Behalf-Of assertion's policies deny documents:GetDocument on /
           ),

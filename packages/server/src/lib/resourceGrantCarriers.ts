@@ -1,3 +1,4 @@
+import type { RefuserType } from '../errors/forbiddenResolutions';
 import type { GrantCarrier } from './policyCarrierRoles';
 
 /**
@@ -13,7 +14,7 @@ export const RESOURCE_GRANT_PRINCIPALS = {
   memoryRules: 'memory_rule',
   playbookVersions: 'playbook_version',
   channels: 'channel',
-} as const;
+} as const satisfies Record<string, RefuserType>;
 
 /** A resource that starts work on its own and acts as itself. */
 export type ActingResourceCarrier = keyof typeof RESOURCE_GRANT_PRINCIPALS;

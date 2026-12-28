@@ -106,9 +106,8 @@ components:
                   type: 'api_key'
                   id: 'key_01HXYZ'
               hint: >-
-                The credential authenticated but is not allowed this action.
-                Attach an IAM policy granting the action to the caller, or use a
-                credential that has it.
+                The API key's policies do not grant this action. Give the key a
+                policy granting it, or use a key that has it.
               docs_url: 'https://naturali.ai/engine/docs/error-codes#forbidden'
     NotFound:
       description: Not found

@@ -378,7 +378,7 @@ describe('http tool auth oauth_connection', () => {
       status: 403,
       error: {
         code: 'FORBIDDEN',
-        ...forbiddenHints(),
+        ...forbiddenHints({ type: 'agent' }),
         message: `Forbidden: agent ${bounded}'s policies deny oauth-connections:UseOauthConnection on ${resource}`,
         meta: {
           action: 'oauth-connections:UseOauthConnection',
@@ -411,7 +411,7 @@ describe('http tool auth oauth_connection', () => {
       status: 403,
       error: {
         code: 'FORBIDDEN',
-        ...forbiddenHints(),
+        ...forbiddenHints({ type: 'user' }),
         message: `Forbidden: user ${caller.body.id}'s policies deny oauth-connections:UseOauthConnection on ${resource}`,
         meta: {
           action: 'oauth-connections:UseOauthConnection',

@@ -12,6 +12,7 @@ import {
 } from './actorGroupCaps';
 import { currentActorId } from './actorResolution';
 import { narrowAuthority } from './authorityNarrowing';
+import type { DeniedPrincipal } from './authorizationDenial';
 import type { SrnLink } from './srnEvaluation';
 import { type WorkAuthority } from './workAuthority';
 
@@ -59,18 +60,32 @@ export const findActorGroupMembership = async (
     : null;
 };
 
-/** What a call in the group's context is held to: nothing once not a member. */
+/**
+ * What a call in the group's context is held to, and whom its refusal names:
+ * nothing once not a member, refused as the group naming the actor.
+ */
 export const actorGroupBound = async (
   context: ActorGroupContext
-): Promise<Bound> => {
+): Promise<{ principal: DeniedPrincipal; bound: Bound }> => {
   const membership = await findActorGroupMembership(context);
-  return membership
-    ? capBound({
-        carrier: 'actorGroup',
-        policyIds: membership.policyIds,
-        actorId: context.actor,
-      })
-    : NOTHING;
+  if (!membership) {
+    return {
+      principal: {
+        type: 'actor_group',
+        id: context.group,
+        non_member: context.actor,
+      },
+      bound: NOTHING,
+    };
+  }
+  return {
+    principal: { type: 'actor_group', id: context.group },
+    bound: capBound({
+      carrier: 'actorGroup',
+      policyIds: membership.policyIds,
+      actorId: context.actor,
+    }),
+  };
 };
 
 /** A check of a deployment's own action on the group `context.group`. */

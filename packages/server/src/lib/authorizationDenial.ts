@@ -1,24 +1,12 @@
 import { DomainError, isDeclaredDenialCode } from '../errors';
+import type { RefuserType } from '../errors/forbiddenResolutions';
 import type { ActingPrincipal } from './actingPrincipal';
 import type { PolicyDenial } from './iam';
 import { isPlainObject } from './plainObject';
 import { principalFromAuthUser } from './principals';
-import type { ResourceGrantPrincipalType } from './resourceGrantCarriers';
 
-type DeniedPrincipalType =
-  | 'user'
-  | 'api_key'
-  | 'caller'
-  | 'iam_token'
-  | 'on_behalf_of'
-  | 'generation'
-  | 'project'
-  | 'organization'
-  | 'actor'
-  | 'actor_group'
-  | 'agent'
-  | 'trigger'
-  | ResourceGrantPrincipalType;
+/** Each has its `FORBIDDEN` hint, so a refusal points at what refused. */
+type DeniedPrincipalType = RefuserType;
 
 /** The caller's own principal an IAM token was minted for, opaque to the server. */
 export type MintedPrincipal = { type: string; id: string };
@@ -31,11 +19,16 @@ export type MintedPrincipal = { type: string; id: string };
  * policies, an `actor_group`'s), an `actor` holding its actor token's `policy_ids`, or a
  * resource acting under its own `policy_ids` (`agent`, `trigger`, or a
  * `RESOURCE_GRANT_PRINCIPALS` type). `id` is `null` where the refusing site holds the policy
- * but not its owner's id. An `iam_token` minted for a `principal` carries it.
+ * but not its owner's id. An `iam_token` minted for a `principal` carries it; an
+ * `actor_group` whose actor is not a member names that actor as `non_member`.
  */
 export type DeniedPrincipal =
-  | { type: Exclude<DeniedPrincipalType, 'iam_token'>; id: string | null }
-  | { type: 'iam_token'; id: string | null; principal?: MintedPrincipal };
+  | {
+      type: Exclude<DeniedPrincipalType, 'iam_token' | 'actor_group'>;
+      id: string | null;
+    }
+  | { type: 'iam_token'; id: string | null; principal?: MintedPrincipal }
+  | { type: 'actor_group'; id: string | null; non_member?: string };
 
 /**
  * Whose set refused a check, and the `denial` of the `Deny` statement that
@@ -81,15 +74,18 @@ const PRINCIPAL_LABELS: Record<DeniedPrincipal['type'], string> = {
 
 const LABELS: Readonly<Record<string, string>> = PRINCIPAL_LABELS;
 
+type NamedPrincipal = { type: string; id: string | null; non_member?: string };
+
 /**
  * Whom a refusal names: a token minted for a principal names that principal,
  * since its jti never reaches the minter's caller.
  */
-const namedBy = (
-  principal: DeniedPrincipal
-): { type: string; id: string | null } => {
+const namedBy = (principal: DeniedPrincipal): NamedPrincipal => {
   if (principal.type === 'iam_token' && principal.principal) {
     return principal.principal;
+  }
+  if (principal.type === 'actor_group' && principal.non_member) {
+    return { ...principal };
   }
   return { type: principal.type, id: principal.id };
 };
@@ -111,9 +107,12 @@ export const authorizationDenialMessage = (args: {
   principal: DeniedPrincipal;
   denied: DeniedAction[];
 }): string => {
-  return `Forbidden: ${owner(namedBy(args.principal))} policies deny ${args.denied
-    .map(describeAction)
-    .join(', ')}`;
+  const named = namedBy(args.principal);
+  const actions = args.denied.map(describeAction).join(', ');
+  if (named.non_member !== undefined) {
+    return `Forbidden: actor ${named.non_member} is not a member of actor group ${named.id}, so the group denies ${actions}`;
+  }
+  return `Forbidden: ${owner(named)} policies deny ${actions}`;
 };
 
 /**
@@ -248,11 +247,25 @@ const readMintedPrincipal = (value: unknown): MintedPrincipal | null => {
     : null;
 };
 
+const readNonMember = (args: {
+  type: DeniedPrincipalType;
+  id: string | null;
+  nonMember: unknown;
+}): DeniedPrincipal | null => {
+  const { type, id, nonMember } = args;
+  return type === 'actor_group' && typeof nonMember === 'string'
+    ? { type, id, non_member: nonMember }
+    : null;
+};
+
 /** A stored or sealed refusing principal; null for one that does not read. */
 export const readDeniedPrincipal = (value: unknown): DeniedPrincipal | null => {
   if (!isPlainObject(value) || !isDeniedPrincipalType(value.type)) return null;
   const { type, id } = value;
   if (id !== null && typeof id !== 'string') return null;
+  if (value.non_member !== undefined) {
+    return readNonMember({ type, id, nonMember: value.non_member });
+  }
   if (value.principal === undefined) return { type, id };
   const principal = readMintedPrincipal(value.principal);
   return type === 'iam_token' && principal ? { type, id, principal } : null;

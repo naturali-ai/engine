@@ -490,7 +490,7 @@ export const ERROR_CODES = {
   FORBIDDEN: {
     httpStatus: 403,
     description:
-      "The action is refused by someone's policies: the caller's credential or what narrows it (an IAM token's bound, an `On-Behalf-Of` assertion's authority or its generation's execution identity), an agent's or a trigger's `policy_ids`, or a formation's deployer. `meta.action` and `meta.resource` name what was denied and `meta.denied_by` (`type`, `id`) whose policies denied it; the message names all three. When the deciding `Deny` statement carries a `denial`, the response answers its `code` (one the deployment declares) and `message`, with its `meta` beside these fields.",
+      "The action is refused by someone's policies: the caller's credential or what narrows it (an IAM token's bound, an `On-Behalf-Of` assertion's authority or its generation's execution identity), an agent's or a trigger's `policy_ids`, or a formation's deployer. `meta.action` and `meta.resource` name what was denied and `meta.denied_by` (`type`, `id`) whose policies denied it; the message names all three, and `hint` points at that set. An actor group whose actor is not a member names it in `meta.denied_by.non_member`. When the deciding `Deny` statement carries a `denial`, the response answers its `code` (one the deployment declares) and `message`, with its `meta` beside these fields.",
   },
   API_KEY_POLICY_BOUNDARY: {
     httpStatus: 403,

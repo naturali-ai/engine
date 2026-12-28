@@ -1,8 +1,10 @@
 import { ACTOR_GROUP_RESOLUTIONS } from './actorGroupResolutions';
 import { CHANNEL_RESOLUTIONS } from './channelResolutions';
 import { ERROR_CODES } from './codes';
+import { DECISION_RESOLUTIONS } from './decisionResolutions';
 import { denialCodeHint } from './denialCodes';
 import { docsBaseUrl } from './docsBaseUrl';
+import { forbiddenResolution } from './forbiddenResolutions';
 import { errorHintOverride } from './hintOverrides';
 import { renderHint } from './hintRoutes';
 import { SIGN_IN_RESOLUTIONS } from './signInResolutions';
@@ -41,6 +43,7 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
   ...ACTOR_GROUP_RESOLUTIONS,
   ...CHANNEL_RESOLUTIONS,
   ...SUPERVISION_RESOLUTIONS,
+  ...DECISION_RESOLUTIONS,
   ORCHESTRATION_DECISION_REJECTED:
     'Add a `condition: "rejected"` edge from the node named in `error.meta.node_id` to handle the refusal, or start a new run once the proposal can be approved.',
   ORCHESTRATION_NODE_OUTCOME_UNKNOWN:
@@ -97,22 +100,6 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     'Deploy the template again: the interrupted deploy left some of its changes applied, and the next deploy reconciles the formation to its template.',
   FORMATION_HANDLER_FAILED:
     'A resource type this deployment registered delegates to an external handler, and that handler did not answer. The template is not at fault, so re-deploying it unchanged will fail identically — the deployment operator has to fix the handler (`meta.resource_type` names the type, `meta.request_type` the operation it failed on).',
-  DECIDER_AGENT_NOT_TOOL_LESS:
-    "Point the decider at an agent with no `tool_bindings` and no `knowledge_config.write_memory_store_id`, or remove them from this one with `{{PATCH /agents/{agent_id}}}`. The agent's `instructions` and knowledge retrieval remain the place for domain context.",
-  DECIDER_TOOL_NOT_CALLABLE:
-    'Point the decider at an `http`, `pipeline` or `builtin` tool with no `input` or `questions` in its `preset_parameters`; a `builtin` tool names its `action` there. Reach an `mcp` tool through a `pipeline` step, which names its own `action`.',
-  DECISION_ANSWER_INVALID:
-    "Make the tool answer `{ answers: [{ name, probability | choice | score, probabilities?, confidence? }] }`, one per question, as OpenAI's Decisions API does; map an engine's own fields with the tool's `output_mapping` or a `pipeline` tool's `output`. Then request a new decision.",
-  DECISION_NOT_PENDING:
-    'Read the decision with {{GET /decisions/{decision_id}}}: a `queued` or `running` one is still with its agent or tool, and a settled one carries its `answers` or `error`, and a `cancelled` one was replaced: a playbook node whose inputs changed names its new decision in `decision_id`. Only a `pending` decision takes an answer.',
-  DECISION_PRODUCER_OWNED:
-    "Settle the work named in the decision's `source` instead, or answer the decision with {{POST /decisions/{decision_id}/answer}}.",
-  DECISION_EXPIRED:
-    'Request a new decision; pass a longer `expires_in`, or a longer `escalation.expires_in` on the decider, to give a person more time.',
-  DECIDER_WAITS_ON_PERSON:
-    'Point the scorer or node at a decider answered by an agent or a tool, without `escalation` for a playbook node, or change the decider with {{PATCH /deciders/{decider_id}}}.',
-  DECIDER_HAS_DEPENDENTS:
-    'Clear `decider_id` on the guardrails in `meta.guardrail_ids` with `{{PATCH /guardrails/{guardrail_id}}}`, or delete them, then delete the decider.',
   TOOL_HAS_DEPENDENTS:
     'Delete the deciders that name the tool, or point them at another answerer with `{{PATCH /deciders/{decider_id}}}`, then delete the tool. Accepted shares (`meta.accepted_share_count`) are revoked by retrying with `force=true`; ingestion rules (`meta.ingestion_rule_count`) are repointed with `{{PATCH /ingestion-rules/{ingestion_rule_id}}}`, or left without a converter by `force=true`.',
   ACTION_NOT_HELD:
@@ -410,12 +397,28 @@ const STATUS_BY_CODE = new Map<string, number>(
   })
 );
 
-const hintTemplateFor = (args: { code: string; wireCode?: string }): string => {
+/** A code whose hint names what its `meta` says refused, over its own entry. */
+const META_RESOLUTIONS: Readonly<
+  Record<
+    string,
+    (meta: Record<string, unknown> | undefined) => string | undefined
+  >
+> = { FORBIDDEN: forbiddenResolution };
+
+const hintTemplateFor = (args: {
+  code: string;
+  wireCode?: string;
+  meta?: Record<string, unknown>;
+}): string => {
   const declaredDenial =
     args.wireCode === undefined ? undefined : denialCodeHint(args.wireCode);
+  const byMeta = Object.hasOwn(META_RESOLUTIONS, args.code)
+    ? META_RESOLUTIONS[args.code](args.meta)
+    : undefined;
   const chosen =
     declaredDenial ??
     errorHintOverride({ code: args.code }) ??
+    byMeta ??
     ERROR_RESOLUTIONS[args.code];
   if (chosen) return chosen;
 
@@ -428,13 +431,16 @@ const hintTemplateFor = (args: { code: string; wireCode?: string }): string => {
 
 /**
  * What a caller should do about `code`, rendered under the deployment's route
- * prefix. Never empty — the deployment's override, else an explicit entry,
- * else the status-class fallback, else `DEFAULT_RESOLUTION`.
+ * prefix. Never empty — the deployment's override, else the hint its `meta`
+ * picks, else an explicit entry, else the status-class fallback, else
+ * `DEFAULT_RESOLUTION`.
  */
 export const resolutionFor = (args: {
   code: string;
   /** A wire code the deployment declares as a denial code takes its hint. */
   wireCode?: string;
+  /** What the error names, for a code whose hint depends on it. */
+  meta?: Record<string, unknown>;
 }): string => {
   return renderHint({ template: hintTemplateFor(args) });
 };

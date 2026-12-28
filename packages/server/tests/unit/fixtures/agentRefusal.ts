@@ -4,10 +4,10 @@ const escapeRegExp = (value: string): string => {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 };
 
-/** What every error body carries beside a `FORBIDDEN` code. */
-export const forbiddenHints = () => {
+/** What every error body carries beside a `FORBIDDEN` by `deniedBy`. */
+export const forbiddenHints = (deniedBy: { type: string }) => {
   return {
-    hint: resolutionFor({ code: 'FORBIDDEN' }),
+    hint: resolutionFor({ code: 'FORBIDDEN', meta: { denied_by: deniedBy } }),
     docs_url: docsUrlFor({ code: 'FORBIDDEN' }),
   };
 };
@@ -27,7 +27,7 @@ export const agentRefusal = (args: { agentId: string; action: string }) => {
           `^Forbidden: agent ${escapeRegExp(args.agentId)}'s policies deny ${escapeRegExp(args.action)}( on |$)`
         )
       ),
-      ...forbiddenHints(),
+      ...forbiddenHints({ type: 'agent' }),
       meta: expect.objectContaining({
         action: args.action,
         denied_by: { type: 'agent', id: args.agentId },
