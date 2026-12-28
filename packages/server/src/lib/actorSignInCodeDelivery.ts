@@ -21,21 +21,23 @@ export type SignInCodeLetter = {
   expiresAt: Date;
 };
 
-const post = async (args: {
+/** One signed `POST` to the operator's URL; answers why it failed, or `null`. */
+export const postToDeliveryUrl = async (args: {
   delivery: ActorSignInCodeDelivery;
-  payload: string;
+  body: Record<string, string | null>;
 }): Promise<string | null> => {
+  const payload = JSON.stringify(args.body);
   try {
     const response = await fetch(args.delivery.url, {
       method: 'POST',
       headers: withOutboundToolHeaders({
         'content-type': 'application/json',
         [signatureHeader()]: signTimestampedWebhookPayload({
-          payload: args.payload,
+          payload,
           secret: args.delivery.secret,
         }),
       }),
-      body: args.payload,
+      body: payload,
       signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
     });
     await response.body?.cancel();
@@ -58,15 +60,15 @@ export const deliverSignInCode = async (args: {
 }): Promise<OwnStoredError | null> => {
   const { letter } = args;
   log('deliverSignInCode: project=%s', letter.projectPublicId);
-  const detail = await post({
+  const detail = await postToDeliveryUrl({
     delivery: args.delivery,
-    payload: JSON.stringify({
+    body: {
       email: letter.email,
       code: letter.code,
       purpose: letter.purpose,
       project_id: letter.projectPublicId,
       expires_at: letter.expiresAt.toISOString(),
-    }),
+    },
   });
   if (detail === null) return null;
   log(

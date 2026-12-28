@@ -37,6 +37,9 @@ type Watch = { subject: string; name: string; observerIdentity: string };
 /** As long as an observation's, and as an index row holds. */
 const MAX_SUBJECT_LENGTH = 512;
 
+/** As an index row holds beside the subject. */
+const MAX_IDENTITY_LENGTH = 512;
+
 /** Each reading wakes everyone who reads its subject and name. */
 const MAX_READERS = 10_000;
 
@@ -53,11 +56,26 @@ const refuseConfig = (
   });
 };
 
-const assertSubject = (args: { subject: string; at: string }): void => {
-  const { subject, at } = args;
-  if (Array.from(subject).length <= MAX_SUBJECT_LENGTH) return;
-  const message = `a subject has at most ${MAX_SUBJECT_LENGTH} characters`;
+const assertLength = (args: {
+  what: string;
+  text: string;
+  max: number;
+  at: string;
+}): void => {
+  const { what, text, max, at } = args;
+  if (Array.from(text).length <= max) return;
+  const message = `${what} has at most ${max} characters`;
   refuseConfig([{ code: 'too_long', at, message }]);
+};
+
+const assertSubject = (args: { subject: string; at: string }): void => {
+  const { subject: text, at } = args;
+  assertLength({ what: 'a subject', text, max: MAX_SUBJECT_LENGTH, at });
+};
+
+const assertIdentity = (text: string): void => {
+  const what = 'the identity of an observer';
+  assertLength({ what, text, max: MAX_IDENTITY_LENGTH, at: '/roles' });
 };
 
 /** The readings that wake the supervision. */
@@ -68,7 +86,17 @@ const watchesOf = async (args: {
   const watches = new Map<string, Watch>();
   for (const { at, subject, name, observers } of watchedReadings(args)) {
     assertSubject({ subject, at });
-    for (const observerIdentity of (await identitiesOf(observers)).flat()) {
+    // Only as the first is the holder one who observes: `vouchedBy`. A key
+    // that is deleted has no owner, and is itself.
+    const identities = await identitiesOf(observers);
+    const keyIds = observers.flatMap(({ type, id }) => {
+      return type === 'api_key' ? [id] : [];
+    });
+    const first = identities.map(([identity]) => {
+      return identity;
+    });
+    for (const observerIdentity of [...first, ...keyIds]) {
+      assertIdentity(observerIdentity);
       const key = JSON.stringify([subject, name, observerIdentity]);
       watches.set(key, { subject, name, observerIdentity });
     }

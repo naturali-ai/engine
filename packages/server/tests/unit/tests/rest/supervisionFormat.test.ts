@@ -168,7 +168,7 @@ describe('the format of a kind', () => {
     }
   });
 
-  test('a subject too long is named where it is read, and an empty one is not read', async () => {
+  test('a subject or an observer too long is named where it is read, and an empty one is not read', async () => {
     const restock = conformanceKind('restock');
     const [first] = restock.inputs as JsonObject[];
     const observation = { subject: { var: 'config.twin' }, name: 'level' };
@@ -182,7 +182,16 @@ describe('the format of a kind', () => {
     };
     await post('/supervision-kinds', { project_id: projectId, content });
     const long = 'x'.repeat(513);
+    const { roles } = restockConfig({
+      subject: '',
+      person: {
+        type: 'user',
+        id: String(decodeJwtClaims(adminToken).publicId),
+      },
+      meters: [{ type: 'service', id: long }],
+    });
     for (const [changes, path] of [
+      [{ roles, twin: '' }, '/roles'],
       [{ subject: long, twin: long }, '/subject'],
       [{ twin: long }, '/inputs/1/observation/subject'],
     ] as const) {
@@ -230,10 +239,21 @@ describe('the format of a kind', () => {
       { project_id: projectId, name: 'auditor' },
       userToken
     );
+    const { body: kept } = await post(
+      '/api-keys',
+      { project_id: projectId, name: 'kept' },
+      userToken
+    );
+    const { status } = await authenticatedTestClient(adminToken)
+      .patch(`/api/v1/api-keys/${kept.id}`)
+      .send({ service: 'stock' });
+    expect(status).toBe(200);
     const { body: made } = await create('restock-watched', {
       roles: {
         ...(held as JsonObject),
-        auditor: [{ type: 'api_key', id: key.id }],
+        auditor: [key, kept].map(({ id }) => {
+          return { type: 'api_key', id };
+        }),
       },
     });
     const { id } = await db.Supervision.findOne({
@@ -249,13 +269,36 @@ describe('the format of a kind', () => {
           return observerIdentity;
         })
         .sort()
-    ).toEqual(['service:meter', userId].sort());
+    ).toEqual(['service:meter', userId, key.id, kept.id].sort());
     for (const token of [meterKey, key.key]) {
       await wake(made.id);
       expect(await wake(made.id)).toBeNull();
       expect((await level(made.subject, token)).status).toBe(201);
       expect(await wake(made.id)).not.toBeNull();
     }
+    // As the service, whoever holds a key is not who the config names.
+    await wake(made.id);
+    expect((await level(made.subject, kept.key)).status).toBe(201);
+    expect(await wake(made.id)).toBeNull();
+
+    // Once deleted, a key an issuer still names is itself, not its owner.
+    const { body: issuer } = await post('/api-keys', {
+      project_id: projectId,
+      name: 'issuer',
+      trusted_issuer: true,
+    });
+    await authenticatedTestClient(adminToken).delete(
+      `/api/v1/api-keys/${key.id}`
+    );
+    const principal = { type: 'api_key', id: key.id };
+    const { body: issued } = await post(
+      '/iam/tokens',
+      { principal },
+      issuer.key
+    );
+    const { status: read, body } = await level(made.subject, issued.token);
+    expect([read, body.observer?.identity]).toEqual([201, key.id]);
+    expect(await wake(made.id)).not.toBeNull();
   });
 
   test.each([

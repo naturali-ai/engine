@@ -1,5 +1,6 @@
 import type { ChannelDefinition } from './channelDefinition';
 import { withFootnotes } from './channelFootnotes';
+import { lastCharacters } from './maskedContact';
 import { textAt } from './providerPayload';
 import { whatsappConnection } from './whatsappConnection';
 import { downloadMedia, postMessage } from './whatsappMessaging';
@@ -49,5 +50,6 @@ export const whatsappChannel: ChannelDefinition = {
     if (!digits) return null;
     return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
   },
+  maskContact: lastCharacters,
   connection: whatsappConnection('whatsapp'),
 };

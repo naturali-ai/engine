@@ -2,6 +2,7 @@ import { readCappedBody } from '@ttoss/egress';
 import createDebug from 'debug';
 
 import { DomainError } from '../errors';
+import { signInEmailOf } from './actorSignInCodeShape';
 import { fetchWithEgressGuard } from './egressFetch';
 import { isHttpUrl } from './httpUrl';
 import { loggableError } from './loggableError';
@@ -20,6 +21,7 @@ export type OauthClientIdentity = {
   emailPath?: string;
   emailVerifiedPath?: string;
   avatarUrlPath?: string;
+  linkVerifiedEmail?: boolean;
 };
 
 /** The same, on the wire. */
@@ -32,6 +34,7 @@ export type OauthClientIdentityBody = {
   email_path?: unknown;
   email_verified_path?: unknown;
   avatar_url_path?: unknown;
+  link_verified_email?: unknown;
 };
 
 /** The account a sign-in read. */
@@ -90,6 +93,26 @@ const pathProblem = (args: {
       ];
 };
 
+/** Without both email paths the opt-in could never apply, so it is refused. */
+const linkVerifiedEmailProblems = (
+  body: OauthClientIdentityBody
+): IdentityProblem[] => {
+  const field = 'identity.link_verified_email';
+  const value = body.link_verified_email;
+  if (value === undefined || value === false) return [];
+  if (value !== true)
+    return [{ field, message: `${field} must be a boolean.` }];
+  if (body.email_path !== undefined && body.email_verified_path !== undefined) {
+    return [];
+  }
+  return [
+    {
+      field,
+      message: `${field} needs identity.email_path and identity.email_verified_path.`,
+    },
+  ];
+};
+
 /**
  * Why `value` is not a valid `identity`, one entry per field; the REST route
  * and the formation module both read it.
@@ -121,6 +144,7 @@ export const oauthClientIdentityProblems = (
   for (const [, wire] of OPTIONAL_PATHS) {
     problems.push(...pathProblem({ wire, value: body[wire], required: false }));
   }
+  problems.push(...linkVerifiedEmailProblems(body));
   return problems;
 };
 
@@ -143,6 +167,9 @@ export const toStoredIdentity = (
   for (const [key, wire] of OPTIONAL_PATHS) {
     if (typeof value[wire] === 'string') stored[key] = value[wire];
   }
+  if (typeof value.link_verified_email === 'boolean') {
+    stored.linkVerifiedEmail = value.link_verified_email;
+  }
   return stored;
 };
 
@@ -156,6 +183,7 @@ export const mapOauthClientIdentity = (identity: OauthClientIdentity) => {
     email_path: identity.emailPath,
     email_verified_path: identity.emailVerifiedPath,
     avatar_url_path: identity.avatarUrlPath,
+    link_verified_email: identity.linkVerifiedEmail,
   };
 };
 
@@ -240,17 +268,33 @@ const readProfile = (args: {
   return profile;
 };
 
+/** What a sign-in's provider account says of the person. */
+type ReadIdentity = {
+  externalId: string;
+  /** `email:<address>`, only when the client links it and the provider verified it. */
+  verifiedEmail: string | null;
+  profile: OauthSignInProfile;
+};
+
+const verifiedEmailOf = (args: {
+  identity: OauthClientIdentity;
+  profile: OauthSignInProfile;
+}): string | null => {
+  if (args.identity.linkVerifiedEmail !== true) return null;
+  if (args.profile.emailVerified !== true) return null;
+  const email = signInEmailOf(args.profile.email);
+  return email === null ? null : `email:${email}`;
+};
+
 /**
- * The account `identity` describes, read with the sign-in's new access
- * token, and the actor `external_id` it signs in as; a failure of any kind is
+ * The account `identity` describes, read with the sign-in's new access token,
+ * and the identities it proves; a failure of any kind is
  * `OAUTH_IDENTITY_FAILED`.
  */
 export const readOauthIdentity = async (args: {
   identity: OauthClientIdentity | null;
   accessToken: string;
-}): Promise<
-  { externalId: string; profile: OauthSignInProfile } | { failure: DomainError }
-> => {
+}): Promise<ReadIdentity | { failure: DomainError }> => {
   const { identity } = args;
   if (!identity) {
     return {
@@ -281,5 +325,9 @@ export const readOauthIdentity = async (args: {
     };
   }
   const profile = readProfile({ document, identity, id });
-  return { externalId: `${identity.provider}:${id}`, profile };
+  return {
+    externalId: `${identity.provider}:${id}`,
+    verifiedEmail: verifiedEmailOf({ identity, profile }),
+    profile,
+  };
 };

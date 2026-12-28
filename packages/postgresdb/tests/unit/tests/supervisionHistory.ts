@@ -63,6 +63,7 @@ export const AT_REST = {
   held: false,
   nextWakeAt: START,
   seenByClock: {},
+  seenCount: 0, // expand-contract: 2026-12-28-supervision-watch-observer
   closedAt: null,
 };
 
@@ -82,6 +83,7 @@ export const FROZEN: [Row, object][] = [
       status: 'IDLE',
       nextWakeAt: later(100),
       seenByClock: { a: 1 },
+      seenCount: 1, // expand-contract: 2026-12-28-supervision-watch-observer
     },
   ],
   [
@@ -102,6 +104,7 @@ export const FROZEN: [Row, object][] = [
       actionUntil: later(50),
       nextWakeAt: later(50),
       seenByClock: { a: 1, b: 4 },
+      seenCount: 2, // expand-contract: 2026-12-28-supervision-watch-observer
     },
   ],
   [
@@ -129,6 +132,7 @@ export const FROZEN: [Row, object][] = [
       reviewGeneration: 5,
       nextWakeAt: null,
       seenByClock: {},
+      seenCount: 0, // expand-contract: 2026-12-28-supervision-watch-observer
     },
   ],
   [

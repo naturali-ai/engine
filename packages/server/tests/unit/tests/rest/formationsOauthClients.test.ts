@@ -202,7 +202,9 @@ describe('oauth_client formation resource', () => {
       provider: 'x',
       userinfo_url: 'https://api.x.com/2/users/me',
       id_path: 'data.id',
+      email_path: 'data.email',
       email_verified_path: 'data.email_verified',
+      link_verified_email: true,
     };
     const res = await deploy(stackTemplate({ client: { identity } }));
     expect(res.status).toBe(201);

@@ -9,6 +9,7 @@ import type {
   InboundMessage,
   WebhookRequest,
 } from 'src/lib/channelDefinition';
+import { lastCharacters } from 'src/lib/maskedContact';
 
 import {
   listAt,
@@ -279,6 +280,7 @@ export const slackChannel = (args: {
         ? { type: 'answer', oneshot: { mode: 'react', emoji: reaction } }
         : { type: 'answer' };
     },
+    maskContact: lastCharacters,
     connection: connection(call),
   };
 };
