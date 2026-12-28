@@ -419,7 +419,10 @@ export const conversationTurnOf = async (
 
   const { conversation, generatingAgent, messages, snapshotPosition } = ctx;
 
-  const messagesForModel = await buildConversationHistory({ messages });
+  const messagesForModel = await buildConversationHistory({
+    messages,
+    reasoning: 'offered',
+  });
 
   const request = generationRequestOf({
     agent: generatingAgent,

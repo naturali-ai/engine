@@ -592,6 +592,7 @@ Consequences worth knowing before turning it on:
 - **It is off by default, per agent.** A cache write costs more than an uncached token, so an agent whose prefix is never re-read pays for the privilege. It pays off where the prefix is large and repeatedly re-sent — a multi-step tool-using agent, a long-running session — and not on one-shot calls with short instructions.
 - **Below the model's minimum, nothing is cached.** A provider caches a prefix only from a minimum length per breakpoint (for Anthropic, 1,024–4,096 tokens depending on the model; Claude Haiku 4.5 needs 4,096) and reports nothing when a prefix falls short. Short instructions and a few tools often miss it alone; the message mark reaches it once the conversation and tool results grow.
 - **System text that changes between turns re-buys the conversation, not the instructions.** The turn's system text precedes the conversation, so when a playbook case changes, the next turn reads the tools and the instructions from cache and writes the rest again.
+- **Reasoning is replayed where the cache serves it.** The next turn sends an Anthropic model's earlier reasoning back while the prompt before it is unchanged, so it reads the previous turn whole, tool results included. The replayed reasoning is input tokens on every later turn, at the cache-read rate while the entry lives. See [Vendor options](./generations.md#vendor-options).
 - **A turn with no system text has no system mark.** Its message mark still caches the tool definitions with the conversation.
 - **Who honors it.** Anthropic, and the Bedrock models that cache (Claude 3.5 Haiku, Claude 3.7 Sonnet, the Claude 4 family and later, Amazon Nova), cache by explicit breakpoint and act on the mark. Providers that cache automatically (OpenAI) and providers that do not cache at all are unaffected — the mark travels as provider-specific metadata each one either reads or ignores, so a `model_route` that fails over between them needs no per-provider configuration. Bedrock refuses a mark on a model that does not cache, so naturali engine sends none to any other Bedrock model; one addressed by an application inference-profile ARN names no model and is sent none either.
 - **What you get back.** Cache reads are metered as `cached_tokens` and cache writes as `cache_write_tokens` — separate components, because they are separately priced. See [Usage — Token Components](./usage.md#token-components).
@@ -600,7 +601,7 @@ Consequences worth knowing before turning it on:
 
 - **An [instruction token](#instruction-tokens) that renders a new value writes a new system entry.** Every step of a turn renders the same instant, so steps still read it; across turns, a coarse format and a token at the end of `instructions` keep the entry stable.
 
-Nothing else about the turn changes: the same messages, tools and instructions are sent, and the model sees an identical prompt.
+Apart from the replayed reasoning, the model sees the prompt it would see without caching.
 
 ### Context Window Limiting
 

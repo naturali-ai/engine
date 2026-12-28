@@ -294,7 +294,13 @@ A turn with [`citation_config`](./agents.md#citations) on records what its answe
 
 A model's answer carries vendor-specific state its next call needs back: a reasoning signature, an item id, encrypted reasoning. The runtime stores it beside the turn's messages and rejoins it only when it builds a model call, so `output.response_messages`, the [transcript](#transcript), the stored trace steps, stream frames, webhooks and a `builtin` read of any of them carry no `providerOptions`, for every provider.
 
-A vendor binds reasoning to the prompt it was issued under, so a later turn of a session replays a finished turn without its reasoning: its text, tool calls and tool results reach the model, its reasoning and the vendor state paired with it do not. Editing an agent's instructions therefore never stops its open sessions from answering. Within one turn, each step still sends the previous step's reasoning back.
+A vendor binds reasoning to the prompt it was issued under. Within one turn, each step sends the previous step's reasoning back. A later turn of a session replays a finished turn's text, tool calls and tool results, and its reasoning only when all of these hold:
+
+- the agent has [`prompt_caching`](./agents.md#prompt-caching) on;
+- the model is an Anthropic one, on Anthropic or Bedrock;
+- the model, its reasoning effort, the tools, the system prompt and every message before the reasoning are byte for byte what they were when it was issued, and no file among them is sent by link.
+
+Otherwise the reasoning, and the vendor state paired with it, is left out of the call. Editing an agent, switching its model or failing over in a [model route](./model-routes.md) therefore never stops its open sessions from answering. If the provider still refuses a call that replays reasoning with a `400`, the call goes out once more without it. The transcript's `input` shows a replayed turn without its reasoning either way.
 
 ### Transcript
 

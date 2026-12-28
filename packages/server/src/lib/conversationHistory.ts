@@ -7,7 +7,11 @@ import { Op } from '@ttoss/postgresdb';
 import { db } from '../db';
 import { NOTICE_ROLE } from './conversationMessages';
 import { readFileBuffer } from './fileStorage';
-import { readVendorOptions, replayStoredTurn } from './vendorOptions';
+import {
+  type FinishedReasoning,
+  readVendorOptions,
+  replayStoredTurn,
+} from './vendorOptions';
 
 export type ConversationMessage = InstanceType<
   (typeof db)['ConversationMessage']
@@ -93,6 +97,7 @@ const buildMessageEntry = async (args: {
 
 export const buildConversationHistory = async (args: {
   messages: Array<ConversationMessage>;
+  reasoning: FinishedReasoning;
 }): Promise<Array<{ role: string; content: unknown }>> => {
   const entries = await Promise.all(
     args.messages.map(async (msg) => {
@@ -103,6 +108,7 @@ export const buildConversationHistory = async (args: {
         return replayStoredTurn({
           messages: responseMessages,
           vendorOptions: readVendorOptions(msg.vendorOptions),
+          reasoning: args.reasoning,
         }) as Array<{ role: string; content: unknown }>;
       }
       return [await buildMessageEntry({ msg })];

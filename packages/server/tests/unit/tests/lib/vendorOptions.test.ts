@@ -21,7 +21,9 @@ describe('replayStoredTurn', () => {
     });
 
     expect(JSON.stringify(messages)).not.toContain('"providerOptions"');
-    expect(replayStoredTurn({ messages, vendorOptions })).toEqual(original);
+    expect(
+      replayStoredTurn({ messages, vendorOptions, reasoning: 'offered' })
+    ).toEqual(original);
   });
 
   test('a message with no vendor options replays unchanged', () => {
@@ -31,6 +33,7 @@ describe('replayStoredTurn', () => {
       replayStoredTurn({
         messages,
         vendorOptions: [{ message: 1, options: cache }],
+        reasoning: 'offered',
       })
     ).toEqual(messages);
   });
@@ -48,6 +51,7 @@ describe('replayStoredTurn', () => {
           answer,
         ],
         vendorOptions: [{ message: 0, part: 0, options: itemId }],
+        reasoning: 'offered',
       })
     ).toEqual([answer]);
   });

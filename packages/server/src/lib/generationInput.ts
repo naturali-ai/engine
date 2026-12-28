@@ -87,7 +87,7 @@ export const readGenerationInput = async (
     status: 'available',
     messages: [
       conversationPersona(await personaName(generation)),
-      ...(await buildConversationHistory({ messages })),
+      ...(await buildConversationHistory({ messages, reasoning: 'omitted' })),
     ],
   };
 };
