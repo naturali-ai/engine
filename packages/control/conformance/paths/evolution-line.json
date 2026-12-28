@@ -1,9 +1,9 @@
 {
   "kind": {
-    "format": "kind/4",
+    "format": "kind/1",
     "key": "evolution-line",
     "version": 1,
-    "evaluator": "control/4",
+    "evaluator": "control/1",
     "config": {
       "type": "object",
       "additionalProperties": false,

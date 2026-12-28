@@ -749,7 +749,7 @@ describe('the record', () => {
       }),
     });
     expect(record.versions).toEqual({
-      evaluator: 'control/4',
+      evaluator: 'control/1',
       kind: { key: 'restock', version: 1, digest: supervision.kind_digest },
       config_commitment: supervision.config_commitment,
     });
@@ -799,7 +799,7 @@ describe('the record', () => {
       digest({
         supervision_id: supervision.supervision_id,
         kind_digest: supervision.kind_digest,
-        evaluator: 'control/4',
+        evaluator: 'control/1',
         config_commitment: supervision.config_commitment,
         creator: COMMITTED_CREATOR,
         created_at: OPENED,
@@ -869,7 +869,7 @@ describe('what the host owes', () => {
     const kind = Object.assign({}, restock, { evaluator: 'control/9' });
     expect(() => {
       return eventProblems({ kind, id: null, type: 'tick', input: null });
-    }).toThrow('only control/4');
+    }).toThrow('only control/1');
   });
 
   test('an input it accepted never makes the step throw', () => {
@@ -983,7 +983,7 @@ describe('what the host owes', () => {
     [
       'a kind of another evaluator',
       { kind: Object.assign({}, restock, { evaluator: 'control/9' }) },
-      'control/4',
+      'control/1',
     ],
     [
       'a principal with a field of its own',
@@ -1024,7 +1024,7 @@ describe('what the host owes', () => {
   });
 
   test.each<[string, JsonObject, string]>([
-    ['a kind', { kind: { ...restock, format: 'kind/1' } }, 'the kind: /format'],
+    ['a kind', { kind: { ...restock, format: 'kind/2' } }, 'the kind: /format'],
     ['a config', { config: {} }, 'the config: /'],
   ])('opens nothing with %s that is refused', (_, edit, message) => {
     expect(() => {

@@ -304,7 +304,7 @@ describe('the format of a kind', () => {
   });
 
   test.each([
-    ['control/3', 'supervision/3'],
+    ['control/2', 'supervision/2'],
     ['control/9', 'supervision/9'],
   ])(
     '%s decides nothing here, and stays due for who knows it',
@@ -320,15 +320,12 @@ describe('the format of a kind', () => {
           `SET LOCAL session_replication_role = replica;
          UPDATE supervision_kind_versions SET content = :content, digest = :digest
           WHERE public_id = :kind;
-         UPDATE supervision_watches SET observer_identity = '' WHERE subject = :subject;
-         UPDATE supervisions SET creator = NULL, creator_salt = NULL
-          WHERE public_id = :id`,
+         UPDATE supervision_watches SET observer_identity = '' WHERE subject = :subject`,
           {
             replacements: {
               content: JSON.stringify(other),
               digest: digest(other),
               kind: made.kind.id,
-              id: made.id,
               subject: made.subject,
             },
             transaction,
@@ -371,8 +368,12 @@ describe('the format of a kind', () => {
         `/api/v1${path}/export`
       );
       const header = JSON.parse(text);
-      expect(header).toMatchObject({ format, kind: other });
-      expect(header).not.toHaveProperty('creator');
+      expect(header).toMatchObject({
+        format,
+        kind: other,
+        creator: { kind: 'human' },
+        content: { creator: { type: 'user', kind: 'human' } },
+      });
     }
   );
 });

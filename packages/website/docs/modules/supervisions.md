@@ -31,7 +31,7 @@ Use a supervision when a wrong or repeated action costs, and when it must be pos
 | `key` | string | The name of the kind, the same in all its versions |
 | `version` | integer | From the content, chosen by its author |
 | `digest` | string | SHA-256 of the content, which every record names |
-| `content` | object | The kind, in the format `kind/4`; absent from lists |
+| `content` | object | The kind, in the format `kind/1`; absent from lists |
 | `created_at` | string | When it was published |
 
 ### Supervision

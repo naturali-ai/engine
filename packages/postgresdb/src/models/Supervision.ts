@@ -127,7 +127,7 @@ export class Supervision extends Model {
   @Column({ type: DataType.STRING(80), allowNull: false })
   declare configDigest: string;
 
-  /** `null` if its evaluator is older than `control/3`, which commits to it. */
+  /** Who opened it, whom its genesis commits to. */
   @Column({ type: DataType.JSON, allowNull: true })
   declare creator: object | null;
 

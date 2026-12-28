@@ -25,7 +25,7 @@
     "name": "another format",
     "kind": "restock",
     "set": {
-      "/format": "kind/1"
+      "/format": "kind/2"
     },
     "problem": {
       "code": "bad_format",
@@ -36,7 +36,7 @@
     "name": "another evaluator",
     "kind": "restock",
     "set": {
-      "/evaluator": "control/1"
+      "/evaluator": "control/2"
     },
     "problem": {
       "code": "bad_format",

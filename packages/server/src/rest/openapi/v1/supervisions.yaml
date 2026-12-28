@@ -1014,12 +1014,12 @@ components:
           type: object
           additionalProperties: true
           description: >-
-            The kind, in the format `kind/4`, at most 256 KiB: its config, roles,
+            The kind, in the format `kind/1`, at most 256 KiB: its config, roles,
             events, inputs, memory and state machine. The example is cut short: a
-            kind also has `evaluator` (`control/4`), `config`, `roles`, `events`,
+            kind also has `evaluator` (`control/1`), `config`, `roles`, `events`,
             `statuses`, `reasons`, `inputs`, `memory` and `machine`.
           example:
-            format: kind/4
+            format: kind/1
             key: restock
             version: 1
     SupervisionKindSummary:

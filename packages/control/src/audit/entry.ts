@@ -24,7 +24,7 @@ import type {
   Sender,
 } from '../supervision/types';
 
-const FORMAT = 'supervision/4';
+const FORMAT = 'supervision/1';
 
 /** What a supervision starts from, and the digest of its last record. */
 export type AuditHeader = {
