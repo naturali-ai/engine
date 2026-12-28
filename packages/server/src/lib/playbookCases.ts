@@ -3,9 +3,8 @@ import './playbookCaseDecisionAnswers';
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { ownerActorWhere, resolveOwnerActorDbId } from './actorOwnership';
+import { ownerActorWhere } from './actorOwnership';
 import { type Page, paginatedList } from './pagination';
-import { advancePlaybookCase } from './playbookCascade';
 import { automationWhere, caseAutomation } from './playbookCaseAutomation';
 import {
   announceDecisions,
@@ -18,12 +17,6 @@ import {
   type SelectPlaybookCaseNodes,
 } from './playbookCaseNodes';
 import {
-  findOrInsertReusableCase,
-  readReuseExisting,
-  type Reusable,
-  withActorUpstreams,
-} from './playbookCaseReuse';
-import {
   caseDefinition,
   caseIncludes,
   caseNodeStates,
@@ -33,14 +26,9 @@ import {
 import {
   assertNoDependentCases,
   caseUpstreamIds,
-  readCaseBindings,
-  writeCaseBindings,
 } from './playbookCaseUpstreams';
-import type { PlaybookDefinition } from './playbookDefinition';
 import { playbookNodeRuns } from './playbookNodeRuns';
 import { playbooks } from './playbooks';
-import { resolveCaseSubject } from './playbookSubject';
-import { parsePlaybookDefinition } from './playbookWire';
 import { registerResourceFieldMap } from './policyCompiler';
 import { projectScopeWhere } from './projectScope';
 import { rowSrn } from './srnNames';
@@ -132,115 +120,6 @@ const mapCaseSummary = (args: {
     upgrade_error: row.upgradeError ?? null,
     created_at: row.createdAt,
     updated_at: row.updatedAt,
-  };
-};
-
-/** The bindings a create writes; a reusing create fills them from the actor. */
-const createBindings = async (args: {
-  playbook: { projectId: number };
-  definition: PlaybookDefinition;
-  raw: unknown;
-  actorDbId: number | null;
-  reusable: Reusable | null;
-  canRead: (casePublicId: string) => Promise<boolean>;
-}) => {
-  const { definition } = args;
-  return readCaseBindings({
-    definition,
-    raw: await withActorUpstreams({
-      definition,
-      raw: args.raw,
-      reusable: args.reusable,
-    }),
-    bound: [],
-    projectId: args.playbook.projectId,
-    actorDbId: args.actorDbId,
-    canRead: args.canRead,
-  });
-};
-
-export const createPlaybookCase = async (args: {
-  projectIds?: number[];
-  playbookId: string;
-  subject: unknown;
-  /** The owner; a request serving an actor names it (`caseCreateActor`). */
-  actorId: unknown;
-  upstreams?: unknown;
-  /** Whether the caller may read a case it binds as an upstream. */
-  canReadCase: (casePublicId: string) => Promise<boolean>;
-  /** Return the actor's case on this subject instead, when one exists. */
-  reuseExisting: unknown;
-}): Promise<{ created: boolean; playbookCase: MappedPlaybookCase }> => {
-  log('createPlaybookCase: playbookId=%s', args.playbookId);
-  const reuse = readReuseExisting({
-    reuseExisting: args.reuseExisting,
-    actorId: args.actorId,
-  });
-
-  const playbook = await playbooks.getByPublicId({
-    projectIds: args.projectIds,
-    id: args.playbookId,
-  });
-  const actorDbId = await resolveOwnerActorDbId({
-    actorId: args.actorId,
-    projectId: playbook.projectId,
-    projectLabel: "the playbook's project",
-  });
-  const definition = parsePlaybookDefinition({
-    definition: playbook.definition,
-  });
-  const subject = resolveCaseSubject({
-    declared: definition.subject,
-    subject: args.subject,
-    actorId: args.actorId,
-  });
-  // A declared subject is the actor's key: every create reuses.
-  const reusable =
-    (reuse || definition.subject) && actorDbId !== null
-      ? { playbookId: playbook.id as number, actorDbId, subject }
-      : null;
-  const bindings = await createBindings({
-    playbook,
-    definition,
-    raw: args.upstreams,
-    actorDbId,
-    reusable,
-    canRead: args.canReadCase,
-  });
-  // A case runs on the version it was created on; editing the playbook later
-  // never reshapes it.
-  const insert = () => {
-    return db.sequelize.transaction(async (transaction) => {
-      const row = await db.PlaybookCase.create(
-        {
-          projectId: playbook.projectId,
-          playbookId: playbook.id as number,
-          playbookVersion: playbook.version,
-          subject,
-          actorId: actorDbId,
-          reusableSubject: reusable ? subject : null,
-        },
-        { transaction }
-      );
-      await writeCaseBindings({
-        caseDbId: row.id as number,
-        bindings,
-        transaction,
-      });
-      return row;
-    });
-  };
-  const { row, created } = reusable
-    ? await findOrInsertReusableCase({ reusable, insert })
-    : { row: await insert(), created: true };
-
-  if (created) {
-    log('createPlaybookCase: created id=%s', row.publicId);
-    await advancePlaybookCase({ caseDbId: row.id as number });
-  }
-  return {
-    created,
-    playbookCase: await mapPlaybookCase(await playbookCases.reload(row)),
   };
 };
 

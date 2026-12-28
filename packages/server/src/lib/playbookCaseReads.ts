@@ -191,16 +191,21 @@ const missingTowardFinals = async (args: {
 /**
  * What a case needs next, for the answer to a write: the inputs to ask, the
  * decisions awaited, and the instructions of the nodes those inputs are on. A
- * playbook's own instructions are the same after every write, so are left out.
+ * playbook's own instructions come only with the answer `opening` the case:
+ * they are the same after every write.
  */
-export const playbookCaseNext = async (args: { caseDbId: number }) => {
-  const states = await caseStates(args);
+export const playbookCaseNext = async (args: {
+  caseDbId: number;
+  opening: boolean;
+}) => {
+  const states = await caseStates({ caseDbId: args.caseDbId });
   const definitions: Definitions = new Map();
   const inputs = await missingTowardFinals({
     states,
     definitions,
     take: throughFirstRequired,
   });
+  definitions.set(states.publicId, states.definition);
   const decisionIds = await pendingDecisionIds({
     casePublicId: states.publicId,
   });
@@ -214,7 +219,7 @@ export const playbookCaseNext = async (args: { caseDbId: number }) => {
       waves: [inputs],
       definitions,
     }).filter((instruction) => {
-      return instruction.node_id !== null;
+      return args.opening || instruction.node_id !== null;
     }),
   };
 };

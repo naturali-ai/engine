@@ -4,9 +4,11 @@ import { db } from '../db';
 import { caseHasOwnWork } from './playbookCaseAutomation';
 import { decisionsOpened } from './playbookCaseDecisions';
 import type { SelectPlaybookCaseNodes } from './playbookCaseNodes';
+import { playbookCaseNext } from './playbookCaseReads';
 import {
   caseDefinition,
   caseNodeStates,
+  type MappedPlaybookCase,
   mapPlaybookCase,
   type PlaybookCaseRow,
   playbookCases,
@@ -72,24 +74,41 @@ const atRest = async (row: PlaybookCaseRow): Promise<boolean> => {
   });
 };
 
+export type AnsweredPlaybookCase = MappedPlaybookCase & {
+  next?: Awaited<ReturnType<typeof playbookCaseNext>>;
+};
+
 /**
  * The case as a write leaves it. With `wait`, once every execution the write
  * queued, and every one those queue in turn, has settled or parked on a task
  * or run and the decisions they lead to are open, or the case is paused;
- * bounded by the wait limit.
+ * bounded by the wait limit. With `changes`, only the nodes `select` picks,
+ * and `next`.
  */
 export const answerPlaybookCase = async (args: {
   row: PlaybookCaseRow;
   wait: boolean;
-  select?: SelectPlaybookCaseNodes;
-}) => {
+  changes: { select: SelectPlaybookCaseNodes; opening: boolean } | null;
+}): Promise<AnsweredPlaybookCase> => {
+  const { row, changes } = args;
   if (args.wait) {
     await waitUntil({
-      label: args.row.publicId,
+      label: row.publicId,
       done: async () => {
-        return atRest(await playbookCases.reload(args.row));
+        return atRest(await playbookCases.reload(row));
       },
     });
   }
-  return mapPlaybookCase(await playbookCases.reload(args.row), args.select);
+  const answered = await mapPlaybookCase(
+    await playbookCases.reload(row),
+    changes?.select
+  );
+  if (!changes) return answered;
+  return {
+    ...answered,
+    next: await playbookCaseNext({
+      caseDbId: row.id as number,
+      opening: changes.opening,
+    }),
+  };
 };

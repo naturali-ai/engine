@@ -1,5 +1,6 @@
 import type { playbookCaseFrontier } from './playbookCaseReads';
 import type { PlaybookCaseRow } from './playbookCaseStore';
+import { endNodes } from './playbookGraph';
 import { missingInstructions } from './playbookMissingInstructions';
 import type { PlaybookNodeView } from './playbookState';
 import {
@@ -29,16 +30,10 @@ const nodeStanding = (view: PlaybookNodeView): string => {
   return why.length === 0 ? view.state : `${view.state}: ${why.join('; ')}`;
 };
 
-/**
- * Whether the case reached its end: every final node `done`, or every node
- * when its playbook marks none final.
- */
+/** Whether the case reached its end: every node it ends at is `done`. */
 const isFinished = ({ row, definitions, views }: TurnCase): boolean => {
-  const nodes = definitions.get(row.publicId)?.nodes ?? [];
-  const finals = nodes.filter((node) => {
-    return node.final;
-  });
-  return (finals.length > 0 ? finals : nodes).every((node) => {
+  const definition = definitions.get(row.publicId);
+  return (definition ? endNodes({ definition }) : []).every((node) => {
     return views.get(node.id)?.state === 'done';
   });
 };

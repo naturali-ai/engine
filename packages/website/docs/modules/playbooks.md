@@ -86,7 +86,7 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 | `pause_requested_at` | string \| null | When the case was paused                                                                                                                                                                                                                                         |
 | `upgrade_error`      | object \| null | Why the playbook's `auto_upgrade` left the case on its version, `{ code, message, meta? }`; null once the case moves to another version. See [Upgrading automatically](#upgrading-automatically)                                                                 |
 | `nodes`              | array          | On a single-case read: every node's `id`, `state`, `missing`, `blocked_by`, `run`, `decision_id` (a `decision` node's pending decision, else null), `inputs` and `output`; [part of them](#answering-part-of-a-case) when the caller asks for it                 |
-| `next`               | object         | What the case needs next; only on a write with [`view: changes`](#answering-part-of-a-case)                                                                                                                                                                      |
+| `next`               | object         | What the case needs next; only on a create or a write with [`view: changes`](#answering-part-of-a-case)                                                                                                                                                          |
 
 ### Entry
 
@@ -231,10 +231,13 @@ A case answers with every node and every value, a value again on each node that 
 | Call                                                                                                                    | Answers                                                                                                                                             |
 | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`POST /api/v1/playbook-cases/{case_id}/inputs`](/docs/api/playbooks/write-playbook-case-inputs) with `view: changes`   | The case with only the nodes the write left different (written, or with another `state`, input or output), their revisions and no value, and `next` |
+| [`POST /api/v1/playbooks/{playbook_id}/cases`](/docs/api/playbooks/create-playbook-case) with `view: changes`           | The case created or [reused](#cases-of-an-end-user), with only the nodes that say where it stands, their revisions and no value, and `next`         |
 | [`GET /api/v1/playbook-cases/{case_id}`](/docs/api/playbooks/get-playbook-case) with `node_id`, repeated for more nodes | The case with only those nodes                                                                                                                      |
 | The same with `input` too, repeated for more inputs                                                                     | Of those nodes, only those inputs, and no `output`                                                                                                  |
 
 Each value is given once, where it is written: an input that reads another node, or the case's subject, has a `source` in place of its `value`, and the `output` of a `collect` or `decision` node, made of its inputs, has only its `revision`. Read the node `source` names for the value.
+
+A create changes no node, so its `nodes` say where the case stands: its final nodes (every node when none is `final`), and each one that holds it, which is any neither `done` nor `blocked` by another node or a missing input. A finished case has its final nodes `done`; a failed, running, waiting, rejected or stale node, and a decision node awaiting its answer, are listed whether final or not.
 
 `next` is what the case needs next, so no other read is needed before the next write:
 
@@ -242,9 +245,9 @@ Each value is given once, where it is written: an input that reads another node,
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `inputs`       | The [missing inputs](#what-a-node-still-needs) before the final nodes, each once, wave by wave up to the first wave with a required one |
 | `decisions`    | The [decision nodes](#decision-nodes) waiting on a person, each `{ node_id, decision_id }`                                              |
-| `instructions` | The [instructions](#instructions) of the nodes `inputs` are on. The playbook's own are left out                                         |
+| `instructions` | The [instructions](#instructions) of the nodes `inputs` are on. A create adds the playbook's own, which a write leaves out              |
 
-With `wait: true` too, a node the write made run is in `nodes` as it settled, `failed` included; without it, as it was queued. `view: changes` also takes `playbooks:GetPlaybookCaseMissing` on the case: without it the write is refused with `403`, and nothing is written. A `node_id` the case's version does not declare, an `input` none of those nodes declares, or `input` without `node_id` is `400 VALIDATION_FAILED`.
+With `wait: true` too, a node the write made run is in `nodes` as it settled, `failed` included; without it, as it was queued. `view: changes` also takes `playbooks:GetPlaybookCaseMissing`: without it the call is refused with `403`, and nothing is created or written. A write checks it on the case; a create on the playbook's cases (`…/playbook/<playbook_id>/playbook_case`), and on the case itself when it returns an existing one. A `node_id` the case's version does not declare, an `input` none of those nodes declares, or `input` without `node_id` is `400 VALIDATION_FAILED`.
 
 ### Acting only on what was read
 
@@ -410,7 +413,7 @@ Every operation on one case also takes `actor_id` as a query parameter: given, t
 - `per: actor` gives an actor one case of the playbook; a `schema` such as `{ "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$" }` gives one case per month.
 - Only a create reads the declaration: an [upgrade](#upgrading-a-case) keeps the case's subject.
 
-A tool offering only `create-playbook-case` with `"reuse_existing": true` added to those presets gives the agent a get-or-create of the actor's case: the model names `playbook_id` and `subject`, and every call for the same subject returns the same case.
+A tool offering only `create-playbook-case` with `"reuse_existing": true` added to those presets gives the agent a get-or-create of the actor's case: the model names `playbook_id` and `subject`, and every call for the same subject returns the same case. Presetting [`"view": "changes"`](#answering-part-of-a-case) too keeps the case's values out of the conversation.
 
 The pin reaches the create, the listing and every case operation alike, and the model cannot override it. `actor_id` in `tool_context` is server-set from the [session](./sessions.md)'s actor, so a turn with no actor fails the call with `400 MISSING_TOOL_CONTEXT_KEY` rather than reaching every case. [Deleting an actor](./actors.md#deleting-an-actor) deletes its cases.
 
@@ -542,7 +545,7 @@ A finished case also lists its other nodes that are not `done`, and a [paused](#
 - **Changes from outside.** In the same block, what others changed in each case since the session's last answer: each decision approved or rejected and each input written that this session did not write, with its time and its value, the latest one per field. A decision answered on a screen is listed; one the agent answered with `answer-decision` in this session is not, nor is an answer whose inputs changed after it. Executor outputs are not listed. A value past 500 characters is cut and marked `[truncated]`. A session with no answer yet lists none. Later turns keep listing a change that still stands, under a second heading and without its value, so the agent can tell where its earlier answer came from.
 - **Knowledge.** One search over the frontier nodes' [knowledge](#knowledge), each node's merged over its playbook's, with the turn's last user message as the query, injected in a `<knowledge>` block as an agent's [`knowledge_config`](./agents.md#knowledge-config) is. Each case's sources are read under the `policy_ids` of its playbook version, as [searching knowledge](#searching-knowledge) is, and memories are the actor's. The turn takes the largest `limit` of the frontier nodes (default 10), at most 50 results in total, and the lowest `min_score` (none when a node declares none). A case with no frontier brings no knowledge. The generation's [`retrieval`](./generations.md#what-retrieval-served) names what was served, after what the agent's own `knowledge_config` served. A case whose version's `policy_ids` deny `knowledge:SearchKnowledge` (a policy edited after the write) injects none of its knowledge; the turn's system prompt then names the case, its playbook (name and `playbook_id`) and version and the denied action, so the model can say so, and the generation's [transcript](./generations.md#transcript) records it in `input`.
 
-Within a turn the context does not change: a write with [`view: changes`](#answering-part-of-a-case) answers what the case needs next with its nodes' instructions, [`get-playbook-case-missing`](/docs/api/playbooks/get-playbook-case-missing) returns them at any time, and [searching knowledge](#searching-knowledge) reads the next node's.
+Within a turn the context does not change, so a case opened in it is not in the context until the next turn: a create with `view: changes` answers where the case stands, what it needs next and its playbook's and nodes' instructions. A write with [`view: changes`](#answering-part-of-a-case) answers what the case needs next with its nodes' instructions; [`get-playbook-case-missing`](/docs/api/playbooks/get-playbook-case-missing) returns them at any time, and [searching knowledge](#searching-knowledge) reads the next node's.
 
 ### Who a node runs as
 
