@@ -3,6 +3,7 @@ import { db } from 'src/db';
 
 import { DomainError, notFound } from '../errors';
 import type { Transaction } from './dbTransaction';
+import { findFormationResources } from './formationsResources';
 import { buildFormationError } from './formationsTypes';
 import { durationFromEnv, holdLease } from './leases';
 import { loggableError } from './loggableError';
@@ -11,9 +12,15 @@ const log = createDebug('naturali-engine:formationsDeployClaim');
 
 type FormationRow = InstanceType<(typeof db)['Formation']>;
 type OperationRow = InstanceType<(typeof db)['FormationOperation']>;
+type ResourceRow = InstanceType<(typeof db)['FormationResource']>;
 
-/** The statuses a deploy holds while it runs; another deploy waits them out. */
-const IN_FLIGHT_STATUSES = ['creating', 'updating'];
+/** The statuses a deploy or delete holds while it runs; another waits them out. */
+const IN_FLIGHT_STATUSES = ['creating', 'updating', 'deleting'];
+
+/** The status each claimed operation holds the formation in. */
+const CLAIMED_STATUS = { update: 'updating', delete: 'deleting' } as const;
+
+type ClaimedOperationType = keyof typeof CLAIMED_STATUS;
 
 /**
  * How long a running operation counts as live unrenewed. Its `updatedAt` is
@@ -33,7 +40,7 @@ const leaseCutoff = (): Date => {
 
 const openOperation = (args: {
   formationId: number;
-  operationType: 'create' | 'update';
+  operationType: 'create' | ClaimedOperationType;
   transaction: Transaction;
 }): Promise<OperationRow> => {
   return db.FormationOperation.create(
@@ -102,18 +109,13 @@ const settleDeadOperations = async (args: {
   return dead.length < running.length;
 };
 
-/**
- * Moves the formation to `updating` and opens the operation that deploys it,
- * unless a live deploy holds it. A status no live operation stands behind was
- * left by a process that died: its operations fail and the claim proceeds.
- * The formation row lock serializes concurrent claims.
- */
-export const claimFormationUpdate = async (args: {
+const takeClaim = async (args: {
   formation: FormationRow;
-}): Promise<OperationRow> => {
-  const { formation } = args;
+  operationType: ClaimedOperationType;
+}): Promise<{ operation: OperationRow; priorStatus: string }> => {
+  const { formation, operationType } = args;
   const formationId = formation.id as number;
-  const operation = await db.sequelize.transaction(async (transaction) => {
+  return db.sequelize.transaction(async (transaction) => {
     const locked = await db.Formation.findByPk(formationId, {
       transaction,
       lock: transaction.LOCK.UPDATE,
@@ -129,16 +131,82 @@ export const claimFormationUpdate = async (args: {
         { status: locked.status }
       );
     }
-    await locked.update({ status: 'updating' }, { transaction });
-    return openOperation({ formationId, operationType: 'update', transaction });
+    const priorStatus = locked.status;
+    await locked.update(
+      { status: CLAIMED_STATUS[operationType] },
+      { transaction }
+    );
+    const operation = await openOperation({
+      formationId,
+      operationType,
+      transaction,
+    });
+    return { operation, priorStatus };
+  });
+};
+
+/** Undoes `takeClaim`, so a refusal before the deploy leaves no trace. */
+const releaseClaim = async (args: {
+  formation: FormationRow;
+  operation: OperationRow;
+  operationType: ClaimedOperationType;
+  priorStatus: string;
+}): Promise<void> => {
+  await db.sequelize.transaction(async (transaction) => {
+    await args.operation.destroy({ transaction });
+    await db.Formation.update(
+      { status: args.priorStatus },
+      {
+        where: {
+          id: args.formation.id as number,
+          status: CLAIMED_STATUS[args.operationType],
+        },
+        transaction,
+      }
+    );
+  });
+  await args.formation.reload();
+};
+
+/**
+ * Claims the formation for an update or delete, then reads its resources and
+ * runs `prepare` on them under the claim, so no other deploy changes them in
+ * between. A live deploy holding it is `409 FORMATION_DEPLOY_IN_PROGRESS`; a
+ * status no live operation stands behind was left by a process that died: its
+ * operations fail and the claim proceeds. A throw from `prepare` gives the
+ * claim back. The formation row lock serializes concurrent claims.
+ */
+export const claimFormationDeploy = async <T>(args: {
+  formation: FormationRow;
+  operationType: ClaimedOperationType;
+  prepare: (existingResources: ResourceRow[]) => Promise<T>;
+}): Promise<{
+  operation: OperationRow;
+  existingResources: ResourceRow[];
+  prepared: T;
+}> => {
+  const { formation, operationType } = args;
+  const { operation, priorStatus } = await takeClaim({
+    formation,
+    operationType,
   });
   await formation.reload();
   log(
-    'claimFormationUpdate: formationId=%s operationId=%s',
+    'claimFormationDeploy: formationId=%s operationId=%s type=%s',
     formation.publicId,
-    operation.publicId
+    operation.publicId,
+    operationType
   );
-  return operation;
+  try {
+    const existingResources = await findFormationResources({
+      formationId: formation.id as number,
+    });
+    const prepared = await args.prepare(existingResources);
+    return { operation, existingResources, prepared };
+  } catch (error) {
+    await releaseClaim({ formation, operation, operationType, priorStatus });
+    throw error;
+  }
 };
 
 const renewOperation = async (operation: OperationRow): Promise<boolean> => {
