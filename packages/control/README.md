@@ -110,9 +110,10 @@ evidence:
   the deadline again;
 - the clock alone brings no state back to itself, by deadlines and for want of evidence, unless
   every state on the way rests and has its evidence, or a person may leave that state. A
-  deadline counts only where no person may leave before it. Going round by what a `confirm`
-  says, or a row whose evidence is needed, is not refused. A row of a clock without `needs`
-  counts whatever it reads, so evidence that leads out of there belongs in a `confirm`;
+  deadline counts only where no person may leave before it, and it counts even where the clock
+  never stays. Going round by what a `confirm` says, or a row whose evidence is needed, is not
+  refused. A row of a clock without `needs` counts whatever it reads, so evidence that leads
+  out of there belongs in a `confirm`;
 - an action leads to another state that has a timeout, and none is decided while
   another is open;
 - no outcome names the state it is already in, if that has a timeout: to stay does not
