@@ -243,22 +243,52 @@ describe('a finished turn on Anthropic', () => {
     expect(lastBody()).toContain(SIGNATURE);
   });
 
-  test('reasoning issued over a linked file is left out: its bytes may change', async () => {
-    const question = {
-      role: 'user',
-      content: [
+  const linkedImage = {
+    type: 'file',
+    mediaType: 'image/png',
+    data: { type: 'url', url: new URL('https://example.com/a.png') },
+  };
+
+  test.each([
+    ['the person sent', [{ role: 'user', content: [linkedImage] }]],
+    [
+      'a tool returned',
+      [
+        FIRST,
         {
-          type: 'file',
-          mediaType: 'image/png',
-          data: { type: 'url', url: new URL('https://example.com/a.png') },
+          role: 'assistant',
+          content: [
+            {
+              type: 'tool-call',
+              toolCallId: 't1',
+              toolName: 'draw',
+              input: {},
+            },
+          ],
+        },
+        {
+          role: 'tool',
+          content: [
+            {
+              type: 'tool-result',
+              toolCallId: 't1',
+              toolName: 'draw',
+              output: { type: 'content', value: [linkedImage] },
+            },
+          ],
         },
       ],
-    };
-    const turn = stored(await streamed([SYSTEM, question]));
+    ],
+  ])(
+    'reasoning issued over a linked file %s is left out: its bytes may change',
+    async (_name, question) => {
+      const turn = stored(await streamed([SYSTEM, ...question]));
 
-    await streamed([SYSTEM, question, ...turn, NEXT]);
+      await streamed([SYSTEM, ...question, ...turn, NEXT]);
 
-    expect(lastBody()).toContain('answer');
-    expect(lastBody()).not.toContain(SIGNATURE);
-  });
+      expect(lastBody()).toContain('https://example.com/a.png');
+      expect(lastBody()).toContain('answer');
+      expect(lastBody()).not.toContain(SIGNATURE);
+    }
+  );
 });
