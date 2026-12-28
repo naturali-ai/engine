@@ -122,6 +122,8 @@ export type FormationModuleDefinition<TResource> = {
     properties: Record<string, unknown>;
     basePath: string;
   }) => ValidationError[];
+  /** A create as its route is asked about it, where the bag says it otherwise. */
+  asAdmitted?: (properties: Record<string, unknown>) => Record<string, unknown>;
   create: (args: {
     properties: Record<string, unknown>;
     projectId: number;
@@ -331,7 +333,7 @@ const buildOperations = <TResource>(args: {
       await admitWrite({
         authorization: definition.authorization,
         operation: 'create',
-        properties,
+        properties: definition.asAdmitted?.(properties) ?? properties,
         projectId,
         resourceId: null,
         actor,

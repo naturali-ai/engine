@@ -38,11 +38,8 @@ const OVERTAKEN = [
 
 const MAX_ATTEMPTS = 100;
 
-/**
- * The config a deploy sends as text. The refusal is kept with the deploy, so it
- * says nothing of the text, which the parser's own message quotes.
- */
-const configFrom = (text: string): JsonObject => {
+/** The config a deploy sends as text. The parser's own message quotes it. */
+export const configFrom = (text: string): JsonObject => {
   try {
     const config: unknown = JSON.parse(text);
     const isObject = typeof config === 'object' && !Array.isArray(config);
@@ -56,20 +53,32 @@ const configFrom = (text: string): JsonObject => {
   );
 };
 
-/** The refusal is kept with the deploy, so it says nothing of the config. */
-export const createDeclaredSupervision = async (
+export const createDeclaredSupervision = (
   args: Omit<Parameters<typeof createSupervision>[0], 'config'> & {
     config: string;
   }
 ): Promise<MappedSupervision> => {
-  const config = configFrom(args.config);
+  return createSupervision({ ...args, config: configFrom(args.config) });
+};
+
+/**
+ * A deploy keeps the refusal, whoever it is from, and the config may be in any
+ * word of it.
+ */
+export const refusedInSilence = async <T>(
+  open: () => Promise<T>
+): Promise<T> => {
   try {
-    return await createSupervision({ ...args, config });
+    return await open();
   } catch (error) {
     if (!(error instanceof DomainError)) throw error;
     throw new DomainError(
       error.code,
-      'The supervision was refused. What a deploy records says nothing of the config.'
+      'The supervision was refused. What a deploy records says nothing of the config.',
+      undefined,
+      error.relayed
+        ? { relayed: { code: error.wireCode, httpStatus: error.httpStatus } }
+        : undefined
     );
   }
 };

@@ -1,6 +1,7 @@
 import { isParam } from '../formationsHelpers';
 import {
   formationFailure,
+  type FormationModule,
   type ParameterDeclaration,
 } from '../formationsTypes';
 import { findProjectPublicId } from '../projects';
@@ -8,7 +9,9 @@ import {
   assertSupervisionUnchanged,
   closeRefusal,
   closeSupervision,
+  configFrom,
   createDeclaredSupervision,
+  refusedInSilence,
 } from '../supervisionDeploy';
 import { getSupervision } from '../supervisions';
 import { defineFormationModule } from './defineFormationModule';
@@ -33,7 +36,7 @@ const isNeverKept = (args: {
   );
 };
 
-export const supervisionsFormationModule = defineFormationModule({
+const supervisions = defineFormationModule({
   resourceType: 'supervision',
   // It never changes: an update compares, a delete closes it.
   authorization: {
@@ -52,6 +55,11 @@ export const supervisionsFormationModule = defineFormationModule({
       message:
         'The formation keeps nothing of a config: declare it as `{ "param": … }`, of a `string` parameter with `no_echo: true` and neither `default` nor `use_previous_value`, and send its JSON.',
     });
+  },
+
+  asAdmitted: (properties) => {
+    const { config } = properties as Declared;
+    return { ...properties, config: configFrom(config) };
   },
 
   create: async ({ properties, projectId, actor }) => {
@@ -95,3 +103,12 @@ export const supervisionsFormationModule = defineFormationModule({
 
   writeOnlyProperties: ['config'],
 });
+
+export const supervisionsFormationModule: FormationModule = {
+  ...supervisions,
+  create: (args) => {
+    return refusedInSilence(() => {
+      return supervisions.create(args);
+    });
+  },
+};

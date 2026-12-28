@@ -2,6 +2,7 @@ import type { JsonObject } from '@naturali/control';
 import { db } from 'src/db';
 import { closeSupervision } from 'src/lib/supervisionDeploy';
 
+import { startAdmissionService } from '../../fixtures/admissionService';
 import { createScopedPrincipal } from '../../fixtures/bootstrap';
 import { decodeJwtClaims } from '../../fixtures/jwtClaims';
 import {
@@ -564,5 +565,44 @@ describe('the config, which a formation never keeps', () => {
       });
     }
     expect(await tablesWith(secret)).toEqual([]);
+  });
+
+  test('admission is asked about it as the route is, and is not quoted', async () => {
+    const secret = 'sentinel-7be2a0';
+    const service = await startAdmissionService();
+    try {
+      service.declare({ actions: ['supervisions:CreateSupervision'] });
+      service.reply = {
+        status: 409,
+        body: {
+          error: {
+            code: 'SUBJECT_NOT_ALLOWED',
+            message: `No plan has ${secret}.`,
+            meta: { subject: secret },
+          },
+        },
+      };
+      const { status, error } = await create(stackOf(secret));
+      expect({ status, error }).toEqual({
+        status: 'failed',
+        error: {
+          code: 'SUBJECT_NOT_ALLOWED',
+          message: expect.any(String),
+          meta: { logical_id: 'Shelf', resource_type: 'supervision' },
+        },
+      });
+      const { key, version } = conformanceKind('restock');
+      expect(service.asked).toMatchObject([
+        {
+          body: {
+            body: { kind: { key, version }, config: configOf(secret) },
+          },
+        },
+      ]);
+      expect(await tablesWith(secret)).toEqual([]);
+    } finally {
+      service.undeclare();
+      await service.close();
+    }
   });
 });
