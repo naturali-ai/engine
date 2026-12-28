@@ -93,14 +93,29 @@ export const requiredProblems = (args: {
   });
 };
 
+type Requirable = { required: boolean };
+
+/** The items a case needs, apart from those that may stay unset. */
+export const byRequirement = <Item extends Requirable>(
+  items: Item[]
+): { required: Item[]; optional: Item[] } => {
+  const required = items.filter((item) => {
+    return item.required;
+  });
+  const optional = items.filter((item) => {
+    return !item.required;
+  });
+  return { required, optional };
+};
+
+export const anyRequired = (items: Requirable[]): boolean => {
+  return byRequirement(items).required.length > 0;
+};
+
 /** The waves that can be filled now: only a required input holds the next back. */
-export const throughFirstRequired = <Input extends { required: boolean }>(
+export const throughFirstRequired = <Input extends Requirable>(
   waves: Input[][]
 ): Input[][] => {
-  const holding = waves.findIndex((wave) => {
-    return wave.some((input) => {
-      return input.required;
-    });
-  });
+  const holding = waves.findIndex(anyRequired);
   return holding === -1 ? waves : waves.slice(0, holding + 1);
 };

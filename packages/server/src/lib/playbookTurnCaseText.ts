@@ -2,6 +2,7 @@ import type { playbookCaseFrontier } from './playbookCaseReads';
 import type { PlaybookCaseRow } from './playbookCaseStore';
 import { endNodes } from './playbookGraph';
 import { missingInstructions } from './playbookMissingInstructions';
+import { anyRequired, byRequirement } from './playbookRequired';
 import type { PlaybookNodeView } from './playbookState';
 import {
   caseChangesTexts,
@@ -67,17 +68,8 @@ const standing = (turnCase: TurnCase): string => {
   ].join(' ');
 };
 
-const requiredNodes = ({ nodes }: TurnCase): TurnCase['nodes'] => {
-  return nodes.filter((node) => {
-    return node.required;
-  });
-};
-
 const headline = (turnCase: TurnCase): string => {
-  const required = requiredNodes(turnCase);
-  const optional = turnCase.nodes.filter((node) => {
-    return !node.required;
-  });
+  const { required, optional } = byRequirement(turnCase.nodes);
   const needs =
     required.length === 0
       ? standing(turnCase)
@@ -92,8 +84,8 @@ const headline = (turnCase: TurnCase): string => {
  * it came: the cut at `MAX_TURN_CASE_INSTRUCTIONS` takes from the others.
  */
 export const askingFirst = (cases: TurnCase[]): TurnCase[] => {
-  const asks = (turnCase: TurnCase): boolean => {
-    return requiredNodes(turnCase).length > 0;
+  const asks = ({ nodes }: TurnCase): boolean => {
+    return anyRequired(nodes);
   };
   return [
     ...cases.filter(asks),

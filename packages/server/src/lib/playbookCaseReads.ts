@@ -16,7 +16,7 @@ import {
   playbookMissingInputs,
 } from './playbookMissing';
 import { missingInstructions } from './playbookMissingInstructions';
-import { throughFirstRequired } from './playbookRequired';
+import { anyRequired, throughFirstRequired } from './playbookRequired';
 import { servedPrincipal } from './principals';
 
 const log = createDebug('naturali-engine:playbookCases');
@@ -249,16 +249,16 @@ export const playbookCaseFrontier = async (args: {
   views: CaseStates['views'];
 }> => {
   const { states, definitions, inputs, decisions } = await caseNeeds(args);
-  const nodes = new Map<string, PlaybookFrontierNode>();
+  const byNode = new Map<string, PlaybookFrontierNode[]>();
   for (const { case_id, node_id, required } of [...inputs, ...decisions]) {
     const key = `${case_id}/${node_id}`;
-    nodes.set(key, {
-      case_id,
-      node_id,
-      required: required || nodes.get(key)?.required === true,
-    });
+    const needs = byNode.get(key) ?? [];
+    byNode.set(key, [...needs, { case_id, node_id, required }]);
   }
-  return { nodes: [...nodes.values()], definitions, views: states.views };
+  const nodes = [...byNode.values()].map((needs) => {
+    return { ...needs[0], required: anyRequired(needs) };
+  });
+  return { nodes, definitions, views: states.views };
 };
 
 const mapEntry = (row: InstanceType<(typeof db)['PlaybookEntry']>) => {
