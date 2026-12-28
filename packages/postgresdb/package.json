@@ -28,14 +28,14 @@
     "@ttoss/postgresdb": "^0.17.1"
   },
   "devDependencies": {
-    "@testcontainers/postgresql": "^12.2.3",
+    "@testcontainers/postgresql": "^12.2.4",
     "@ttoss/config": "^4.0.1",
     "@ttoss/postgresdb-cli": "^0.9.0",
     "@types/jest": "^30.0.0",
     "@types/node": "^26.6.12",
     "jest": "^30.5.2",
-    "testcontainers": "^12.2.3",
-    "tsdown": "^0.23.12",
+    "testcontainers": "^12.2.4",
+    "tsdown": "^0.23.13",
     "typescript": "~7.1.2"
   }
 }
