@@ -506,6 +506,76 @@ describe('POST /api/v1/sessions/:session_id/generate with an idempotency key', (
       expect((await repeat).body.generation_id).toBe(generationId);
     });
 
+    describe('whose process died after settling and before storing the reply', () => {
+      /** What a process that died there leaves: the turn completed, no reply. */
+      const loseReply = async (generationId: string) => {
+        const lost = await db.ConversationMessage.destroy({
+          where: { generationPublicId: generationId },
+        });
+        expect(lost).toBe(1);
+        await db.Generation.update(
+          { replyPending: true, completedAt: new Date(Date.now() - 60_000) },
+          { where: { publicId: generationId } }
+        );
+      };
+
+      const repliesTo = async (session: string, generationId: string) => {
+        const read = await api().get(`/api/v1/sessions/${session}`);
+        const messages = await api().get(
+          `/api/v1/conversations/${read.body.conversation_id}/messages`
+        );
+        expect(messages.status).toBe(200);
+        const replies = await db.ConversationMessage.count({
+          where: { generationPublicId: generationId },
+        });
+        return { messages: messages.body.data, replies };
+      };
+
+      test('stores the reply once and answers it', async () => {
+        const session = await openSession();
+        const key = newKey();
+        const first = await waited({ session, key });
+        const generationId = first.body.generation_id;
+        await loseReply(generationId);
+
+        const repeat = await waited({ session, key });
+        const again = await waited({ session, key });
+
+        expect(repeat.status).toBe(200);
+        expect(repeat.body).toMatchObject({
+          generation_id: generationId,
+          content: ANSWER,
+        });
+        expect(again.body.content).toBe(ANSWER);
+        const { messages, replies } = await repliesTo(session, generationId);
+        expect(replies).toBe(1);
+        expect(messages.at(-1)).toMatchObject({
+          role: 'assistant',
+          content: ANSWER,
+        });
+        expect(stub.completions).toHaveLength(1);
+      });
+
+      test('stores it once for repeats in flight together', async () => {
+        const session = await openSession();
+        const key = newKey();
+        const first = await waited({ session, key });
+        const generationId = first.body.generation_id;
+        await loseReply(generationId);
+
+        const repeats = await Promise.all([
+          waited({ session, key }),
+          waited({ session, key }),
+          streamed({ session, key }),
+        ]);
+
+        expect(repeats[0].body.content).toBe(ANSWER);
+        expect(repeats[1].body.content).toBe(ANSWER);
+        expect(readStream(repeats[2].text).text).toBe(ANSWER);
+        expect((await repliesTo(session, generationId)).replies).toBe(1);
+      });
+    });
+
     test('with an empty answer streams its end and no text', async () => {
       const session = await openSession();
       const key = newKey();

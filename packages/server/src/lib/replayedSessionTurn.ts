@@ -15,6 +15,7 @@ import {
   type ConversationMessageRow,
   mapMessage,
 } from './conversationMessages';
+import { recoverPendingReply } from './conversationTurnRecovery';
 import { mapGeneratedTurn } from './generatedTurn';
 import { followGenerationEvents } from './generationEventFeed';
 import { getGenerationPendingState } from './generationPendingState';
@@ -57,11 +58,15 @@ const replayedTurnStart = async (args: {
   return pauses[status === 'requires_action' ? 1 : 0] ?? 0;
 };
 
-/** The reply a completed turn stored in its conversation. */
+/**
+ * The reply a completed turn stored in its conversation. One its process did
+ * not store in time died before storing it, and is stored from its record.
+ */
 const replayedTurnReply = async (args: { generationId: string }) => {
   const { generationId } = args;
   const { completedAt, conversationId } = await loadTurn(generationId);
   const deadline = Number(completedAt) + REPLY_STORED_MS;
+  let recovered = false;
   for (;;) {
     const message: ConversationMessageRow | null =
       await db.ConversationMessage.findOne({
@@ -73,7 +78,13 @@ const replayedTurnReply = async (args: { generationId: string }) => {
       if (mapped.content === null) throw contentUnavailable(generationId);
       return { message: mapped, content: mapped.content };
     }
-    if (Date.now() > deadline) throw contentUnavailable(generationId);
+    if (Date.now() > deadline) {
+      if (recovered || !(await recoverPendingReply(args))) {
+        throw contentUnavailable(generationId);
+      }
+      recovered = true;
+      continue;
+    }
     await sleep(REPLY_POLL_MS, undefined, { signal: callerSignal() });
   }
 };
