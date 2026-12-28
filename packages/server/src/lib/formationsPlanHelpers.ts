@@ -25,6 +25,7 @@ import {
 import { collectDeletionBlockers } from './formationsTeardown';
 import type {
   ChangedProperty,
+  FormationActor,
   FormationTemplate,
   PlanChange,
   ResourceDeclaration,
@@ -242,6 +243,7 @@ export const computeOrphanedPlanChanges = async (args: {
   existingResources: InstanceType<(typeof db)['FormationResource']>[];
   /** Logical ids the caller may not delete: told that, and no blocker. */
   denied: ReadonlySet<string>;
+  sender: FormationActor['sender'];
 }): Promise<PlanChange[]> => {
   const { denied, templateResourceKeys, existingResources } = args;
   const orphans = existingResources.filter((resource) => {
@@ -251,7 +253,12 @@ export const computeOrphanedPlanChanges = async (args: {
     });
   });
   const blockers = new Map(
-    (await collectDeletionBlockers(orphans)).map((event) => {
+    (
+      await collectDeletionBlockers({
+        orderedResources: orphans,
+        sender: args.sender,
+      })
+    ).map((event) => {
       return [event.logicalId, event.error];
     })
   );

@@ -5,6 +5,7 @@ import {
   type FormationActor,
   getFormation,
 } from 'src/lib/formations';
+import { senderOf } from 'src/lib/identifiedPrincipal';
 import { readNullableMetadataBag } from 'src/lib/metadataBag';
 import { projectSrn } from 'src/lib/srnNames';
 import { recordAuthorizationDecision } from 'src/middleware/audit';
@@ -59,6 +60,9 @@ export const formationActorOf = (args: {
   return {
     userId: requireCallerUser(ctx, args.action).id,
     author: requestPrincipalFromCtx(ctx),
+    sender: () => {
+      return senderOf(ctx.authUser);
+    },
     isAllowed: ctx.authUser.isAllowed,
     getPolicies: ctx.authUser.getPolicies,
     getLabeledPolicies: ctx.authUser.getLabeledPolicies,

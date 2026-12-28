@@ -25,6 +25,7 @@ import { missingParameterErrors } from 'src/lib/formationsHelpers';
 import { parameterValueErrors } from 'src/lib/formationsParameters';
 import type { FormationAuthorizationRequest } from 'src/lib/formationsTypes';
 import { namesRequestTag } from 'src/lib/iamConditionKeys';
+import { senderOf } from 'src/lib/identifiedPrincipal';
 import { itemCheckContext } from 'src/lib/itemActionKeys';
 import { readNullableMetadataBag } from 'src/lib/metadataBag';
 import { projectPathSrn, projectSrn } from 'src/lib/srnNames';
@@ -226,6 +227,9 @@ formationsRouter.post('/formations/plan', async (ctx: Context) => {
     formationId,
     parameters: body.parameters,
     authorize: formationAuthorizer({ ctx, projectPublicId }),
+    sender: () => {
+      return senderOf(ctx.authUser);
+    },
   });
   ctx.body = planResultToWire(plan);
 });

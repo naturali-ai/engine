@@ -306,6 +306,8 @@ const PLUMBING = new Set([
   'lib/projectHold',
   'lib/uniqueViolation',
   'node:util',
+  // Coming back for a supervision that somebody else decides.
+  'node:timers/promises',
   // What the clock runs on. It takes any function and knows no kind of work.
   'lib/scheduler',
   'lib/turns',
@@ -336,8 +338,14 @@ const PLUMBING = new Set([
   'rest/v1/queryParams',
 ]);
 
-/** Who serves the routes, and who starts and stops the clock. */
-const SUPERVISION_USERS = ['lib/backgroundStop', 'rest/v1/index', 'server'];
+/** Who serves the routes, who starts and stops the clock, and who deploys. */
+const SUPERVISION_USERS = [
+  'lib/backgroundStop',
+  'lib/formation-modules/supervisionKindsFormationModule',
+  'lib/formation-modules/supervisionsFormationModule',
+  'rest/v1/index',
+  'server',
+];
 
 /** Who says who a caller is, in the words of the core. */
 const CONTROL_USERS = ['lib/identifiedPrincipal'];
@@ -416,7 +424,7 @@ describe('supervisions in the server', () => {
     });
   };
 
-  test('nothing depends on them but their routes and their clock', () => {
+  test('nothing depends on them but their routes, their clock and a deploy', () => {
     assert.deepEqual(usersOf(SUPERVISION).sort(), SUPERVISION_USERS);
   });
 

@@ -2991,6 +2991,54 @@ components:
           allOf:
             - $ref: './deciders.yaml#/components/schemas/DeciderEscalation'
 
+    SupervisionKindResourceProperties:
+      description: >-
+        Publishes a version of a supervision kind, which never changes: another
+        content is refused (`KIND_VERSION_EXISTS`), and is declared as another
+        resource, of another version. A kind that is removed stays published.
+        Mirrors the supervision kinds REST contract.
+      type: object
+      additionalProperties: false
+      required:
+        - content
+      properties:
+        content:
+          type: object
+          additionalProperties: true
+          description: The kind, in the format `kind/1`, at most 256 KiB.
+    SupervisionResourceProperties:
+      description: >-
+        Opens a supervision, which never changes: another `kind` or `config` is
+        refused, and is declared as another resource. Who deploys creates it,
+        and closes it when it is removed, so the config must make them a
+        provisioner. While it has an open action the removal is refused. Its
+        records stay. Mirrors the supervisions REST contract.
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+        - config
+      properties:
+        kind:
+          type: object
+          additionalProperties: false
+          description: The published version to apply, for as long as the supervision lives.
+          required: [key, version]
+          properties:
+            key:
+              type: string
+            version:
+              type: integer
+              minimum: 1
+        config:
+          type: object
+          additionalProperties: true
+          description: >-
+            What the kind asks for. The formation keeps no value of it, so that
+            erasing the supervision leaves no copy: each one is a `param` that
+            declares `no_echo` and neither `default` nor `use_previous_value`,
+            or a `ref`, `srn` or `ref_attr`. It is not shown in a template or a
+            plan.
     PlaybookResourceProperties:
       description: >-
         Creates a playbook — a versioned template of nodes that cases are
@@ -3049,8 +3097,8 @@ components:
             `dataset_item`, `decider`, `document`, `file`, `guardrail`, `ingestion_rule`,
             `ledger`, `ledger_account`, `memory_store`, `memory`, `memory_rule`, `metadata_schema`,
             `model_route`, `eval`, `oauth_client`, `orchestration`, `playbook`,
-            `policy`, `price`, `quota`, `secret`, `session`, `webhook`,
-            `trigger` and `workflow`.
+            `policy`, `price`, `quota`, `secret`, `session`, `supervision`,
+            `supervision_kind`, `webhook`, `trigger` and `workflow`.
 
 
             This is deliberately not an enum: a deployment operator can

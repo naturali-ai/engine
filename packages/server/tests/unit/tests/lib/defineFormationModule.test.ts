@@ -71,6 +71,7 @@ describe('defineFormationModule — extra checks', () => {
         properties: { name: 'p', document },
         basePath: 'resources.P.properties',
         projectPublicId: null,
+        parameters: {},
       }) ?? [];
     return errors.map((error) => {
       return error.message;
