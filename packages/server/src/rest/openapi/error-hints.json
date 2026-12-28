@@ -626,7 +626,7 @@
     },
     "FORMATION_DEPLOY_IN_PROGRESS": {
       "http_status": 409,
-      "hint": "Wait for the running deploy to settle: read the formation with GET /api/v1/formations/{formation_id} until its `status` is no longer `creating` or `updating`, then send the update again.",
+      "hint": "Wait for the running operation to settle: read the formation with GET /api/v1/formations/{formation_id} until its `status` is no longer `creating`, `updating` or `deleting`, then send the request again.",
       "routes": [
         {
           "method": "GET",

@@ -11,8 +11,11 @@ const srcDir = path.join(repoRoot, 'packages/server/src');
 
 const CHOKEPOINT = 'lib/formationsDeployClaim.ts';
 
-/** A write of the status a running update holds. */
-const UPDATING_WRITE = /status:\s*'updating'/;
+/** A write of the status a running update or delete holds. */
+const CLAIMED_WRITE = /status:\s*'(updating|deleting)'/;
+
+/** The chokepoint's map from each claimed operation to its status. */
+const CLAIMED_STATUSES = [/update:\s*'updating'/, /delete:\s*'deleting'/];
 
 const tsFiles = (dir) => {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -23,18 +26,18 @@ const tsFiles = (dir) => {
 };
 
 /**
- * A deploy that sets `updating` itself skips the in-flight check, so a second
- * apply on one formation would deploy over the first.
+ * An update or delete that sets its status itself skips the in-flight check,
+ * so it would run over a live deploy or teardown of the same formation.
  */
 describe('formation deploy claim', () => {
-  test(`${CHOKEPOINT} writes the updating status`, () => {
+  test(`${CHOKEPOINT} claims the updating and deleting statuses`, () => {
     const code = stripComments(
       fs.readFileSync(path.join(srcDir, CHOKEPOINT), 'utf-8')
     );
-    assert.match(code, UPDATING_WRITE);
+    for (const claimed of CLAIMED_STATUSES) assert.match(code, claimed);
   });
 
-  test(`only ${CHOKEPOINT} moves a formation to updating`, () => {
+  test(`only ${CHOKEPOINT} moves a formation to updating or deleting`, () => {
     const hits = tsFiles(srcDir)
       .map((file) => {
         return path.relative(srcDir, file);
@@ -43,7 +46,7 @@ describe('formation deploy claim', () => {
         return file !== CHOKEPOINT;
       })
       .filter((file) => {
-        return UPDATING_WRITE.test(
+        return CLAIMED_WRITE.test(
           stripComments(fs.readFileSync(path.join(srcDir, file), 'utf-8'))
         );
       });

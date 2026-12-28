@@ -7,11 +7,10 @@ import { DomainError, notFound } from '../errors';
 import { applyFormationTemplate } from './formationsApply';
 import { applyFormationConditions } from './formationsConditions';
 import {
-  claimFormationUpdate,
+  claimFormationDeploy,
   holdingFormationDeploy,
   openFormationCreate,
 } from './formationsDeployClaim';
-import { findFormationResources } from './formationsResources';
 import {
   redactPlanChanges,
   redactSensitiveOutputs,
@@ -352,19 +351,23 @@ export const updateFormation = async (args: {
     throw notFound({ noun: 'Formation', id: args.id });
   }
 
-  const existingResources = await findFormationResources({
-    formationId: formation.id as number,
-  });
-
-  // Ahead of the claim and the operation row, so a refused update
-  // leaves the stack exactly as it was.
-  const assertUpdateAsked = await authorizeFormationUpdate({
-    ...args,
-    formation,
+  // Under the claim, so the resources it authorizes are the ones it deploys
+  // from; a refusal gives the claim back and leaves the stack as it was.
+  const {
+    operation,
     existingResources,
+    prepared: assertUpdateAsked,
+  } = await claimFormationDeploy({
+    formation,
+    operationType: 'update',
+    prepare: (resources) => {
+      return authorizeFormationUpdate({
+        ...args,
+        formation,
+        existingResources: resources,
+      });
+    },
   });
-
-  const operation = await claimFormationUpdate({ formation });
 
   log('updateFormation: created operation operationId=%s', operation.publicId);
 

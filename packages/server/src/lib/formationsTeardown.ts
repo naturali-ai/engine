@@ -1,11 +1,7 @@
 /**
  * Stack teardown: the delete order, the pre-flight, the deletions, and the
- * failure report.
- *
- * Split out of `formationsApply.ts` (which is about *applying* a template) and
- * `formations.ts` (CRUD and planning), both of which were at their line ceiling.
- * Teardown is a phase of its own with one entry point, `deleteFormation`, and the
- * pieces here exist only to serve it.
+ * failure report. Its one entry point is `deleteFormation`; the pieces here
+ * exist only to serve it.
  */
 import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
@@ -24,12 +20,15 @@ import {
   assertResourceActionsAuthorized,
   collectTeardownAuthorizationRequests,
 } from './formationsAuthorization';
+import {
+  claimFormationDeploy,
+  holdingFormationDeploy,
+} from './formationsDeployClaim';
 import { buildDependencyGraph, topologicalSort } from './formationsHelpers';
 import {
   applyDeleteResource,
   findResourceDeletionBlocker,
 } from './formationsResourceHandlers';
-import { findFormationResources } from './formationsResources';
 import {
   buildFormationError,
   type FormationActor,
@@ -41,6 +40,7 @@ import {
 
 const log = createDebug('naturali-engine:formations');
 
+type FormationRow = InstanceType<(typeof db)['Formation']>;
 type ResourceRow = InstanceType<(typeof db)['FormationResource']>;
 
 /**
@@ -192,9 +192,8 @@ export const performResourceDeletions = async (args: {
  * Reports a teardown that could not finish, naming every resource that blocked.
  *
  * A partial teardown is the case that most needs an explanation: the resources
- * already deleted are gone, so a bare `success: false` left the operator with no
- * way to learn which resource blocked — nor that resolving it and deleting again
- * is all that stands between them and a clean stack.
+ * already deleted are gone, and the operator needs to learn which resource
+ * blocked and that resolving it and deleting again leaves a clean stack.
  */
 export const buildDeletionFailure = (args: {
   formationId: string;
@@ -246,7 +245,46 @@ export const throwDeletionFailure = (args: {
 };
 
 /**
- * Tears the stack down in reverse dependency order.
+ * Orders the stack for teardown and refuses, deleting nothing, what the caller
+ * may not delete or a resource would refuse.
+ */
+const prepareTeardown = async (args: {
+  id: string;
+  formation: FormationRow;
+  existingResources: ResourceRow[];
+  authorize: FormationAuthorizer;
+}): Promise<ResourceRow[]> => {
+  const orderedResources = buildDeleteOrder(
+    args.formation.template as FormationTemplate | null,
+    args.existingResources
+  );
+
+  // A teardown is a delete per resource, so it needs the delete action for each
+  // — the same per-resource check an apply runs. Ahead of the deletion
+  // pre-flight, since a refusal here is about the caller, not the stack.
+  await assertResourceActionsAuthorized({
+    authorize: args.authorize,
+    requests: await collectTeardownAuthorizationRequests({
+      existingResources: args.existingResources,
+    }),
+  });
+
+  // Before anything is destroyed: teardown is ordered and not transactional, so
+  // a blocker found mid-way leaves the resources ahead of it gone for good.
+  const blockers = await collectDeletionBlockers(orderedResources);
+  if (blockers.length > 0) {
+    throwDeletionFailure({
+      formationId: args.id,
+      events: blockers,
+      intact: true,
+    });
+  }
+  return orderedResources;
+};
+
+/**
+ * Tears the stack down in reverse dependency order, holding the deploy claim:
+ * over a live deploy or delete it is `409 FORMATION_DEPLOY_IN_PROGRESS`.
  *
  * Resolves only when every resource is gone. A blocker throws
  * `FORMATION_DELETE_FAILED` naming it; whether the stack survives depends on when
@@ -268,49 +306,30 @@ export const deleteFormation = async (args: {
   });
   if (!formation) throw notFound({ noun: 'Formation', id: args.id });
 
-  const existingResources = await findFormationResources({
-    formationId: formation.id as number,
-  });
-
-  const orderedResources = buildDeleteOrder(
-    formation.template as FormationTemplate | null,
-    existingResources
-  );
-
-  // A teardown is a delete per resource, so it needs the delete action for each
-  // — the same per-resource check an apply runs. Ahead of the deletion
-  // pre-flight, since a refusal here is about the caller, not the stack.
-  await assertResourceActionsAuthorized({
-    authorize: args.authorize,
-    requests: await collectTeardownAuthorizationRequests({ existingResources }),
-  });
-
-  // Before anything is destroyed: teardown is ordered and not transactional, so
-  // a blocker found mid-way leaves the resources ahead of it gone for good.
-  const blockers = await collectDeletionBlockers(orderedResources);
-  if (blockers.length > 0) {
-    throwDeletionFailure({
-      formationId: args.id,
-      events: blockers,
-      intact: true,
-    });
-  }
-
-  await formation.update({ status: 'deleting' });
-
-  const operation = await db.FormationOperation.create({
-    formationId: formation.id as number,
+  // Under the claim, so no deploy changes the stack between this read and the
+  // teardown; a refusal gives the claim back and leaves the stack as it was.
+  const { operation, prepared: orderedResources } = await claimFormationDeploy({
+    formation,
     operationType: 'delete',
-    status: 'running',
-    events: null,
-    plan: null,
-    error: null,
+    prepare: (existingResources) => {
+      return prepareTeardown({
+        formation,
+        existingResources,
+        id: args.id,
+        authorize: args.authorize,
+      });
+    },
   });
 
-  const { events, hasError } = await performResourceDeletions({
-    orderedResources,
-    projectId: formation.projectId,
-    actor: args.actor,
+  const { events, hasError } = await holdingFormationDeploy({
+    operation,
+    deploy: () => {
+      return performResourceDeletions({
+        orderedResources,
+        projectId: formation.projectId,
+        actor: args.actor,
+      });
+    },
   });
 
   if (hasError) {

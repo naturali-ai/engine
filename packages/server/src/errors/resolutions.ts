@@ -92,7 +92,7 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
   AUDIT_ENTRY_EXISTS:
     'A retry of a batch that was stored answers this: drop the stored entries and send the rest. An `id` is stored once; give a new entry a new one.',
   FORMATION_DEPLOY_IN_PROGRESS:
-    'Wait for the running deploy to settle: read the formation with {{GET /formations/{formation_id}}} until its `status` is no longer `creating` or `updating`, then send the update again.',
+    'Wait for the running operation to settle: read the formation with {{GET /formations/{formation_id}}} until its `status` is no longer `creating`, `updating` or `deleting`, then send the request again.',
   FORMATION_DEPLOY_INTERRUPTED:
     'Deploy the template again: the interrupted deploy left some of its changes applied, and the next deploy reconciles the formation to its template.',
   FORMATION_HANDLER_FAILED:

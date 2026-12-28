@@ -611,9 +611,10 @@ paths:
         `plan-formation` warns of it beforehand with `deletion_blocker`.
 
 
-        A formation whose deploy is still running (`status` `creating` or
-        `updating`) refuses the update with `409 FORMATION_DEPLOY_IN_PROGRESS`
-        and the running deploy goes on unchanged. A deploy whose process stopped
+        A formation whose deploy or delete is still running (`status`
+        `creating`, `updating` or `deleting`) refuses the update with
+        `409 FORMATION_DEPLOY_IN_PROGRESS` and the running operation goes on
+        unchanged. A deploy whose process stopped
         holds the formation only until its operation goes unrenewed for the
         lease period: the next update fails that operation with
         `FORMATION_DEPLOY_INTERRUPTED` and deploys.
@@ -753,10 +754,20 @@ paths:
         instead, where resources deleted before the blocker stay deleted and the
         formation is left in `delete_failed`. The error message states which
         happened.
+
+
+        A formation whose deploy or delete is still running (`status`
+        `creating`, `updating` or `deleting`) refuses the delete with
+        `409 FORMATION_DEPLOY_IN_PROGRESS`, removing nothing. One whose process
+        stopped holds the formation only until its operation goes unrenewed for
+        the lease period: the next delete fails that operation with
+        `FORMATION_DEPLOY_INTERRUPTED` and runs.
       operationId: deleteFormation
       x-raises:
         - FORBIDDEN
         - FORMATION_DELETE_FAILED
+        - FORMATION_DEPLOY_INTERRUPTED
+        - FORMATION_DEPLOY_IN_PROGRESS
         - FORMATION_RESOURCE_TYPE_UNREGISTERED
         - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
@@ -813,6 +824,8 @@ paths:
             `{ logical_id, resource_type, error }`. The `message` says whether
             the pre-flight caught it (nothing deleted, formation still `active`)
             or it surfaced mid-teardown (formation left in `delete_failed`).
+            A deploy or delete still running is
+            `FORMATION_DEPLOY_IN_PROGRESS`, and nothing is deleted.
           content:
             application/json:
               schema:
