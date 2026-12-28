@@ -1486,8 +1486,9 @@ components:
           nullable: true
           description: >
             Public ID of the session this one was forked from, or null when it
-            was not forked. Also null once that parent is deleted — a fork
-            survives its parent and keeps its own history.
+            was not forked. Also null once that parent is deleted: the fork
+            stays with the turns added to it, and loses the messages it
+            inherited.
           example: sess_V1StGXR8Z5jdHi6B
         forked_from_position:
           type: integer

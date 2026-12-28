@@ -542,7 +542,7 @@ Two agents have answered the same question from the same context; both conversat
 Recorded tool results travel with the copied messages and are replayed as model input, so a fork cannot re-run `send_email` or `charge_card`. The fork sees tool data **as it was**, not as it is now: right for a comparison, wrong for resuming a session for real.
 :::
 
-The fork starts with **no actor** ([single session per actor](/docs/modules/sessions#single-session-per-actor) allows one open session per (agent, actor) pair), and `forked_from_session_id` becomes `null` if the parent is deleted; the fork is a real session with its own history.
+The fork starts with **no actor** ([single session per actor](/docs/modules/sessions#single-session-per-actor) allows one open session per (agent, actor) pair), and `forked_from_session_id` becomes `null` if the parent is deleted: the fork stays with the turns added to it, and loses the messages it inherited. Keep the parent while you need them.
 
 ---
 
