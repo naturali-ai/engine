@@ -7,8 +7,7 @@ import { runGivingWay } from './lockWait';
  * contract-of: 2026-12-28-supervision-watch-observer
  *
  * The watches that name nobody go, by the exemption the row invariants give to
- * a project being deleted. `supervisions.seen_count` stays one release: the
- * previous one still reads it.
+ * a project being deleted.
  */
 export const supervisionWatchObserverContracted = defineMigration({
   name: '2026-12-28-supervision-watch-observer-contracted',
