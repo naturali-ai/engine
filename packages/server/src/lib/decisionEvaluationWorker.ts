@@ -36,7 +36,7 @@ const evaluate = async (item: QueueItem): Promise<void> => {
   const row = await decisionOf(item);
   if (!row) return;
   await evaluateDecision({
-    ...openEvaluation(item.payload),
+    ...(await openEvaluation(item.payload)),
     decisionDbId: row.id as number,
     proposedAction: row.proposedAction,
     onStart: () => {

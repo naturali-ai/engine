@@ -3,6 +3,7 @@ import { db } from '../db';
 import { DomainError, notFound } from '../errors';
 import { actorGroupOf, actorGroupOfWork } from './actorGroupCaps';
 import { withActorGroup } from './actorGroupContext';
+import { findActor, followActor } from './actorResolution';
 import type { ConversationWindow } from './conversationWindow';
 import {
   NO_PROVENANCE,
@@ -93,17 +94,25 @@ export const resolveGenerationEndUser = async (
     : null;
   if (args.sessionId && !session) return NO_END_USER;
   const actor = args.actorId
-    ? await db.Actor.findOne({
+    ? await findActor({
         where: {
           publicId: args.actorId,
           ...(session ? { projectId: session.projectId } : scope),
         },
       })
-    : (session?.actor ?? null);
+    : await followActor(session?.actor ?? null);
   return {
     session: endUserSession(session),
     actor: endUserActor(actor),
   };
+};
+
+const isActorOf = async (args: {
+  session: InstanceType<(typeof db)['Session']>;
+  actorDbId: number | undefined;
+}): Promise<boolean> => {
+  const own = await followActor(args.session.actor ?? null);
+  return own?.id === args.actorDbId;
 };
 
 /**
@@ -127,7 +136,7 @@ export const assertCallerEndUser = async (
     );
   }
   if (!args.actorId) return;
-  const actor = await db.Actor.findOne({
+  const actor = await findActor({
     where: { publicId: args.actorId, projectId: args.projectId },
   });
   if (!actor) {
@@ -136,7 +145,7 @@ export const assertCallerEndUser = async (
       `Actor '${args.actorId}' not found.`
     );
   }
-  if (session && session.actorId !== actor.id) {
+  if (session && !(await isActorOf({ session, actorDbId: actor.id }))) {
     throw new DomainError(
       'VALIDATION_FAILED',
       `Actor '${args.actorId}' is not the actor of session '${args.sessionId}'.`,

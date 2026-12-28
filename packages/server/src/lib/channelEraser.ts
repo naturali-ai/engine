@@ -1,7 +1,8 @@
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { deleteActor } from './actorDeletion';
+import { removeActor } from './actorDeletion';
+import { findActorAsNamed } from './actorResolution';
 import type { ErasurePayload } from './channelErasure';
 import type { QueueItem } from './queue';
 import { removeSession } from './sessions';
@@ -41,18 +42,22 @@ const eraseSession = async (args: {
   if (session) await removeSession({ session });
 };
 
-/** The minted actor, unless an address was given it as its own since. */
+/**
+ * The minted actor, unless an address was given it as its own since or it was
+ * joined into another, whose data its id would reach.
+ */
 const eraseActor = async (args: {
   projectId: number;
   publicId: string;
 }): Promise<void> => {
-  const actor = await db.Actor.findOne({ where: args, attributes: ['id'] });
-  if (!actor) return;
+  const actor = await findActorAsNamed({ id: args.publicId });
+  if (!actor || actor.projectId !== args.projectId) return;
+  if (actor.mergedIntoId !== null) return;
   const speaking = await db.Address.count({
     where: { actorId: actor.id as number },
   });
   if (speaking > 0) return;
-  await deleteActor({ id: args.publicId });
+  await removeActor({ actor });
 };
 
 export const handleErasure = async (args: {

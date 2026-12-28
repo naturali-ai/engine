@@ -2,17 +2,14 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
+import { eraseConversations, eraseOauthConnections } from './actorErasure';
 import type { ACTOR_REFERENCES } from './actorReferences';
 import { actors } from './actors';
 import { detachAddress } from './channelErasure';
-import { deleteConversation } from './conversations';
-import { destroyConversationMessage } from './conversationTurnDocuments';
 import type { Transaction } from './dbTransaction';
 import { deleteMemory } from './memories';
-import { deleteOauthConnection } from './oauthConnections';
 import { deletePlaybookCase } from './playbookCases';
 import { dependentCases } from './playbookCaseUpstreams';
-import { removeSession } from './sessions';
 
 /** Deleting an actor takes everything that belongs to the person with it. */
 
@@ -93,35 +90,35 @@ const eraseChannelData = async (args: { actorDbId: number }) => {
   return { addresses, channel_conversations: conversations + own };
 };
 
-export const deleteActor = async (args: {
-  id: string;
-}): Promise<{ id: string; removed: ActorRemovals }> => {
-  log('deleteActor: id=%s', args.id);
-  const actor = await actors.getByPublicId({ id: args.id });
+const total = (removals: ActorRemovals[]): ActorRemovals => {
+  return removals.reduce((sum, one) => {
+    for (const kind of Object.keys(one) as (keyof ActorRemovals)[]) {
+      sum[kind] += one[kind];
+    }
+    return sum;
+  });
+};
+
+/** Deletes this very row, whatever its id leads to, and what belongs to it. */
+export const removeActor = async (args: {
+  actor: InstanceType<(typeof db)['Actor']>;
+}): Promise<ActorRemovals> => {
+  const { actor } = args;
   const actorDbId = actor.id as number;
+  // Those joined into it go first, with what is still on each.
+  const joined: ActorRemovals[] = [];
+  for (const signpost of await db.Actor.findAll({
+    where: { mergedIntoId: actorDbId },
+  })) {
+    joined.push(await removeActor({ actor: signpost }));
+  }
 
   const channelData = await eraseChannelData({ actorDbId });
 
   const cases = await casesInDeletionOrder({ actorDbId });
   for (const id of cases) await deletePlaybookCase({ id });
 
-  const sessions = await db.Session.findAll({ where: { actorId: actorDbId } });
-  for (const session of sessions) await removeSession({ session });
-
-  const conversations = await db.Conversation.findAll({
-    where: { actorId: actorDbId },
-    attributes: ['publicId'],
-  });
-  for (const conversation of conversations) {
-    await deleteConversation({ id: conversation.publicId });
-  }
-
-  const messages = await db.ConversationMessage.findAll({
-    where: { actorId: actorDbId },
-  });
-  for (const message of messages) {
-    await destroyConversationMessage({ message, announce: null });
-  }
+  const said = await eraseConversations({ actorDbId, sparing: 'none' });
 
   const memories = await db.Memory.findAll({
     where: { actorId: actorDbId },
@@ -129,13 +126,7 @@ export const deleteActor = async (args: {
   });
   for (const memory of memories) await deleteMemory({ id: memory.publicId });
 
-  const connections = await db.OauthConnection.findAll({
-    where: { actorId: actorDbId },
-    attributes: ['publicId'],
-  });
-  for (const connection of connections) {
-    await deleteOauthConnection({ id: connection.publicId });
-  }
+  const connections = await eraseOauthConnections({ actorDbId });
 
   await db.Document.update(
     { pendingActorId: null },
@@ -148,19 +139,29 @@ export const deleteActor = async (args: {
   const identities = await db.ActorIdentity.count({
     where: { actorId: actorDbId },
   });
-  await actor.destroy();
+  // One joined into another meanwhile stays, for its id to lead there.
+  await db.Actor.destroy({
+    where: { id: actorDbId, mergedIntoId: actor.mergedIntoId },
+  });
 
   const removed: ActorRemovals = {
     playbook_cases: cases.length,
-    sessions: sessions.length,
-    conversations: conversations.length,
-    messages: messages.length,
+    ...said,
     memories: memories.length,
-    oauth_connections: connections.length,
+    oauth_connections: connections,
     actor_tokens: actorTokens,
     identities,
     ...channelData,
   };
-  log('deleteActor: id=%s removed=%o', args.id, removed);
-  return { id: args.id, removed };
+  return total([removed, ...joined]);
+};
+
+export const deleteActor = async (args: {
+  id: string;
+}): Promise<{ id: string; removed: ActorRemovals }> => {
+  const actor = await actors.getByPublicId({ id: args.id });
+  const id = actor.publicId;
+  const removed = await removeActor({ actor });
+  log('deleteActor: id=%s removed=%o', id, removed);
+  return { id, removed };
 };

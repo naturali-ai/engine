@@ -7,10 +7,10 @@ import {
   closeGate,
   createCrashGate,
   heldWrites,
-  holdDelete,
+  holdAfter,
   kill,
   lapseLeases,
-  query,
+  openGate,
   removeHolds,
 } from '../../fixtures/channels/crashHarness';
 import { startWorker } from '../../fixtures/channels/crashWorkerProcess';
@@ -94,7 +94,7 @@ test.each([
   { step: 'the minted actor', table: 'actors', sessionLeft: 404 },
 ])('killed deleting $step, it is finished by another', async (at) => {
   const held = await deletedAddress(8000 + at.table.length);
-  await holdDelete({ table: at.table });
+  await holdAfter({ table: at.table, on: 'DELETE' });
   await closeGate();
   worker = await startWorker({ providerUrl: provider.url });
   await pollUntil({
@@ -105,7 +105,7 @@ test.each([
   });
   await kill(worker);
   await removeHolds([at.table]);
-  await query('UPDATE crash_gate SET closed = false');
+  await openGate();
   // Killed after what it had committed, and before this step.
   expect(await statusOf(`/api/v1/sessions/${held.sessionId}`)).toBe(
     at.sessionLeft

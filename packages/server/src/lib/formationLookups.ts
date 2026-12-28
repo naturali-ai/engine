@@ -1,6 +1,7 @@
 import { db } from 'src/db';
 
 import { DomainError, type ErrorCode } from '../errors';
+import { findActor } from './actorResolution';
 import {
   agentReferences,
   type ReferenceReach,
@@ -82,7 +83,12 @@ export const lookupActorInternalId = (
   args: ScopedLookupArgs
 ): Promise<number> => {
   return lookupInternalId({
-    model: db.Actor,
+    model: {
+      findOne: async (options) => {
+        const actor = await findActor(options);
+        return actor && { id: actor.id as number };
+      },
+    },
     label: 'Actor',
     code: 'ACTOR_NOT_FOUND',
     ...args,

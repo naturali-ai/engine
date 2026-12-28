@@ -59,7 +59,7 @@ const parkUntilCallback = async (args: {
 
 const handleIngestion = async (args: { item: QueueItem }): Promise<void> => {
   const { item } = args;
-  const task = toIngestionTask(item);
+  const task = await toIngestionTask(item);
   if (!task) throw new Error(`Ingestion item ${item.publicId} does not read.`);
   const { attempt, input } = task;
   const outcome = await runIngestion({
@@ -76,7 +76,7 @@ registerQueue({
     return RETRY_DELAY_MS;
   },
   onFailed: async ({ item }) => {
-    const task = toIngestionTask(item);
+    const task = await toIngestionTask(item);
     if (!task) return;
     await failIngestion({
       attempt: task.attempt,

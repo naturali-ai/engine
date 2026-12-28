@@ -2,6 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import type { TokenActor } from './actorIssuer';
+import { findActor } from './actorResolution';
 
 const log = createDebug('naturali-engine:actorTokenSubject');
 
@@ -10,7 +11,7 @@ export const findTokenActor = async (args: {
   actorId: string;
   projectId: number;
 }): Promise<TokenActor | null> => {
-  const actor = await db.Actor.findOne({
+  const actor = await findActor({
     where: { publicId: args.actorId, projectId: args.projectId },
     include: [{ model: db.Project, as: 'project', attributes: ['publicId'] }],
   });

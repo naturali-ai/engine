@@ -2,7 +2,8 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { DomainError } from '../errors';
+import { DomainError, notFound } from '../errors';
+import { findActor } from './actorResolution';
 import type { Transaction } from './dbTransaction';
 import { paginatedList } from './pagination';
 import { projectScopeWhere } from './projectScope';
@@ -80,12 +81,14 @@ export const createActorGroup = async (args: {
   const name = readName(args.name);
   const policyIds = await heldPolicyIds(args);
   const founder = args.founder
-    ? await db.Actor.findOne({
+    ? await findActor({
         where: { publicId: args.founder, projectId: args.projectId },
         attributes: ['id', 'publicId'],
-        rejectOnEmpty: true,
       })
     : null;
+  if (args.founder && !founder) {
+    throw notFound({ noun: 'Actor', id: args.founder });
+  }
   const row = await db.sequelize.transaction(
     async (transaction: Transaction) => {
       const created = await db.ActorGroup.create(

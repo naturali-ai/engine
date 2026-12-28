@@ -100,7 +100,7 @@ const loadUnresolvedAttempt = async (
       runId: payload.runId,
       onEnter,
       snapshot: payload.snapshot ?? { inputs: {}, context: {} },
-      authority: dispatchAuthority({
+      authority: await dispatchAuthority({
         stored: task.authority,
         resumer: payload.resumedBy,
       }),

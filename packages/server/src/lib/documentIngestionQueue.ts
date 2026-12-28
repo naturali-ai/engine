@@ -1,3 +1,4 @@
+import { readWorkAuthority } from './actorAuthority';
 import type { ChunkStrategy } from './chunking';
 import type { Transaction } from './dbTransaction';
 import type { IngestionAttempt } from './documentIngestionAttempt';
@@ -12,11 +13,7 @@ import {
   wakeItems,
 } from './queue';
 import { openValue, sealValue } from './queuedSecrets';
-import {
-  parseWorkAuthority,
-  storedAuthority,
-  type WorkAuthority,
-} from './workAuthority';
+import { storedAuthority, type WorkAuthority } from './workAuthority';
 
 const LEASE_TTL_MS = 60_000;
 const MAX_ATTEMPTS = 5;
@@ -62,7 +59,7 @@ const isChunkStrategy = (value: unknown): value is ChunkStrategy => {
   return value === 'page' || value === 'whole' || value === 'size';
 };
 
-const parseInput = (value: unknown): IngestionInput | null => {
+const parseInput = async (value: unknown): Promise<IngestionInput | null> => {
   if (!isPlainObject(value) || !isString(value.docPath)) return null;
   return {
     docPath: value.docPath,
@@ -73,7 +70,7 @@ const parseInput = (value: unknown): IngestionInput | null => {
       sessionId: optional(value.sessionId, isString),
       actorId: optional(value.actorId, isString),
     },
-    authority: parseWorkAuthority(openValue(value.authority)),
+    authority: await readWorkAuthority(openValue(value.authority)),
   };
 };
 
@@ -84,11 +81,13 @@ export type IngestionTask = {
 };
 
 /** The item's task, or null for a payload that does not read. */
-export const toIngestionTask = (item: QueueItem): IngestionTask | null => {
+export const toIngestionTask = async (
+  item: QueueItem
+): Promise<IngestionTask | null> => {
   const { attemptId, input } = item.payload;
   const docId = Number(item.group);
   if (!isString(attemptId) || !Number.isInteger(docId)) return null;
-  return { attempt: { docId, attemptId }, input: parseInput(input) };
+  return { attempt: { docId, attemptId }, input: await parseInput(input) };
 };
 
 /**

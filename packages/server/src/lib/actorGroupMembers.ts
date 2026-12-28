@@ -4,6 +4,7 @@ import { db } from '../db';
 import { DomainError, notFound } from '../errors';
 import { ACTOR_GROUP_ROLES } from './actorGroupContext';
 import { actorGroups } from './actorGroups';
+import { currentActorId, findActor } from './actorResolution';
 import { assertEnumField } from './enumField';
 import { paginatedList } from './pagination';
 
@@ -60,7 +61,7 @@ export const putActorGroupMember = async (args: {
     allowed: ACTOR_GROUP_ROLES,
   });
   const group = await actorGroups.getByPublicId(args);
-  const actor = await db.Actor.findOne({
+  const actor = await findActor({
     where: { publicId: args.actorId, projectId: group.projectId },
     attributes: ['id', 'publicId'],
   });
@@ -91,7 +92,10 @@ export const removeActorGroupMember = async (args: {
   log('removeActorGroupMember: group=%s actor=%s', args.id, args.actorId);
   const group = await actorGroups.getByPublicId(args);
   const removed = await db.ActorGroupMember.destroy({
-    where: { actorGroupId: group.id, actorPublicId: args.actorId },
+    where: {
+      actorGroupId: group.id,
+      actorPublicId: await currentActorId(args.actorId),
+    },
   });
   if (removed === 0) {
     throw notFound({ noun: 'Actor group member', id: args.actorId });

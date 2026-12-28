@@ -2,6 +2,7 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
+import { readWorkAuthority } from './actorAuthority';
 import { DEFAULT_TOOL_APPROVAL_EXPIRES_IN_SECONDS } from './agentToolApproval';
 import { approvalAnswerOf } from './approvalQuestion';
 import { DECIDER_USAGE_SOURCE } from './deciderQuestions';
@@ -19,7 +20,7 @@ import type { GuardrailEvaluationResult } from './guardrailEvaluation';
 import { awaitedDecisionId } from './orchestrationDecisionResume';
 import { isPlainObject } from './plainObject';
 import { stableDigest } from './stableDigest';
-import { parseWorkAuthority, type WorkAuthority } from './workAuthority';
+import { type WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:guardrails');
 
@@ -329,7 +330,7 @@ const heldWorkAuthority = async (
     call.source.type === 'generation'
       ? await db.Generation.findOne({ where, attributes: ['authority'] })
       : await db.OrchestrationRun.findOne({ where, attributes: ['authority'] });
-  return parseWorkAuthority(holder?.authority);
+  return readWorkAuthority(holder?.authority);
 };
 
 /** A parked run waits on the chain's current decision, never a settled step. */

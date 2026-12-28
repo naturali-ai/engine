@@ -1,12 +1,9 @@
 import { db } from '../db';
+import { readWorkAuthority } from './actorAuthority';
 import { reactsToExpiredDecision } from './agentDecisionExpiry';
 import { expireChainIfSettled } from './generationChains';
 import { agentReferences } from './resourceReferences';
-import {
-  forWork,
-  parseWorkAuthority,
-  type WorkAuthority,
-} from './workAuthority';
+import { forWork, type WorkAuthority } from './workAuthority';
 
 /**
  * The generation a settled decision continues: the one that asked it, either
@@ -34,7 +31,7 @@ export const resolveContinuationAuthority = async (args: {
     where: { publicId: args.item.generationId },
     attributes: ['authority'],
   });
-  const authority = parseWorkAuthority(asking?.authority);
+  const authority = await readWorkAuthority(asking?.authority);
   return authority ? forWork({ authority, work: args.item.id }) : null;
 };
 

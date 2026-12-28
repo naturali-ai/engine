@@ -14,11 +14,24 @@ export type Reusable = {
   subject: string;
 };
 
-/** Among an actor's cases, reuse picks the oldest. */
-const OLDEST_FIRST: [string, string][] = [
-  ['createdAt', 'ASC'],
-  ['id', 'ASC'],
-];
+/**
+ * Among an actor's cases, reuse picks the one it has had longest: a case a
+ * union gave it (`actorSince`) comes after those it had by then, however old.
+ */
+const earliestHeld = (): Order => {
+  return [
+    [
+      db.sequelize.fn(
+        'COALESCE',
+        db.sequelize.col('PlaybookCase.actor_since'),
+        db.sequelize.col('PlaybookCase.created_at')
+      ),
+      'ASC',
+    ],
+    ['createdAt', 'ASC'],
+    ['id', 'ASC'],
+  ];
+};
 
 /**
  * Whether a create returns the actor's existing case. Reuse is keyed by the
@@ -39,7 +52,11 @@ export const readReuseExisting = (args: {
   return true;
 };
 
-/** The actor's oldest case on this playbook and subject. */
+type Order = NonNullable<
+  NonNullable<Parameters<(typeof db)['PlaybookCase']['findOne']>[0]>['order']
+>;
+
+/** The actor's first case on this playbook and subject. */
 const findReusableCase = async (
   args: Reusable
 ): Promise<PlaybookCaseRow | null> => {
@@ -49,13 +66,13 @@ const findReusableCase = async (
       actorId: args.actorDbId,
       subject: args.subject,
     },
-    order: OLDEST_FIRST,
+    order: earliestHeld(),
   });
 };
 
 /**
  * A reusing create's `upstreams`: each declared upstream `raw` does not name
- * bound to the actor's oldest case of that upstream's playbook. Any other
+ * bound to the actor's first case of that upstream's playbook. Any other
  * create's `raw` as is. `readCaseBindings` still checks every binding.
  */
 export const withActorUpstreams = async (args: {
@@ -80,7 +97,7 @@ export const withActorUpstreams = async (args: {
           attributes: [],
         },
       ],
-      order: OLDEST_FIRST,
+      order: earliestHeld(),
     });
     if (!found) {
       throw new DomainError(

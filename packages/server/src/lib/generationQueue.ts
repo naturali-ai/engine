@@ -5,17 +5,14 @@
  */
 import createDebug from 'debug';
 
+import { currentToolContext, readWorkAuthority } from './actorAuthority';
 import type { Transaction } from './dbTransaction';
 import { currentCausationChain } from './eventCausation';
 import { isPlainObject } from './plainObject';
 import { enqueue, type Queue } from './queue';
 import { openValue, sealValue } from './queuedSecrets';
 import type { ReplayedWindow } from './replayRefusal';
-import {
-  parseWorkAuthority,
-  storedAuthority,
-  type WorkAuthority,
-} from './workAuthority';
+import { storedAuthority, type WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:generation');
 
@@ -83,14 +80,21 @@ export const enqueueGeneration = async (args: {
   });
 };
 
-export const openQueuedTurn = (
+export const openQueuedTurn = async (
   payload: Record<string, unknown>
-): { turn: QueuedTurn; authority: WorkAuthority | null } => {
+): Promise<{ turn: QueuedTurn; authority: WorkAuthority | null }> => {
   const turn = openValue(payload.turn);
   if (!isQueuedTurn(turn)) {
     throw new Error('A queued generation stores a turn it cannot read.');
   }
-  return { turn, authority: parseWorkAuthority(openValue(payload.authority)) };
+  return {
+    turn: {
+      ...turn,
+      toolContext:
+        turn.toolContext && (await currentToolContext(turn.toolContext)),
+    },
+    authority: await readWorkAuthority(openValue(payload.authority)),
+  };
 };
 
 /** What an item keeps once its turn starts or it fails: which one it was. */

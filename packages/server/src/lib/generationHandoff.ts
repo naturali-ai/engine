@@ -11,6 +11,7 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
+import { readWorkAuthority } from './actorAuthority';
 import { fireAgentContinuation } from './agentContinuation';
 import { toolCallTimeoutMs } from './externalToolCall';
 import { onGenerationSettled } from './generationEvents';
@@ -23,7 +24,7 @@ import {
 import { withCallTimeout } from './inProcessApi';
 import { loggableError } from './loggableError';
 import { isTimeoutError } from './timeoutError';
-import { forWork, parseWorkAuthority } from './workAuthority';
+import { forWork } from './workAuthority';
 
 const log = createDebug('naturali-engine:generation-handoff');
 
@@ -92,7 +93,7 @@ const reportIfSettled = async (args: {
   const session = parent.sessionId
     ? await db.Session.findByPk(parent.sessionId, { attributes: ['publicId'] })
     : null;
-  const authority = parseWorkAuthority(parent.authority);
+  const authority = await readWorkAuthority(parent.authority);
   await fireAgentContinuation({
     agentPublicId: parent.agentPublicId,
     projectInternalId: parent.projectId,

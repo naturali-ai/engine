@@ -3,6 +3,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
+import type { Transaction } from './dbTransaction';
 import { formatLedgerAmount, parseLedgerDecimal } from './ledgerAmounts';
 import { ledgerHasTransfers, type LedgerRow } from './ledgers';
 import { readNullableMetadataBag } from './metadataBag';
@@ -55,6 +56,24 @@ export const ledgerAccountSrn = (args: {
 
 /** The signed sum of entries, in SQL, for `e`, an alias of `ledger_entries`. */
 export const SIGNED_AMOUNT_SQL = `CASE WHEN e."direction" = 'credit' THEN e."amount" ELSE -e."amount" END`;
+
+/** Whether an account `key` of any ledger holds, or owes, anything. */
+export const holdsBalance = async (args: {
+  key: string;
+  transaction: Transaction;
+}): Promise<boolean> => {
+  const [rows] = await db.sequelize.query(
+    `SELECT 1 FROM ledger_accounts a
+      WHERE a.key = :key
+        AND CASE WHEN a.min_balance IS NULL
+                 THEN (SELECT COALESCE(SUM(${SIGNED_AMOUNT_SQL}), 0)
+                         FROM ledger_entries e WHERE e.account_id = a.id)
+                 ELSE a.balance END <> 0
+      LIMIT 1`,
+    { replacements: { key: args.key }, transaction: args.transaction }
+  );
+  return rows.length > 0;
+};
 
 /** The balances of `rows`, one query for every unbounded row among them. */
 const UNSUMMED: AccountBalance = { balance: 0n, updatedAt: null };

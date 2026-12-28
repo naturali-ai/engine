@@ -73,7 +73,7 @@ const detachWhere = async (args: {
   /** Locks the channel or the address, so none of its dialogues begins. */
   lockOwner: () => Promise<unknown>;
   mintedActorDbId: number | null;
-  /** The actor being deleted, which takes its own sessions with it. */
+  /** The actor whose sessions the caller erases, and which it settles. */
   deletingActorDbId: number | null;
   channel: string | null;
   transaction: Transaction;
@@ -138,7 +138,7 @@ const detachWhere = async (args: {
 export const detachAddress = async (args: {
   /** As the transaction reads it, before it changes. */
   address: AddressRow;
-  /** Set by the deletion of the address's actor. */
+  /** Set by what erases the address's actor's sessions itself. */
   deletingActorDbId?: number;
   transaction: Transaction;
 }): Promise<number> => {

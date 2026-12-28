@@ -33,7 +33,7 @@ export type CallSubject = {
 };
 
 /** A call in a group's context is paid by the group, any other by its actor. */
-const payerOf = (
+export const payerOf = (
   args: Pick<CallSubject, 'actor' | 'actorGroupPublicId'>
 ): EndUserPayer | null => {
   if (args.actorGroupPublicId) {
@@ -69,7 +69,8 @@ export const projectSubject = (args: {
 /**
  * The subject of a call whose agent and actor are already rows of its project,
  * such as a turn's: read off its `agent_id`, `started_by_actor_id` and
- * `actor_group_public_id`.
+ * `actor_group_public_id`. A turn's actor joined into another since
+ * (`lib/actorUnion.ts`) spends as the one that stays.
  */
 export const subjectOfRows = async (args: {
   projectId: number;
@@ -95,7 +96,10 @@ export const subjectOfRows = async (args: {
   }
   const [rows] = await db.sequelize.query(
     `SELECT (SELECT public_id FROM agents WHERE id = :agentId) AS "agent",
-            (SELECT public_id FROM actors WHERE id = :actorId) AS "actor"`,
+            y.id AS "actorId", y.public_id AS "actor"
+       FROM (SELECT 1) AS one
+       LEFT JOIN actors x ON x.id = :actorId
+       LEFT JOIN actors y ON y.id = COALESCE(x.merged_into_id, x.id)`,
     { replacements: { agentId, actorId } }
   );
   const row = asSqlRow(rows[0]);
@@ -108,7 +112,7 @@ export const subjectOfRows = async (args: {
     projectId,
     apiKeyPublicId: null,
     agent: ref(agentId, row.agent),
-    actor: ref(actorId, row.actor),
+    actor: ref(row.actorId === null ? null : Number(row.actorId), row.actor),
     actorGroupPublicId,
   });
 };
