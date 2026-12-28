@@ -306,6 +306,18 @@ test('a kind that is not one is refused before the deploy', async () => {
   ]);
 });
 
+test('a kind without its content is told only that', async () => {
+  const errors = await errorsOf({
+    resources: { Kind: { type: 'supervision_kind', properties: {} } },
+  });
+  expect(errors).toEqual([
+    {
+      path: 'resources.Kind.properties.content',
+      message: expect.stringMatching(/required/i),
+    },
+  ]);
+});
+
 describe('what it declares again', () => {
   test('the same changes nothing', async () => {
     const { formation, supervision } = await deployed('shelf:same');
