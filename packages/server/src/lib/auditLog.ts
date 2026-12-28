@@ -404,24 +404,18 @@ export type AuditWriteScope =
   | { project: { id: number; publicId: string } }
   | { organization: { id: number; publicId: string } };
 
-/** The entries `ids` name in one scope, in the order of `ids`. */
-export const findScopedAuditEntries = async (args: {
+/** The entries just stored under `ids`, in their order, though the scope was deleted since. */
+export const findStoredAuditEntries = async (args: {
   ids: string[];
   scope: AuditWriteScope;
 }): Promise<ReturnType<typeof mapAuditEntry>[]> => {
   const { scope } = args;
-  const [where, known] =
+  const known =
     'project' in scope
-      ? [
-          { projectId: scope.project.id },
-          { projectPublicId: scope.project.publicId },
-        ]
-      : [
-          { organizationId: scope.organization.id },
-          { organizationPublicId: scope.organization.publicId },
-        ];
+      ? { projectPublicId: scope.project.publicId }
+      : { organizationPublicId: scope.organization.publicId };
   const rows = await db.AuditEntry.findAll({
-    where: { publicId: args.ids, ...where },
+    where: { publicId: args.ids },
   });
   const byId = new Map(
     rows.map((row) => {

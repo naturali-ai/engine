@@ -143,7 +143,7 @@ export const readInputs = async (
     }
   );
   const rows = found as Row[];
-  const candidates: Record<string, Observation[]> = {};
+  const candidates: Record<string, Observation[]> = Object.create(null);
   for (const row of rows) {
     if (row.input !== null) (candidates[row.input] ??= []).push(readingOf(row));
   }
