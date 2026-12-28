@@ -8,6 +8,7 @@ import {
   enqueue,
   enqueueMany,
   HELD_UNTIL,
+  heldItemCount,
   kickQueue,
   type Queue,
   type QueueItem,
@@ -1053,8 +1054,10 @@ describe('the worker', () => {
     const { id } = await add();
     const kept = await add({ queue: once });
     await pollUntil({
+      // The claim commits before this process holds what it took.
       read: () => {
-        return db.QueueItem.count({ where: { attempts: 1 } });
+        const repeated = heldItemCount({ queue: repeating });
+        return repeated + heldItemCount({ queue: once });
       },
       done: (count) => {
         return count === 2;
