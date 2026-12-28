@@ -3,11 +3,13 @@ import { wakeDueSupervisions } from 'src/lib/supervisionClock';
 import { findDue } from 'src/lib/supervisionDue';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { captureEvents } from '../../fixtures/eventCapture';
 import { decodeJwtClaims } from '../../fixtures/jwtClaims';
 import { holdsThroughout, pollFor } from '../../fixtures/poll';
 import {
   closeSupervisions,
   conformanceKind,
+  createServiceKey,
   restockConfig,
   setBehind,
 } from '../../fixtures/supervisions';
@@ -129,6 +131,22 @@ describe('the clock, while what it wakes waits', () => {
     }
   );
 
+  test('says each decision it takes', async () => {
+    const id = await create(projectId);
+    const events = await captureEvents({
+      type: 'supervisions.decided',
+      where: ({ resourceId }) => {
+        return resourceId === id;
+      },
+      action: wakeDueSupervisions,
+    });
+    expect(events).toEqual([
+      expect.objectContaining({
+        data: expect.objectContaining({ id, generation: 1 }),
+      }),
+    ]);
+  });
+
   test('tries first the one it did not try', async () => {
     const both = [await create(projectId), await create(otherProjectId)];
     const next = async () => {
@@ -140,7 +158,7 @@ describe('the clock, while what it wakes waits', () => {
     expect([first, await next()].sort()).toEqual(both.sort());
   });
 
-  test('is late since what held it ended, or since it last decided', async () => {
+  test('is late since what it reads moved, what held it ended, or it last decided', async () => {
     const id = await create(projectId);
     await setBehind(
       `held = true, next_wake_at = NULL,
@@ -156,6 +174,25 @@ describe('the clock, while what it wakes waits', () => {
       .post('/api/v1/action-stops')
       .send({ project_id: projectId, reason: 'x' });
     await admin.post(`/api/v1/action-stops/${body.id}/release`);
+    expect(await lateness()).toBeLessThan(3_600_000);
+
+    await setBehind('held = false', id);
+    const { subject } = await db.Supervision.findOne({
+      where: { publicId: id },
+      rejectOnEmpty: true,
+    });
+    const service = 'meter';
+    const { key } = await createServiceKey({ adminToken, projectId, service });
+    const { status } = await authenticatedTestClient(key)
+      .post('/api/v1/observations')
+      .send({
+        project_id: projectId,
+        subject,
+        name: 'stock.level',
+        value: { qty: 15 },
+        observed_at: new Date().toISOString(),
+      });
+    expect(status).toBe(201);
     expect(await lateness()).toBeLessThan(3_600_000);
   });
 
