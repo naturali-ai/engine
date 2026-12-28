@@ -7,7 +7,7 @@ import { databaseNow } from './databaseTime';
 import type { Transaction } from './dbTransaction';
 import { emitResourceEvent } from './eventBus';
 import type { ListWhere } from './pagination';
-import { principalColumns, type RequestPrincipal } from './principals';
+import { principalColumns, type RecordedPrincipal } from './principals';
 import {
   assertNoLegalHold,
   isUnderLegalHold,
@@ -36,9 +36,12 @@ const MAX_NAMED = 100;
 
 const NULL = Sequelize.literal('NULL');
 
+/** The database refuses to erase a row again. */
+const KEPT = { contentRedactedAt: null };
+
 type Redaction = ReturnType<typeof redactionOf>;
 
-const redactionOf = (args: { principal: RequestPrincipal; at: Date }) => {
+const redactionOf = (args: { principal: RecordedPrincipal; at: Date }) => {
   const { principal, at } = args;
   return {
     contentRedactedAt: at,
@@ -46,7 +49,7 @@ const redactionOf = (args: { principal: RequestPrincipal; at: Date }) => {
   };
 };
 
-type Erasing = {
+export type Erasing = {
   projectPublicId: string;
   redaction: Redaction;
   transaction: Transaction;
@@ -68,12 +71,11 @@ const announce = async (
   });
 };
 
-/** The records first: the row is erased only when none keeps its content. */
-const eraseSupervision = async (
-  args: Erasing & { row: SupervisionRow }
+/** Up to a generation: an event sent again is told by the record after it. */
+export const eraseRecords = async (
+  args: Erasing & { supervisionId: number; through: number }
 ): Promise<void> => {
-  const { row, redaction, transaction } = args;
-  const where = { supervisionId: row.id };
+  const { supervisionId, through, redaction, transaction } = args;
   await db.SupervisionRecord.update(
     {
       eventId: NULL,
@@ -82,9 +84,22 @@ const eraseSupervision = async (
       action: NULL,
       memory: NULL,
       salts: NULL,
+      ...redaction,
     },
-    { where, transaction }
+    {
+      where: { ...KEPT, supervisionId, generation: { [Op.lte]: through } },
+      transaction,
+    }
   );
+};
+
+/** The records first: the row is erased only when none keeps its content. */
+export const eraseSupervision = async (
+  args: Erasing & { row: SupervisionRow }
+): Promise<void> => {
+  const { row, redaction, transaction } = args;
+  const supervisionId = row.id;
+  await eraseRecords({ ...args, supervisionId, through: row.generation });
   await db.Supervision.update(
     {
       subject: NULL,
@@ -98,7 +113,7 @@ const eraseSupervision = async (
     },
     { where: { id: row.id }, transaction }
   );
-  await db.SupervisionWatch.destroy({ where, transaction });
+  await db.SupervisionWatch.destroy({ where: { supervisionId }, transaction });
   await announce(args);
 };
 
@@ -126,8 +141,9 @@ const assertNoneOpen = (rows: SupervisionRow[]): void => {
 };
 
 /** Held in one order, so that two who ask for several never cross. */
-const supervisionsHeld = async (args: {
+export const supervisionsHeld = async (args: {
   where: ListWhere;
+  limit?: number;
   transaction: Transaction;
 }): Promise<SupervisionRow[]> => {
   return db.Supervision.findAll({
@@ -138,10 +154,10 @@ const supervisionsHeld = async (args: {
   });
 };
 
-type Purge = ProjectRef & { principal: RequestPrincipal };
+type Purge = ProjectRef & { principal: RecordedPrincipal };
 
 /** An erasure of the project, which no hold is made beside. */
-const eraseInProject = <T>(
+export const eraseInProject = <T>(
   args: Purge & {
     erase: (erasing: Erasing) => Promise<T>;
   }
@@ -161,7 +177,7 @@ const eraseInProject = <T>(
 
 export const purgeSupervisionContent = async (args: {
   supervision: SupervisionRow;
-  principal: RequestPrincipal;
+  principal: RecordedPrincipal;
 }): Promise<MappedSupervision> => {
   const { supervision, principal } = args;
   const { id, publicId, projectId, project } = supervision;
@@ -197,18 +213,34 @@ const aboutSubject = ({ projectId, subject }: Subject) => {
      WHERE project_id = ${db.sequelize.escape(projectId)}
        AND subject = ${db.sequelize.escape(subject)})`;
   return {
+    ...KEPT,
     projectId,
-    contentRedactedAt: null,
     [Op.or]: [{ subject }, Sequelize.literal(watching)],
   };
 };
 
-/** The streams first: who records waits there, and then finds none. */
-const eraseObservations = async (args: Subject & Erasing): Promise<number> => {
-  const { projectId, subject, redaction, transaction } = args;
+/**
+ * A stream with nothing left to say is found no more. What is left is among the
+ * last: looked for from there, it is not behind all that was erased.
+ */
+const HAS_NONE = Sequelize.literal(`(
+  SELECT id FROM observations
+   WHERE stream_id = "observation_streams"."id"
+     AND content_redacted_at IS NULL
+   ORDER BY stream_seq DESC LIMIT 1) IS NULL`);
+
+/** The streams are held first: who records waits, and then finds what is left. */
+export const eraseObservations = async (
+  args: Erasing & {
+    streams: ListWhere;
+    /** Of those streams, all unless told. */
+    observations?: ListWhere;
+  }
+): Promise<number> => {
+  const { redaction, transaction } = args;
   const streams = await db.ObservationStream.findAll({
     attributes: ['id'],
-    where: { projectId, subject },
+    where: args.streams,
     order: [['id', 'ASC']],
     lock: transaction.LOCK.UPDATE,
     transaction,
@@ -216,10 +248,6 @@ const eraseObservations = async (args: Subject & Erasing): Promise<number> => {
   const ids = streams.map(({ id }) => {
     return id;
   });
-  await db.ObservationStream.update(
-    { subject: NULL, observerIdentity: NULL },
-    { where: { id: ids }, transaction }
-  );
   const [erased] = await db.Observation.update(
     {
       value: NULL,
@@ -233,7 +261,11 @@ const eraseObservations = async (args: Subject & Erasing): Promise<number> => {
       idempotencyKey: NULL,
       ...redaction,
     },
-    { where: { streamId: ids, contentRedactedAt: null }, transaction }
+    { where: { ...KEPT, ...args.observations, streamId: ids }, transaction }
+  );
+  await db.ObservationStream.update(
+    { subject: NULL, observerIdentity: NULL },
+    { where: { [Op.and]: [{ id: ids }, HAS_NONE] }, transaction }
   );
   return erased;
 };
@@ -262,8 +294,7 @@ export const purgeSubject = async (
       for (const row of rows) await eraseSupervision({ ...erasing, row });
       const observations = await eraseObservations({
         ...erasing,
-        projectId,
-        subject,
+        streams: { projectId, subject },
       });
       return {
         project_id: projectPublicId,
@@ -292,7 +323,7 @@ export const previewSubjectPurge = async (
     order: [['id', 'ASC']],
   });
   const observations = await db.Observation.count({
-    where: { projectId, contentRedactedAt: null, '$stream.subject$': subject },
+    where: { ...KEPT, projectId, '$stream.subject$': subject },
     include: [{ model: db.ObservationStream, as: 'stream' }],
   });
   return {

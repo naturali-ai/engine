@@ -94,6 +94,7 @@ describe('DELETE /api/v1/supervisions/{supervision_id}/content', () => {
           action: null,
           memory: null,
           content_redacted_at: after.content_redacted_at,
+          ...by,
         };
       })
     );

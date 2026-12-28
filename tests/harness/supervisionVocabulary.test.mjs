@@ -117,7 +117,7 @@ const FOLDED = {
   "decision->>'meaning'": { core: 'meaning', others: ['rests', 'waits'] },
   "decision->>'effect'": {
     core: 'effect',
-    others: ['acts', 'confirms', 'keeps'],
+    others: ['acts', 'confirms'],
   },
   "written->'event'->>'type'": { core: 'close' },
   // Its event says that it is closed.

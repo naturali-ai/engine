@@ -1,5 +1,7 @@
 import { db } from 'src/db';
 import { tryShareForTransaction } from 'src/lib/advisoryLocks';
+import { eraseInProject, eraseSupervision } from 'src/lib/supervisionErasure';
+import { loadSupervision } from 'src/lib/supervisions';
 
 import { pollFor } from '../../fixtures/poll';
 import {
@@ -101,6 +103,40 @@ describe('an erasure at once with another request', () => {
     expect(erased).toEqual(OK);
     expect(held.status).toBe(201);
     await act.release(held.id);
+  });
+
+  test('an audit that an erasure overtakes finds nothing changed', async () => {
+    const id = await world.closed('race:audited');
+    const supervision = await loadSupervision(id);
+    const { projectId, project } = supervision;
+    const audited = await eraseInProject({
+      projectId,
+      projectPublicId: project.publicId,
+      principal: {
+        principalType: 'user',
+        principalId: 'usr_race',
+        actsFor: null,
+      },
+      erase: async (erasing) => {
+        const { transaction } = erasing;
+        // The audit has read the supervision, and waits for its records.
+        await db.sequelize.query('LOCK TABLE supervision_records', {
+          transaction,
+        });
+        const auditing = Promise.resolve(
+          world.call('get', `/supervisions/${id}/audit`)
+        );
+        await waiting(1);
+        await eraseSupervision({ ...erasing, row: supervision });
+        return { auditing };
+      },
+    });
+    expect((await audited.auditing).body).toMatchObject({
+      verified: false,
+      diverged: null,
+      // It had read the config, and none of the records.
+      unverifiable: [1, 2],
+    });
   });
 
   test('a hold and a purge sent at once erase all or nothing', async () => {

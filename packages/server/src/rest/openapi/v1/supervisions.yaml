@@ -2113,6 +2113,9 @@ components:
         - memory
         - record
         - content_redacted_at
+        - content_redacted_by_principal_type
+        - content_redacted_by_principal_id
+        - content_redacted_by_acts_for
       properties:
         generation:
           type: integer
@@ -2138,6 +2141,21 @@ components:
           format: date-time
           nullable: true
           description: When the content was erased, or null while it is here.
+        content_redacted_by_principal_type:
+          nullable: true
+          allOf:
+            - $ref: './principals.yaml#/components/schemas/PrincipalType'
+          description: What kind of principal erased the content.
+        content_redacted_by_principal_id:
+          type: string
+          nullable: true
+          description: The public id of that principal.
+          example: user_V1StGXR8Z5jdHi6B
+        content_redacted_by_acts_for:
+          nullable: true
+          description: Whom `content_redacted_by_principal_*` acted for.
+          allOf:
+            - $ref: './principals.yaml#/components/schemas/ActsFor'
     SupervisionEventResult:
       type: object
       required: [record, replayed]
