@@ -393,6 +393,29 @@ describe('POST /api/v1/supervision-purges', () => {
     expect(next.stream_id).not.toBe(first.stream_id);
   });
 
+  test('of the code an erased row has instead erases nothing', async () => {
+    const subject = 'subject:code';
+    const id = await world.closed(subject);
+    await world.observe(subject);
+    await world.done(purge(subject));
+    const [[{ code }], [{ code: stream }]] = await Promise.all(
+      [
+        `SELECT subject AS code FROM supervisions WHERE public_id = '${id}'`,
+        `SELECT subject AS code FROM observation_streams ORDER BY id DESC LIMIT 1`,
+      ].map(async (sql) => {
+        const [rows] = await db.sequelize.query(sql);
+        return rows as { code: string }[];
+      })
+    );
+    for (const erased of [code, stream]) {
+      expect(erased).toMatch(/^erased:/);
+      expect(await world.done(purge(erased))).toMatchObject({
+        supervisions: 0,
+        observations: 0,
+      });
+    }
+  });
+
   test('who read an erased observation is still audited', async () => {
     const subject = 'subject:read';
     const person = {

@@ -423,7 +423,7 @@ An error or a lost answer does not say that nothing was stopped: send the stop a
 
 ### Erasing content
 
-[`DELETE /api/v1/supervisions/{supervision_id}/content`](/docs/api/supervisions/purge-supervision-content) erases for good what a closed supervision keeps in clear: its subject, config, creator and memory, and of each record the event's `id` and input, who sent it, the action and the memory. The supervision and its records stay, with `content_redacted_at`, and with the salted digests that prove what was decided. Doing it again changes nothing. While the supervision is open it is `409 SUPERVISION_OPEN`: [close](#closing) it first. One of a kind that this version cannot decide is erased while open, and ends there. The [observations](./observations.md) it read are resources of their own, and stay.
+[`DELETE /api/v1/supervisions/{supervision_id}/content`](/docs/api/supervisions/purge-supervision-content) erases for good what a closed supervision keeps in clear: its subject, config, creator and memory, and of each record the event's `id` and input, who sent it, the action and the memory. The supervision and its records stay, with `content_redacted_at`, and with what proves the decisions: the salted digests, and in clear each decision (`status`, `reason`, rule, state, `action_until`, `wake_at`), its times, the stop it met, and the ids of the observations it had. So the state it was in can still be read there, and a time that the config set, such as a deadline, can be worked out. Doing it again changes nothing. While the supervision is open it is `409 SUPERVISION_OPEN`: [close](#closing) it first. One of a kind that this version cannot decide is erased while open, and ends there. The [observations](./observations.md) it read are resources of their own, and stay.
 
 [`POST /api/v1/supervision-purges`](/docs/api/supervisions/create-supervision-purge) erases what the project keeps about a `subject`, all or nothing: every supervision of it, every other one that reads it, since its memory may have what was observed, and every observation of it. It is refused while one of those supervisions is open, and `meta.supervision_ids` names them. [`POST /api/v1/supervision-purges/preview`](/docs/api/supervisions/preview-supervision-purge) counts what the same request would erase, and says what would refuse it.
 
@@ -431,6 +431,7 @@ What is erased is out of the database: no event, delivery or firing carries it. 
 
 - the files somebody [exported](#reading-and-proving-the-history), and the backups of the database
 - the [traces](./traces.md) of the agents that read or sent it, which have a [purge](./traces.md#content-purge) of their own
+- the runs of [orchestrations](./orchestrations.md) that read or sent it, which keep the input and output of each node
 - the [audit log](./audit-log.md)
 - the `reason` of a stop or of a hold, the text of a kind, and an observation of another subject whose value names this one
 

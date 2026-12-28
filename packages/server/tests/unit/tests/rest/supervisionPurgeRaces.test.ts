@@ -147,13 +147,14 @@ describe('an erasure at once with another request', () => {
         const body = world.observation(subject);
         return world.call('post', '/observations', body, world.meter.key);
       };
-      const [purged] = await Promise.all([
+      const [purged, ...read] = await Promise.all([
         act.purge(subject),
         reading(),
         reading(),
         reading(),
       ]);
       expect(purged).toEqual(OK);
+      for (const { status } of read) expect(status).toBeLessThan(500);
     }
     const [mixed] = await db.sequelize.query(
       `SELECT reading.id FROM observations reading
@@ -191,6 +192,31 @@ describe('an erasure at once with another request', () => {
     expect(await purging.purge).toEqual(OK);
     const next = await world.observe(subject);
     expect(next.stream_id).not.toBe(stream_id);
+  });
+
+  test('a reading that outwaits the purge finds nothing it erased', async () => {
+    const subject = 'race:outwaits.';
+    const first = await world.observe(subject);
+    const { purge, reading } = await beside({
+      lock: `SELECT 1 FROM observations WHERE public_id = :id FOR UPDATE`,
+      id: first.id,
+      during: async () => {
+        const purging = act.purge(subject);
+        await waiting(1);
+        const body = world.observation(subject);
+        // Resolved, or it is not sent until somebody awaits it.
+        const sent = Promise.resolve(
+          world.call('post', '/observations', body, world.meter.key)
+        );
+        await waiting(2);
+        return { purge: purging, reading: sent };
+      },
+    });
+    expect(await purge).toEqual(OK);
+    // On a slow machine it may give up before the purge ends.
+    const { status, body } = await reading;
+    expect(status).toBeLessThan(500);
+    expect(body.stream_id).not.toBe(first.stream_id);
   });
 
   test('nobody decides by what is being erased, not one opened meanwhile', async () => {

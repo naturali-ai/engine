@@ -187,7 +187,10 @@ export const purgeSupervisionContent = async (args: {
 
 type Subject = { projectId: number; subject: string };
 
-/** Of the subject, or reading it: the memory may have what was observed. */
+/**
+ * Of the subject, or reading it: the memory may have what was observed. An
+ * erased one is about nobody, whoever asks for the code it has instead.
+ */
 const aboutSubject = ({ projectId, subject }: Subject) => {
   const watching = `"Supervision"."id" IN (
     SELECT supervision_id FROM supervision_watches
@@ -195,6 +198,7 @@ const aboutSubject = ({ projectId, subject }: Subject) => {
        AND subject = ${db.sequelize.escape(subject)})`;
   return {
     projectId,
+    contentRedactedAt: null,
     [Op.or]: [{ subject }, Sequelize.literal(watching)],
   };
 };
@@ -229,7 +233,7 @@ const eraseObservations = async (args: Subject & Erasing): Promise<number> => {
       idempotencyKey: NULL,
       ...redaction,
     },
-    { where: { streamId: ids }, transaction }
+    { where: { streamId: ids, contentRedactedAt: null }, transaction }
   );
   return erased;
 };
@@ -288,7 +292,7 @@ export const previewSubjectPurge = async (
     order: [['id', 'ASC']],
   });
   const observations = await db.Observation.count({
-    where: { projectId, '$stream.subject$': subject },
+    where: { projectId, contentRedactedAt: null, '$stream.subject$': subject },
     include: [{ model: db.ObservationStream, as: 'stream' }],
   });
   return {
