@@ -520,6 +520,23 @@ describe("Quotas — an organization's requests, per project", () => {
       expect(await usageCount(own)).toBe(LIMIT + 1);
     });
 
+    test("a notice that fails lets no request past its project's limit", async () => {
+      const { tenants } = await monitored('or-unnoticed');
+      await createProjectQuota({ tenant: tenants[0] });
+      await request(tenants[0], LIMIT);
+      const failing = jest
+        .spyOn(db.QuotaWindowCounter, 'update')
+        .mockRejectedValue(new Error('store down'));
+      try {
+        const res = await authenticatedTestClient(tenants[0].key).get(
+          '/api/v1/quotas'
+        );
+        expect(res.status).toBe(429);
+      } finally {
+        failing.mockRestore();
+      }
+    });
+
     test('a project outside the organization is not counted', async () => {
       const { quotaId } = await monitored('or-inside');
       const outside = await createTenant('or-outside');

@@ -96,7 +96,7 @@ A `requests` quota with `scope: organization` applies its `limit` to **each proj
 
 - **Always `monitor`**: `mode: enforce`, the default when `mode` is omitted, is `400`, on create and on update.
 - **What it counts**: every request [a project's own `requests` quota counts](#which-project-a-request-counts-against), [event trigger firings](./triggers.md) included, plus every request made with an [actor access token](./actor-tokens.md), counted against the token's project on arrival. An actor token's request counts in no `project` or `api_key` quota and in no [API-request meter](./usage.md#api-request-metering). A signed-in user's request is not counted.
-- **One notice per project and window**: the first request past `limit` fires `quotas.exceeded` and writes the `quotas:MonitorBreach` audit entry in its project; the envelope's `project_id` names it and `observed_value` is the project's count. A notice that cannot be stored fires on the project's next request past `limit`.
+- **One notice per project and window**: the first request past `limit` fires `quotas.exceeded` and writes the `quotas:MonitorBreach` audit entry in its project; the envelope's `project_id` names it and `observed_value` is the project's count. A notice that cannot be stored fires on the project's next request past `limit`; one cut short by a crash or an outage may be lost for that window.
 - **`current_usage` is `null`**: there is no single count.
 - Only an unrestricted credential writes one, as for the [organization storage quota](#organization-storage-quota).
 

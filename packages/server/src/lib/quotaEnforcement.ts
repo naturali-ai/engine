@@ -1,4 +1,5 @@
 import { Op } from '@ttoss/postgresdb';
+import createDebug from 'debug';
 
 import { db } from '../db';
 import type { CallSubject } from './callSubject';
@@ -7,6 +8,7 @@ import {
   pricingCoverage,
   type UnpricedRow,
 } from './costEnforceability';
+import { loggableError } from './loggableError';
 import type { WindowedQuotaBreach } from './quotaBreach';
 import { fireQuotaExceeded, reportUnpricedCostQuota } from './quotaEvents';
 import { resolveOnUnpriced } from './quotaPricingPosture';
@@ -33,6 +35,8 @@ export {
   type QuotaBreachReason,
   type WindowedQuotaBreach,
 } from './quotaBreach';
+
+const log = createDebug('naturali-engine:quotas');
 
 type QuotaInstance = InstanceType<(typeof db)['Quota']>;
 
@@ -114,8 +118,13 @@ const evaluateRequestQuota = async (args: {
       now,
     });
   };
-  if (!eachProject) await notify();
-  else if (!fired) await notifyOnce({ counter, now, notify });
+  try {
+    if (!eachProject) await notify();
+    else if (!fired) await notifyOnce({ counter, now, notify });
+  } catch (error) {
+    // The request's other quotas are still to be asked.
+    log('evaluateRequestQuota: breach not notified %o', loggableError(error));
+  }
   return quota.mode === 'enforce'
     ? buildBreach({ quota, window, now, reason: 'limit_exceeded' })
     : null;
