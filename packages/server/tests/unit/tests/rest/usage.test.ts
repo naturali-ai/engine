@@ -283,7 +283,10 @@ describe('Usage', () => {
 
       await recordCompletionUsage({
         source: 'memory_extraction',
-        projectId: project?.id as number,
+        subject: projectSubject({
+          projectId: project?.id as number,
+          apiKeyPublicId: null,
+        }),
         provider: 'ollama',
         aiProviderId: null,
         model: 'stub-model',
@@ -1030,7 +1033,10 @@ describe('Usage', () => {
       await expect(
         recordCompletionUsage({
           source: 'chat',
-          projectId: project?.id as number,
+          subject: projectSubject({
+            projectId: project?.id as number,
+            apiKeyPublicId: null,
+          }),
           provider: 'ollama',
           aiProviderId: null,
           model: 'stub-model',
@@ -1728,7 +1734,10 @@ describe('Usage', () => {
 
       await recordCompletionUsage({
         source: 'eval_judge',
-        projectId: project?.id as number,
+        subject: projectSubject({
+          projectId: project?.id as number,
+          apiKeyPublicId: null,
+        }),
         provider: 'ollama',
         aiProviderId: null,
         model: 'judge-model',
@@ -3918,7 +3927,10 @@ describe('Usage', () => {
       });
       await recordCompletionUsage({
         source: 'chat',
-        projectId: project!.id as number,
+        subject: projectSubject({
+          projectId: project!.id as number,
+          apiKeyPublicId: null,
+        }),
         provider: 'ollama',
         aiProviderId: null,
         model: 'stub-model',

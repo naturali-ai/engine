@@ -4,7 +4,7 @@ import type { LanguageModelUsage } from 'ai';
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { type CallSubject, subjectOfRows } from './callSubject';
+import type { CallSubject } from './callSubject';
 import { sumComponentCostUsd } from './priceCompute';
 import { aiProviderReferences } from './resourceReferences';
 import {
@@ -293,8 +293,8 @@ export type CompletionUsageSource =
  * Writes one `llm_tokens` usage event for a completed provider call that has no
  * Generation record behind it — a chat completion or a
  * memory store extraction/consolidation pass. Attribution is explicit rather than read
- * off a generation: `generationId` and `traceId` are always null, `agentId` is
- * set only where the call is anchored to an agent.
+ * off a generation: `generationId` and `traceId` are always null, and the
+ * caller's `subject` names the agent where the call is anchored to one.
  *
  * Unlike a generation or an orchestration node, these calls have no replay
  * identity — nothing re-delivers them, and a retried request is a genuinely new
@@ -306,18 +306,18 @@ export type CompletionUsageSource =
  * completion it measures.
  */
 export const recordCompletionUsage = async (args: {
+  /** Who the call is for, as its caller admitted it. */
+  subject: CallSubject;
   source: CompletionUsageSource;
-  projectId: number;
   provider: string;
   aiProviderId: number | null;
-  agentId?: number | null;
   model: string;
   usage: LanguageModelUsage | undefined;
 }): Promise<void> => {
   log(
     'recordCompletionUsage: source=%s projectId=%d model=%s',
     args.source,
-    args.projectId,
+    args.subject.projectId,
     args.model
   );
   try {
@@ -327,17 +327,11 @@ export const recordCompletionUsage = async (args: {
       provider: args.provider,
       aiProviderId: args.aiProviderId,
       model,
-      projectId: args.projectId,
+      projectId: args.subject.projectId,
     });
 
     const created = await persistTokenEvent({
-      // Generation-less completions are not dispatched through a session, so
-      // there is no end user to attribute them to.
-      subject: await subjectOfRows({
-        projectId: args.projectId,
-        agentId: args.agentId ?? null,
-        actorId: null,
-      }),
+      subject: args.subject,
       attribution: {
         orchestrationRunId: null,
         nodeId: null,
@@ -375,7 +369,7 @@ export const recordCompletionUsage = async (args: {
     /* istanbul ignore else -- the key is a fresh uuid per call, so the write is
        never the idempotent no-op the other meters guard against */
     if (created) {
-      await evaluateProjectThresholds({ projectId: args.projectId });
+      await evaluateProjectThresholds({ projectId: args.subject.projectId });
     }
   } catch (error) {
     reportLostUsageEvent({

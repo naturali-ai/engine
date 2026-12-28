@@ -3,6 +3,7 @@ import {
   PUBLIC_ID_PREFIXES,
 } from '@naturali/engine-postgresdb';
 import { db } from 'src/db';
+import { projectSubject } from 'src/lib/callSubject';
 import { createGenerationRecord } from 'src/lib/generations';
 import { recordEmbeddingUsage } from 'src/lib/usageEmbeddingRecording';
 
@@ -19,9 +20,10 @@ describe('an embedding whose generation record is never written', () => {
 
   const recordFor = (generationId: string) => {
     return recordEmbeddingUsage({
-      projectId,
+      subject: projectSubject({ projectId, apiKeyPublicId: null }),
       generationId,
-      subject: null,
+      sessionId: null,
+      embedded: null,
       provider: 'openai',
       model: 'text-embedding-3-small',
       tokens: 3,

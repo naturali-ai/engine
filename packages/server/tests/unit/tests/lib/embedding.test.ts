@@ -2,7 +2,11 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { db } from 'src/db';
-import { buildEmbeddingModel, getEmbeddings } from 'src/lib/embedding';
+import {
+  buildEmbeddingModel,
+  getEmbeddings,
+  projectEmbeddingBilling,
+} from 'src/lib/embedding';
 
 // The returned model exposes enough (`modelId`, `config.provider`, `config.url`)
 // to assert the wiring landed, not just that the builder didn't throw — the same
@@ -224,7 +228,7 @@ describe('getEmbeddings — a batch whose later call fails', () => {
     await expect(
       getEmbeddings({
         texts,
-        billing: { projectId, generationId: null },
+        billing: projectEmbeddingBilling({ projectId }),
         subject: null,
       })
     ).rejects.toThrow();

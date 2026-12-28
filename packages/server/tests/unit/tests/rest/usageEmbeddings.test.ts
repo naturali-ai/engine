@@ -450,7 +450,7 @@ describe('Usage — embedding metering', () => {
     // Sanctioned force-failure: linking is bookkeeping around the record
     // write, so its own failure must neither fail the turn nor unbill the
     // embedding.
-    test('a failed link leaves the turn completed and the embedding billed to the project', async () => {
+    test('a failed link leaves the turn completed and the embedding billed to the turn', async () => {
       const model = await startStubChatProvider();
       try {
         const providerRes = await authenticatedTestClient(adminToken)
@@ -489,12 +489,12 @@ describe('Usage — embedding metering', () => {
           update.mockRestore();
         }
 
-        // The embedding still names the turn it recorded; the agent, which
-        // only the link supplies, stays unattributed.
+        // The embedding still names the turn it recorded, and its agent comes
+        // from the turn's subject, not from the link.
         const rows = await waitForMeters(before.length + 1);
         expect(rows[0].source).toBe('embedding');
         expect(rows[0].generation_id).toBe(generationId);
-        expect(rows[0].agent_id).toBeNull();
+        expect(rows[0].agent_id).toBe(agentRes.body.id);
       } finally {
         await model.close();
       }

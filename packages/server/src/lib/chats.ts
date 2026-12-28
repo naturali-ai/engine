@@ -8,7 +8,6 @@ import {
 
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
-import { projectSubject } from './callSubject';
 import {
   buildResolvedChatModel,
   buildRoutedChatModel,
@@ -361,15 +360,14 @@ const prepareChatCompletion = async (args: ChatCompletionArgs) => {
 
   const resolvedMessages = await resolveMessages({
     messages: args.messages,
-    turnProjectId: resolvedModel.projectId,
+    turnProjectId: resolvedModel.subject.projectId,
     authUser: args.authUser,
   });
-  await assertProjectAcceptsWork({ projectId: resolvedModel.projectId });
+  await assertProjectAcceptsWork({
+    projectId: resolvedModel.subject.projectId,
+  });
   await assertProjectSpendWithinQuota({
-    subject: projectSubject({
-      projectId: resolvedModel.projectId,
-      apiKeyPublicId: null,
-    }),
+    subject: resolvedModel.subject,
     spend: 'model',
   });
 

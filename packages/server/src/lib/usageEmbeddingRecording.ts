@@ -3,10 +3,9 @@ import { randomUUID } from 'node:crypto';
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { resolveEndUserSubject, subjectOfRows } from './callSubject';
+import type { CallSubject } from './callSubject';
 import type { EmbeddingSubject } from './embedding';
 import { readEmbeddingInputTokenPriceUsd } from './embeddingPrice';
-import type { GenerationEndUser } from './generationAttribution';
 import { loggableError } from './loggableError';
 import {
   buildEmbeddingComponents,
@@ -77,24 +76,19 @@ const UNATTRIBUTED: GenerationEventAttribution = {
 /**
  * The attribution an embedding made for `generationId` is written with: the
  * generation's own when its record exists, else its public id alone, which
- * {@link withGenerationEmbeddingUsage} completes once the record commits.
+ * {@link withGenerationEmbeddingUsage} completes once the record commits. Read
+ * by public id alone: a turn run in another project than its agent's spends in
+ * the run's, while its record is the agent project's.
  */
 const resolveEmbeddingAttribution = async (args: {
-  projectId: number;
   generationId: string | null;
-  endUser?: GenerationEndUser;
+  sessionId: number | null;
 }): Promise<GenerationEventAttribution> => {
   if (!args.generationId) {
-    if (!args.endUser) return UNATTRIBUTED;
-    const { subject, sessionId } = await resolveEndUserSubject({
-      projectId: args.projectId,
-      agent: null,
-      endUser: args.endUser,
-    });
-    return { ...UNATTRIBUTED, actorId: subject.actor?.id ?? null, sessionId };
+    return { ...UNATTRIBUTED, sessionId: args.sessionId };
   }
   const generation = await db.Generation.findOne({
-    where: { publicId: args.generationId, projectId: args.projectId },
+    where: { publicId: args.generationId },
   });
   return generation
     ? readGenerationEventAttribution(generation)
@@ -114,27 +108,28 @@ const resolveEmbeddingAttribution = async (args: {
  * nothing re-delivers it and a retried request really did reach the provider —
  * so the idempotency key is unique per call (`embedding:{uuid}`).
  *
- * `generationId` names the generation the embedding was made for — a retrieval
- * ahead of an agent's turn, a memory an agent writes — and is null for work no
- * generation runs. `subject` names what was embedded.
+ * `subject` is who the call that needed the embedding is for. `generationId`
+ * names the generation the embedding was made for — a retrieval ahead of an
+ * agent's turn, a memory an agent writes — and is null for work no generation
+ * runs. `embedded` names what was embedded.
  *
  * Never throws: metering is an observability side effect and must not fail the
  * call it measures. An embedding failure is already non-fatal on most callers
  * (a chunk is stored without a vector); a metering failure must not be worse.
  */
 export const recordEmbeddingUsage = async (args: {
-  projectId: number;
+  subject: CallSubject;
   generationId: string | null;
-  /** The end user of work no generation runs; see `EmbeddingBilling`. */
-  endUser?: GenerationEndUser;
-  subject: EmbeddingSubject;
+  /** The end user's session of work no generation runs; see `EmbeddingBilling`. */
+  sessionId: number | null;
+  embedded: EmbeddingSubject;
   provider: string;
   model: string;
   tokens: number;
 }): Promise<void> => {
   log(
     'recordEmbeddingUsage: projectId=%d generationId=%s provider=%s model=%s tokens=%d',
-    args.projectId,
+    args.subject.projectId,
     args.generationId,
     args.provider,
     args.model,
@@ -148,24 +143,26 @@ export const recordEmbeddingUsage = async (args: {
       })
     );
 
-    const { agentId, actorId, ...attribution } =
-      await resolveEmbeddingAttribution(args);
+    const {
+      agentId: _agentId,
+      actorId: _actorId,
+      ...attribution
+    } = await resolveEmbeddingAttribution({
+      generationId: args.generationId,
+      sessionId: args.sessionId,
+    });
     const created = await persistTokenEvent({
-      subject: await subjectOfRows({
-        projectId: args.projectId,
-        agentId,
-        actorId,
-      }),
+      subject: args.subject,
       attribution: {
         ...attribution,
         aiProviderId: null,
         documentId:
-          args.subject && 'documentId' in args.subject
-            ? args.subject.documentId
+          args.embedded && 'documentId' in args.embedded
+            ? args.embedded.documentId
             : null,
         memoryStoreId:
-          args.subject && 'memoryStoreId' in args.subject
-            ? args.subject.memoryStoreId
+          args.embedded && 'memoryStoreId' in args.embedded
+            ? args.embedded.memoryStoreId
             : null,
         source: EMBEDDING_USAGE_SOURCE,
       },
@@ -187,19 +184,20 @@ export const recordEmbeddingUsage = async (args: {
     /* istanbul ignore else -- the key is a fresh uuid per call, so the write is
        never the idempotent no-op the other meters guard against */
     if (created) {
-      await evaluateProjectThresholds({ projectId: args.projectId });
+      await evaluateProjectThresholds({ projectId: args.subject.projectId });
     }
   } catch (error) {
     reportLostUsageEvent({
       recorder: 'recordEmbeddingUsage',
-      detail: `projectId=${args.projectId}`,
+      detail: `projectId=${args.subject.projectId}`,
       error,
     });
   }
 };
 
+// Keyed by the generation alone, for the same reason as
+// resolveEmbeddingAttribution: its events may be another project's.
 type PendingEmbeddings = {
-  projectId: number;
   generationPublicId: string;
   generationId: null;
   source: typeof EMBEDDING_USAGE_SOURCE;
@@ -210,7 +208,7 @@ type PendingEmbeddings = {
 const linkPendingEmbeddings = async (where: PendingEmbeddings) => {
   if ((await db.UsageEvent.count({ where })) === 0) return;
   const generation = await db.Generation.findOne({
-    where: { publicId: where.generationPublicId, projectId: where.projectId },
+    where: { publicId: where.generationPublicId },
   });
   /* istanbul ignore if -- the record committed just before this read */
   if (!generation) return;
@@ -232,14 +230,13 @@ const linkPendingEmbeddings = async (where: PendingEmbeddings) => {
  * own outcome is what the caller receives.
  */
 export const withGenerationEmbeddingUsage = async <
-  RecordArgs extends { projectId: number; publicId: string },
+  RecordArgs extends { publicId: string },
   T,
 >(args: {
   record: RecordArgs;
   create: (record: RecordArgs) => Promise<T>;
 }): Promise<T> => {
   const pending: PendingEmbeddings = {
-    projectId: args.record.projectId,
     generationPublicId: args.record.publicId,
     generationId: null,
     source: EMBEDDING_USAGE_SOURCE,

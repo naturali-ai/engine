@@ -31,18 +31,23 @@ describe('Usage — chat completion metering', () => {
   let stubServer: Server;
 
   const STUB_MODEL = 'stub-chat-model';
+  // A request for this model is answered with an empty `model`.
+  const UNNAMED_MODEL = 'stub-unnamed-model';
 
-  const writeNonStreamResponse = (res: {
-    writeHead: (status: number, headers: Record<string, string>) => void;
-    end: (body: string) => void;
-  }): void => {
+  const writeNonStreamResponse = (
+    res: {
+      writeHead: (status: number, headers: Record<string, string>) => void;
+      end: (body: string) => void;
+    },
+    model: string
+  ): void => {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
         id: 'chatcmpl-usage',
         object: 'chat.completion',
         created: 0,
-        model: STUB_MODEL,
+        model,
         choices: [
           {
             index: 0,
@@ -100,12 +105,18 @@ describe('Usage — chat completion metering', () => {
         raw += piece;
       });
       req.on('end', () => {
-        const body = JSON.parse(raw || '{}') as { stream?: boolean };
+        const body = JSON.parse(raw || '{}') as {
+          stream?: boolean;
+          model?: string;
+        };
         if (body.stream) {
           writeStreamResponse(res);
           return;
         }
-        writeNonStreamResponse(res);
+        writeNonStreamResponse(
+          res,
+          body.model === UNNAMED_MODEL ? '' : STUB_MODEL
+        );
       });
     });
     await new Promise<void>((resolve) => {
@@ -284,5 +295,33 @@ describe('Usage — chat completion metering', () => {
       prompt_tokens_details: { cached_tokens: 3 },
       completion_tokens_details: { reasoning_tokens: 2 },
     });
+  });
+
+  test('a completion whose provider names no model is recorded on model unknown', async () => {
+    const res = await authenticatedTestClient(userToken)
+      .post('/api/v1/chat/completions')
+      .send({
+        ai_provider_id: aiProviderId,
+        model: UNNAMED_MODEL,
+        messages: [{ role: 'user', content: 'Hello' }],
+      });
+    expect(res.status).toBe(200);
+
+    const rows = await pollUntil({
+      read: async () => {
+        const list = await authenticatedTestClient(userToken).get(
+          '/api/v1/usage/events?meter_type=llm_tokens'
+        );
+        expect(list.status).toBe(200);
+        return (list.body.data as MeterRow[]).filter((row) => {
+          return row.model === 'unknown';
+        });
+      },
+      done: (found) => {
+        return found.length >= 1;
+      },
+    });
+    expect(rows).toHaveLength(1);
+    expect(quantityOf(rows[0], 'output_tokens')).toBe(5);
   });
 });

@@ -2,7 +2,12 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import type { Transaction } from './dbTransaction';
-import { getEmbedding, projectEmbeddingBilling } from './embedding';
+import {
+  type EmbeddingBilling,
+  endUserEmbeddingBilling,
+  getEmbedding,
+  projectEmbeddingBilling,
+} from './embedding';
 import type { EmbeddingWriteAsk } from './embeddingAdmission';
 import type { GenerationEndUser } from './generationAttribution';
 
@@ -154,19 +159,15 @@ const runBounded = async (
  */
 const embedChunk = async (args: {
   chunk: PreparedChunk;
-  projectId: number;
+  billing: EmbeddingBilling;
   documentId: number;
   ask: EmbeddingWriteAsk | null;
-  endUser?: GenerationEndUser;
 }): Promise<number[] | null> => {
   if (args.ask === null) return null;
   try {
     return await getEmbedding({
       text: args.chunk.content,
-      billing: projectEmbeddingBilling({
-        projectId: args.projectId,
-        endUser: args.endUser,
-      }),
+      billing: args.billing,
       subject: { documentId: args.documentId },
       ask: args.ask,
     });
@@ -199,7 +200,7 @@ export const embedChunks = async (args: {
         ...chunk,
         embedding: await embedChunk({
           chunk,
-          projectId: args.projectId,
+          billing: projectEmbeddingBilling({ projectId: args.projectId }),
           documentId: args.documentId,
           ask: args.ask,
         }),
@@ -259,15 +260,20 @@ export const persistChunks = async (args: {
   );
 
   let completed = 0;
+  const billing = args.endUser
+    ? await endUserEmbeddingBilling({
+        projectId: args.projectId,
+        endUser: args.endUser,
+      })
+    : projectEmbeddingBilling({ projectId: args.projectId });
 
   await runBounded(args.chunks.length, concurrency, async (i) => {
     const chunk = args.chunks[i];
     const embedding = await embedChunk({
       chunk,
-      projectId: args.projectId,
+      billing,
       documentId: args.documentId,
       ask: args.ask,
-      endUser: args.endUser,
     });
 
     await store({ ...chunk, embedding });

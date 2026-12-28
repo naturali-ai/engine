@@ -2,7 +2,7 @@ import type { LanguageModel, LanguageModelUsage } from 'ai';
 import { db } from 'src/db';
 import { resolveAiProviderSecret } from 'src/lib/aiProviders';
 
-import { projectSubject } from './callSubject';
+import { type CallSubject, projectSubject } from './callSubject';
 import { buildPricedModel } from './modelPricingGate';
 import {
   buildRoutedModel,
@@ -27,8 +27,8 @@ export type ResolvedChatModel = {
   model: LanguageModel;
   /** Model name for logs — the route id when the call runs through a route. */
   modelName: string;
-  /** The one project the model check, the spend check and the meter name. */
-  projectId: number;
+  /** Who the model check, the spend check and the meter name: its project. */
+  subject: CallSubject;
   attribution: CompletionAttribution | null;
 };
 
@@ -49,15 +49,18 @@ export const buildResolvedChatModel = async (args: {
   const { resolved } = args;
   // The project the completion is made from: the chat's, which a shared
   // provider governs and meters in, or the provider's own for a stateless call.
-  const projectId = resolved.grantee ?? resolved.projectId;
+  const subject = projectSubject({
+    projectId: resolved.grantee ?? resolved.projectId,
+    apiKeyPublicId: null,
+  });
   return {
     model: await buildPricedModel({
-      subject: projectSubject({ projectId, apiKeyPublicId: null }),
+      subject,
       aiProvider: resolved,
       model: args.modelName,
     }),
     modelName: args.modelName,
-    projectId,
+    subject,
     attribution: {
       provider: resolved.provider,
       modelName: args.modelName,
@@ -76,17 +79,18 @@ export const buildRoutedChatModel = async (args: {
   projectId: number;
   route: ModelRouteConfig;
 }): Promise<ResolvedChatModel> => {
+  const subject = projectSubject({
+    projectId: args.projectId,
+    apiKeyPublicId: null,
+  });
   return {
     model: await buildRoutedModel({
       route: args.route,
       projectId: args.projectId,
-      subject: projectSubject({
-        projectId: args.projectId,
-        apiKeyPublicId: null,
-      }),
+      subject,
     }),
     modelName: args.route.id,
-    projectId: args.projectId,
+    subject,
     attribution: null,
   };
 };
@@ -143,7 +147,7 @@ export const meterChatCompletion = (args: {
     model: args.resolved.model,
     fallback: args.resolved.attribution,
     source: 'chat',
-    projectId: args.resolved.projectId,
+    subject: args.resolved.subject,
     pinnedModel: args.model,
     usage: args.usage,
   });

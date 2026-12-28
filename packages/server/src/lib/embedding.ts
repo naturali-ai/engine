@@ -5,6 +5,12 @@ import createDebug from 'debug';
 
 import { DomainError } from '../errors';
 import { callerSignal } from './callerSignal';
+import {
+  type CallSubject,
+  projectSubject,
+  resolveEndUserSubject,
+  subjectOfGeneration,
+} from './callSubject';
 import type { EmbeddingWriteAsk } from './embeddingAdmission';
 import type { GenerationEndUser } from './generationAttribution';
 import { resolveBedrockCredentials } from './linkedProviderSecret';
@@ -83,35 +89,73 @@ export const isEmbeddingProvider = (
 };
 
 /**
- * Who an embedding call is billed to. `null` only for an admin's knowledge
- * search naming no project, which spans every project and is not metered.
+ * Who an embedding call is billed to: the subject of the call it is made for.
+ * `null` only for an admin's knowledge search naming no project, which spans
+ * every project and is not metered.
  *
  * `generationId` is the public id of the generation the embedding is made for —
  * the retrieval ahead of an agent's turn — and `null` for work no generation
- * runs.
+ * runs; `sessionId` the session of the end user work no generation runs is for.
  *
- * Required rather than optional at every call site, and both fields with it, so
+ * Required rather than optional at every call site, and its fields with it, so
  * a new caller has to say which it is instead of defaulting into unmetered or
  * unattributed spend.
  */
 export type EmbeddingBilling = {
-  projectId: number;
+  subject: CallSubject;
   generationId: string | null;
-  /** Who work no generation runs is made for — an ingest naming its end user. */
-  endUser?: GenerationEndUser;
+  sessionId: number | null;
 } | null;
 
 /**
- * The billing of work no generation runs — ingestion, memory writes, the
- * embeddings endpoint, a standalone search — or none when there is no project.
+ * The billing of work no generation runs and no end user asks for — memory
+ * writes, the embeddings endpoint, a standalone search — or none when there is
+ * no project.
  */
 export const projectEmbeddingBilling = (args: {
   projectId: number | null;
-  endUser?: GenerationEndUser;
 }): EmbeddingBilling => {
   return args.projectId === null
     ? null
-    : { projectId: args.projectId, generationId: null, endUser: args.endUser };
+    : {
+        subject: projectSubject({
+          projectId: args.projectId,
+          apiKeyPublicId: null,
+        }),
+        generationId: null,
+        sessionId: null,
+      };
+};
+
+/**
+ * The billing of work a generation asked for after its turn, such as a memory
+ * write: the generation's subject, read off its row.
+ */
+export const generationEmbeddingBilling = async (args: {
+  projectId: number;
+  generationId: string;
+}): Promise<EmbeddingBilling> => {
+  return {
+    subject: await subjectOfGeneration({
+      projectId: args.projectId,
+      generationPublicId: args.generationId,
+    }),
+    generationId: args.generationId,
+    sessionId: null,
+  };
+};
+
+/** The billing of work no generation runs, made for the end user it names. */
+export const endUserEmbeddingBilling = async (args: {
+  projectId: number;
+  endUser: GenerationEndUser;
+}): Promise<EmbeddingBilling> => {
+  const { subject, sessionId } = await resolveEndUserSubject({
+    projectId: args.projectId,
+    agent: null,
+    endUser: args.endUser,
+  });
+  return { subject, generationId: null, sessionId };
 };
 
 /**
@@ -245,10 +289,10 @@ export const getEmbeddings = async (
   // that owns it has already answered.
   if (args.billing !== null && batch.tokens > 0) {
     await recordEmbeddingUsage({
-      projectId: args.billing.projectId,
+      subject: args.billing.subject,
       generationId: args.billing.generationId,
-      endUser: args.billing.endUser,
-      subject: args.subject,
+      sessionId: args.billing.sessionId,
+      embedded: args.subject,
       provider,
       model,
       tokens: batch.tokens,
