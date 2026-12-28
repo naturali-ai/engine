@@ -85,6 +85,7 @@ describe('the opening of a supervision, altered behind the application', () => {
     [`creator = '{}'`, 2, NO_EXPORT],
     [`creator = NULL`, 2, NO_EXPORT],
     [`creator_salt = NULL`, 2, NO_EXPORT],
+    [`config_digest = 'another'`, 1, `${AT_OPENING} input`],
     [`config = '{"subject":"\\ud800"}'`, 2, 'cannot audit it: the config:'],
   ])('is exported whole, and refused by each audit: %s', async (...row) => {
     const [change, code, said] = row;

@@ -184,6 +184,7 @@ export const historyOf = (args: {
       kind,
       config,
       config_salt: hex(new Uint8Array(16).fill(9)),
+      config_commitment: supervision.config_commitment,
       creator: COMMITTED_CREATOR,
       content: { creator: CREATOR },
       salts: { creator: hex(CREATOR_SALT) },
@@ -203,6 +204,15 @@ export const rechain = (entries: AuditEntry[], header: AuditHeader) => {
     prev = record.digest;
   }
   header.head = prev;
+};
+
+/** The export of a supervision whose config was erased, with its salt. */
+export const withoutConfig = ({
+  config: _config,
+  config_salt: _salt,
+  ...header
+}: AuditHeader): AuditHeader => {
+  return header;
 };
 
 /** Orders, sees it arrive, orders again, runs late and a person settles. */
@@ -226,4 +236,23 @@ export const restocked = (kind = restock) => {
       { now: at(3730), event: sent('close', null, 'p') },
     ],
   });
+};
+
+/** What a host may erase of every record and still have the chain. */
+export const erasures = (args: {
+  header: AuditHeader;
+  entries: AuditEntry[];
+}) => {
+  const { header, entries } = args;
+  const bare = withoutConfig(header);
+  const forgetful = entries.map(({ content, salts, ...entry }) => {
+    const { memory: _memory, ...kept } = content;
+    const { memory: _salt, ...others } = salts;
+    return { ...entry, content: kept, salts: others };
+  });
+  return [
+    { header: bare, entries },
+    { header, entries: forgetful },
+    { header: bare, entries: forgetful },
+  ];
 };

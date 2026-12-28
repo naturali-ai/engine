@@ -374,9 +374,9 @@ clear. Its `decision` tells a host all that follows, without the kind. Only `HEL
 `effect` is what became of the open action: it `acts`, `confirms` it by evidence, `settles` it by
 a person, or `keeps` things as they were, as evidence does with no action open.
 `action_until` is until when the action decided here may be done, and `null` where none is. `digest` covers it all, so
-erasing a content and its salt leaves the chain whole. The config is the one content that
-cannot be erased, nor changed: an audit opens the supervision from it. To give a role to
-another, close the supervision and open a new one. Nor can an id be erased, of a supervision,
+erasing a content and its salt leaves the chain whole. The config is never changed: to give a role to
+another, close the supervision and open a new one. A step needs it, so only that of a closed
+supervision can be erased, and an audit then redoes none of its decisions. Nor can an id be erased, of a supervision,
 a stream, an observation or a stop: let none say who somebody is.
 
 ## Host obligations
@@ -418,9 +418,9 @@ answers `{ verified, diverged, unverifiable }`:
 - `diverged` is the first generation that does not hold, and why; the audit ends
   there. Generation 0 is the opening: `record` if its creator and their salt are
   there and one cannot be read,
-  `input` if the creator is another, `sender` if the config gives them no role to open it. The others are below.
+  `input` if the creator or the config is another than the header commits to, `sender` if the config gives them no role to open it. The others are below.
 - `unverifiable` lists the generations an erased content keeps from being redone, 0 where it is
-  that of the creator, and never the one that diverged.
+  that of the creator, every one where it is the config, and never the one that diverged.
   The chain covers them, and their record still says a person decided. What is left
   of them must match its commitment, if its salt is left too, and name states,
   events and versions of the supervision. Their decision is what the record says.
@@ -443,30 +443,38 @@ Of each entry, the first of these that does not hold is why it diverges:
    has the id, the place and the `withdraws` that the record gives it, and is absent if
    `redacted`. A withdrawal is of the stream and the identity of its reading;
 7. `memory`: it is the one committed to;
-8. `sender`: the config gives them a role to send it, but for the clock, which needs none;
+8. `sender`: the config, if it is there, gives them a role to send it, but for the clock, which needs none;
 9. where nothing it needs was erased, the step gives the same: each salt is
    one, used or not, and it does not throw (`record`); it answers the same candidates (`input`), the rest of the inputs and the decision
    (`decision`), the memory (`memory`) and all else (`record`);
 10. `record`, where something was: the clear text tells what the kind does. Its
-    `evaluated_at` is a time as the core writes it. Its versions are those
-    of the supervision, and its states and its event the kind's. Its `meaning` is that of the
+    times are as the core writes them. Its versions are those
+    of the supervision. `state_from` is the `state_to` of the record before,
+    and `state_to` where its own memory is. Its `status`, `reason`, `rule_id`, `effect` and `state_to` are, together,
+    one decision that its event may lead to from that state: by a row, by evidence, by the deadline, by
+    `on_missing`, or by the core, which closes, holds an action under a stop and records a failure. Its `meaning` is that of the
     state it leads to. `action_commitment` and `action_until` are `null` but where it `acts`, and then the
-    second is the deadline of the state it leads to. `state_from` is the `state_to` of the record before,
-    and `state_to` where its own memory is.
+    second is the deadline of the state it leads to: where only an erased config tells it, a number of whole seconds,
+    one at least, after `evaluated_at`. `wake_at` is `null`, as after a `close`, or a second at least after `evaluated_at`.
+
+Of a record that is not redone, these points are all that is checked. Whatever else in it is not what the step
+would give or take is only unverifiable: another decision the kind allows there, another `wake_at`, other
+`inputs`, an event the step would refuse, such as a `close` with an action open, or a content committed to again.
 
 A redone step needs each content, but for the memory, and each salt of what it commits to. It also
-needs the memory before it: that of the opening is known, and another where that step was redone, or where that memory and its
+needs the config, and the memory before it: that of the opening is known, and another where that step was redone, or where that memory and its
 salt were kept. From one that is not known, the audit goes on at the next that is.
 
 It proves that the rule gives these decisions for this evidence, and that nobody changed what
 the chain commits to. The rest is the word of the host: that it left out no reading and no
 withdrawal, what it says of `seen`, `now`, `cause` and `stop`, when each observation was
 recorded, which credential sent what, and that the evidence is true. Each generation is checked
-on its own evidence, so one that leaves out a withdrawal an earlier one names is not found. Nor can it tell a history written again from its opening. It throws for a header that is no supervision, or whose kind or config is refused.
+on its own evidence, so one that leaves out a withdrawal an earlier one names is not found. Nor can it tell a history written again from its opening. It throws for a header that is no supervision, or whose kind or config is refused, or that has a config without its salt or a salt without its config.
 A history with no record has the digest of its opening as `head`.
 
 An export is JSON Lines: the header, then one entry a record (`AuditHeader` and
-`AuditEntry`). Only what is in `content` and `salts`, and the `body`, the `observer` and the salts
+`AuditEntry`). The header always has the `config_commitment` of the opening, and either both `config` and
+`config_salt` or neither. Besides, only what is in `content` and `salts`, and the `body`, the `observer` and the salts
 of an observation, may be absent: that was erased, and `null` is a content. An observation may be absent whole. The rest is as in
 the files below: a principal that sends has `type`, `id`, `kind`, `identity` and `acts_for`, and one that
 observes all but the last. A salt is 32

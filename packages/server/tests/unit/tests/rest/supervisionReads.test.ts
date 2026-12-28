@@ -668,6 +668,21 @@ describe('Reading supervisions', () => {
       );
     });
 
+    test('its chain is followed outside without the config', async () => {
+      const [first, ...records] = await exported(await lived());
+      const { config, config_salt, ...header } = JSON.parse(first);
+      expect({ config, config_salt }).toEqual({
+        config: expect.any(Object),
+        config_salt: expect.any(String),
+      });
+      expect(header.config_commitment).toBe(
+        JSON.parse(records[0]).record.versions.config_commitment
+      );
+      expect(await saidOutside([JSON.stringify(header), ...records])).toBe(
+        'the chain of 4 generations holds, but cannot be redone at: the opening, 1, 2, 3, 4'
+      );
+    });
+
     test('is exported from where the last export ended', async () => {
       const id = await lived();
       const [, ...kept] = await exported(id);

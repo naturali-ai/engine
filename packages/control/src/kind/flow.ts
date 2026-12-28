@@ -3,15 +3,16 @@ import { isJsonObject } from '../json';
 import { compileSchema } from '../schema';
 import {
   CLOCK,
-  effectOf,
   eventsOf,
+  exitsOf,
   expressionsIn,
   handlerIn,
   own,
+  waysIn,
 } from './machine';
 import type { KindProblem } from './problem';
 import { takesOnlyPeople } from './roles';
-import type { Effect, Exit, Kind, Outcome } from './types';
+import type { Effect, Kind } from './types';
 
 /** One way a state decides, and what it does to the open action. */
 type Step = {
@@ -89,36 +90,25 @@ const handlerSteps = (args: {
   const { kind, human, state, event } = args;
   const placed = handlerIn(args);
   if (!placed) return [];
-  const { at, handler } = placed;
+  const { handler } = placed;
   const isClock = event === CLOCK;
   const assured = isClock
     ? !handler.needs?.length
     : human.has(event) && !readsEvidence(placed);
-  const step = (place: string, outcome: Outcome, effect: Effect): Step => {
+  const isDeadlined = !!kind.machine.states[state].timeout;
+  return waysIn(placed).map(({ at, outcome, rule_id, effect }) => {
     return {
-      at: `${at}/${place}`,
+      at,
       event,
       from: state,
       to: outcome.to ?? state,
       effect,
-      isStill: outcome.to === state && !!kind.machine.states[state].timeout,
+      isStill: outcome.to === state && isDeadlined,
       assured,
       isUnasked: isClock,
+      isBlind: isClock && rule_id === null,
     };
-  };
-  return [
-    ...(handler.on_missing
-      ? [
-          {
-            ...step('on_missing', handler.on_missing, 'keeps'),
-            isBlind: isClock,
-          },
-        ]
-      : []),
-    ...handler.rows.map((row, index) => {
-      return step(`rows/${index}`, row, effectOf(row));
-    }),
-  ];
+  });
 };
 
 const stepsOf = (args: {
@@ -127,29 +117,19 @@ const stepsOf = (args: {
   state: string;
 }): Step[] => {
   const { kind, human, state } = args;
-  const { confirm, timeout } = kind.machine.states[state];
-  const at = `/machine/states/${state}`;
-  const exit = (
-    place: string,
-    { to }: Exit,
-    effect: 'confirms' | 'keeps'
-  ): Step => {
-    return {
-      at: `${at}/${place}`,
-      from: state,
-      to,
-      effect,
-      isStill: to === state,
-      // A deadline comes whatever the evidence says.
-      assured: effect === 'keeps',
-      isUnasked: true,
-    };
-  };
   return [
-    ...(confirm ?? []).map((row, index) => {
-      return exit(`confirm/${index}`, row, 'confirms');
+    ...exitsOf(kind, state).map(({ at, outcome: { to = state }, effect }) => {
+      return {
+        at,
+        from: state,
+        to,
+        effect,
+        isStill: to === state,
+        // A deadline comes whatever the evidence says.
+        assured: effect === 'keeps',
+        isUnasked: true,
+      };
     }),
-    ...(timeout ? [exit('timeout', timeout, 'keeps')] : []),
     ...eventsOf(kind).flatMap((event) => {
       return handlerSteps({ kind, human, state, event });
     }),

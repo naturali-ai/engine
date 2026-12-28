@@ -15,7 +15,12 @@ import { compileSchema, type Mismatch } from '../schema';
 import { requireTimes } from '../time';
 import { decide, type Decision, dueAt, keeping } from './decide';
 import { DataFailure, FAILED } from './failure';
-import { type ResolvedInput, resolveInputs, scopeOfInputs } from './inputs';
+import {
+  type ResolvedInput,
+  resolveInputs,
+  scopeOf,
+  scopeOfInputs,
+} from './inputs';
 import {
   afterRecord,
   type Salts,
@@ -23,7 +28,13 @@ import {
   writeRecord,
 } from './record';
 import { readRequest, type Request } from './shapes';
-import type { Committed, Evidence, Observation, Supervision } from './types';
+import type {
+  AuditedSupervision,
+  Committed,
+  Evidence,
+  Observation,
+  Supervision,
+} from './types';
 import { wakeAt } from './wake';
 
 const MAX_INPUT_BYTES = 16 * 1024;
@@ -39,54 +50,31 @@ const digestOf = (kind: Kind): string => {
   return known;
 };
 
-/**
- * A new supervision. It throws for a kind or a config that `validateKind` or
- * `validateConfig` refuses, so a step need not ask again. Whether the config lets
- * the creator open it is for the host to ask, with `authorize` of a `close`.
- */
-export const openSupervision = (args: {
-  supervision_id: string;
-  kind: JsonValue;
-  config: JsonValue;
-  config_salt: Uint8Array;
+export const requireKind = (document: JsonValue): Kind => {
+  const { kind, problems } = validateKind(document);
+  if (kind) return kind;
+  const [{ at, message }] = problems;
+  throw new RangeError(`the kind: ${at} ${message}`);
+};
+
+type Opening = Pick<Supervision, 'created_at' | 'supervision_id'> & {
   creator: Committed;
-  created_at: string;
-}): { kind: Kind; supervision: Supervision } => {
-  const { supervision_id, config, creator, created_at } = args;
+};
+
+/** A new supervision, as far as the commitment of its config tells. */
+export const openCommitted = (
+  args: Opening & { kind: Kind; config_commitment: string }
+): AuditedSupervision => {
+  const { supervision_id, kind, config_commitment, creator, created_at } = args;
   requireTimes([created_at]);
-  const { kind, problems } = validateKind(args.kind);
-  if (!kind) {
-    const [{ at, message }] = problems;
-    throw new RangeError(`the kind: ${at} ${message}`);
-  }
-  const start = validateConfig({ kind, config });
-  if (!start.memory || !isJsonObject(config)) {
-    const { at, message } = { ...start.problems[0] };
-    throw new RangeError(`the config: ${at} ${message}`);
-  }
   const kind_digest = digestOf(kind);
-  const config_commitment = commit({
-    value: config,
-    salt: args.config_salt,
-  });
-  const supervision = {
-    supervision_id,
-    created_at,
-    kind_digest,
-    config,
-    config_commitment,
+  const opened = { supervision_id, created_at, kind_digest, config_commitment };
+  return {
+    ...opened,
     generation: 0,
     // The genesis, which the first record follows.
-    head: digest({
-      supervision_id,
-      kind_digest,
-      evaluator: kind.evaluator,
-      config_commitment,
-      creator,
-      created_at,
-    }),
+    head: digest({ ...opened, evaluator: kind.evaluator, creator }),
     memory: {
-      ...start.memory,
       state: kind.machine.initial,
       entered_at: created_at,
       open_action: 0,
@@ -96,7 +84,32 @@ export const openSupervision = (args: {
     last_action: null,
     last_settle: null,
   };
-  return { kind, supervision };
+};
+
+/**
+ * A new supervision. It throws for a kind or a config that `validateKind` or
+ * `validateConfig` refuses, so a step need not ask again. Whether the config lets
+ * the creator open it is for the host to ask, with `authorize` of a `close`.
+ */
+export const openSupervision = (
+  args: Opening & {
+    kind: JsonValue;
+    config: JsonValue;
+    config_salt: Uint8Array;
+  }
+): { kind: Kind; supervision: Supervision } => {
+  const { config, config_salt: salt } = args;
+  requireTimes([args.created_at]);
+  const kind = requireKind(args.kind);
+  const start = validateConfig({ kind, config });
+  if (!start.memory || !isJsonObject(config)) {
+    const { at, message } = { ...start.problems[0] };
+    throw new RangeError(`the config: ${at} ${message}`);
+  }
+  const config_commitment = commit({ value: config, salt });
+  const opened = openCommitted({ ...args, kind, config_commitment });
+  const memory = { ...start.memory, ...opened.memory };
+  return { kind, supervision: { ...opened, config, memory } };
 };
 
 const isEventId = (id: string): boolean => {
@@ -222,15 +235,8 @@ const evaluateEvent = (
     const said = { status: 'CLOSED', reason: 'closed', rule_id: null } as const;
     return { decision: keeping(supervision, said), wake_at: null };
   }
-  const { type, input, principal } = event;
-  const scope: JsonObject = {
-    event: { type, input, principal },
-    config: supervision.config,
-    memory: supervision.memory,
-    inputs: scopeOfInputs(inputs),
-    now,
-    generation: supervision.generation + 1,
-  };
+  const { type } = event;
+  const scope = { ...scopeOf(args), inputs: scopeOfInputs(inputs), now };
   const isStopped = stop !== null;
   const decisionOf = (): Decision => {
     try {

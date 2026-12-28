@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import {
   commitPrincipal,
   inputQueries,
@@ -12,7 +14,9 @@ import {
   type StepResult,
   type Supervision,
 } from 'src/index';
+import { decisionsAt } from 'src/supervision/decide';
 import type { Evidence, SupervisionEvent } from 'src/supervision/types';
+import { soonAfter } from 'src/supervision/wake';
 
 import { accepted, kindJson, RESTOCK_CONFIG } from './kinds';
 
@@ -164,6 +168,25 @@ const lastOf = (
   });
 };
 
+/** An audit accuses whatever `decisionsAt` lacks, so it has all that is decided. */
+const requireTold = (kind: Kind, { record }: StepResult): void => {
+  const { decision, event, stop, evaluated_at } = record;
+  const { status, reason, rule_id, effect, state_from, state_to } = decision;
+  const said = { status, reason, rule_id, effect, state_to };
+  const isTold = decisionsAt({
+    kind,
+    state: state_from,
+    event: event.type,
+    isStopped: stop !== null,
+  }).some((may) => {
+    return isDeepStrictEqual(may, said);
+  });
+  const { wake_at } = decision;
+  const isSoon = wake_at !== null && wake_at < soonAfter(evaluated_at);
+  if (isTold && !isSoon) return;
+  throw new Error(`no kind tells of ${JSON.stringify(decision)}`);
+};
+
 export const run = (args: {
   kind: Kind;
   supervision: Supervision;
@@ -198,7 +221,7 @@ export const run = (args: {
           return [observation.stream_id, lastPlaceOf(observation)];
         })
     );
-  return step({
+  const result = step({
     kind,
     supervision,
     event,
@@ -208,6 +231,8 @@ export const run = (args: {
     now,
     salts: SALTS,
   });
+  requireTold(kind, result);
+  return result;
 };
 
 export const restock = accepted(kindJson('restock'));

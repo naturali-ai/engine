@@ -1,7 +1,7 @@
 import { audit, type JsonValue, type Observation } from 'src/index';
 import type { SupervisionEvent } from 'src/supervision/types';
 
-import { historyOf } from '../fixtures/history';
+import { erasures, historyOf } from '../fixtures/history';
 import { FOUR_EYES_CONFIG, RESTOCK_CONFIG } from '../fixtures/kinds';
 import {
   at,
@@ -170,6 +170,10 @@ describe.each([
       decisions += taken;
       const { diverged } = await audit(JSON.parse(JSON.stringify(history)));
       expect({ seed, diverged }).toEqual({ seed, diverged: null });
+      for (const erased of erasures(history)) {
+        const verdict = await audit(erased);
+        expect({ seed, ...verdict }).toMatchObject({ seed, diverged: null });
+      }
     }
     expect(decisions).toBeGreaterThan(24);
   }, 60_000);

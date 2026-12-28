@@ -2,15 +2,16 @@ import { propertiesOf } from '../schema';
 import { CLOSE } from './authorize';
 import {
   CLOCK,
-  confirmsOf,
   CORE_REASONS,
   CORE_STATUSES,
   eventsOf,
+  exitsOf,
   handlerIn,
   handlersOf,
+  waysIn,
 } from './machine';
 import type { KindProblem } from './problem';
-import { type Kind, type Outcome, RESERVED_MEMORY } from './types';
+import { type Kind, RESERVED_MEMORY } from './types';
 
 type Name = { at: string; name: string };
 
@@ -61,59 +62,38 @@ const reserved = (args: { names: Name[]; taken: string[] }): KindProblem[] => {
     });
 };
 
-type PlacedOutcome = { at: string; outcome: Outcome };
-
-const placeRows = (at: string, rows: Outcome[]): PlacedOutcome[] => {
-  return rows.map((outcome, index) => {
-    return { at: `${at}/${index}`, outcome };
+/** The evidence of every state comes before any deadline. */
+const waysOf = (kind: Kind) => {
+  const exits = Object.keys(kind.machine.states).flatMap((state) => {
+    return exitsOf(kind, state);
   });
-};
-
-const outcomesOf = (kind: Kind): PlacedOutcome[] => {
-  return [
-    ...handlersOf(kind).flatMap(({ at, handler }) => {
-      const missing = handler.on_missing;
-      return [
-        ...(missing ? [{ at: `${at}/on_missing`, outcome: missing }] : []),
-        ...placeRows(`${at}/rows`, handler.rows),
-      ];
-    }),
-    ...confirmsOf(kind).flatMap(({ at, rows }) => {
-      return placeRows(at, rows);
-    }),
-    ...Object.entries(kind.machine.states).flatMap(([name, { timeout }]) => {
-      const at = `/machine/states/${name}/timeout`;
-      return timeout ? [{ at, outcome: timeout }] : [];
-    }),
-  ];
+  const { confirms = [], keeps = [] } = Object.groupBy(exits, ({ effect }) => {
+    return effect;
+  });
+  return [...handlersOf(kind).flatMap(waysIn), ...confirms, ...keeps];
 };
 
 const outcomeProblems = (kind: Kind): KindProblem[] => {
-  const outcomes = outcomesOf(kind);
+  const ways = waysOf(kind);
+  const namesOf = (part: 'reason' | 'status' | 'to'): Name[] => {
+    return ways.flatMap(({ at, outcome: { [part]: name } }) => {
+      return name === undefined ? [] : [{ at: `${at}/${part}`, name }];
+    });
+  };
+  const initial = { at: '/machine/initial', name: kind.machine.initial };
   return [
     ...undeclared({
-      names: outcomes.map(({ at, outcome }) => {
-        return { at: `${at}/status`, name: outcome.status };
-      }),
+      names: namesOf('status'),
       declared: kind.statuses,
       what: 'status',
     }),
     ...undeclared({
-      names: outcomes.map(({ at, outcome }) => {
-        return { at: `${at}/reason`, name: outcome.reason };
-      }),
+      names: namesOf('reason'),
       declared: Object.keys(kind.reasons),
       what: 'reason',
     }),
     ...undeclared({
-      names: [
-        { at: '/machine/initial', name: kind.machine.initial },
-        ...outcomes.flatMap(({ at, outcome }) => {
-          return outcome.to === undefined
-            ? []
-            : [{ at: `${at}/to`, name: outcome.to }];
-        }),
-      ],
+      names: [initial, ...namesOf('to')],
       declared: Object.keys(kind.machine.states),
       what: 'state',
     }),
@@ -208,22 +188,16 @@ const repeated = (names: Name[]): KindProblem[] => {
  * evidence may decide at any event.
  */
 const repeatedIds = (kind: Kind): KindProblem[] => {
-  const idsAt = (at: string, rows: { id: string }[] | undefined): Name[] => {
-    return (rows ?? []).map(({ id }, index) => {
-      return { at: `${at}/${index}/id`, name: id };
-    });
-  };
-  const decisions = Object.entries(kind.machine.states).flatMap(
-    ([state, { confirm }]) => {
-      return eventsOf(kind).flatMap((event) => {
-        const placed = handlerIn({ kind, state, event });
-        return repeated([
-          ...idsAt(`/machine/states/${state}/confirm`, confirm),
-          ...idsAt(`${placed?.at}/rows`, placed?.handler.rows),
-        ]);
+  const decisions = Object.keys(kind.machine.states).flatMap((state) => {
+    return eventsOf(kind).flatMap((event) => {
+      const placed = handlerIn({ kind, state, event });
+      const ways = [...exitsOf(kind, state), ...(placed ? waysIn(placed) : [])];
+      const ids = ways.flatMap(({ at, rule_id: name }) => {
+        return name === null ? [] : [{ at: `${at}/id`, name }];
       });
-    }
-  );
+      return repeated(ids);
+    });
+  });
   const inputs = kind.inputs.map(({ name }, index) => {
     return { at: `/inputs/${index}/name`, name };
   });

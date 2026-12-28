@@ -101,6 +101,20 @@ const compare = ([left, right]: JsonValue[]): number => {
   throw mismatch('two numbers or two canonical times');
 };
 
+const unary = (apply: Operator['apply']): Operator => {
+  return { min: 1, max: 1, apply };
+};
+
+const binary = (apply: Operator['apply']): Operator => {
+  return { min: 2, max: 2, apply };
+};
+
+const ordering = (holds: (order: number) => boolean): Operator => {
+  return binary((args) => {
+    return holds(compare(args));
+  });
+};
+
 const memberOf = (args: { item: JsonValue; key: string }): JsonValue => {
   const object = asObject(args.item);
   if (!Object.hasOwn(object, args.key)) {
@@ -165,20 +179,22 @@ const uniqueBy = (args: {
   });
 };
 
-const selectAgainst = (args: {
-  values: JsonValue[];
-  keepShared: boolean;
-}): JsonValue[] => {
-  const [left, right, keys] = args.values;
-  const identity = identityOf(keys);
-  const others = new Set(asList(right).map(identity));
-  return uniqueBy({
-    list: asList(left),
-    identity,
-    keeps: (id) => {
-      return others.has(id) === args.keepShared;
+const selectAgainst = (args: { keepShared: boolean }): Operator => {
+  return {
+    min: 2,
+    max: 3,
+    apply: ([left, right, keys]) => {
+      const identity = identityOf(keys);
+      const others = new Set(asList(right).map(identity));
+      return uniqueBy({
+        list: asList(left),
+        identity,
+        keeps: (id) => {
+          return others.has(id) === args.keepShared;
+        },
+      });
     },
-  });
+  };
 };
 
 /**
@@ -186,55 +202,27 @@ const selectAgainst = (args: {
  * compatible, because an unknown operator is refused at publication.
  */
 export const OPERATORS: Record<string, Operator> = {
-  '==': {
-    min: 2,
-    max: 2,
-    apply: ([left, right]) => {
-      return isEqual({ left, right });
-    },
-  },
-  '!=': {
-    min: 2,
-    max: 2,
-    apply: ([left, right]) => {
-      return !isEqual({ left, right });
-    },
-  },
-  '<': {
-    min: 2,
-    max: 2,
-    apply: (args) => {
-      return compare(args) < 0;
-    },
-  },
-  '<=': {
-    min: 2,
-    max: 2,
-    apply: (args) => {
-      return compare(args) <= 0;
-    },
-  },
-  '>': {
-    min: 2,
-    max: 2,
-    apply: (args) => {
-      return compare(args) > 0;
-    },
-  },
-  '>=': {
-    min: 2,
-    max: 2,
-    apply: (args) => {
-      return compare(args) >= 0;
-    },
-  },
-  '!': {
-    min: 1,
-    max: 1,
-    apply: ([value]) => {
-      return !asBoolean(value);
-    },
-  },
+  '==': binary(([left, right]) => {
+    return isEqual({ left, right });
+  }),
+  '!=': binary(([left, right]) => {
+    return !isEqual({ left, right });
+  }),
+  '<': ordering((order) => {
+    return order < 0;
+  }),
+  '<=': ordering((order) => {
+    return order <= 0;
+  }),
+  '>': ordering((order) => {
+    return order > 0;
+  }),
+  '>=': ordering((order) => {
+    return order >= 0;
+  }),
+  '!': unary(([value]) => {
+    return !asBoolean(value);
+  }),
   '+': {
     min: 2,
     apply: (args) => {
@@ -245,72 +233,36 @@ export const OPERATORS: Record<string, Operator> = {
       );
     },
   },
-  '-': {
-    min: 2,
-    max: 2,
-    apply: ([left, right]) => {
-      return finite(asNumber(left) - asNumber(right));
-    },
-  },
-  is_null: {
-    min: 1,
-    max: 1,
-    apply: ([value]) => {
-      return value === null;
-    },
-  },
-  in: {
-    min: 2,
-    max: 2,
-    apply: ([left, list]) => {
-      refuseNull([left]);
-      return (
-        asList(list).filter((right) => {
-          return isEqual({ left, right });
-        }).length > 0
-      );
-    },
-  },
-  len: {
-    min: 1,
-    max: 1,
-    apply: ([list]) => {
-      return asList(list).length;
-    },
-  },
-  append: {
-    min: 2,
-    max: 2,
-    apply: ([list, item]) => {
-      return [...asList(list), item];
-    },
-  },
-  time_add: {
-    min: 2,
-    max: 2,
-    apply: ([time, seconds]) => {
-      if (!isCanonicalTime(time) || !isDelay(seconds)) {
-        throw mismatch(`a canonical time and ${DELAY}`);
-      }
-      const result = addSeconds({ time, seconds });
-      if (result === undefined) throw outOfRange();
-      return result;
-    },
-  },
-  set_difference: {
-    min: 2,
-    max: 3,
-    apply: (values) => {
-      return selectAgainst({ values, keepShared: false });
-    },
-  },
-  set_intersection: {
-    min: 2,
-    max: 3,
-    apply: (values) => {
-      return selectAgainst({ values, keepShared: true });
-    },
-  },
+  '-': binary(([left, right]) => {
+    return finite(asNumber(left) - asNumber(right));
+  }),
+  is_null: unary(([value]) => {
+    return value === null;
+  }),
+  in: binary(([left, list]) => {
+    refuseNull([left]);
+    return (
+      asList(list).filter((right) => {
+        return isEqual({ left, right });
+      }).length > 0
+    );
+  }),
+  len: unary(([list]) => {
+    return asList(list).length;
+  }),
+  append: binary(([list, item]) => {
+    return [...asList(list), item];
+  }),
+  time_add: binary(([time, seconds]) => {
+    if (!isCanonicalTime(time) || !isDelay(seconds)) {
+      throw mismatch(`a canonical time and ${DELAY}`);
+    }
+    const result = addSeconds({ time, seconds });
+    if (result === undefined) throw outOfRange();
+    return result;
+  }),
+  set_difference: selectAgainst({ keepShared: false }),
+  set_intersection: selectAgainst({ keepShared: true }),
   set_union: {
     min: 2,
     max: 3,
@@ -321,11 +273,7 @@ export const OPERATORS: Record<string, Operator> = {
       });
     },
   },
-  distinct_by: {
-    min: 2,
-    max: 2,
-    apply: ([list, key]) => {
-      return uniqueBy({ list: asList(list), identity: identityOf([key]) });
-    },
-  },
+  distinct_by: binary(([list, key]) => {
+    return uniqueBy({ list: asList(list), identity: identityOf([key]) });
+  }),
 };

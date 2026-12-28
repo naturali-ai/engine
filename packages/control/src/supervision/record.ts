@@ -5,6 +5,7 @@ import type { Effect, Kind, Meaning } from '../kind/types';
 import { commitPrincipal } from './commitments';
 import type { ResolvedInput } from './inputs';
 import type {
+  AuditedSupervision,
   Committed,
   Evidence,
   Memory,
@@ -13,14 +14,17 @@ import type {
   SupervisionEvent,
 } from './types';
 
-/** 16 random bytes each: one per content that may be erased by itself. */
-export type Salts = {
-  event_id: Uint8Array;
-  input: Uint8Array;
-  principal: Uint8Array;
-  action: Uint8Array;
-  memory: Uint8Array;
-};
+/** The contents that may be erased, each by itself. */
+export const SALTED = [
+  'event_id',
+  'input',
+  'principal',
+  'action',
+  'memory',
+] as const;
+
+/** 16 random bytes each for one content. */
+export type Salts = Record<(typeof SALTED)[number], Uint8Array>;
 
 /** Why a supervision decided what it decided, with no content in the clear. */
 export type SupervisionRecord = {
@@ -82,7 +86,7 @@ export const recordDigest = (
 
 export const versionsOf = (
   kind: Kind,
-  supervision: Supervision
+  supervision: AuditedSupervision
 ): SupervisionRecord['versions'] => {
   const { evaluator, key, version } = kind;
   const { kind_digest, config_commitment } = supervision;
@@ -94,11 +98,11 @@ export const versionsOf = (
 };
 
 /** The supervision as a record leaves it, with the memory after it. */
-export const afterRecord = (args: {
-  supervision: Supervision;
+export const afterRecord = <T extends AuditedSupervision>(args: {
+  supervision: T;
   record: SupervisionRecord;
   memory: Memory;
-}): Supervision => {
+}): T => {
   const { supervision, record, memory } = args;
   const { generation, evaluated_at, seen, decision, event } = record;
   const { effect } = decision;

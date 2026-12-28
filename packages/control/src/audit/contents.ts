@@ -55,28 +55,25 @@ const noneMatches = (commitment: string | null, value: unknown): Match => {
     : 'differs';
 };
 
-const eventMatches = ({ record, content, salts }: AuditEntry): Match[] => {
+/** A content of the entry, by the name that its salt has too. */
+const contentMatches = (
+  { content, salts }: AuditEntry,
+  name: 'action' | 'event_id' | 'input' | 'memory',
+  commitment: string | null
+): Match => {
+  return matchOf({ commitment, value: content[name], salt: salts[name] });
+};
+
+const eventMatches = (entry: AuditEntry): Match[] => {
+  const { record, content, salts } = entry;
   const { event, decision } = record;
-  const { principal, input } = content;
   return [
     noneMatches(event.id_commitment, content.event_id),
     noneMatches(decision.action_commitment, content.action),
-    matchOf({
-      commitment: event.id_commitment,
-      value: content.event_id,
-      salt: salts.event_id,
-    }),
-    matchOf({
-      commitment: event.input_commitment,
-      value: input,
-      salt: salts.input,
-    }),
-    ...whoMatches(record.principal, principal, salts.principal),
-    matchOf({
-      commitment: decision.action_commitment,
-      value: content.action,
-      salt: salts.action,
-    }),
+    contentMatches(entry, 'event_id', event.id_commitment),
+    contentMatches(entry, 'input', event.input_commitment),
+    contentMatches(entry, 'action', decision.action_commitment),
+    ...whoMatches(record.principal, content.principal, salts.principal),
   ];
 };
 
@@ -164,7 +161,7 @@ export const checkContents = (
   entry: AuditEntry,
   stored: Stored
 ): { evidence: Match; memory: Match } => {
-  const { record, content, salts } = entry;
+  const { record } = entry;
   const matches = [
     ...eventMatches(entry),
     ...record.inputs.flatMap(({ candidates }) => {
@@ -173,13 +170,8 @@ export const checkContents = (
       });
     }),
   ];
-  const evidence = worstOf(matches);
-  const memory = matchOf({
-    commitment: record.memory_commitment,
-    value: content.memory,
-    salt: salts.memory,
-  });
-  return { evidence, memory };
+  const memory = contentMatches(entry, 'memory', record.memory_commitment);
+  return { evidence: worstOf(matches), memory };
 };
 
 /** Whether who the header says opened it is who the genesis commits to. */

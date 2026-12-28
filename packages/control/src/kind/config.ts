@@ -10,6 +10,7 @@ import {
 import { compileSchema, pointerStep } from '../schema';
 import { deadlineProblems } from './deadline';
 import { own } from './machine';
+import { sizeProblem } from './problem';
 import { holdersOf, isHolder, overlappingRoles } from './roles';
 import type { Kind } from './types';
 
@@ -149,19 +150,6 @@ const startMemory = (
   return { memory, problems };
 };
 
-const sizeProblem = (config: JsonValue): ConfigProblem | undefined => {
-  const size = measureJson(config);
-  if ('error' in size) {
-    return { code: 'not_canonical', at: '', message: size.error };
-  }
-  if (size.bytes <= MAX_CONFIG_BYTES) return undefined;
-  return {
-    code: 'too_large',
-    at: '',
-    message: `a config has at most ${MAX_CONFIG_BYTES} bytes`,
-  };
-};
-
 /**
  * Whether a supervision may be created with this config, and the declared
  * memory it starts with. The kind is one `validateKind` accepted.
@@ -173,7 +161,11 @@ export const validateConfig = (args: {
   | { memory: JsonObject; problems: [] }
   | { memory: null; problems: ConfigProblem[] } => {
   const { kind, config } = args;
-  const size = sizeProblem(config);
+  const size = sizeProblem({
+    value: config,
+    what: 'config',
+    max: MAX_CONFIG_BYTES,
+  });
   if (size) return { memory: null, problems: [size] };
   const values = valueProblems(kind, config);
   if (values.length > 0 || !isJsonObject(config)) {

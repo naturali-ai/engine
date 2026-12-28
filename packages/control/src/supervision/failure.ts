@@ -1,7 +1,7 @@
 import { ExpressionError } from '../expr/error';
-import type { CoreReason } from '../kind/machine';
+import type { FAILURES } from '../kind/machine';
 
-type FailureReason = Exclude<CoreReason, 'closed' | 'stopped'>;
+type FailureReason = (typeof FAILURES)[number];
 
 /** The status of a decision that the data made impossible. */
 export const FAILED = 'CONTROL_INVALID';

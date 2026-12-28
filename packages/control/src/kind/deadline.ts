@@ -4,7 +4,7 @@ import { evaluate } from '../expr/evaluate';
 import { addedSeconds } from '../expr/reads';
 import type { JsonObject, JsonValue } from '../json';
 import { shapeOf } from '../schema';
-import { DELAY, isDelay, MAX_SECONDS } from '../time';
+import { DELAY, isDelay, isTimeout, MAX_SECONDS } from '../time';
 import { expressionsOf } from './expressions';
 import type { Kind } from './types';
 
@@ -27,9 +27,7 @@ const timeoutsOf = (kind: Kind): Delay[] => {
         at: `/machine/states/${name}/timeout/after`,
         expression: timeout.after,
         message: `is a whole number of seconds, from 1 to ${MAX_SECONDS}`,
-        accepts: (value) => {
-          return isDelay(value) && value >= 1;
-        },
+        accepts: isTimeout,
       },
     ];
   });

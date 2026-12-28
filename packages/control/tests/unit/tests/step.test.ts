@@ -1026,6 +1026,7 @@ describe('what the host owes', () => {
   test.each<[string, JsonObject, string]>([
     ['a kind', { kind: { ...restock, format: 'kind/2' } }, 'the kind: /format'],
     ['a config', { config: {} }, 'the config: /'],
+    ['a time, before its kind,', { created_at: 'x', kind: {} }, 'a time is'],
   ])('opens nothing with %s that is refused', (_, edit, message) => {
     expect(() => {
       return openSupervision({
