@@ -1,5 +1,6 @@
 import type { JsonObject } from '@naturali/control';
 import { db } from 'src/db';
+import { closeSupervision } from 'src/lib/supervisionDeploy';
 
 import { createScopedPrincipal } from '../../fixtures/bootstrap';
 import { decodeJwtClaims } from '../../fixtures/jwtClaims';
@@ -216,6 +217,89 @@ describe('a formation that declares a kind and a supervision', () => {
     await holding.commit();
     expect(await answer).toEqual({ status: 200, refused: [] });
     expect((await read(supervision)).closed_at).not.toBeNull();
+  });
+});
+
+test('a close that another event overtakes is sent again', async () => {
+  const { supervision } = await deployed('shelf:overtaken');
+  // Between the first read and the event it leads to, another one decides.
+  let overtaken = false;
+  db.Supervision.addHook('afterFind', 'overtake', async () => {
+    db.Supervision.removeHook('afterFind', 'overtake');
+    await sendAsHost({ id: supervision });
+    overtaken = true;
+  });
+  await closeSupervision({
+    id: supervision,
+    sender: { ...person, kind: 'human', identity: person.id, acts_for: null },
+  });
+  expect(overtaken).toBe(true);
+  const closed = await read(supervision);
+  expect(closed.closed_at).not.toBeNull();
+  expect(closed.generation).toBe(2);
+});
+
+describe('a deploy that fails after it opened a supervision', () => {
+  test('closes it as the deployer, and the corrected one opens another', async () => {
+    const secret = 'sentinel-91be04';
+    const stack = stackOf(secret);
+    const { Kind, Shelf } = stack.template.resources;
+    const Taken = { ...Shelf, depends_on: ['Shelf'] };
+    const template = { ...stack.template, resources: { Kind, Shelf, Taken } };
+    const failed = await create({ ...stack, template });
+    expect(failed).toMatchObject({
+      status: 'failed',
+      error: {
+        code: 'SUPERVISION_SUBJECT_TAKEN',
+        meta: { logical_id: 'Taken' },
+      },
+    });
+
+    const { data } = await world.done(
+      world.call(
+        'get',
+        `/supervisions?project_id=${projectId}&subject=${secret}`
+      )
+    );
+    expect(data).toEqual([
+      expect.objectContaining({ closed_at: expect.any(String) }),
+    ]);
+    const [{ id: first }] = data;
+    const records = await world.done(
+      world.call('get', `/supervisions/${first}/records`)
+    );
+    expect(records.data).toEqual([
+      expect.objectContaining({
+        event: expect.objectContaining({
+          principal: expect.objectContaining(person),
+        }),
+        record: expect.objectContaining({
+          event: expect.objectContaining({ type: 'close' }),
+        }),
+      }),
+    ]);
+
+    const corrected = await update(failed.id, stack);
+    expect(corrected).toMatchObject({ status: 'active', error: null });
+    const second = idOf(corrected, 'Shelf');
+    expect(second).not.toBe(first);
+    expect((await read(second)).closed_at).toBeNull();
+
+    const kept = await tablesWith(secret);
+    expect(
+      kept.filter((table) => {
+        return table.startsWith('formation');
+      })
+    ).toEqual([]);
+    const row = await db.Formation.findOne({ where: { publicId: failed.id } });
+    expect(row!.template).toEqual(stack.template);
+    const resources = await db.FormationResource.findAll({
+      where: { formationId: row!.id, resourceType: 'supervision' },
+    });
+    expect(resources.length).toBeGreaterThan(0);
+    for (const { lastAppliedProperties } of resources) {
+      expect(Object.keys(lastAppliedProperties ?? {})).not.toContain('config');
+    }
   });
 });
 
