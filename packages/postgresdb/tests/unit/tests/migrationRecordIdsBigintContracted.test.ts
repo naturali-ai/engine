@@ -62,12 +62,14 @@ const shapeOf = async (args: { client: Sequelize; table: string }) => {
            WHERE table_schema = current_schema() AND table_name = '${table}'
              AND column_name LIKE '%id%' ORDER BY column_name`,
   });
+  // Postgres 18 records NOT NULL in pg_constraint; is_nullable covers it.
   const constraints = await selectRows({
     client,
     sql: `SELECT conname, contype::text, convalidated,
                  pg_get_constraintdef(oid) AS definition
             FROM pg_constraint
-           WHERE conrelid = '${table}'::regclass ORDER BY conname`,
+           WHERE conrelid = '${table}'::regclass AND contype <> 'n'
+           ORDER BY conname`,
   });
   const sequence = await selectRows({
     client,
