@@ -3,6 +3,8 @@ export const SUPERVISION_RESOLUTIONS: Record<string, string> = {
   KIND_INVALID:
     'Fix every problem `meta.problems` lists and publish the kind again.',
   KIND_VERSION_EXISTS: 'Publish the changed content under the next `version`.',
+  SUPERVISION_ACTION_OPEN:
+    'Wait for the action to be confirmed, or settle it, and close the supervision then.',
   SUPERVISION_BUSY:
     'Wait `meta.retry_after_ms`, then send the same event with the same `id`.',
   SUPERVISION_CLOCK_REGRESSED:
@@ -12,8 +14,6 @@ export const SUPERVISION_RESOLUTIONS: Record<string, string> = {
   SUPERVISION_CONFIG_INVALID:
     'Fix every problem `meta.problems` lists and create the supervision again.',
   SUPERVISION_EVENT_REUSED: 'Send a new event under an `id` of its own.',
-  SUPERVISION_INTERVENTION_OPEN:
-    'Wait for the action to be confirmed, or settle it, and close the supervision then.',
   SUPERVISION_KIND_UNSUPPORTED:
     'Publish the kind under another `key`, by the `evaluator` of this server, with {{POST /supervision-kinds}}, and supervise the subject by it.',
   SUPERVISION_READERS_EXCEEDED:

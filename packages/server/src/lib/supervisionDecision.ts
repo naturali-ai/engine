@@ -86,7 +86,7 @@ export const assertAccepted = (
   }
   if (type === CLOSE && (current.memory as Memory).open_action !== 0) {
     throw new DomainError(
-      'SUPERVISION_INTERVENTION_OPEN',
+      'SUPERVISION_ACTION_OPEN',
       'An action is still open: confirm or settle it before closing.'
     );
   }

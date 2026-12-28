@@ -529,7 +529,7 @@ describe('Reading supervisions', () => {
       const close = { type: 'close' };
       expect(await refused(close, ops.token)).toEqual({
         status: 409,
-        code: 'SUPERVISION_INTERVENTION_OPEN',
+        code: 'SUPERVISION_ACTION_OPEN',
       });
 
       await settle(id, (await read(id)).generation);

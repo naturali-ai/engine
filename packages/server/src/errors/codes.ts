@@ -1155,6 +1155,11 @@ export const ERROR_CODES = {
     description:
       'The project already published this `version` of the kind `key` with another content. `meta.kind_id` names it. A version never changes.',
   },
+  SUPERVISION_ACTION_OPEN: {
+    httpStatus: 409,
+    description:
+      'The supervision has an open action, so it cannot be closed. Nothing was recorded.',
+  },
   SUPERVISION_BUSY: {
     httpStatus: 409,
     description:
@@ -1179,11 +1184,6 @@ export const ERROR_CODES = {
     httpStatus: 409,
     description:
       'The supervision already recorded an event of this `id` from another request: another type, another input or another sender. Nothing was recorded.',
-  },
-  SUPERVISION_INTERVENTION_OPEN: {
-    httpStatus: 409,
-    description:
-      'The supervision has an open action, so it cannot be closed. Nothing was recorded.',
   },
   SUPERVISION_KIND_UNSUPPORTED: {
     httpStatus: 409,
