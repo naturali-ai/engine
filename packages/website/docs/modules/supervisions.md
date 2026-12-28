@@ -221,9 +221,7 @@ It reads only what is recorded from its creation on. A reading its kind needs is
 
 ```yaml
 parameters:
-  Subject: { type: string, no_echo: true }
-  Approvals: { type: number, no_echo: true }
-  # and one for each other value of the config
+  Config: { type: string, no_echo: true }
 resources:
   FourEyes:
     type: supervision_kind
@@ -233,10 +231,12 @@ resources:
     depends_on: [FourEyes]
     properties:
       kind: { key: four-eyes, version: 1 }
-      config: { subject: { param: Subject }, n: { param: Approvals }, ... }
+      config: { param: Config }
 ```
 
-- The formation keeps no value of a config, so that [erasing](#erasing-content) the supervision leaves no copy of it there. Each value is a `param` whose parameter has `no_echo: true` and neither `default` nor `use_previous_value`, or a `ref`, `srn` or `ref_attr`; anything else is `400 VALIDATION_FAILED`. Every deploy that declares the supervision sends the values again, and a plan names its `config` as changed. A parameter is a string, a number or a list, so a config that needs a boolean or `null` cannot be declared this way: whoever writes the kind asks for a string instead.
+- The formation keeps nothing of a config, so that [erasing](#erasing-content) the supervision leaves no copy of it there. The whole config is one `param`, of a `string` parameter with `no_echo: true` and neither `default` nor `use_previous_value`, whose value is the config as JSON text: `--parameter Config="$(cat config.json)"`. Anything else is `400 VALIDATION_FAILED`. Every deploy that declares the supervision sends it again, and a plan names its `config` as changed.
+- A deploy that the config fails records the `code` of the refusal, never what the config says. [`POST /api/v1/supervisions`](/docs/api/supervisions/create-supervision) with the same one says why.
+- The content of a kind is compared as it is written, `null` included. An object in it whose one key is `ref`, `srn`, `param`, `sub` or `ref_attr`, with a text, is an [expression](./formations.md#ref-expressions), as anywhere in a template.
 - Neither ever changes. Another content of a kind fails the deploy with `KIND_VERSION_EXISTS`: declare another resource, of another version. Another `kind` or `config` of a supervision fails it with `VALIDATION_FAILED`, and so does any config of one whose content was erased: remove the resource first. Another supervision of the same subject takes two deploys, since a deploy creates before it removes.
 - Removing a kind leaves it published. Removing a supervision [closes](#closing) it, as whoever deploys, and one already closed counts as gone. The config must therefore give the role of `provisioner` to whoever creates the formation and to whoever changes or deletes it. An open action, or a deployer without the role, is a [blocker](./formations.md#removing-a-resource-whose-delete-is-refused) that a plan and a teardown name before anything goes.
 

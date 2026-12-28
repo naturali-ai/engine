@@ -17,8 +17,6 @@ import {
 /** A kind and a supervision as a formation declares, keeps and removes them. */
 
 type World = Awaited<ReturnType<typeof setupSupervisedProject>>;
-type Resources = Record<string, object>;
-type Parameters = Record<string, string>;
 type Failure = { logical_id: string; error: { code: string } };
 
 let world: World;
@@ -26,55 +24,46 @@ let projectId: string;
 let person: { type: string; id: string };
 let seq = 0;
 
-/** `config` with a `no_echo` parameter for each value, and the values. */
-const throughParameters = (config: JsonObject) => {
-  const parameters: Record<string, object> = {};
-  const values: Parameters = {};
-  const declare = (value: unknown): unknown => {
-    if (Array.isArray(value)) return value.map(declare);
-    if (typeof value === 'object' && value !== null) {
-      return Object.fromEntries(
-        Object.entries(value).map(([key, item]) => {
-          return [key, declare(item)];
-        })
-      );
-    }
-    const name = `P${Object.keys(values).length}`;
-    parameters[name] = { type: typeof value, no_echo: true };
-    values[name] = String(value);
-    return { param: name };
-  };
-  return { config: declare(config), parameters, values };
-};
-
 const kindResource = (content: object = conformanceKind('restock')) => {
   return { type: 'supervision_kind', properties: { content } };
-};
-
-const supervisionResource = (config: unknown) => {
-  return {
-    type: 'supervision',
-    properties: { kind: { key: 'restock', version: 1 }, config },
-    depends_on: ['Kind'],
-  };
 };
 
 const configOf = (subject: string, more: JsonObject = {}) => {
   return { ...restockConfig({ subject, person }), ...more };
 };
 
-/** The kind, and a supervision of `subject` by it. */
-const stackOf = (subject: string, more?: JsonObject) => {
-  const said = throughParameters(configOf(subject, more));
+/** The kind, and a supervision by it, of the config that is sent as `text`. */
+const stackSaying = (text: string, content = conformanceKind('restock')) => {
+  const { key, version } = content;
   return {
     template: {
-      parameters: said.parameters,
+      parameters: { Config: { type: 'string', no_echo: true } },
       resources: {
-        Kind: kindResource(),
-        Shelf: supervisionResource(said.config),
+        Kind: kindResource(content),
+        Shelf: {
+          type: 'supervision',
+          properties: { kind: { key, version }, config: { param: 'Config' } },
+          depends_on: ['Kind'],
+        },
       },
     },
-    parameters: said.values,
+    parameters: { Config: text },
+  };
+};
+
+const stackOf = (subject: string, more?: JsonObject, content?: JsonObject) => {
+  return stackSaying(JSON.stringify(configOf(subject, more)), content);
+};
+
+/** The kind of a shelf, with `properties` besides in its config. */
+const kindWith = (key: string, properties: JsonObject): JsonObject => {
+  const restock = conformanceKind('restock');
+  const config = restock.config as JsonObject;
+  const known = config.properties as JsonObject;
+  return {
+    ...restock,
+    key,
+    config: { ...config, properties: { ...known, ...properties } },
   };
 };
 
@@ -352,6 +341,60 @@ describe('what it declares again', () => {
     expect(await read(supervision)).toEqual(before);
   });
 
+  test('a deploy that fails beside it takes nothing back from it', async () => {
+    const subject = 'shelf:beside';
+    const { formation, supervision } = await deployed(subject);
+    const stack = stackOf(subject);
+    const { Kind, Shelf } = stack.template.resources;
+    const Taken = { ...Shelf, depends_on: ['Shelf'] };
+    const template = { ...stack.template, resources: { Kind, Shelf, Taken } };
+    const after = await update(formation, { ...stack, template });
+    expect(after.error.meta.logical_id).toBe('Taken');
+    const history = await world.done(
+      world.call('get', `/formations/${formation}/events`)
+    );
+    const undone = history.data
+      .flatMap(({ events }: { events: { action: string }[] }) => {
+        return events;
+      })
+      .filter(({ action }: { action: string }) => {
+        return action === 'rollback';
+      });
+    expect(undone).toEqual([
+      expect.objectContaining({ logical_id: 'Shelf', status: 'completed' }),
+    ]);
+    expect(await read(supervision)).toMatchObject({
+      generation: 0,
+      closed_at: null,
+    });
+  });
+
+  test('a kind is published and compared as it is written', async () => {
+    const content = kindWith('exact', {
+      note: { const: null },
+      camelKey: { type: 'string' },
+      param: { type: 'string' },
+      ref: { type: 'string' },
+    });
+    const { id, ...formation } = await create({
+      template: { resources: { Kind: kindResource(content) } },
+    });
+    const kind = `/supervision-kinds/${idOf(formation, 'Kind')}`;
+    const published = await world.done(world.call('get', kind));
+    expect(published.content).toEqual(content);
+
+    const without = kindWith('exact', {
+      note: {},
+      camelKey: { type: 'string' },
+      param: { type: 'string' },
+      ref: { type: 'string' },
+    });
+    const after = await update(id, {
+      template: { resources: { Kind: kindResource(without) } },
+    });
+    expect(after.error?.code).toBe('KIND_VERSION_EXISTS');
+  });
+
   test('nothing is the config of one whose content was erased', async () => {
     const { formation, supervision } = await deployed('shelf:erased');
     await world.done(world.send(supervision, { type: 'close' }));
@@ -431,58 +474,62 @@ describe('what refuses to be removed', () => {
 });
 
 describe('the config, which a formation never keeps', () => {
-  const REFUSED = 'resources.Shelf.properties.config.subject';
-
-  const declaring = (subject: unknown, parameter?: object) => {
-    const { template } = stackOf('shelf:declared');
-    const { parameters, resources } = template;
-    const { properties } = resources.Shelf;
-    const config = { ...(properties.config as object), subject };
-    return {
-      parameters: { ...parameters, ...(parameter && { Subject: parameter }) },
-      resources: {
-        ...resources,
-        Shelf: { ...resources.Shelf, properties: { ...properties, config } },
-      } as Resources,
-    };
-  };
+  const TEXT = { type: 'string', no_echo: true };
 
   test.each([
-    ['a literal', 'shelf:said', undefined],
-    ['text around a parameter', { sub: 'shelf:${P0}' }, undefined],
-    ['a parameter that is recorded', { param: 'Subject' }, {}],
-    [
-      'a parameter with a default',
-      { param: 'Subject' },
-      { no_echo: true, default: 'shelf:said' },
-    ],
+    ['its text', '{"subject":"shelf:said"}', TEXT],
+    ['an object', { subject: { param: 'Config' } }, TEXT],
+    ['text around a parameter', { sub: '${Config}' }, TEXT],
+    ['the id of a resource', { ref: 'Kind' }, TEXT],
+    ['a parameter that is recorded', undefined, { type: 'string' }],
+    ['a parameter of another type', undefined, { ...TEXT, type: 'list' }],
+    ['a parameter with a default', undefined, { ...TEXT, default: '{}' }],
     [
       'a parameter with a previous value',
-      { param: 'Subject' },
-      { no_echo: true, use_previous_value: true },
+      undefined,
+      { ...TEXT, use_previous_value: true },
     ],
-  ])('is refused as %s', async (_, subject, parameter) => {
-    const errors = await errorsOf(declaring(subject, parameter));
-    expect(
-      errors.map(({ path }) => {
-        return path;
-      })
-    ).toEqual([REFUSED]);
+  ])('is refused as %s', async (_, said, parameter) => {
+    const { template } = stackOf('shelf:declared');
+    const { Kind, Shelf } = template.resources;
+    const config = said ?? { param: 'Config' };
+    const errors = await errorsOf({
+      parameters: { Config: parameter },
+      resources: {
+        Kind,
+        Shelf: { ...Shelf, properties: { ...Shelf.properties, config } },
+      },
+    });
+    const paths = errors.map(({ path }) => {
+      return path;
+    });
+    expect([...new Set(paths)]).toEqual(['resources.Shelf.properties.config']);
+    expect(JSON.stringify(errors)).not.toContain('shelf:said');
   });
 
-  test.each([
-    ['a no_echo parameter', { param: 'Subject' }, { no_echo: true }],
-    ['the id of a resource', { ref: 'Kind' }, undefined],
-    ['the SRN of a resource', { srn: 'Kind' }, undefined],
-  ])('is taken as %s', async (_, subject, parameter) => {
-    expect(await errorsOf(declaring(subject, parameter))).toEqual([]);
+  test('is opened as it is written', async () => {
+    const more: JsonObject = {
+      extra: { none: null, yes: true, list: [{ ref: 'x' }, { sub: 'y' }] },
+    };
+    const content = kindWith('written', { extra: { type: 'object' } });
+    const formation = await create(stackOf('shelf:written', more, content));
+    expect(formation).toMatchObject({ status: 'active', error: null });
+    const { config } = await read(idOf(formation, 'Shelf'));
+    expect(config).toEqual(configOf('shelf:written', more));
   });
 
   test('a purge leaves it in no table, whatever the deploys came to', async () => {
     const secret = 'sentinel-5d20c7';
-    const { formation } = await deployed(secret);
-    await update(formation, stackOf(secret, { min: 6 }));
-    const taken = await create(stackOf(secret));
+    const content = kindWith('open', { owners: { type: 'object' } });
+    const stack = (more?: JsonObject) => {
+      // As a key too, which an open object of the config takes.
+      return stackOf(secret, { owners: { [secret]: 1 }, ...more }, content);
+    };
+    const opened = await create(stack());
+    expect(opened).toMatchObject({ status: 'active', error: null });
+    const formation = opened.id;
+    await update(formation, stack({ min: 6 }));
+    const taken = await create(stack());
     expect(taken.error.code).toBe('SUPERVISION_SUBJECT_TAKEN');
     const kept = await tablesWith(secret);
     expect(kept).toEqual(['supervision_watches', 'supervisions']);
@@ -497,12 +544,25 @@ describe('the config, which a formation never keeps', () => {
     expect(await tablesWith(secret)).toEqual([]);
   });
 
-  test('a refusal is recorded by its words alone', async () => {
-    const { error } = await create(stackOf('shelf:invalid', { min: -1 }));
-    expect(error).toEqual({
-      code: 'SUPERVISION_CONFIG_INVALID',
-      message: expect.stringContaining('/min'),
-      meta: { logical_id: 'Shelf', resource_type: 'supervision' },
-    });
+  test('what a kind refuses of it is not recorded', async () => {
+    const secret = 'sentinel-c84f19';
+    const refused = [
+      stackOf(secret, { min: -1 }),
+      stackOf('shelf:key', { [secret]: 1 }),
+      stackSaying(`{"${secret}`),
+      stackSaying(JSON.stringify([secret])),
+    ];
+    for (const stack of refused) {
+      const { status, error } = await create(stack);
+      expect({ status, error }).toEqual({
+        status: 'failed',
+        error: {
+          code: 'SUPERVISION_CONFIG_INVALID',
+          message: expect.any(String),
+          meta: { logical_id: 'Shelf', resource_type: 'supervision' },
+        },
+      });
+    }
+    expect(await tablesWith(secret)).toEqual([]);
   });
 });

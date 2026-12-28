@@ -494,7 +494,7 @@ resources:
 
 `no_echo` masks the value in `resolved_parameters`; `use_previous_value` lets a later deploy omit it and reuse the stored encrypted secret.
 
-The `config` of a `supervision` is declared [only that way](./supervisions.md#declaring-them-in-a-formation), without `use_previous_value`: a literal in it is refused.
+The `config` of a `supervision` is declared [only that way](./supervisions.md#declaring-them-in-a-formation), whole and without `use_previous_value`: anything else is refused.
 
 **A generated signing secret is not an output.** A `trigger` or `webhook` resource's `secret` cannot be named by a `ref_attr` output:
 
@@ -654,7 +654,7 @@ naturali-engine update-formation --formation-id "$F" --template "$T" && echo "de
 
 A deploy stops at the first failing resource and walks back every change it applied, newest first (a dependent before what it references), so the stack ends `failed` as it stood before the deploy:
 
-- A **created** resource is deleted; a corrected re-deploy re-creates it from scratch.
+- A **created** resource is deleted, as the action that removes it from a template does (a [supervision](./supervisions.md#declaring-them-in-a-formation) is closed), and without asking the deployer for that permission; a corrected re-deploy re-creates it from scratch.
 - An **updated** resource is re-applied with the properties it had before; a nullable property the deploy set and the previous state lacked is cleared to `null`. A write-only property the deploy sent is sent again at the value the last successful deploy resolved; one that deploy cannot resolve (a `no_echo` parameter) keeps the value the failed deploy sent, and the next deploy sends it again.
 - A **replaced** resource's replacement is deleted and the record points back at the resource it superseded.
 - A `deletion_policy: retain` resource that was created or replaced survives; its record keeps pointing at it, so the next deploy adopts it rather than provisioning a duplicate.
@@ -738,7 +738,7 @@ Plan and apply share one change rule:
 - A property the last apply declared and the template now omits is **removed**: a nullable one is cleared (`null` in `diff.desired`, an `update`); any other keeps its value, shown in `diff.desired`. An operator-registered type follows the same rule, by the `nullable` its registration's schema declares.
 - A property is nullable in its type's properties schema only when the resource's update can clear it, so a declared `null` and an omitted nullable property both clear it. A property set only at creation, or one the update cannot clear (a policy's `name`, a webhook's `description`), refuses `null`.
 - Comparison is **structural**; key order in a nested value bag is not a change.
-- An **empty field** is not a change: a `null` field equals an absent one at every depth, so a declared `null` equals a property the read leaves out and a nested field the read holds `null` equals one the template omits; except a top-level write-only property, which no read returns.
+- An **empty field** is not a change: a `null` field equals an absent one at every depth, so a declared `null` equals a property the read leaves out and a nested field the read holds `null` equals one the template omits; except a top-level write-only property, which no read returns, and the `content` of a `supervision_kind`, compared as it is written.
 - A **schema default** is not a change: both sides are compared with every `default` the type's properties schema declares filled in, at every depth, so a playbook node omitting `final` equals one read back with `final: false`, and an agent omitting `max_steps` equals one deployed with `max_steps: 20`. Every default a type's create route declares, its properties schema declares too. A value the deployment stores for an empty property fills in the same way: an `oauth_client` declaring `redirect_uri: null` equals one holding `OAUTH_DEFAULT_REDIRECT_URI`.
 - A **write-only property** compares equal when it resolves to the value the formation last deployed, including one sent back as `{ "no_echo": true }`: the same declaration, each `param` it reads given the value that deploy recorded in `resolved_parameters`, and each `ref` or `srn` naming a resource the deploy does not replace. A different value, or a `param` declared `no_echo` (never recorded), is a change.
 - A value resolving to `undefined` (a kept `use_previous_value` parameter), at any depth, reuses the previous value at the same path, or is dropped when there is none: a kept `param` inside `document.statement[0].action` keeps that action while the rest of the statement updates.

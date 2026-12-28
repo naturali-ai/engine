@@ -182,7 +182,8 @@ const withoutNullFields = (value: unknown): unknown => {
 /**
  * A read may leave an empty field out or hold it `null`, at any depth, so a
  * `null` field compares as absent. Not a top-level write-only property: no read
- * returns it, so absent there says nothing about whether it holds a value.
+ * returns it, so absent there says nothing about whether it holds a value. Nor
+ * within an `exact` property, compared as it is.
  */
 export const buildPropertyComparison = (args: {
   withSchemaDefaults: (
@@ -191,8 +192,10 @@ export const buildPropertyComparison = (args: {
   writeOnlyProperties: readonly string[];
   settled: ReadonlySet<string>;
   extended?: readonly string[];
+  exact?: readonly string[];
 }): PropertyComparison => {
   const writeOnly = new Set(args.writeOnlyProperties);
+  const exact = new Set(args.exact);
   return {
     comparable: (properties) => {
       return args.withSchemaDefaults(
@@ -202,7 +205,7 @@ export const buildPropertyComparison = (args: {
               return value !== null || writeOnly.has(key);
             })
             .map(([key, value]) => {
-              return [key, withoutNullFields(value)];
+              return [key, exact.has(key) ? value : withoutNullFields(value)];
             })
         )
       );
@@ -229,5 +232,6 @@ export const propertyComparisonFor = (args: {
     writeOnlyProperties: module?.writeOnlyProperties ?? [],
     settled: settledWriteOnlyProperties(args),
     extended: module?.extendedProperties ?? [],
+    exact: module?.exactProperties,
   });
 };

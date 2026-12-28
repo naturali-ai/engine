@@ -1,8 +1,7 @@
-import { intrinsicKind, type ParamExpression } from '../formationIntrinsics';
+import { isParam } from '../formationsHelpers';
 import {
   formationFailure,
   type ParameterDeclaration,
-  type ValidationError,
 } from '../formationsTypes';
 import { findProjectPublicId } from '../projects';
 import {
@@ -13,52 +12,25 @@ import {
 } from '../supervisionDeploy';
 import { getSupervision } from '../supervisions';
 import { defineFormationModule } from './defineFormationModule';
-import { isObjectRecord } from './formationSpecLoader';
 
 type Declared = Pick<
   Parameters<typeof createDeclaredSupervision>[0],
   'config' | 'kind'
 >;
 
-type DeclaredParameters = Record<string, ParameterDeclaration>;
-
-/** Whether the value is only named here, and what it resolves to never kept. */
-const isOnlyNamed = (args: {
+/** Whether the template only names the value, and no deploy records it. */
+const isNeverKept = (args: {
   value: unknown;
-  parameters: DeclaredParameters;
+  parameters: Record<string, ParameterDeclaration>;
 }): boolean => {
-  const intrinsic = intrinsicKind(args.value);
-  if (intrinsic === null || intrinsic === 'sub') return false;
-  if (intrinsic !== 'param') return true;
-  const { param } = args.value as ParamExpression;
-  const { no_echo, ...rest } = args.parameters[param] ?? {};
+  if (!isParam(args.value)) return false;
+  const parameter = args.parameters[args.value.param];
   return (
-    no_echo === true && rest.default === undefined && !rest.use_previous_value
+    parameter?.type === 'string' &&
+    parameter.no_echo === true &&
+    parameter.default === undefined &&
+    !parameter.use_previous_value
   );
-};
-
-/** What the template would keep by itself, where no erasure reaches. */
-const keptValues = (args: {
-  value: unknown;
-  path: string;
-  parameters: DeclaredParameters;
-}): ValidationError[] => {
-  const { value, path, parameters } = args;
-  if (isOnlyNamed(args)) return [];
-  const holds = Array.isArray(value) || isObjectRecord(value);
-  if (holds && !intrinsicKind(value)) {
-    return Object.entries(value).flatMap(([key, item]) => {
-      const at = Array.isArray(value) ? `[${key}]` : `.${key}`;
-      return keptValues({ value: item, path: `${path}${at}`, parameters });
-    });
-  }
-  return [
-    {
-      path,
-      message:
-        'The formation keeps no value of a config: read it from a parameter with `no_echo: true` and neither `default` nor `use_previous_value`, or from a resource by `ref`, `srn` or `ref_attr`.',
-    },
-  ];
 };
 
 export const supervisionsFormationModule = defineFormationModule({
@@ -74,8 +46,12 @@ export const supervisionsFormationModule = defineFormationModule({
   templateChecks: ({ properties, basePath, parameters, errors }) => {
     const { config } = properties;
     if (parameters === null || config === undefined) return;
-    const path = `${basePath}.config`;
-    errors.push(...keptValues({ value: config, path, parameters }));
+    if (isNeverKept({ value: config, parameters })) return;
+    errors.push({
+      path: `${basePath}.config`,
+      message:
+        'The formation keeps nothing of a config: declare it as `{ "param": … }`, of a `string` parameter with `no_echo: true` and neither `default` nor `use_previous_value`, and send its JSON.',
+    });
   },
 
   create: async ({ properties, projectId, actor }) => {
@@ -90,7 +66,8 @@ export const supervisionsFormationModule = defineFormationModule({
   },
 
   update: ({ properties, physicalResourceId }) => {
-    const { kind, config } = properties as Declared;
+    const { kind, config } = properties as Pick<Declared, 'kind'> &
+      Partial<Declared>;
     return assertSupervisionUnchanged({ id: physicalResourceId, kind, config });
   },
 

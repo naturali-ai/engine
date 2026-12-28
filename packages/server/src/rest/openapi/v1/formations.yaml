@@ -3031,14 +3031,13 @@ components:
               type: integer
               minimum: 1
         config:
-          type: object
-          additionalProperties: true
+          type: string
           description: >-
-            What the kind asks for. The formation keeps no value of it, so that
-            erasing the supervision leaves no copy: each one is a `param` that
-            declares `no_echo` and neither `default` nor `use_previous_value`,
-            or a `ref`, `srn` or `ref_attr`. It is not shown in a template or a
-            plan.
+            What the kind asks for, as the text of a JSON object. The formation
+            keeps nothing of it, so that erasing the supervision leaves no copy:
+            it is a `param` of a `string` parameter that declares `no_echo` and
+            neither `default` nor `use_previous_value`. It is not shown in a
+            template or a plan.
     PlaybookResourceProperties:
       description: >-
         Creates a playbook — a versioned template of nodes that cases are

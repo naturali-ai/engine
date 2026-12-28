@@ -55,4 +55,6 @@ export const supervisionKindsFormationModule = defineFormationModule({
   fetch: ({ physicalResourceId }) => {
     return getSupervisionKind({ id: physicalResourceId });
   },
+
+  exactProperties: ['content'],
 });

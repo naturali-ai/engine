@@ -38,15 +38,39 @@ const OVERTAKEN = [
 
 const MAX_ATTEMPTS = 100;
 
-/** The refusal is kept with the deploy, and its `meta` may name a subject. */
-export const createDeclaredSupervision = async (
-  args: Parameters<typeof createSupervision>[0]
-): Promise<MappedSupervision> => {
+/**
+ * The config a deploy sends as text. The refusal is kept with the deploy, so it
+ * says nothing of the text, which the parser's own message quotes.
+ */
+const configFrom = (text: string): JsonObject => {
   try {
-    return await createSupervision(args);
+    const config: unknown = JSON.parse(text);
+    const isObject = typeof config === 'object' && !Array.isArray(config);
+    if (isObject && config !== null) return config as JsonObject;
+  } catch {
+    // Refused below, as what is JSON of anything else.
+  }
+  throw new DomainError(
+    'SUPERVISION_CONFIG_INVALID',
+    'The config is not a JSON object.'
+  );
+};
+
+/** The refusal is kept with the deploy, so it says nothing of the config. */
+export const createDeclaredSupervision = async (
+  args: Omit<Parameters<typeof createSupervision>[0], 'config'> & {
+    config: string;
+  }
+): Promise<MappedSupervision> => {
+  const config = configFrom(args.config);
+  try {
+    return await createSupervision({ ...args, config });
   } catch (error) {
     if (!(error instanceof DomainError)) throw error;
-    throw new DomainError(error.code, error.message);
+    throw new DomainError(
+      error.code,
+      'The supervision was refused. What a deploy records says nothing of the config.'
+    );
   }
 };
 
@@ -66,12 +90,18 @@ export const assertKindUnchanged = async (args: {
 export const assertSupervisionUnchanged = async (args: {
   id: string;
   kind: { key: string; version: number };
-  config: JsonObject;
+  /** `undefined` in a rollback, which has none to send. */
+  config: string | undefined;
 }): Promise<void> => {
   const { kind, config } = await getSupervision(args.id);
-  const current = { kind: { key: kind.key, version: kind.version }, config };
-  const declared = { kind: args.kind, config: args.config };
-  if (isDeepStrictEqual(current, declared)) return;
+  const sameKind = isDeepStrictEqual(
+    { key: kind.key, version: kind.version },
+    args.kind
+  );
+  const sameConfig =
+    args.config === undefined ||
+    isDeepStrictEqual(config, configFrom(args.config));
+  if (sameKind && sameConfig) return;
   throw new DomainError(
     'VALIDATION_FAILED',
     'A supervision keeps the kind and the config it was created with: remove this one, and declare another as another resource.'

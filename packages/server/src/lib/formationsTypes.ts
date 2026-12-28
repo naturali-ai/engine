@@ -448,6 +448,8 @@ export type FormationModule = {
    * the declared ones. Drift compares the declared keys alone.
    */
   extendedProperties?: readonly string[];
+  /** Properties whose nested `null` says something, so it is not an absent field. */
+  exactProperties?: readonly string[];
   /**
    * Masks credential material nested inside a property every read must
    * return — a tool's `execute`/`mcp` headers, an agent's inline bindings —

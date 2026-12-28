@@ -181,6 +181,8 @@ export type FormationModuleDefinition<TResource> = {
   writeOnlyProperties?: readonly string[];
   /** See `FormationModule.extendedProperties`. */
   extendedProperties?: readonly string[];
+  /** See `FormationModule.exactProperties`. */
+  exactProperties?: readonly string[];
   /** See `FormationModule.maskCredentials`. */
   maskCredentials?: (
     properties: Record<string, unknown>
@@ -417,6 +419,7 @@ const buildOptionalMembers = <TResource>(
     maskCredentials,
     deletionBlocker,
     extendedProperties,
+    exactProperties,
   } = definition;
   return {
     ...(deletionBlocker ? { findDeletionBlocker: deletionBlocker } : {}),
@@ -445,6 +448,7 @@ const buildOptionalMembers = <TResource>(
     ...(sensitiveAttributes ? { sensitiveAttributes } : {}),
     ...(maskCredentials ? { maskCredentials } : {}),
     ...(extendedProperties ? { extendedProperties } : {}),
+    ...(exactProperties ? { exactProperties } : {}),
   };
 };
 
