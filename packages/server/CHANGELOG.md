@@ -3,6 +3,32 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.220.0](https://github.com/naturali-ai/engine/compare/v0.219.0...v0.220.0) (2026-12-28)
+
+### ⚠ BREAKING CHANGES
+
+* **control:** a kind is written in `kind/4`, for `control/4`: each state
+  has a `meaning`, `statuses` is a list of names, `events` has no `class` and
+  does not declare the clock, and every state decides `tick`. A supervision of a
+  `control/3` kind is read, listed and exported, and decides nothing more.
+
+### Features
+
+* **actor-auth:** a channel link speaks the language the app states ([#2968](https://github.com/naturali-ai/engine/issues/2968)) ([5727b7b](https://github.com/naturali-ai/engine/commit/5727b7b9436ba020ff742823f72b468e4a8c1023))
+* **actor-auth:** a signed-in person links their own channel address ([#2956](https://github.com/naturali-ai/engine/issues/2956)) ([a91df2b](https://github.com/naturali-ai/engine/commit/a91df2be8e47515d6e7a9c88968124cee93fef2d))
+* **actor-auth:** an account's owner gets an email when a chat is linked to it ([#2970](https://github.com/naturali-ai/engine/issues/2970)) ([8cfe967](https://github.com/naturali-ai/engine/commit/8cfe96759bf5bfae22868f51c96249adefa3f166))
+* **actor-spend-bindings:** charge a group's usage to the group's account ([#2964](https://github.com/naturali-ai/engine/issues/2964)) ([c2a6121](https://github.com/naturali-ai/engine/commit/c2a61211b0fc222fa4a68f9ac8a3a357be510b64))
+* **control:** a state says whether a person is needed, and the clock is the core's own event ([#2961](https://github.com/naturali-ai/engine/issues/2961)) ([912ad24](https://github.com/naturali-ai/engine/commit/912ad245d6d5b05079fff352a86b8b5570b19de3))
+* **oauth-clients:** link the email a provider verified to the actor signing in ([#2973](https://github.com/naturali-ai/engine/issues/2973)) ([1a8abc6](https://github.com/naturali-ai/engine/commit/1a8abc606e672fd8c707f855324e29ef4be39d77))
+* **quotas:** cap an actor group's usage with scope actor_group ([#2959](https://github.com/naturali-ai/engine/issues/2959)) ([d58b9af](https://github.com/naturali-ai/engine/commit/d58b9af46d6c04d134b27f6f3b82c5c5fea693eb))
+
+### Bug Fixes
+
+* **server:** a message naming a document deleted meanwhile answers 404 ([#2963](https://github.com/naturali-ai/engine/issues/2963)) ([9720b87](https://github.com/naturali-ai/engine/commit/9720b879bce5f8012d967b056e38739856f9db82))
+* **server:** a reading in the name of a deleted key wakes who accepts it ([#2975](https://github.com/naturali-ai/engine/issues/2975)) ([745b2b4](https://github.com/naturali-ai/engine/commit/745b2b42af8aad17d5358486b7269ba0a6d48237))
+* **server:** a watch is only of who may be the observer, and of an identity its index holds ([#2971](https://github.com/naturali-ai/engine/issues/2971)) ([91f155a](https://github.com/naturali-ai/engine/commit/91f155ad8d865953d02e62bc9628590411c415b3))
+* **server:** only who may observe a reading wakes a supervision ([#2962](https://github.com/naturali-ai/engine/issues/2962)) ([310f070](https://github.com/naturali-ai/engine/commit/310f0706177429567d2471a1e7e0e4c5e8647b42))
+
 ## [0.219.0](https://github.com/naturali-ai/engine/compare/v0.218.0...v0.219.0) (2026-12-28)
 
 ### ⚠ BREAKING CHANGES
