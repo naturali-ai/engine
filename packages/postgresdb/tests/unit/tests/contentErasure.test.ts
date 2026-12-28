@@ -102,7 +102,13 @@ const append = async (
     principal: { id: 'ana' },
     action: actionUntil && { quantity: 3 },
     memory: { state: 'idle', count: generation },
-    salts: { input: 'salt' },
+    salts: {
+      event_id: 'salt',
+      input: 'salt',
+      principal: 'salt',
+      action: 'salt',
+      memory: 'salt',
+    },
   });
   return supervision.reload();
 };
@@ -153,7 +159,7 @@ const REDACTED = `content_redacted_at = '${later(60)}',
   content_redacted_by_principal_id = 'ana'`;
 const RECORD = `event_id = NULL, input = NULL, principal = NULL, action = NULL,
   memory = NULL, salts = NULL`;
-const SUPERVISION = `subject = NULL, config = NULL, config_salt = NULL,
+const SUPERVISION = `config = NULL, config_salt = NULL,
   creator = NULL, creator_salt = NULL, memory = NULL`;
 const OBSERVATION = `value_salt = NULL, value = NULL, revision = NULL,
   causation = NULL, observer_type = NULL, observer_id = NULL,
@@ -170,6 +176,11 @@ const eraseSupervision = (
   set = `${SUPERVISION}, ${REDACTED}`
 ) => {
   return run(`UPDATE supervisions SET ${set} WHERE id = ${id}`);
+};
+
+/** The subject, by which it is found, goes last. */
+const forget = ({ id }: Supervision) => {
+  return run(`UPDATE supervisions SET subject = NULL WHERE id = ${id}`);
 };
 
 const isKept = (supervision: Supervision, given: object = {}) => {
@@ -263,7 +274,61 @@ describe('a record', () => {
     });
     const erased = `${set}, ${REDACTED}`;
     await expect(eraseRecords(supervision, erased)).rejects.toThrow(
-      /erased whole|is refused/
+      /erased whole|is refused|still decides/
+    );
+  });
+
+  const CONTENTS = ['event_id', 'input', 'principal', 'action', 'memory'];
+  const without = (content: string) => {
+    return `${content} = NULL, salts = (salts::jsonb - '${content}')::json`;
+  };
+
+  test.each(CONTENTS)(
+    'of an erased supervision lets its %s go alone, and adds up',
+    async (content) => {
+      const supervision = await createSupervision();
+      await append(supervision);
+      await append(supervision, { actionUntil: later(9) });
+      await append(supervision, { type: 'close' });
+      const only = `${without(content)} WHERE generation = 2 AND supervision_id`;
+      const eraseOne = () => {
+        return run(
+          `UPDATE supervision_records SET ${only} = ${supervision.id}`
+        );
+      };
+      await expect(eraseOne()).rejects.toThrow('still decides');
+      await eraseSupervision(supervision);
+      await eraseOne();
+
+      const record = await models.SupervisionRecord.findOne({
+        where: { supervisionId: supervision.id, generation: 2 },
+        rejectOnEmpty: true,
+      });
+      expect(Object.keys(record.salts ?? {}).sort()).toEqual(
+        CONTENTS.filter((name) => {
+          return name !== content;
+        }).sort()
+      );
+      expect(record.contentRedactedAt).toBeNull();
+      expect(await isKept(supervision)).toEqual([{ holds: true }]);
+      await eraseRecords(supervision);
+      expect(await isKept(supervision)).toEqual([{ holds: true }]);
+    }
+  );
+
+  test.each([
+    ['a content and leave its salt', 'input = NULL'],
+    ['a salt and leave its content', without('input').split(', ')[1]],
+    [
+      'a content with the salt of another',
+      "input = NULL, salts = (salts::jsonb - 'memory')::json",
+    ],
+    ['two at once', `${without('input')}, memory = NULL`],
+  ])('refuses to erase %s', async (_, set) => {
+    const supervision = await append(await createSupervision());
+    await eraseSupervision(supervision);
+    await expect(eraseRecords(supervision, set)).rejects.toThrow(
+      /erased whole|is refused|still decides/
     );
   });
 
@@ -311,8 +376,46 @@ describe('an observation', () => {
   )('refuses to erase %s', async (_, set) => {
     const { id } = await observe();
     await expect(erase(id, `${set}, ${REDACTED}`)).rejects.toThrow(
-      /erased whole|is refused/
+      /erased whole|is refused|still decides/
     );
+  });
+
+  const OBSERVER = `observer_type = NULL, observer_id = NULL,
+    observer_identity = NULL, observer_salt = NULL, idempotency_key = NULL,
+    request_digest = NULL`;
+
+  test('lets who observed go alone, and then the rest', async () => {
+    const reading = await observe();
+    await erase(reading.id, OBSERVER);
+    expect(await reading.reload()).toMatchObject({
+      value: 3,
+      valueSalt: 'salt',
+      observerId: null,
+      observerSalt: null,
+      requestDigest: expect.stringMatching(/^erased:/),
+      contentRedactedAt: null,
+    });
+    await erase(reading.id, `${OBSERVATION}, ${REDACTED}`);
+    expect((await reading.reload()).value).toBeNull();
+  });
+
+  test.each(
+    wrongOf(OBSERVER, ['revision = NULL', `observer_commitment = 'other'`])
+  )('refuses to forget who observed with %s', async (_, set) => {
+    const { id } = await observe();
+    await expect(erase(id, set)).rejects.toThrow(/erased whole|is refused|still decides/);
+  });
+
+  test('leaves its stream found by its subject once nobody observed', async () => {
+    const { streamId } = await observe();
+    const [stream] = await run(
+      `UPDATE observation_streams SET observer_identity = NULL
+        WHERE id = ${streamId} RETURNING subject, observer_identity AS code`
+    );
+    expect(stream).toEqual({
+      subject: `item:${count}`,
+      code: expect.stringMatching(/^erased:/),
+    });
   });
 
   test('says when', async () => {
@@ -359,14 +462,15 @@ describe('a supervision', () => {
     return append(supervision, { type: 'close' });
   };
 
-  test('lets its content go once its records did, and still adds up', async () => {
+  test('lets its content go, then what finds it, and still adds up', async () => {
     const supervision = await closed();
     const before = supervision.get({ plain: true });
-    await expect(eraseSupervision(supervision)).rejects.toThrow(
-      'has records with their content'
-    );
-    await eraseRecords(supervision);
+    await expect(forget(supervision)).rejects.toThrow('has content left');
     await eraseSupervision(supervision);
+    expect(await isKept(supervision)).toEqual([{ holds: true }]);
+    await expect(forget(supervision)).rejects.toThrow('has content left');
+    await eraseRecords(supervision);
+    await forget(supervision);
 
     expect((await supervision.reload()).get({ plain: true })).toEqual({
       ...before,
@@ -499,7 +603,7 @@ describe('a supervision', () => {
     );
   });
 
-  test('has its watches deleted only once erased', async () => {
+  test('has its watches deleted only once nothing is found by them', async () => {
     const supervision = await closed();
     const unwatch = () => {
       return models.SupervisionWatch.destroy({
@@ -507,9 +611,27 @@ describe('a supervision', () => {
       });
     };
     await expect(unwatch()).rejects.toThrow('is refused');
-    await eraseRecords(supervision);
     await eraseSupervision(supervision);
+    await expect(unwatch()).rejects.toThrow('is refused');
+    await eraseRecords(supervision);
     expect(await unwatch()).toBe(1);
+  });
+
+  test('has who observes for it forgotten only once erased', async () => {
+    const supervision = await closed();
+    const unname = () => {
+      return run(`UPDATE supervision_watches SET observer_identity = NULL
+                   WHERE supervision_id = ${supervision.id}
+                  RETURNING subject, observer_identity AS code`);
+    };
+    await expect(unname()).rejects.toThrow('still wakes');
+    await eraseSupervision(supervision);
+    expect(await unname()).toEqual([
+      {
+        subject: supervision.subject,
+        code: expect.stringMatching(/^erased:[0-9a-f-]{36}$/),
+      },
+    ]);
   });
 });
 
@@ -568,5 +690,69 @@ describe('a legal hold', () => {
     await expect(remove()).rejects.toThrow('is refused');
     await active.update(release);
     expect(await remove()).toBe(1);
+  });
+});
+
+describe('a stop', () => {
+  const stop = () => {
+    return models.ActionStop.create({
+      projectId,
+      reason: 'ana said so',
+      createdBy: { id: 'ana', identity: 'ana' },
+      createdAt: START,
+      idempotencyKey: 'once',
+    });
+  };
+  const forgetting = (id: number, set: string) => {
+    return run(`UPDATE action_stops SET ${set} WHERE id = ${id}`);
+  };
+
+  test('forgets why and who, and still stops until its release', async () => {
+    const active = await stop();
+    await forgetting(active.id, 'reason = NULL');
+    await forgetting(active.id, 'created_by = NULL, idempotency_key = NULL');
+    expect(await active.reload()).toMatchObject({
+      reason: null,
+      createdBy: null,
+      releasedAt: null,
+    });
+    await active.update(release);
+    await forgetting(active.id, 'released_by = NULL');
+    expect(await active.reload()).toMatchObject({
+      releasedBy: null,
+      releasedAt: new Date(later(1)),
+    });
+  });
+
+  test.each([
+    'created_by = NULL',
+    `reason = 'other'`,
+    `reason = NULL, released_at = now()`,
+  ])('refuses %s', async (set) => {
+    const { id } = await stop();
+    await expect(forgetting(id, set)).rejects.toThrow(/erased whole|release/);
+  });
+});
+
+describe('names_in', () => {
+  const namesIn = async (value: unknown) => {
+    const [rows] = await sequelize.query('SELECT names_in(:value) AS names', {
+      replacements: { value: JSON.stringify(value) },
+    });
+    return [...(rows as { names: string[] }[])[0].names].sort();
+  };
+
+  test.each([
+    ['a text', 'usr_1', ['usr_1']],
+    ['no text', { a: 1, b: null, c: [true] }, ['a', 'b', 'c']],
+    [
+      'who, wherever it is',
+      { by: [{ id: '42', type: 'user' }] },
+      ['42', 'by', 'id', 'type', 'user', 'user:42'],
+    ],
+    ['a key', { votes: { usr_1: 1 } }, ['usr_1', 'votes']],
+    ['no text past what an index takes', 'x'.repeat(513), []],
+  ])('says %s', async (_, value, names) => {
+    expect(await namesIn(value)).toEqual(names);
   });
 });

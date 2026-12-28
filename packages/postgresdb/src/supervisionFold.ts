@@ -116,6 +116,7 @@ export const SUPERVISION_ENDED = `
   CREATE OR REPLACE FUNCTION supervisions_ended(it supervisions)
   RETURNS supervisions STABLE AS $$
   BEGIN
+    it.memory := NULL;
     it.action_until := NULL;
     IF it.closed_at IS NULL THEN
       it.closed_at := it.content_redacted_at;

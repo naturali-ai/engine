@@ -5,9 +5,11 @@ import {
   ForeignKey,
   Model,
   Op,
+  Sequelize,
   Table,
 } from '@ttoss/postgresdb';
 
+import { NAMES_IN } from '../namesIn';
 import { applyRowInvariants } from '../rowInvariants';
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
 import { Project } from './Project';
@@ -41,6 +43,11 @@ import { SupervisionKindVersion } from './SupervisionKindVersion';
       name: 'supervisions_project_id_subject_idx',
       fields: ['project_id', 'subject'],
     },
+    {
+      name: 'supervisions_names_idx',
+      using: 'gin',
+      fields: [Sequelize.literal('((names_in(config) || names_in(creator)))')],
+    },
     { name: 'supervisions_kind_version_id_idx', fields: ['kind_version_id'] },
     {
       name: 'supervisions_next_wake_at_idx',
@@ -73,6 +80,9 @@ import { SupervisionKindVersion } from './SupervisionKindVersion';
       if (!instance.publicId) {
         instance.publicId = generatePublicId(PUBLIC_ID_PREFIXES.supervision);
       }
+    },
+    beforeSync: async () => {
+      await Supervision.sequelize!.query(NAMES_IN);
     },
     afterSync: async () => {
       await applyRowInvariants(Supervision);
@@ -115,7 +125,7 @@ export class Supervision extends Model {
   @Column({ type: DataType.STRING(64), allowNull: false })
   declare kindKey: string;
 
-  /** A code of this row alone once the content is erased. */
+  /** A code of this row alone once no record keeps its content. */
   @Column({ type: DataType.TEXT, allowNull: false })
   declare subject: string;
 

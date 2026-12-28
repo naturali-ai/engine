@@ -34,6 +34,10 @@ import { Project } from './Project';
       fields: ['project_id', 'subject', 'name', 'observer_identity'],
     },
     {
+      name: 'observation_streams_project_id_observer_identity_idx',
+      fields: ['project_id', 'observer_identity'],
+    },
+    {
       name: 'observation_streams_moved_idx',
       fields: ['id'],
       where: { moved_at: { [Op.ne]: null } },

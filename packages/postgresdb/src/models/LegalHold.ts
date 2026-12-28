@@ -55,11 +55,12 @@ export class LegalHold extends Model {
   )
   declare project: Project;
 
-  @Column({ type: DataType.TEXT, allowNull: false })
-  declare reason: string;
+  /** Null once erased, as who made it and who released it. */
+  @Column({ type: DataType.TEXT, allowNull: true })
+  declare reason: string | null;
 
-  @Column({ type: DataType.JSON, allowNull: false })
-  declare createdBy: object;
+  @Column({ type: DataType.JSON, allowNull: true })
+  declare createdBy: object | null;
 
   @Column({ type: DataType.DATE, allowNull: false })
   declare createdAt: Date;

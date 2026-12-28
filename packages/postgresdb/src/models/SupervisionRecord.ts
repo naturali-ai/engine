@@ -4,9 +4,11 @@ import {
   DataType,
   ForeignKey,
   Model,
+  Sequelize,
   Table,
 } from '@ttoss/postgresdb';
 
+import { NAMES_IN } from '../namesIn';
 import { applyRowInvariants, CANONICAL_TIME } from '../rowInvariants';
 import { SCHEMA_SYNC_OPTIONS } from '../schemaSync';
 import { Project } from './Project';
@@ -26,10 +28,17 @@ import { Supervision } from './Supervision';
       fields: ['supervision_id', 'event_id'],
     },
     { name: 'supervision_records_project_id_idx', fields: ['project_id'] },
+    {
+      // Of who sent an event: the clock sends most, and is nobody.
+      name: 'supervision_records_principal_names_idx',
+      using: 'gin',
+      fields: [Sequelize.literal('names_in(principal)')],
+      where: Sequelize.literal("(principal ->> 'type') <> 'system'"),
+    },
   ],
   hooks: {
     beforeSync: async (options) => {
-      await SupervisionRecord.sequelize!.query(CANONICAL_TIME);
+      await SupervisionRecord.sequelize!.query(CANONICAL_TIME + NAMES_IN);
       // Postgres refuses to alter `record`, which a generated column reads.
       if (options.alter) options.alter = SCHEMA_SYNC_OPTIONS.alter;
     },

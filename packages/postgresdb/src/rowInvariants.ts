@@ -15,6 +15,8 @@ export const DELETING_PROJECT_SETTING = 'control.deleting_project';
 const GOES_WITH_PROJECT = `OLD.project_id::text =
   current_setting('${DELETING_PROJECT_SETTING}', true)`;
 
+type Erased = Parameters<typeof erasing>[0];
+
 type Kept = {
   table: string;
   /** When a row may be deleted. */
@@ -113,9 +115,10 @@ const following = (args: Kept & { follow: string }): string => {
     FOR EACH ROW EXECUTE FUNCTION ${table}_follow();`;
 };
 
-const onlyErased = (erased: Parameters<typeof erasing>[0]): string => {
+/** Each of `erased` goes alone, the first that is asked for. */
+const onlyErased = (...erased: Erased[]): string => {
   return `
-  BEGIN ${erasing(erased)}
+  BEGIN ${erased.map(erasing).join('')}
     RAISE EXCEPTION 'UPDATE on % is refused: its rows are kept as written',
       TG_TABLE_NAME USING ERRCODE = 'restrict_violation';
   END`;
@@ -131,10 +134,10 @@ const advancing = (args: {
   of: string;
   parent: string;
   counter: string;
-  erased: Parameters<typeof erasing>[0];
+  erased: Erased[];
 }): string => {
   const { table, number, of, parent, counter, erased } = args;
-  return `${following({ table, follow: onlyErased(erased) })}
+  return `${following({ table, follow: onlyErased(...erased) })}
   CREATE OR REPLACE FUNCTION ${table}_advance() RETURNS trigger AS $$
   BEGIN
     UPDATE ${of} SET ${counter} = NEW.${number}
@@ -152,6 +155,7 @@ const advancing = (args: {
 /** An observation counts. A sweep says that all who watch the stream have read. */
 const STREAM_FOLLOWS = `
   BEGIN ${erasing({ keys: ['subject', 'observer_identity'] })}
+    ${erasing({ keys: ['observer_identity'] })}
     IF NEW.moved_at IS NULL THEN
       OLD.moved_at := NULL;
       IF NEW = OLD THEN
@@ -193,8 +197,12 @@ const IS_WITHDRAWAL_OF = {
   says: 'it is no reading, or is withdrawn with something else said',
 };
 
-const RELEASE_FOLLOWS = `
-  BEGIN
+/** Whoever made it or released it, and why, may each be forgotten. */
+const releaseFollows = (creator: string[]): string => {
+  return `
+  BEGIN ${erasing({ content: ['reason'] })}
+    ${erasing({ content: creator })}
+    ${erasing({ content: ['released_by'] })}
     IF OLD.released_at IS NULL AND NEW.released_by IS NOT NULL THEN
       OLD.released_at := NEW.released_at;
       OLD.released_by := NEW.released_by;
@@ -205,21 +213,48 @@ const RELEASE_FOLLOWS = `
     END IF;
     RETURN NEW;
   END`;
+};
+
+/** A subject, or what is read, goes with the last content found by it. */
+const hasRecordsLeft = (supervision: string): string => {
+  return `EXISTS (
+    SELECT FROM supervision_records
+     WHERE supervision_id = ${supervision} AND salts IS NOT NULL)`;
+};
+
+const isErased = (supervision: string): string => {
+  return `EXISTS (
+    SELECT FROM supervisions
+     WHERE id = ${supervision} AND content_redacted_at IS NOT NULL)`;
+};
+
+/** A generated column, which has no value yet in `NEW`. */
+const TIMED = 'OLD.evaluated_at := NEW.evaluated_at;';
+
+/**
+ * One content of a record, with its salt. Nobody decides by it any more, so the
+ * rest may stay: the supervision is erased first, and says when and by whom.
+ */
+const ofOneRecord = (content: string): Erased => {
+  return {
+    content: [content],
+    marks: `
+      IF NOT ${isErased('OLD.supervision_id')} THEN
+        RAISE EXCEPTION 'supervision % still decides by its records',
+          OLD.supervision_id USING ERRCODE = 'restrict_violation';
+      END IF;
+      OLD.salts := (OLD.salts::jsonb - '${content}')::json; ${TIMED}`,
+  };
+};
+
+const RECORD_CONTENTS = ['event_id', 'input', 'principal', 'action', 'memory'];
 
 const SUPERVISION_FOLLOWS = `
   DECLARE
     after supervisions;
   BEGIN ${erasing({
-    keys: ['subject'],
     content: ['config', 'config_salt', 'creator', 'creator_salt', 'memory'],
     marks: `
-      IF EXISTS (
-        SELECT FROM supervision_records
-         WHERE supervision_id = OLD.id AND content_redacted_at IS NULL
-      ) THEN
-        RAISE EXCEPTION 'supervision % has records with their content', OLD.id
-          USING ERRCODE = 'restrict_violation';
-      END IF;
       -- expand-contract: 2026-12-28-supervision-content-erasable
       IF OLD.creator_commitment IS NULL AND OLD.creator IS NOT NULL THEN
         IF NEW.creator_commitment IS NULL THEN
@@ -230,6 +265,14 @@ const SUPERVISION_FOLLOWS = `
       END IF;${REDACTED}`,
     then: 'NEW := supervisions_ended(NEW);',
   })}
+    ${erasing({
+      keys: ['subject'],
+      marks: `
+      IF OLD.content_redacted_at IS NULL OR ${hasRecordsLeft('OLD.id')} THEN
+        RAISE EXCEPTION 'supervision % has content left', OLD.id
+          USING ERRCODE = 'restrict_violation';
+      END IF;`,
+    })}
     IF NEW.generation = OLD.generation THEN
       OLD.wake_attempted_at := NEW.wake_attempted_at;
       IF NEW::text = OLD::text THEN
@@ -274,6 +317,14 @@ export const CANONICAL_TIME = `
     RETURN (left(value, 23) || '+00')::timestamptz;
   END ${END_OF_FUNCTION}`;
 
+const OBSERVER = [
+  'observer_type',
+  'observer_id',
+  'observer_identity',
+  'observer_salt',
+  'idempotency_key',
+];
+
 /**
  * What the database refuses whoever asks, by table. It lives beside the models
  * and not in a migration, so every sync and every test database has it.
@@ -293,20 +344,20 @@ export const ROW_INVARIANTS: Record<string, string> = {
       of: 'observation_streams',
       parent: 'stream_id',
       counter: 'last_seq',
-      erased: {
-        content: [
-          'value_salt',
-          'value',
-          'revision',
-          'causation',
-          'observer_type',
-          'observer_id',
-          'observer_identity',
-          'observer_salt',
-          'idempotency_key',
-        ],
-        marks: REDACTED,
-      },
+      erased: [
+        {
+          content: [
+            'value_salt',
+            'value',
+            'revision',
+            'causation',
+            ...OBSERVER,
+          ],
+          marks: REDACTED,
+        },
+        // The digest is of the observer too, by the salt that stays.
+        { content: OBSERVER, keys: ['request_digest'] },
+      ],
     }) +
     within({
       table: 'observations',
@@ -350,18 +401,10 @@ export const ROW_INVARIANTS: Record<string, string> = {
       of: 'supervisions',
       parent: 'supervision_id',
       counter: 'generation',
-      erased: {
-        content: [
-          'salts',
-          'event_id',
-          'input',
-          'principal',
-          'action',
-          'memory',
-        ],
-        // A generated column, which has no value yet in `NEW`.
-        marks: `${REDACTED} OLD.evaluated_at := NEW.evaluated_at;`,
-      },
+      erased: [
+        { content: ['salts', ...RECORD_CONTENTS], marks: REDACTED + TIMED },
+        ...RECORD_CONTENTS.map(ofOneRecord),
+      ],
     }) +
     within({
       table: 'supervision_records',
@@ -370,7 +413,10 @@ export const ROW_INVARIANTS: Record<string, string> = {
       },
     }),
   action_stops:
-    following({ table: 'action_stops', follow: RELEASE_FOLLOWS }) +
+    following({
+      table: 'action_stops',
+      follow: releaseFollows(['created_by', 'idempotency_key']),
+    }) +
     starting({
       table: 'action_stops',
       set: 'NEW.released_at := NULL; NEW.released_by := NULL;',
@@ -379,18 +425,25 @@ export const ROW_INVARIANTS: Record<string, string> = {
     following({
       table: 'legal_holds',
       goes: `${GOES_WITH_PROJECT} AND OLD.released_at IS NOT NULL`,
-      follow: RELEASE_FOLLOWS,
+      follow: releaseFollows(['created_by']),
     }) +
     starting({
       table: 'legal_holds',
       set: 'NEW.released_at := NULL; NEW.released_by := NULL;',
     }),
   supervision_watches:
-    immutable({
+    following({
       table: 'supervision_watches',
-      goes: `${GOES_WITH_PROJECT} OR EXISTS (
-        SELECT FROM supervisions
-         WHERE id = OLD.supervision_id AND content_redacted_at IS NOT NULL)`,
+      goes: `${GOES_WITH_PROJECT} OR (${isErased('OLD.supervision_id')}
+        AND NOT ${hasRecordsLeft('OLD.supervision_id')})`,
+      follow: onlyErased({
+        keys: ['observer_identity'],
+        marks: `
+      IF NOT ${isErased('OLD.supervision_id')} THEN
+        RAISE EXCEPTION 'supervision % still wakes by its watches',
+          OLD.supervision_id USING ERRCODE = 'restrict_violation';
+      END IF;`,
+      }),
     }) +
     within({
       table: 'supervision_watches',
