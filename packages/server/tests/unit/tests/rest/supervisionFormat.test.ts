@@ -298,7 +298,9 @@ describe('the format of a kind', () => {
     );
     const { status: read, body } = await level(made.subject, issued.token);
     expect([read, body.observer?.identity]).toEqual([201, key.id]);
-    expect(await wake(made.id)).not.toBeNull();
+    expect((await wake(made.id))?.record.record).toMatchObject({
+      inputs: [{ name: 'level' }, { name: 'twin', chosen: [body.id] }],
+    });
   });
 
   test.each([

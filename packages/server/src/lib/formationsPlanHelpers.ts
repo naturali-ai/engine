@@ -240,8 +240,10 @@ export const planResourceChange = async (args: {
 export const computeOrphanedPlanChanges = async (args: {
   templateResourceKeys: Set<string>;
   existingResources: InstanceType<(typeof db)['FormationResource']>[];
+  /** Logical ids the caller may not delete: told that, and no blocker. */
+  denied: ReadonlySet<string>;
 }): Promise<PlanChange[]> => {
-  const { templateResourceKeys, existingResources } = args;
+  const { denied, templateResourceKeys, existingResources } = args;
   const orphans = existingResources.filter((resource) => {
     return isOrphanedResource({
       resource,
@@ -254,7 +256,9 @@ export const computeOrphanedPlanChanges = async (args: {
     })
   );
   return orphans.map((r) => {
-    const blocker = blockers.get(r.logicalId);
+    const blocker = denied.has(r.logicalId)
+      ? undefined
+      : blockers.get(r.logicalId);
     return {
       logicalId: r.logicalId,
       resourceType: r.resourceType,

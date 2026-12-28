@@ -2,6 +2,7 @@ import { PUBLIC_ID_PREFIXES } from '@naturali/engine-postgresdb';
 import createDebug from 'debug';
 
 import type { Context } from '../Context';
+import { DomainError } from '../errors';
 import { signpostsAmong } from '../lib/actorResolution';
 import { isPlainObject } from '../lib/plainObject';
 
@@ -21,6 +22,58 @@ const namesActor = (value: unknown): value is string => {
   );
 };
 
+/** A path segment as the router reads it. */
+const decoded = (segment: string): string => {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+};
+
+/**
+ * The actor a route's `actor_id` parameter names, by the id the caller gave:
+ * for what acts on an actor only through its own id.
+ */
+export const actorAsNamed = (ctx: Context): string => {
+  const { actor_id: id } = ctx.params;
+  const named: Map<string, string> | undefined = ctx.state.pathActorsAsNamed;
+  return named?.get(id) ?? id;
+};
+
+/**
+ * A refusal that hides or withholds an actor, naming it as the caller did:
+ * where an id leads is told only to who may reach the actor there.
+ */
+const withoutCurrentIds = (args: {
+  error: unknown;
+  signposts: Map<string, { id: string }>;
+}): unknown => {
+  const { error, signposts } = args;
+  if (!(error instanceof DomainError) || ![403, 404].includes(error.httpStatus))
+    return error;
+  const asNamed = (text: string): string => {
+    return [...signposts].reduce((said, [named, { id }]) => {
+      return said.replaceAll(id, named);
+    }, text);
+  };
+  return new DomainError(
+    error.code,
+    asNamed(error.message),
+    error.meta && JSON.parse(asNamed(JSON.stringify(error.meta))),
+    {
+      cause: error.cause,
+      ...(error.relayed && {
+        relayed: {
+          httpStatus: error.httpStatus,
+          code: error.wireCode,
+          hint: error.relayedHint,
+        },
+      }),
+    }
+  );
+};
+
 /**
  * Rewrites each actor a request names, in its path, query and body, to the
  * one that id leads to, before any permission check: an actor joined into
@@ -35,7 +88,10 @@ export const currentActorsMiddleware = async (
     ? [...ACTOR_FIELDS, 'subject']
     : ACTOR_FIELDS;
   const { body } = ctx.request;
-  const segments = ctx.path.split('/');
+  const segments = ctx.path.split('/').map((segment: string) => {
+    const id = decoded(segment);
+    return namesActor(id) ? id : segment;
+  });
   const bag = isPlainObject(body) ? body : {};
   const signposts = await signpostsAmong(
     [
@@ -51,6 +107,11 @@ export const currentActorsMiddleware = async (
   const current = <T>(value: T): T | string => {
     return (namesActor(value) && signposts.get(value)?.id) || value;
   };
+  ctx.state.pathActorsAsNamed = new Map(
+    segments.map((named: string) => {
+      return [current(named), named];
+    })
+  );
   ctx.path = segments.map(current).join('/');
   for (const field of fields) {
     const named = ctx.query[field];
@@ -62,5 +123,9 @@ export const currentActorsMiddleware = async (
     }
     if (Object.hasOwn(bag, field)) bag[field] = current(bag[field]);
   }
-  return next();
+  try {
+    await next();
+  } catch (error) {
+    throw withoutCurrentIds({ error, signposts });
+  }
 };

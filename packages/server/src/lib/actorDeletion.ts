@@ -2,14 +2,16 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
+import { DomainError, notFound } from '../errors';
 import { eraseConversations, eraseOauthConnections } from './actorErasure';
 import type { ACTOR_REFERENCES } from './actorReferences';
-import { actors } from './actors';
+import { findActorAsNamed, signpostsAmong } from './actorResolution';
 import { detachAddress } from './channelErasure';
 import type { Transaction } from './dbTransaction';
 import { deleteMemory } from './memories';
 import { deletePlaybookCase } from './playbookCases';
 import { dependentCases } from './playbookCaseUpstreams';
+import type { StoredError } from './storedError';
 
 /** Deleting an actor takes everything that belongs to the person with it. */
 
@@ -156,12 +158,36 @@ export const removeActor = async (args: {
   return total([removed, ...joined]);
 };
 
-export const deleteActor = async (args: {
+/**
+ * Why deleting through this id is refused, or `null` when it is not: an actor
+ * joined into another is deleted only through the id of the one that stays.
+ */
+export const findActorDeletionBlocker = async (args: {
   id: string;
+}): Promise<StoredError | null> => {
+  const into = (await signpostsAmong([args.id])).get(args.id);
+  if (!into) return null;
+  return {
+    code: 'ACTOR_JOINED',
+    message: `Actor '${args.id}' was joined into actor '${into.id}' and is not deleted through its own id.`,
+    meta: { actor_id: into.id },
+  };
+};
+
+/** `named` is the id as the caller gave it, never the one it leads to. */
+export const deleteActor = async (args: {
+  named: string;
 }): Promise<{ id: string; removed: ActorRemovals }> => {
-  const actor = await actors.getByPublicId({ id: args.id });
-  const id = actor.publicId;
+  const { named } = args;
+  // Read ahead of the check: one joined after it is a row a union emptied, and
+  // `removeActor` leaves that in place.
+  const actor = await findActorAsNamed({ id: named });
+  if (!actor) throw notFound({ noun: 'Actor', id: named });
+  const blocker = await findActorDeletionBlocker({ id: named });
+  if (blocker) {
+    throw new DomainError('ACTOR_JOINED', blocker.message, blocker.meta);
+  }
   const removed = await removeActor({ actor });
-  log('deleteActor: id=%s removed=%o', id, removed);
-  return { id, removed };
+  log('deleteActor: id=%s removed=%o', named, removed);
+  return { id: named, removed };
 };

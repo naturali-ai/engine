@@ -21,6 +21,7 @@ import { emptyPage } from 'src/lib/pagination';
 import { readsShowing } from 'src/lib/permissionCatalog';
 import { principalFromAuthUser } from 'src/lib/principals';
 import { readTagBag, readTagQuery, type SystemTags } from 'src/lib/tags';
+import { actorAsNamed } from 'src/middleware/currentActors';
 
 import {
   type AuthenticatedContext,
@@ -207,7 +208,7 @@ actorsRouter.post('/actors', async (ctx: Context) => {
 actorsRouter.delete('/actors/:actor_id', async (ctx: Context) => {
   await actorAccess.authorizeWrite({ ctx, action: 'actors:DeleteActor' });
 
-  ctx.body = await deleteActor({ id: ctx.params.actor_id });
+  ctx.body = await deleteActor({ named: actorAsNamed(ctx) });
 });
 
 actorsRouter.patch('/actors/:actor_id', async (ctx: Context) => {
