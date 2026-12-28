@@ -88,7 +88,9 @@ describe('OAuth clients', () => {
         userinfo_url: 'https://api.x.com/2/users/me',
         id_path: 'data.id',
         username_path: 'data.username',
+        email_path: 'data.email',
         email_verified_path: 'data.email_verified',
+        link_verified_email: true,
       };
       const res = await authenticatedTestClient(userToken)
         .post('/api/v1/oauth-clients')

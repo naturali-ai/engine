@@ -2,7 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
-import { findActorHolding, findOrCreateActor } from './actorCreation';
+import { resolveSignInActor } from './actorCreation';
 import type { IdentitySource } from './actorIdentityStore';
 import { checkActorSignInCode, spendActorSignInCode } from './actorSignInCodes';
 import type { Transaction } from './dbTransaction';
@@ -33,27 +33,27 @@ export const actorForSignInCode = async (args: {
     code: args.code,
     purpose: 'sign_in',
   });
-  const externalId = `email:${checked.email}`;
-  if (args.createActor) {
-    const { actor, created } = await findOrCreateActor({
-      projectId,
-      externalId,
-      name: checked.email,
-      ...(checked.staticCodeId === null
-        ? {}
-        : { tags: STATIC_CODE_ACTOR_TAGS }),
-      source: args.source,
-    });
-    return { checked, actorId: actor.id, created };
-  }
-  const actorId = await findActorHolding({ projectId, identity: externalId });
-  if (actorId === null) {
+  const found = await resolveSignInActor({
+    projectId,
+    identity: `email:${checked.email}`,
+    verifiedEmail: null,
+    source: args.source,
+    newActor: args.createActor
+      ? {
+          name: checked.email,
+          ...(checked.staticCodeId === null
+            ? {}
+            : { tags: STATIC_CODE_ACTOR_TAGS }),
+        }
+      : null,
+  });
+  if (!found) {
     throw new DomainError(
       'ACTOR_SIGN_IN_IDENTITY_UNKNOWN',
       'No actor of the project holds this address, and the sign-in may not create one.'
     );
   }
-  return { checked, actorId, created: false };
+  return { checked, ...found };
 };
 
 /** Spends a sign-in code for its actor alone, minting no token. */
