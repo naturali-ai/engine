@@ -2,6 +2,8 @@ import { identifiedPrincipal } from 'src/lib/identifiedPrincipal';
 import type { OnBehalfOf } from 'src/lib/onBehalfOf';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { decodeJwtClaims } from '../../fixtures/jwtClaims';
+import { conformanceKind, restockConfig } from '../../fixtures/supervisions';
 import { authenticatedTestClient } from '../../testClient';
 
 let seq = 0;
@@ -164,6 +166,45 @@ describe('A key an admin vouches for', () => {
       streams.push(stream_id);
     }
     expect(streams[0]).toBe(streams[1]);
+  });
+
+  test('an event is of who its token acts for, and nobody else repeats it', async () => {
+    const project = { project_id: projectId };
+    const content = conformanceKind('restock');
+    await created(
+      post('/supervision-kinds', { ...project, content }, adminToken)
+    );
+    const { id: keyId, key } = await created(
+      post('/api-keys', { name: 'closer', ...project }, adminToken)
+    );
+    const { publicId } = decodeJwtClaims(adminToken);
+    const person = { type: 'user', id: String(publicId) };
+    const config = restockConfig({ subject: unique('item'), person });
+    const provisioner = [person, { type: 'api_key', id: keyId }];
+    Object.assign(Object(config.roles), { provisioner });
+    const kind = { key: 'restock', version: 1 };
+    const { id } = await created(
+      post('/supervisions', { ...project, kind, config }, adminToken)
+    );
+
+    const closedFor = async (name: string) => {
+      const principal = { type: 'user', id: name };
+      const { token } = await created(post('/iam/tokens', { principal }, key));
+      const event = { id: 'end', type: 'close' };
+      const body = { event, expected_generation: 0 };
+      return post(`/supervisions/${id}/events`, body, token);
+    };
+    const { body } = await closedFor('ana');
+    expect(body.record.event.principal).toMatchObject({
+      id: keyId,
+      acts_for: { type: 'user', id: 'ana' },
+    });
+    expect((await closedFor('ana')).body.replayed).toBe(true);
+    const other = await closedFor('bia');
+    expect([other.status, other.body.error.code]).toEqual([
+      409,
+      'SUPERVISION_EVENT_REUSED',
+    ]);
   });
 
   test('403 for who clears what an admin said, and it stays', async () => {
