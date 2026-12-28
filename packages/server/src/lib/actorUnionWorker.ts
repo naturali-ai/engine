@@ -29,8 +29,6 @@ import {
 
 const log = createDebug('naturali-engine:actorUnion');
 
-type ActorRow = InstanceType<(typeof db)['Actor']>;
-
 const RUN_EVERY_MS = 60_000;
 
 /** Longer than a request may take, for one in flight as the union committed. */
@@ -70,26 +68,49 @@ const isSettled = async (args: {
   return running === 0;
 };
 
-/** The same moves as the union, for what was written on the row since. */
-const moveLateRows = async (args: {
-  actor: ActorRow;
-  shape: UnionItem['shape'];
-}): Promise<void> => {
-  const { id, publicId, mergedIntoId } = args.actor;
-  const into = await db.Actor.findByPk(mergedIntoId as number, {
-    attributes: ['id', 'publicId'],
-  });
-  if (!into) return;
-  await db.sequelize.transaction(async (transaction: Transaction) => {
-    await lockActors({ publicIds: [publicId, into.publicId], transaction });
-    const move = {
-      from: { id: id as number, publicId },
-      into: { id: into.id as number, publicId: into.publicId },
+type LateRows = { actor: string; shape: UnionItem['shape'] };
+
+/**
+ * One pass, unless the actor it was to move to was joined into another before
+ * both were locked: `false`, with nothing written.
+ */
+const passLateRows = async (
+  args: LateRows & { transaction: Transaction }
+): Promise<boolean> => {
+  const { actor, shape, transaction } = args;
+  const read = () => {
+    return findActorAsNamed({ id: actor, transaction });
+  };
+  const from = await read();
+  const into =
+    from?.mergedIntoId &&
+    (await db.Actor.findByPk(from.mergedIntoId, {
+      attributes: ['id', 'publicId'],
       transaction,
-    };
-    await moveActorRows({ ...move, shape: args.shape });
-    await stampSignpost(move);
-  });
+    }));
+  // Gone with the actor it led to.
+  if (!from || !into) return true;
+  await lockActors({ publicIds: [actor, into.publicId], transaction });
+  const locked = await read();
+  if (locked?.mergedIntoId !== into.id) return false;
+  const move = {
+    from: { id: from.id as number, publicId: actor },
+    into: { id: into.id as number, publicId: into.publicId },
+    transaction,
+  };
+  await moveActorRows({ ...move, shape });
+  await stampSignpost(move);
+  return true;
+};
+
+/** The same moves as the union, for what was written on the row since. */
+const moveLateRows = async (args: LateRows): Promise<void> => {
+  let passed = false;
+  while (!passed) {
+    passed = await db.sequelize.transaction((transaction: Transaction) => {
+      return passLateRows({ ...args, transaction });
+    });
+  }
 };
 
 const handleUnion = async ({ item }: { item: QueueItem }): Promise<void> => {
@@ -103,7 +124,7 @@ const handleUnion = async ({ item }: { item: QueueItem }): Promise<void> => {
 
   // Read first: what it finds settled wrote before the pass below.
   const settled = await isSettled({ since, projectId: actor.projectId });
-  await moveLateRows({ actor, shape: union.shape });
+  await moveLateRows({ actor: union.actor, shape: union.shape });
   const actorDbId = actor.id as number;
   if (union.shape === 'chat') {
     await eraseConversations({

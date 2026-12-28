@@ -13,8 +13,19 @@ export const ts = requireFromServer('typescript/ast');
 
 let api;
 
+const theApi = () => {
+  api ??= new (requireFromServer('typescript/sync').API)();
+  return api;
+};
+
 /** The syntax tree of `source`, named `file`. */
 export const parseSource = ({ file, source }) => {
-  api ??= new (requireFromServer('typescript/sync').API)();
-  return api.createSourceFile(file, source).sourceFile;
+  return theApi().createSourceFile(file, source).sourceFile;
+};
+
+/** The program and the type checker of the project `tsconfig` configures. */
+export const openProject = (tsconfig) => {
+  const snapshot = theApi().createSnapshot({ openProjects: [tsconfig] });
+  const { program, checker } = snapshot.getConfiguredProject(tsconfig);
+  return { program, checker };
 };

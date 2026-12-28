@@ -7,8 +7,9 @@ import type { Transaction } from './dbTransaction';
  * Every lookup of an actor by its public id
  * (`tests/harness/actorResolution.test.mjs`). An actor joined into another
  * (`lib/actorUnion.ts`) stays as a signpost, and its id, wherever it is still
- * held, names the actor it leads to. A signpost never leads to a signpost, so
- * one step always arrives.
+ * held, names the actor it leads to. None is stored leading to another, but
+ * what is read in two steps may meet a union committed between them, so it is
+ * followed until it arrives.
  */
 
 const log = createDebug('naturali-engine:actorResolution');
@@ -35,10 +36,13 @@ export const findActor = async (
   options: FindOptions
 ): Promise<Actor | null> => {
   const reading = withPointer(options);
-  const row = await db.Actor.findOne(reading);
-  if (!row?.mergedIntoId) return row;
-  log('findActor: row %d leads to %d', row.id, row.mergedIntoId);
-  return db.Actor.findOne({ ...reading, where: { id: row.mergedIntoId } });
+  let row = await db.Actor.findOne(reading);
+  while (row?.mergedIntoId) {
+    log('findActor: row %d leads to %d', row.id, row.mergedIntoId);
+    const where = { id: row.mergedIntoId };
+    row = await db.Actor.findOne({ ...reading, where });
+  }
+  return row;
 };
 
 /**
@@ -59,7 +63,9 @@ export const findActorAsNamed = (args: {
 export const followActor = async (
   actor: Actor | null
 ): Promise<Actor | null> => {
-  return actor?.mergedIntoId ? db.Actor.findByPk(actor.mergedIntoId) : actor;
+  let row = actor;
+  while (row?.mergedIntoId) row = await db.Actor.findByPk(row.mergedIntoId);
+  return row;
 };
 
 /** Where each id that names a signpost leads; an id absent names itself. */

@@ -31,5 +31,5 @@ export const resolveDispatchAuthority = async (args: {
     where: { publicId: move.orchestrationRunId },
     attributes: ['authority'],
   });
-  return readWorkAuthority(run?.authority) ?? stored;
+  return (await readWorkAuthority(run?.authority)) ?? stored;
 };
