@@ -51,7 +51,7 @@ See the [Permissions Reference](../permissions.md) for the IAM action strings fo
 | `title`          | string \| null | Human-readable title (auto-set to filename for PDF ingestion)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `metadata`       | object         | Caller-supplied JSON, read by the server only to judge it against the project's [metadata schemas](#metadata-schemas) — see [Tags and metadata](iam.md#tags-and-metadata). Stored as JSON, so the structure written is the structure held; `null` on an update clears it. Key casing is preserved verbatim — unlike other response fields, `metadata` keys are not converted between `snake_case` and `camelCase`. Ingestion progress (`chunk_count`, `total_pages`) and failure info (`error`) live on [`GET /documents/:id/status`](/docs/api/documents/get-document-status) instead — see [Polling Ingestion Status](#polling-ingestion-status). |
 | `tags`           | object         | Key-value string tags                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `system_tags`    | object         | Keys only the platform and an unrestricted credential write; the operator's keys are accepted on create and update — see [IAM — System tags](iam.md#system-tags)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `system_tags`    | object         | Keys only the platform and an unrestricted credential write; the operator's keys are accepted on create and update — see [IAM — System tags](iam.md#system-tags)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `content`        | string \| null | The document's text exactly as written; for an ingested binary (PDF), the extracted text, each window's overlap counted once — only present in [`GET /documents/:id`](/docs/api/documents/get-document) responses                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `chunk_strategy` | string         | The chunk strategy the document was last (re-)ingested with (`page` \| `whole` \| `size`). Absent when the default (`whole`) was used — the key is omitted rather than sent as `null`.                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `chunk_size`     | number         | Window size in characters used when `chunk_strategy` is `size`. Absent otherwise.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -80,15 +80,22 @@ A path another file in the project holds is `409 NAME_CONFLICT` on create, on in
 
 ### Platform-written documents
 
-A document the platform writes on your behalf — today, each
-[conversation](./conversations.md) message — is filed under
+The one document the platform writes on your behalf is a
+[conversation](./conversations.md) message's turn, filed under
 [the reserved root](./files.md#the-reserved-system-root) at
 `/.system/conversations/{conversation_id}/{document_id}.txt`.
 
-It is read-only: `PATCH`, a path move and a tag write are refused with
-`400 RESERVED_PATH`, and the owning module deletes it. A read by `id` returns
-it as normal, but a list or a [knowledge search](./knowledge.md) leaves it out
-unless the request names a directory inside the root.
+It is read-only: `PATCH`, a path move, a tag write and a
+[withdrawal](#withdrawal) are refused with `400 RESERVED_PATH`. A read by `id`
+returns it as normal, but a list or a [knowledge search](./knowledge.md) leaves
+it out unless the request names a directory inside the root.
+
+Deleting it is served: [`DELETE /api/v1/documents/{document_id}`](/docs/api/documents/delete-document)
+deletes it with every message naming it, in every conversation, and answers
+`204` even when its conversation is gone. Removing the turn, or deleting its
+conversation, session or [actor](./actors.md#deleting-an-actor), deletes it the
+same way once its own conversation holds no message naming it — see
+[documents named by a message](#documents-named-by-a-message).
 
 Writing your own document under `/.system/` is refused with the same code.
 Which conversation, actor, agent and role a turn came from is in its
@@ -303,7 +310,7 @@ A snapshot is the whole state, not a diff. What a restore has to reproduce is wh
 
 Restoring any content version brings it back: the content is re-chunked, the document returns to listings and search, and a `documents.restored` event fires. Restoring the tombstone itself is `400` — it holds no content, so restore the version before it.
 
-Withdrawal does not apply under `/.system/`: a [platform-written document](#platform-written-documents) keeps the owning module's lifecycle. `DELETE` stays what it is — permanent, and it removes the backing file.
+Withdrawal does not apply under `/.system/`: withdrawing a [platform-written document](#platform-written-documents) is refused. `DELETE` stays what it is — permanent, and it removes the backing file.
 
 ### Documents named by a message
 
