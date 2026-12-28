@@ -772,8 +772,9 @@ paths:
         Erases what a closed supervision keeps in clear, for good: its subject,
         config, creator and memory, what each event sent and who sent it, and
         each action and memory of its records. The supervision and its records
-        stay, with their salted digests and `content_redacted_at`, so an audit
-        still follows the chain. One of a kind this server cannot decide is
+        stay, with `content_redacted_at`, and each `record` whole, so an audit
+        still follows the chain: it has salted digests of what was erased, and
+        the decision, its state and its times in clear. One of a kind this server cannot decide is
         erased while open, and ends there. The observations it read stay: a
         purge of the subject erases them. Erasing again changes nothing. The
         first emits `supervisions.content_purged`.
@@ -840,7 +841,7 @@ paths:
         Erases, all or nothing, the content of every supervision of the subject
         and of every other one that reads it, as erasing each does, and every
         observation of the subject: its value, revision, causation and observer.
-        The rows stay, with their salted digests and `content_redacted_at`. It
+        The rows stay, with `content_redacted_at` and each `record` whole. It
         is refused while one of those supervisions is open. An observation of
         the subject recorded later begins a new stream. Each supervision erased
         emits `supervisions.content_purged`.
