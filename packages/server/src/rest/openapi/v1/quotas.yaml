@@ -136,7 +136,7 @@ paths:
         `monitor` (400 otherwise). It counts the requests a project's own
         `requests` quota counts, plus those made with an actor access token.
         Its breach fires `quotas.exceeded` once per project and window, in that
-        project, on the first request past `limit`; its `current_usage` is
+        project, and again only once `limit` changes; its `current_usage` is
         null.
 
 

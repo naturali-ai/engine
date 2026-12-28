@@ -7,6 +7,7 @@ import { eventBus, type NaturaliEngineEvent } from 'src/lib/eventBus';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { freshProjectAndAgent, seedUsageEvent } from '../../fixtures/quotaSeed';
+import { stampedLastMonth } from '../../fixtures/requestClock';
 import {
   startStubChatProvider,
   type StubChatProvider,
@@ -512,6 +513,39 @@ describe('Quotas — runs', () => {
       expect(read.body.current_usage.count).toBe(3);
       const res = await generate(ctx.agentPublicId);
       expect(res.status).toBe(429);
+    });
+
+    test('a deletion stamped in a past window keeps the runs already carried', async () => {
+      const kept = await fresh('runs-carry-kept');
+      const late = await fresh('runs-carry-late');
+      const organizationId = await createOrganization([
+        kept.projectPublicId,
+        late.projectPublicId,
+      ]);
+      const quota = await createOrganizationQuota({ organizationId });
+      expect(quota.status).toBe(201);
+      await seedRuns({
+        projectInternalId: kept.projectInternalId,
+        generations: 2,
+      });
+      await seedRuns({
+        projectInternalId: late.projectInternalId,
+        generations: 1,
+      });
+      const remove = async (ctx: Fresh) => {
+        const removed = await admin().delete(
+          `/api/v1/projects/${ctx.projectPublicId}?force=true`
+        );
+        expect(removed.status).toBe(204);
+      };
+
+      await remove(kept);
+      await stampedLastMonth(() => {
+        return remove(late);
+      });
+
+      const read = await admin().get(`/api/v1/quotas/${quota.body.id}`);
+      expect(read.body.current_usage.count).toBe(2);
     });
   });
 

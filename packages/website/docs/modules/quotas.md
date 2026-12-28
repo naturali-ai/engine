@@ -96,7 +96,7 @@ A `requests` quota with `scope: organization` applies its `limit` to **each proj
 
 - **Always `monitor`**: `mode: enforce`, the default when `mode` is omitted, is `400`, on create and on update.
 - **What it counts**: every request [a project's own `requests` quota counts](#which-project-a-request-counts-against), [event trigger firings](./triggers.md) included, plus every request made with an [actor access token](./actor-tokens.md), counted against the token's project on arrival. An actor token's request counts in no `project` or `api_key` quota and in no [API-request meter](./usage.md#api-request-metering). A signed-in user's request is not counted.
-- **One notice per project and window**: the first request past `limit` fires `quotas.exceeded` and writes the `quotas:MonitorBreach` audit entry in its project; the envelope's `project_id` names it, `observed_value` is `limit + 1`. A `limit` lowered below what a project has already counted reports that project from its next window.
+- **One notice per project and window**: the first request past `limit` fires `quotas.exceeded` and writes the `quotas:MonitorBreach` audit entry in its project; the envelope's `project_id` names it and `observed_value` is the project's count. A notice that cannot be stored fires on the project's next request past `limit`.
 - **`current_usage` is `null`**: there is no single count.
 - Only an unrestricted credential writes one, as for the [organization storage quota](#organization-storage-quota).
 
@@ -435,7 +435,7 @@ A **flow** breach returns HTTP `429` with a `Retry-After` header (seconds until 
 
 ### quotas.exceeded webhook
 
-Every breach fires `quotas.exceeded` **once per window** (an organization's `requests` quota: [once per project and window](#organization-request-quota)), for `enforce` and `monitor` quotas alike; the fire state is one stored window key, re-fired only when the window rolls (no hysteresis). `data` is the quota as [`GET /api/v1/quotas/{quota_id}`](/docs/api/quotas/get-quota) answers it, plus the breached `window_key` and the `observed_value`, so a consumer can tell which [meter](#meter-scope) breached without a fetch. Subscribe a [webhook](./webhooks.md) to `quotas.exceeded` (or a wildcard).
+Every breach fires `quotas.exceeded` **once per window** (an organization's `requests` quota: [once per project and window](#organization-request-quota)), for `enforce` and `monitor` quotas alike; it fires again only when the window rolls or `limit` changes (no hysteresis): after a new `limit`, raised or lowered, the next breach in the same window is a new notice. `data` is the quota as [`GET /api/v1/quotas/{quota_id}`](/docs/api/quotas/get-quota) answers it, plus the breached `window_key` and the `observed_value`, so a consumer can tell which [meter](#meter-scope) breached without a fetch. Subscribe a [webhook](./webhooks.md) to `quotas.exceeded` (or a wildcard).
 
 An organization's `runs` quota fires in the project whose run crossed it; `data.scope_ref` names the organization and `observed_value` is the runs used.
 

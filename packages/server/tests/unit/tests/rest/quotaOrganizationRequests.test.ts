@@ -1,5 +1,7 @@
 import { db } from 'src/db';
+import * as auditor from 'src/lib/auditor';
 import type { NaturaliEngineEvent } from 'src/lib/eventBus';
+import * as recordEvents from 'src/lib/recordEvents';
 import { flushRequestCounters } from 'src/lib/usageRequests';
 
 import {
@@ -8,6 +10,7 @@ import {
 } from '../../fixtures/actorTokenEnv';
 import { setupProjectWithUsers, testGrant } from '../../fixtures/bootstrap';
 import { captureEvents } from '../../fixtures/eventCapture';
+import { stampedLastMonth } from '../../fixtures/requestClock';
 import { authenticatedTestClient } from '../../testClient';
 
 /** A counted sequence never crosses this window's boundary in a test run. */
@@ -116,14 +119,22 @@ describe("Quotas — an organization's requests, per project", () => {
     });
   };
 
+  /** Every breach result of a project, whatever its outcome; no intent. */
   const monitorAudits = async (projectId: string) => {
-    const audit = await admin().get('/api/v1/audit-log').query({
-      project_id: projectId,
-      action: 'quotas:MonitorBreach',
-      outcome: 'success',
-    });
+    const audit = await admin()
+      .get('/api/v1/audit-log')
+      .query({ project_id: projectId, action: 'quotas:MonitorBreach' });
     expect(audit.status).toBe(200);
-    return audit.body.data;
+    return audit.body.data.filter((entry: { outcome: string }) => {
+      return entry.outcome !== 'pending';
+    });
+  };
+
+  const outcomes = async (projectId: string): Promise<string[]> => {
+    const entries = await monitorAudits(projectId);
+    return entries.map((entry: { outcome: string }) => {
+      return entry.outcome;
+    });
   };
 
   const createProjectQuota = async (args: {
@@ -269,6 +280,7 @@ describe("Quotas — an organization's requests, per project", () => {
         expect(audits).toHaveLength(1);
         expect(audits[0]).toMatchObject({
           project_id: projectId,
+          outcome: 'success',
           detail: { metric: 'requests', observed_value: LIMIT + 1 },
         });
       }
@@ -290,6 +302,151 @@ describe("Quotas — an organization's requests, per project", () => {
       });
 
       expect(fired).toHaveLength(1);
+      expect(await outcomes(tenants[0].projectId)).toEqual(['success']);
+    });
+
+    test('two requests that both find no notice give one', async () => {
+      const { tenants, quotaId } = await monitored('or-claim');
+      await request(tenants[0], LIMIT);
+      // Holds each claim until both requests have counted, then lets it through.
+      const claim = db.QuotaWindowCounter.update.bind(db.QuotaWindowCounter);
+      let bothCounted: () => void = () => {};
+      const counted = new Promise<void>((resolve) => {
+        bothCounted = resolve;
+      });
+      let arrived = 0;
+      const spy = jest
+        .spyOn(db.QuotaWindowCounter, 'update')
+        .mockImplementation(async (...args) => {
+          arrived += 1;
+          if (arrived === 2) bothCounted();
+          await counted;
+          return claim(...args);
+        });
+
+      const fired = await breaches({
+        quotaId,
+        count: 1,
+        action: async () => {
+          try {
+            await Promise.all([request(tenants[0], 1), request(tenants[0], 1)]);
+          } finally {
+            spy.mockRestore();
+          }
+        },
+      });
+
+      expect(arrived).toBe(2);
+      expect(fired).toHaveLength(1);
+      expect(await outcomes(tenants[0].projectId)).toEqual(['success']);
+    });
+
+    test.each([
+      {
+        failing: 'audit entry',
+        // Sanctioned force-failure stub: no real write fails on demand.
+        fail: () => {
+          return jest
+            .spyOn(auditor, 'beginSystemAudited')
+            .mockRejectedValueOnce(new Error('store down'));
+        },
+        audited: ['success'],
+      },
+      {
+        failing: 'event',
+        fail: () => {
+          return jest
+            .spyOn(recordEvents, 'emitLoadedRecordEvent')
+            .mockRejectedValueOnce(new Error('store down'));
+        },
+        audited: ['success', 'failure'],
+      },
+    ])(
+      'a notice whose $failing is not stored fires on the next request',
+      async ({ failing, fail, audited }) => {
+        const { tenants, quotaId } = await monitored(`or-lost ${failing}`);
+        await request(tenants[0], LIMIT);
+        const spy = fail();
+
+        const fired = await breaches({
+          quotaId,
+          count: 1,
+          action: async () => {
+            try {
+              await request(tenants[0], 3);
+            } finally {
+              spy.mockRestore();
+            }
+          },
+        });
+
+        expect(fired).toHaveLength(1);
+        expect(fired[0].data.observed_value).toBe(LIMIT + 2);
+        expect(await outcomes(tenants[0].projectId)).toEqual(audited);
+      }
+    );
+
+    test('a changed limit re-arms the notice, lowered or raised', async () => {
+      const { tenants, quotaId } = await monitored('or-rearm');
+      const setLimit = async (limit: number) => {
+        const res = await admin()
+          .patch(`/api/v1/quotas/${quotaId}`)
+          .send({ limit });
+        expect(res.status).toBe(200);
+      };
+      const observed = async (times: number) => {
+        const fired = await breaches({
+          quotaId,
+          count: 1,
+          action: () => {
+            return request(tenants[0], times);
+          },
+        });
+        return fired.map((event) => {
+          return event.data.observed_value;
+        });
+      };
+
+      expect(await observed(4)).toEqual([LIMIT + 1]);
+      await setLimit(1);
+      expect(await observed(2)).toEqual([5]);
+      await setLimit(7);
+      expect(await observed(3)).toEqual([8]);
+    });
+
+    test("a request of a past window clears no project's current count", async () => {
+      const { tenants, quotaId } = await monitored('or-late');
+      await request(tenants[0], LIMIT);
+      await stampedLastMonth(() => {
+        return request(tenants[0], 1);
+      });
+
+      const fired = await breaches({
+        quotaId,
+        count: 1,
+        action: () => {
+          return request(tenants[0], 2);
+        },
+      });
+
+      expect(fired).toHaveLength(1);
+      expect(fired[0].data.observed_value).toBe(LIMIT + 1);
+    });
+
+    test("a request of a past window clears no project quota's current count", async () => {
+      const tenant = await createTenant('or-late-own');
+      const own = await createProjectQuota({ tenant });
+      await request(tenant, LIMIT);
+      await stampedLastMonth(() => {
+        return request(tenant, 1);
+      });
+
+      const refused = await authenticatedTestClient(tenant.key).get(
+        '/api/v1/quotas'
+      );
+
+      expect(refused.status).toBe(429);
+      expect(await usageCount(own)).toBe(LIMIT + 1);
     });
 
     test("a window turning over for one project keeps another's count", async () => {

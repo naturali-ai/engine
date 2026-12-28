@@ -281,6 +281,22 @@ export const readWrittenQuota = async (args: {
   );
 };
 
+/** Writes an update; one that clears the fired window clears every counter's. */
+const writeQuotaUpdates = async (args: {
+  quota: QuotaInstance;
+  updates: Record<string, unknown>;
+}): Promise<void> => {
+  const { quota, updates } = args;
+  await db.sequelize.transaction(async (transaction) => {
+    await quota.update(updates, { transaction });
+    if (updates.firedWindowKey !== null) return;
+    await db.QuotaWindowCounter.update(
+      { firedAt: null },
+      { where: { quotaId: Number(quota.get('id')) }, transaction }
+    );
+  });
+};
+
 export const updateQuota = async (args: {
   projectIds?: number[];
   id: string;
@@ -343,7 +359,8 @@ export const updateQuota = async (args: {
       throw new DomainError('VALIDATION_FAILED', limitError);
     }
     const nextLimit = String(Number(args.limit));
-    // The fire guard is keyed to the window alone, so a breach already fired
+    // The fire guard (the quota's window, or each counter's `firedAt`) ignores
+    // the limit, so a breach already fired
     // would silence breaches of the *new* limit for the rest of it — and
     // raising a breached cap is the core tuning loop, over windows that stay
     // open for weeks. A changed limit makes any later breach a distinct event.
@@ -373,7 +390,7 @@ export const updateQuota = async (args: {
     updates.onUnpriced = args.onUnpriced;
   }
 
-  await quota.update(updates);
+  await writeQuotaUpdates({ quota, updates });
 
   const currentUsage = await loadCurrentUsage({ quota, now: new Date() });
   return mapQuota(quota, currentUsage);

@@ -14,6 +14,7 @@ import { countedProviderIds, targetsProviders } from './quotaProviderSelector';
 import { evaluateRunQuotas } from './quotaRuns';
 import { scopeRank, spendQuotaMatches } from './quotaScopeMatch';
 import { countsEachProject } from './quotaShape';
+import { incrementCounter, notifyOnce } from './quotaWindowCounters';
 import {
   type QuotaWindow,
   retryAfterSeconds,
@@ -60,64 +61,6 @@ const windowScopeWhere = (
   return where;
 };
 
-/**
- * Atomically increments (upserting on first hit) the counter for one
- * `(quota, window)` and returns the new count. A single statement is both the
- * increment and the check — no read-then-write race. Correct across replicas
- * because the composite primary key serializes conflicting upserts in Postgres.
- */
-const incrementCounter = async (args: {
-  quotaId: number;
-  windowKey: string;
-  /** Set when the quota counts each project apart: whose count this is. */
-  projectId: number | null;
-  now: Date;
-}): Promise<number> => {
-  const owner = args.projectId === null ? '' : `${args.projectId}:`;
-  const counterKey = `${owner}${args.windowKey}`;
-  // Postgres `sequelize.query` returns `[rows, metadata]`; the RETURNING clause
-  // puts the new count in `rows`.
-  const [rows] = await db.sequelize.query(
-    `INSERT INTO "quota_window_counters" ("quota_id", "window_key", "count", "updated_at")
-     VALUES (:quotaId, :windowKey, 1, :now)
-     ON CONFLICT ("quota_id", "window_key")
-     DO UPDATE SET "count" = "quota_window_counters"."count" + 1, "updated_at" = :now
-     RETURNING "count"`,
-    {
-      replacements: {
-        quotaId: args.quotaId,
-        windowKey: counterKey,
-        now: args.now,
-      },
-    }
-  );
-
-  // The upsert always returns exactly one row (the inserted or updated
-  // counter), so `rows[0]` is guaranteed present.
-  const returned = rows as Array<{ count: string | number }>;
-  const count = Number(returned[0].count);
-
-  // On the first hit of a new window, opportunistically garbage-collect this
-  // quota's expired windows, only this project's when each counts apart — fixed
-  // windows never count a stale key again.
-  if (count === 1) {
-    await db.sequelize.query(
-      `DELETE FROM "quota_window_counters"
-       WHERE "quota_id" = :quotaId AND "window_key" <> :windowKey
-         AND "window_key" LIKE :owned`,
-      {
-        replacements: {
-          quotaId: args.quotaId,
-          windowKey: counterKey,
-          owned: `${owner}%`,
-        },
-      }
-    );
-  }
-
-  return count;
-};
-
 // Builds the QuotaBreach attribution record for a breached windowed quota.
 const buildBreach = (args: {
   quota: QuotaInstance;
@@ -153,25 +96,26 @@ const evaluateRequestQuota = async (args: {
   const window = quota.window as QuotaWindow;
   const windowKey = windowKeyFor({ window, now });
   const eachProject = countsEachProject(quota);
-  const count = await incrementCounter({
+  const counter = {
     quotaId: (quota as unknown as { id: number }).id,
-    windowKey,
     projectId: eachProject ? args.projectId : null,
-    now,
-  });
-
-  const limit = Number(quota.limit);
-  if (count <= limit) return null;
-  // The count is atomic, so one request alone is the project's first past it.
-  if (eachProject && count !== limit + 1) return null;
-
-  await fireQuotaExceeded({
-    quota,
-    projectId: args.projectId,
     windowKey,
-    observedValue: count,
-    now,
-  });
+  };
+  const { count, fired } = await incrementCounter({ counter, now });
+
+  if (count <= Number(quota.limit)) return null;
+
+  const notify = () => {
+    return fireQuotaExceeded({
+      quota,
+      projectId: args.projectId,
+      windowKey,
+      observedValue: count,
+      now,
+    });
+  };
+  if (!eachProject) await notify();
+  else if (!fired) await notifyOnce({ counter, now, notify });
   return quota.mode === 'enforce'
     ? buildBreach({ quota, window, now, reason: 'limit_exceeded' })
     : null;

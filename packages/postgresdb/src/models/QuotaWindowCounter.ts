@@ -43,6 +43,13 @@ export class QuotaWindowCounter extends Model {
   @Column({ type: DataType.BIGINT, allowNull: false, defaultValue: 0 })
   declare count: number;
 
+  /**
+   * When this count's breach was announced, on a quota counting each project
+   * apart; any other keeps its fired window on the quota.
+   */
+  @Column({ type: DataType.DATE, allowNull: true })
+  declare firedAt: Date | null;
+
   @Column({ type: DataType.DATE, allowNull: false })
   declare updatedAt: Date;
 }

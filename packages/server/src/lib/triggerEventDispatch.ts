@@ -143,7 +143,8 @@ const refuseFiring = async (args: {
  * pattern on an agent target is an uncapped spend path.
  *
  * Keyless (`apiKeyPublicId: null`) — the firing arrived on the bus, on no
- * credential — so only project-scope quotas apply. Returns the breach error to
+ * credential — so no `api_key`-scope quota applies: the project's do, and its
+ * organization's counts it without refusing. Returns the breach error to
  * record, or `null` when admitted.
  */
 const admitFiring = async (args: {
