@@ -99,6 +99,10 @@ export class ActorChannelLink extends Model {
   @Column({ type: DataType.INTEGER, allowNull: true })
   declare askedInboundId: number | null;
 
+  /** What the app stated the person reads; `null` leaves the channel's. */
+  @Column({ type: DataType.TEXT, allowNull: true })
+  declare language: string | null;
+
   /** Of the code, then of the confirmation. */
   @Column({ type: DataType.DATE, allowNull: false })
   declare expiresAt: Date;

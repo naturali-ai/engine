@@ -579,6 +579,16 @@ paths:
                   type: string
                   description: The channel the person will write to.
                   example: chan_V1StGXR8Z5jdHi6B
+                language:
+                  type: string
+                  nullable: true
+                  description: >-
+                    The language the person reads the app in. The chat asks and
+                    answers about this link in it, over the `language` of the
+                    channel's action, which applies when this is absent or
+                    `null`. English, Portuguese and Spanish are written; any
+                    other reads English.
+                  example: pt-BR
       responses:
         '201':
           description: The code, answered only here

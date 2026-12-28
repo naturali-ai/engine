@@ -13,6 +13,14 @@ const log = createDebug('naturali-engine:channel-links');
 
 export type ChannelLinkRow = InstanceType<(typeof db)['ActorChannelLink']>;
 
+/** The language of every line about a link: the app's, else the channel's. */
+export const languageOfLink = (args: {
+  link: ChannelLinkRow | null;
+  channelLanguage: string | null;
+}): string | null => {
+  return args.link?.language ?? args.channelLanguage;
+};
+
 /** How long a code may be sent, and then how long its question may be answered. */
 export const LINK_TTL_MS = 10 * 60 * 1000;
 
@@ -60,6 +68,7 @@ export const issueChannelLinkCode = async (args: {
   projectId: number;
   actorPublicId: string;
   channelPublicId: string;
+  language: string | null;
 }) => {
   log('issueChannelLinkCode: actor=%s', args.actorPublicId);
   const { projectId } = args;
@@ -113,6 +122,7 @@ export const issueChannelLinkCode = async (args: {
         channelId: channelDbId,
         actorId: actorDbId,
         codeHash: hashLinkCode({ projectId, code }),
+        language: args.language,
         expiresAt,
       },
       { transaction }
@@ -161,16 +171,22 @@ export const claimLinkCode = async (args: {
   return db.ActorChannelLink.findOne({ where: { codeHash }, transaction });
 };
 
-/** Ends a code others may have read, whichever channel of the project it is for. */
+/**
+ * Ends a code others may have read, whichever channel of the project it is
+ * for. Resolves its link; `null` for a code that was not waiting.
+ */
 export const burnLinkCode = async (args: {
   projectId: number;
   code: string;
-}): Promise<void> => {
+}): Promise<ChannelLinkRow | null> => {
+  const codeHash = hashLinkCode(args);
   const [burned] = await db.ActorChannelLink.update(
     { status: 'spent' },
-    { where: { codeHash: hashLinkCode(args), status: 'issued' } }
+    { where: { codeHash, status: 'issued' } }
   );
   log('burnLinkCode: projectId=%d burned=%d', args.projectId, burned);
+  if (burned === 0) return null;
+  return db.ActorChannelLink.findOne({ where: { codeHash } });
 };
 
 /** The question an address was last asked on a channel and has not answered. */

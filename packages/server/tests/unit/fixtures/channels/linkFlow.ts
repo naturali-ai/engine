@@ -124,15 +124,17 @@ const appOf = (args: { flow: Flow; linkPolicy: string }) => {
   const askCode = async (args: {
     actorId: string;
     channelId: string;
+    language?: unknown;
   }): Promise<Awaited<ReturnType<(typeof testClient)['post']>>> => {
     return authenticatedTestClient(await tokenOf(args.actorId))
       .post(LINK_ROUTE)
-      .send({ channel_id: args.channelId });
+      .send({ channel_id: args.channelId, language: args.language });
   };
 
   const codeFor = async (args: {
     actorId: string;
     channelId: string;
+    language?: string;
   }): Promise<string> => {
     const res = await askCode(args);
     expect(res.status).toBe(201);
@@ -156,8 +158,11 @@ const appOf = (args: { flow: Flow; linkPolicy: string }) => {
 
 const chatStarter = (flow: Flow) => {
   /** A Telegram channel, and one person's chat with it. */
-  return async (args: { person?: number } = {}) => {
-    const connected = await flow.connect({ driver: telegram });
+  return async (args: { person?: number; language?: string } = {}) => {
+    const connected = await flow.connect({
+      driver: telegram,
+      default: args.language ? { language: args.language } : undefined,
+    });
     const { channelId } = connected;
     const chatOf = (own: number) => {
       return {
