@@ -50,6 +50,11 @@
       "operationId": "verifyActorLinkCode",
       "action": "actor-auth:VerifyActorLinkCode",
       "description": "Trade an emailed link code for an email identity of the caller's actor"
+    },
+    {
+      "operationId": "createActorChannelLinkCode",
+      "action": "actor-auth:CreateActorChannelLinkCode",
+      "description": "Issue the caller's actor a code that links the channel address sending it"
     }
   ]
 }

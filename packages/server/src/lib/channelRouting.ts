@@ -16,6 +16,7 @@ import type {
   PlaceMoved,
 } from './channelDefinition';
 import { answerWithText, routeFixedText } from './channelFixedText';
+import { takeLinkMessage } from './channelLinking';
 import { isAnsweredNo } from './channelPost';
 import { connectedChannel, definitionOf } from './channelRecords';
 import { resolveChannelAction } from './channelResolver';
@@ -235,7 +236,9 @@ const decide = async (routing: Routing): Promise<Answering | InboundReason> => {
  * Gives a message to what answers it. A thread is opened, and an address kept,
  * only for one that something answers.
  */
-const routeMessage = async (routing: Routing): Promise<void> => {
+const routeMessage = async (received: Routing): Promise<void> => {
+  const routing = await takeLinkMessage(received);
+  if (!routing) return;
   const { message, row } = routing;
   const decided = await decide(routing);
   if (typeof decided === 'string') {

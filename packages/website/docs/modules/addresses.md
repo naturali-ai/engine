@@ -41,7 +41,9 @@ An address belongs to the project, not to a channel. It names the [actor](./acto
 
 Bind an actor of your own to give the person the memories and identities it holds. An actor created for another address or conversation is `409 ACTOR_MINTED_FOR_ADDRESS`. Without one, an actor is created at the first message and deleted with the address.
 
-Changing `actor_id` erases what the address said as the previous actor: its conversations, their sessions and the messages stored from the provider.
+Changing `actor_id` erases what the address said as the previous actor: its conversations, their sessions and the messages stored from the provider. An actor created for the address is deleted with everything of it, its cases and memories included; an actor of your own keeps its own.
+
+A person signed in to your application binds their own address by [sending a code from it](./actor-auth.md#linking-a-channel-address). `actor_id: null` releases one.
 
 ### Deleting an address
 

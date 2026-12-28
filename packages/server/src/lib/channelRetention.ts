@@ -2,6 +2,7 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
+import { purgeChannelLinks } from './channelLinks';
 import { createScheduler } from './scheduler';
 
 const log = createDebug('naturali-engine:channel-flow');
@@ -33,7 +34,7 @@ const scheduler = createScheduler({
   log,
   defaultIntervalMs: DAY_MS,
   disabledEnvVar: 'CHANNEL_WORKER_DISABLED',
-  sweeps: [purgeSettledChannelRecords],
+  sweeps: [purgeSettledChannelRecords, purgeChannelLinks],
 });
 
 export const startChannelRetentionScheduler = scheduler.start;

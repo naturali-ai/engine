@@ -7,7 +7,7 @@ import TabItem from '@theme/TabItem';
 
 # Actor Auth
 
-Actor auth signs a person in as an [actor](./actors.md) by a code emailed to them, or by a static code fixed for one address, and links an address to an actor the same way.
+Actor auth signs a person in as an [actor](./actors.md) by a code emailed to them, or by a static code fixed for one address, and links an email address to an actor the same way. A code sent from a [channel](./channels.md) links that chat, such as a WhatsApp number.
 
 ## Overview
 
@@ -15,13 +15,13 @@ Actor auth signs a person in as an [actor](./actors.md) by a code emailed to the
 
 A static code is a fixed code for one address, for a person who reads no inbox: an app store reviewer, a demo account, an end-to-end test. While it holds, asking for a code for that address delivers nothing and issues the static code.
 
-An actor links another address: [`POST /api/v1/actor-auth/link/code`](/docs/api/actor-auth/send-actor-link-code) emails a link code, and [`POST /api/v1/actor-auth/link/verify`](/docs/api/actor-auth/verify-actor-link-code) spends it and adds `email:<address>` to the actor the request serves.
+An actor links another address: [`POST /api/v1/actor-auth/link/code`](/docs/api/actor-auth/send-actor-link-code) emails a link code, and [`POST /api/v1/actor-auth/link/verify`](/docs/api/actor-auth/verify-actor-link-code) spends it and adds `email:<address>` to the actor the request serves. [`POST /api/v1/actor-auth/link/channel-code`](/docs/api/actor-auth/create-actor-channel-link-code) links [an address of a channel](#linking-a-channel-address), such as a WhatsApp number.
 
 > See the [Permissions Reference](../permissions.md) for the IAM action strings for this module.
 
 ## Data Model
 
-A code is never returned; the server keeps its SHA-256 hash.
+A code is never returned, except a channel link code to the actor that asks for it; the server keeps its SHA-256 hash.
 
 | Field        | Type    | Description                                                 |
 | ------------ | ------- | ----------------------------------------------------------- |
@@ -51,6 +51,15 @@ Link verify returns the actor's [identity](./actors.md) record. Sign-in verify r
 | Field     | Type    | Description                            |
 | --------- | ------- | -------------------------------------- |
 | `created` | boolean | Whether this sign-in created the actor |
+
+A channel link code:
+
+| Field        | Type           | Description                                                                              |
+| ------------ | -------------- | ---------------------------------------------------------------------------------------- |
+| `channel_id` | string         | The channel the person writes to                                                         |
+| `code`       | string         | `LINK-XXXX-XXXX-XXXX-XXXX`, 80 random bits, valid for 10 minutes                          |
+| `url`        | string \| null | Opens the chat with the code written, not sent (WhatsApp); `null` for a kind without one |
+| `expires_at` | string         | When the code stops working if nobody sent it                                            |
 
 Redeem returns no token:
 
@@ -117,6 +126,40 @@ Verifying adds the identity `email:<address>` to the served actor, as [`POST /ap
 
 A link code never signs in, and a sign-in code never links. An OAuth provider account links through [`POST /api/v1/oauth-connections`](/docs/api/oauth-connections/create-oauth-connection) with `link: true`.
 
+### Linking a channel address
+
+A signed-in person links the chat they write from, so their [playbook](./playbooks.md) cases, memories and sessions are the same there and in the app. Whoever holds the chat proves it, and nobody else can bind it.
+
+1. The app calls [`POST /api/v1/actor-auth/link/channel-code`](/docs/api/actor-auth/create-actor-channel-link-code) for the actor the request serves, as the other [link routes](#linking-an-address) do, and shows `url` or `code`. The body names no actor: a person asks only for themselves.
+2. The person sends the code to the channel in a direct message.
+3. The chat answers with the account's name and part of its email, says what linking does and asks for a yes. Nothing is bound yet.
+4. Only `yes`, `sim`, `sí` or `si`, as the next message of the same address and within 10 minutes, binds the [address](./addresses.md#the-actor-an-address-speaks-as) to the actor.
+
+The app reads the outcome in [`GET /api/v1/addresses?actor_id=`](/docs/api/addresses/list-addresses). To unlink, [`PATCH /api/v1/addresses/{address_id}`](/docs/api/addresses/update-address) with `actor_id: null`: the chat's conversations are erased, the account keeps its cases, and the next message is a new contact's.
+
+Linking a chat erases what it said before, as changing `actor_id` does: its conversations and the actor created for it, with that actor's cases and memories. Cases started in the chat before linking are not carried over.
+
+No agent reads a code, the question or its answer, and no event, session or delivery stores a code. It works the same on every channel kind, in the language of the [action](./channels.md#actions) that answers the channel (English, Portuguese or Spanish).
+
+| What is sent | What happens |
+| --- | --- |
+| A code that is wrong, used, expired, replaced by the actor's next one or of another channel | The same answer for all; nothing is bound. After five in an hour, the address's codes are not read for the rest of the hour |
+| A code in a group or thread others read | The code stops working. Nothing is bound |
+| A code from an address bound to another actor | Refused, naming nobody. It is moved only once it is unlinked |
+| A code from an address bound to the same actor | The chat says it is already linked |
+| Anything but a yes after the question | Nothing is bound, and a later yes binds nothing |
+| A yes from another address, in a group or written before the question arrived | Nothing is bound |
+| A yes after the actor was deleted | Nothing is bound |
+
+| Refusal of the route | When |
+| --- | --- |
+| `400 CHANNEL_NOT_FOUND` | The channel is not of the project |
+| `409 CHANNEL_NOT_LINKABLE` | The channel is not active, or takes no direct message |
+| `409 ACTOR_MINTED_FOR_ADDRESS` | The actor was created for an address, not signed in |
+| `429 CHANNEL_LINK_CODE_LIMIT` | The actor got twenty codes in the last day (`meta.limit`) |
+
+Show a code only to the person signed in: whoever sends it from their own chat, and says yes, reaches that account.
+
 ### Static codes
 
 [`POST /api/v1/actor-auth/static-codes`](/docs/api/actor-auth/create-static-code) declares a code for one address. Until its `expires_at`, or until [`DELETE /api/v1/actor-auth/static-codes/{static_code_id}`](/docs/api/actor-auth/delete-static-code):
@@ -133,7 +176,7 @@ A [formation](./formations.md) declares one as `actor_auth_static_code`, with `c
 
 ### Who may call
 
-The sign-in routes are authorized on the project (`srn:project/<project_id>/actor_sign_in_code`): send needs `actor-auth:SendActorSignInCode`; verify needs `actor-auth:VerifyActorSignInCode`, `actors:CreateActor` and `actors:CreateActorToken`; redeem needs `actor-auth:RedeemActorSignInCode` and `actors:CreateActor`. With `create_actor: false`, neither needs `actors:CreateActor`. A refused verify or redeem leaves the code unspent. The link routes need `actor-auth:SendActorLinkCode` and `actor-auth:VerifyActorLinkCode` on the calling credential: an actor token gets them from its `policy_ids`, a project credential under On-Behalf-Of from its own policies.
+The sign-in routes are authorized on the project (`srn:project/<project_id>/actor_sign_in_code`): send needs `actor-auth:SendActorSignInCode`; verify needs `actor-auth:VerifyActorSignInCode`, `actors:CreateActor` and `actors:CreateActorToken`; redeem needs `actor-auth:RedeemActorSignInCode` and `actors:CreateActor`. With `create_actor: false`, neither needs `actors:CreateActor`. A refused verify or redeem leaves the code unspent. The link routes need `actor-auth:SendActorLinkCode`, `actor-auth:VerifyActorLinkCode` and `actor-auth:CreateActorChannelLinkCode` on the calling credential: an actor token gets them from its `policy_ids`, a project credential under On-Behalf-Of from its own policies.
 
 Static codes are authorized on `srn:project/<project_id>/actor_auth_static_code/<id>`: `actor-auth:ListStaticCodes`, `actor-auth:CreateStaticCode`, `actor-auth:GetStaticCode`, `actor-auth:UpdateStaticCode` and `actor-auth:DeleteStaticCode`.
 
@@ -275,6 +318,47 @@ curl -X POST https://api.example.com/api/v1/actor-auth/link/verify \
 
 </TabItem>
 </Tabs>
+### Link a WhatsApp number to a signed-in actor
+
+Called with the person's actor access token. Show `url` as a link or a QR code.
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine create-actor-channel-link-code --channel-id chan_V1StGXR8Z5jdHi6B
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const actorClient = new NaturaliEngineClient({
+  baseUrl: 'https://api.example.com',
+  token: '<actor access token>',
+});
+
+const { data, error } =
+  await actorClient.actorAuth.createActorChannelLinkCode({
+    body: { channel_id: 'chan_V1StGXR8Z5jdHi6B' },
+  });
+if (error) throw new Error(JSON.stringify(error));
+console.log(data.url ?? data.code);
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -X POST https://api.example.com/api/v1/actor-auth/link/channel-code \
+  -H "Authorization: Bearer <actor access token>" \
+  -H "Content-Type: application/json" \
+  -d '{ "channel_id": "chan_V1StGXR8Z5jdHi6B" }'
+```
+
+</TabItem>
+</Tabs>
+
 ### Declare a static code
 
 <Tabs groupId="client">

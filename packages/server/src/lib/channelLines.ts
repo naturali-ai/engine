@@ -18,7 +18,7 @@ const UNREADABLE_LINE = {
 } as const;
 
 /** The action's `language` is a BCP 47 tag; anything but pt and es reads English. */
-const inLanguage = (args: {
+export const inLanguage = (args: {
   line: Record<'en' | 'pt' | 'es', string>;
   language: string | null;
 }): string => {

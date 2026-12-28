@@ -97,6 +97,8 @@ Work a stopped server left is taken over by another:
 | After the turn, before the send | One answer, the one the turn gave |
 | After the provider took the answer, before that was recorded | The answer, twice where the provider takes no idempotency key. Never none |
 
+A [link code](./actor-auth.md#linking-a-channel-address) and the answer to its question are taken before step 2: no route, address action or agent reads them.
+
 ### When no answer comes
 
 | Reason | What the contact reads | Event |
@@ -244,6 +246,7 @@ A kind is a `ChannelDefinition` (`packages/server/src/lib/channelDefinition.ts`)
 | `handle` | What its own `config` keys make of a message: ignore it, answer a text, or change what the agent reads, its tool context and how a `oneshot` replies. The tool context is stored in plain JSON until the turn settles, so it holds no credential |
 | `downloadMedia` | Reads one attachment, and stops at `maxBytes` by itself, before the bytes are in memory |
 | `surfaces[].conversation.start` | Opens a thread. It may run twice for one message, so it answers the thread already there where the provider can tell |
+| `composeUrl` | A link that opens the person's chat with a text written and not sent, for a [link code](./actor-auth.md#linking-a-channel-address); absent where the provider has none |
 | `render` | The answer in the kind's markup, with its citations; the flow then splits it at `textLimit` |
 | `surfaces[].prepare` | The provider requests of one part, stored before the first is sent: a resend posts the same ones. `target.beside` says the answer is to one message and joins no dialogue |
 | `surfaces[].post` | Sends one request. It passes `idempotencyKey` on where the provider takes one, and throws `postRefused` (`channelPost.ts`) with the provider's status and `Retry-After` |

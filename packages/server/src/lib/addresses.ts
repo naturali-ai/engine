@@ -1,9 +1,11 @@
-import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { DomainError } from '../errors';
-import { deleteActor } from './actorDeletion';
+import {
+  bindableActor,
+  eraseConversations,
+  mintedActorOf,
+} from './addressActor';
 import { definitionOfIdentifier } from './addressIdentifiers';
 import {
   actionAgentInclude,
@@ -16,7 +18,6 @@ import {
   type NoAction,
   parseAction,
 } from './channelActions';
-import { eraseAddressConversations } from './channelErasure';
 import { type Page, paginatedList } from './pagination';
 import { registerResourceFieldMap } from './policyCompiler';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
@@ -88,43 +89,6 @@ export type AddressBody = {
   /** The person's own actor; `null` returns the address to a minted one. */
   actorId?: string | null;
   action: Partial<ActionFields> | Partial<NoAction>;
-};
-
-/** The project's actor a caller may bind, which no address or conversation minted. */
-const bindableActor = async (args: {
-  projectId: number;
-  actorId: string;
-  addressDbId?: number;
-}): Promise<number> => {
-  const actor = await db.Actor.findOne({
-    where: { publicId: args.actorId, projectId: args.projectId },
-    attributes: ['id'],
-  });
-  if (!actor) {
-    throw new DomainError(
-      'ACTOR_NOT_FOUND',
-      `Actor '${args.actorId}' not found in this project.`
-    );
-  }
-  const actorDbId = actor.id as number;
-  const minted =
-    (await db.Address.count({
-      where: {
-        actorId: actorDbId,
-        actorBound: false,
-        ...(args.addressDbId !== undefined && {
-          id: { [Op.ne]: args.addressDbId },
-        }),
-      },
-    })) +
-    (await db.ChannelConversation.count({ where: { actorId: actorDbId } }));
-  if (minted > 0) {
-    throw new DomainError(
-      'ACTOR_MINTED_FOR_ADDRESS',
-      `Actor '${args.actorId}' was created for another address, which deletes it with its conversations.`
-    );
-  }
-  return actorDbId;
 };
 
 /** The actor columns a write leaves; `undefined` changes nothing. */
@@ -262,27 +226,6 @@ export const getAddress = async (args: {
   projectIds?: number[];
 }): Promise<MappedAddress> => {
   return mapAddress(await addressRecords.getByPublicId(args));
-};
-
-type ActorHolder = Pick<AddressRow, 'actorBound' | 'actor'>;
-
-/** The actor an address minted, which goes with its conversations. */
-const mintedActorOf = (row: ActorHolder): string[] => {
-  return row.actor && !row.actorBound ? [row.actor.publicId] : [];
-};
-
-const eraseConversations = async (args: {
-  row: AddressRow;
-  minted: string[];
-}): Promise<void> => {
-  const { mintedActors } = await eraseAddressConversations({
-    id: args.row.id as number,
-    publicId: args.row.publicId,
-    projectId: args.row.projectId,
-  });
-  for (const id of new Set([...args.minted, ...mintedActors])) {
-    await deleteActor({ id });
-  }
 };
 
 /**

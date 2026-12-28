@@ -317,6 +317,14 @@ export type ChannelDefinition = {
     /** Whether the message is in a thread this channel already answers in. */
     ownsThread: boolean;
   }) => MessageHandling;
+  /**
+   * A link that opens the person's own conversation with the channel, `text`
+   * written and not sent; `null` where the config names no account to open.
+   */
+  composeUrl?: (args: {
+    config: Record<string, unknown>;
+    text: string;
+  }) => string | null;
   connection: {
     /**
      * Validates the body and acquires the credential. It may run inside a
