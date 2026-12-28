@@ -248,6 +248,13 @@ const requiredRefusal = (args: {
   return args.carrier.policiesRequired;
 };
 
+/** The field a carrier's policies are named in. */
+const carrierField = (carrier: WriterRuleCarrier): string => {
+  const policies: PolicyCarrier | undefined =
+    carrier.policies && POLICY_CARRIERS[carrier.policies];
+  return policies?.dependents?.name ?? 'policy_ids';
+};
+
 /**
  * The carrier's list as written: absent or `null` is none; anything else is
  * a list of non-empty ids, refused naming the carrier's field.
@@ -255,12 +262,11 @@ const requiredRefusal = (args: {
 const readPolicyIds = (args: {
   carrier: WriterRuleCarrier;
   policyIds: unknown;
+  field: string | undefined;
   starts: boolean;
 }): string[] => {
   const ids = args.policyIds ?? [];
-  const carrier: PolicyCarrier | undefined =
-    args.carrier.policies && POLICY_CARRIERS[args.carrier.policies];
-  const field = carrier?.dependents?.name ?? 'policy_ids';
+  const field = args.field ?? carrierField(args.carrier);
   const valid =
     Array.isArray(ids) &&
     ids.every((id) => {
@@ -284,6 +290,7 @@ const assertPoliciesHeld = async (args: {
   carrier: WriterRuleCarrier;
   writer: Writer;
   policyIds: string[] | null | undefined;
+  field: string | undefined;
   starts: boolean;
   scope: PolicyScope;
   actsIn: string;
@@ -377,6 +384,8 @@ export const assertWriterHolds = async (args: {
   organizationId?: number | null;
   carried: {
     policyIds?: string[] | null;
+    /** The body field `policyIds` came from, when not the carrier's own. */
+    field?: string;
     actions?: CarriedAction[];
     secretIds?: string[];
   };
@@ -393,6 +402,7 @@ export const assertWriterHolds = async (args: {
     carrier,
     writer: args.writer,
     policyIds: args.carried.policyIds,
+    field: args.carried.field,
     starts: (args.carried.actions ?? []).length > 0,
     scope: scopeOf({
       carrier,

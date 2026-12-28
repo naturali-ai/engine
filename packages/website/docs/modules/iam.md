@@ -293,6 +293,8 @@ A deployment fronting naturali engine with routes of its own registers their act
 }
 ```
 
+A registered action on an `actor_group`, asked by a request serving an actor, is also held to the actor's [role in that group](./actor-groups.md#a-deployments-own-actions).
+
 On an item whose name decides an action key, it evaluates with that key as the item's own route does: a check on `…/ledger_account/<key>` carries `ledgers:AccountKey`, which `context.keys` never overrides.
 
 Every type a module names is an SRN type: a built-in one (`model`), or one the file declares in `types`, each with the types it sits under (`parents`, `null` for the top level), its `cardinality` (`collection`, the default, `singleton` or `collection_only`) and whether it carries tags (`tagged`, default `false`). A declared type joins the one SRN registry: names of it parse and are checked like a built-in type's.
@@ -689,6 +691,7 @@ A request's authority is its **grant** ∩ every **cap**, inside the project its
 | [Actor token](#actor-access-tokens)                               | grant | `policy_ids`                          | required          | allows nothing  |
 | [Project actor cap](./projects.md#project-actor-cap)              | cap   | `actor_policy_ids`                    | optional          | narrows nothing |
 | [Actor group](./actor-groups.md#the-groups-cap)                   | cap   | `policy_ids`                          | optional          | narrows nothing |
+| [Actor group member](./actor-groups.md#a-deployments-own-actions) | grant | `member_policy_ids`                   | optional          | allows nothing  |
 | [Organization](./organizations.md#who-holds-what)                 | cap   | `policy_ids` and `control_policy_ids` | optional          | narrows nothing |
 | Another holder's grant                                            | cap   | the holder's grant                    | per holder        | allows nothing  |
 

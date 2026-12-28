@@ -75,7 +75,10 @@ const heldControlPolicyIds = async (args: {
     carrier: 'organizations',
     writer: args.writer,
     projectId: null,
-    carried: { policyIds: args.controlPolicyIds as string[] | undefined },
+    carried: {
+      policyIds: args.controlPolicyIds as string[] | undefined,
+      field: 'control_policy_ids',
+    },
   });
   const rows = await db.Policy.findAll({
     where: {

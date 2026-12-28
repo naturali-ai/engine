@@ -94,8 +94,8 @@ paths:
       summary: Create an actor group
       description: >-
         Creates a group in the project. A request serving an actor becomes the
-        admin of the group it creates and may not send `policy_ids`; any other
-        caller adds the members.
+        admin of the group it creates and may not send `policy_ids` or
+        `member_policy_ids`; any other caller adds the members.
       operationId: createActorGroup
       x-raises:
         - ACTION_NOT_HELD
@@ -193,9 +193,9 @@ paths:
         - Actor Groups
       summary: Update an actor group
       description: >-
-        Replaces `name` or `policy_ids`. A new list caps the members' next check.
-        A request serving an actor needs the `admin` role and may not send
-        `policy_ids`.
+        Replaces `name`, `policy_ids` or `member_policy_ids`. A new list applies
+        to the members' next check. A request serving an actor needs the `admin`
+        role and may not send either list.
       operationId: updateActorGroup
       x-raises:
         - ACTION_NOT_HELD
@@ -497,9 +497,31 @@ components:
         project or global ones; the caller must hold every grant they carry,
         else `403 POLICY_GRANT_NOT_HELD`. Empty or `null` narrows nothing.
       example: ['pol_V1StGXR8Z5jdHi6B']
+    ActorGroupMemberPolicyIds:
+      type: array
+      nullable: true
+      items:
+        x-naturali-engine-ref: policies
+        type: string
+      description: >-
+        The policies that grant the `member` role the actions a deployment
+        registered on `actor_group`, `${iam:ActorId}` bound to the member; the
+        `admin` role holds them all. They never grant changing the group.
+        Policies of the group's project or global ones; the caller must hold
+        every grant they carry, else `403 POLICY_GRANT_NOT_HELD`. Empty or
+        `null` grants nothing.
+      example: ['pol_V1StGXR8Z5jdHi6B']
     ActorGroup:
       type: object
-      required: [id, srn, project_id, name, policy_ids, created_at, updated_at]
+      required:
+        - id
+        - srn
+        - project_id
+        - name
+        - policy_ids
+        - member_policy_ids
+        - created_at
+        - updated_at
       properties:
         id:
           type: string
@@ -521,6 +543,16 @@ components:
           description: >-
             The policies that cap every check a member makes in the group's
             context, read at each one. Empty narrows nothing.
+          example: ['pol_V1StGXR8Z5jdHi6B']
+        member_policy_ids:
+          type: array
+          items:
+            x-naturali-engine-ref: policies
+            type: string
+          description: >-
+            The policies that grant the `member` role the actions a deployment
+            registered on `actor_group`, read at each check. Empty grants
+            nothing.
           example: ['pol_V1StGXR8Z5jdHi6B']
         created_at:
           type: string
@@ -566,6 +598,8 @@ components:
           example: Acme
         policy_ids:
           $ref: '#/components/schemas/ActorGroupPolicyIds'
+        member_policy_ids:
+          $ref: '#/components/schemas/ActorGroupMemberPolicyIds'
     UpdateActorGroupRequest:
       type: object
       additionalProperties: false
@@ -577,6 +611,8 @@ components:
           example: Acme
         policy_ids:
           $ref: '#/components/schemas/ActorGroupPolicyIds'
+        member_policy_ids:
+          $ref: '#/components/schemas/ActorGroupMemberPolicyIds'
     PutActorGroupMemberRequest:
       type: object
       additionalProperties: false

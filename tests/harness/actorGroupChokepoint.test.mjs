@@ -49,12 +49,23 @@ describe('actor group chokepoint', () => {
   });
 
   test('only the chokepoint turns a group into policies', () => {
-    assert.deepEqual(filesMatching(/carrier:\s*'actorGroup'/), [CHOKEPOINT]);
+    assert.deepEqual(filesMatching(/carrier:\s*'actorGroup(Member)?'/), [
+      CHOKEPOINT,
+    ]);
   });
 
   test("a group's cap is read at the one place caps are", () => {
     assert.deepEqual(filesMatching(/\bactorGroupBound\(/), [
       'middleware/authTerms.ts',
+    ]);
+  });
+
+  test("a deployment's action reads the served actor's role in one place", () => {
+    assert.deepEqual(filesMatching(/\bactorGroupRoleAllows\(/), [
+      'lib/iamCheck.ts',
+    ]);
+    assert.deepEqual(filesMatching(/\bcheckIamPermission\(/), [
+      'rest/v1/iam.ts',
     ]);
   });
 

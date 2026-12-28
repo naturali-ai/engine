@@ -3,8 +3,8 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { DomainError } from '../errors';
 import type { Bound } from '../middleware/authority';
-import { NOTHING } from '../middleware/authority';
-import { capBound } from '../middleware/authScopedBoundary';
+import { boundAllows, NOTHING } from '../middleware/authority';
+import { capBound, ownPoliciesGrant } from '../middleware/authScopedBoundary';
 import {
   actorGroupCap,
   type ActorGroupContext,
@@ -12,6 +12,7 @@ import {
 } from './actorGroupCaps';
 import { currentActorId } from './actorResolution';
 import { narrowAuthority } from './authorityNarrowing';
+import type { SrnLink } from './srnEvaluation';
 import { type WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:actorGroupContext');
@@ -23,7 +24,11 @@ const log = createDebug('naturali-engine:actorGroupContext');
 
 export const ACTOR_GROUP_ROLES = ['admin', 'member'] as const;
 
-type Membership = { groupRole: string; policyIds: string[] };
+type Membership = {
+  groupRole: string;
+  policyIds: string[];
+  memberPolicyIds: string[];
+};
 
 /**
  * The actor's membership, read live; null when it is not a member, or when
@@ -40,13 +45,17 @@ export const findActorGroupMembership = async (
         model: db.ActorGroup,
         as: 'actorGroup',
         where: { publicId: context.group },
-        attributes: ['policyIds'],
+        attributes: ['policyIds', 'memberPolicyIds'],
         required: true,
       },
     ],
   });
   return member
-    ? { groupRole: member.role, policyIds: member.actorGroup.policyIds }
+    ? {
+        groupRole: member.role,
+        policyIds: member.actorGroup.policyIds,
+        memberPolicyIds: member.actorGroup.memberPolicyIds,
+      }
     : null;
 };
 
@@ -62,6 +71,46 @@ export const actorGroupBound = async (
         actorId: context.actor,
       })
     : NOTHING;
+};
+
+/** A check of a deployment's own action on the group `context.group`. */
+export type GroupActionCheck = {
+  projectPublicId: string;
+  action: string;
+  resource: string;
+  tagBags: Record<string, string>[];
+  context: Record<string, string>;
+};
+
+/**
+ * Whether the actor's role in the group a deployment's action names allows it:
+ * an admin's always, a member's when the group's `member_policy_ids` do,
+ * whatever group the call acts in.
+ */
+export const actorGroupRoleAllows = async (args: {
+  context: ActorGroupContext;
+  check: GroupActionCheck;
+  getSrnLinks: (name: string) => Promise<SrnLink[]>;
+}): Promise<boolean> => {
+  const { context, check } = args;
+  const membership = await findActorGroupMembership(context);
+  if (!membership) return false;
+  if (membership.groupRole === 'admin') return true;
+  const { principal, bound } = ownPoliciesGrant({
+    carrier: 'actorGroupMember',
+    principal: { type: 'actor_group', id: context.group },
+    policyIds: async () => {
+      return membership.memberPolicyIds;
+    },
+    actorId: context.actor,
+    owner: 'stored',
+  });
+  return boundAllows({
+    principal,
+    bound,
+    check,
+    getSrnLinks: args.getSrnLinks,
+  });
 };
 
 /** One refusal whether the group exists or not, so it tells neither. */
