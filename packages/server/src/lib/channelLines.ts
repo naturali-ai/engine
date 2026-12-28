@@ -18,10 +18,10 @@ const UNREADABLE_LINE = {
 } as const;
 
 /** The action's `language` is a BCP 47 tag; anything but pt and es reads English. */
-export const inLanguage = (args: {
-  line: Record<'en' | 'pt' | 'es', string>;
+export const inLanguage = <T>(args: {
+  line: Record<'en' | 'pt' | 'es', T>;
   language: string | null;
-}): string => {
+}): T => {
   const primary = args.language?.toLowerCase().split('-')[0];
   return primary === 'pt' || primary === 'es'
     ? args.line[primary]

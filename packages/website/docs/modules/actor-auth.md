@@ -72,13 +72,14 @@ Redeem returns no token:
 
 ### Delivery
 
-The server `POST`s `{ "email", "code", "purpose", "project_id", "expires_at" }` to `NATURALI_ENGINE_ACTOR_SIGN_IN_CODE_DELIVERY_URL`, signed with `NATURALI_ENGINE_ACTOR_SIGN_IN_CODE_DELIVERY_SECRET` in the signature header formation handlers verify (`X-Naturali-Engine-Signature` by default, `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">`). The receiver sends the email. Any `2xx` is delivered; there is no retry.
+The server `POST`s `{ "email", "code", "purpose", "project_id", "expires_at" }` to `NATURALI_ENGINE_ACTOR_SIGN_IN_CODE_DELIVERY_URL`, signed with `NATURALI_ENGINE_ACTOR_SIGN_IN_CODE_DELIVERY_SECRET` in the signature header formation handlers verify (`X-Naturali-Engine-Signature` by default, `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">`). The receiver sends the email. Any `2xx` is delivered; a code is not retried.
 
 - Send answers `204` whether or not the receiver accepted it. A failed delivery is recorded on the request as `ACTOR_SIGN_IN_CODE_DELIVERY_FAILED` and logged, without the code.
 - With no delivery URL set, send is `503 ACTOR_SIGN_IN_CODE_DELIVERY_NOT_CONFIGURED`.
 - `purpose` is `sign_in` or `link`, so the receiver can word the email for each.
 - A new code replaces the address's previous one of the same purpose.
 - The code appears in no response, log, event, webhook or audit entry.
+- The same URL receives [the notice of a linked chat](#the-email-a-linked-chat-sends), which has no `code`: read `purpose` first.
 
 ### Limits
 
@@ -160,6 +161,26 @@ No agent reads a code, the question or its answer, and no event, session or deli
 
 Show a code only to the person signed in: whoever sends it from their own chat, and says yes, reaches that account.
 
+#### The email a linked chat sends
+
+Each link emails the account's owner, so a link they did not make does not go unseen. The server `POST`s to the [delivery URL](#delivery), signed the same way, and the receiver mails `subject` and `text` as they are:
+
+| Field        | Type           | Description                                                                                  |
+| ------------ | -------------- | -------------------------------------------------------------------------------------------- |
+| `email`      | string         | The first address the account proved, its oldest `email:` [identity](./actors.md)            |
+| `purpose`    | string         | `channel_linked`                                                                             |
+| `project_id` | string         | The project                                                                                  |
+| `language`   | string \| null | The language the chat was answered in; `subject` and `text` are in English, Portuguese or Spanish |
+| `subject`    | string         | Names the channel and the project                                                            |
+| `text`       | string         | Plain text, its paragraphs split by a blank line: what was linked, what it opens and how to undo it |
+| `channel`    | string         | The channel's `kind`                                                                         |
+| `contact`    | string         | The contact, masked, such as `•••7777`                                                       |
+| `linked_at`  | string         | When the chat was linked                                                                     |
+
+It holds no code and no name the contact chose. The text sends the owner to your application to unlink, so list the account's [addresses](./addresses.md) there and let the person release one.
+
+The notice is queued with the link and sent after it: the link neither waits for it nor is undone by it. A `2xx` ends it; anything else is retried with the same body for about three hours, so a receiver that mails and then fails to answer may get it again. It is not sent to an account that proved no email, which links as usual, nor where no delivery URL is set.
+
 ### Static codes
 
 [`POST /api/v1/actor-auth/static-codes`](/docs/api/actor-auth/create-static-code) declares a code for one address. Until its `expires_at`, or until [`DELETE /api/v1/actor-auth/static-codes/{static_code_id}`](/docs/api/actor-auth/delete-static-code):
@@ -184,7 +205,7 @@ Static codes are authorized on `srn:project/<project_id>/actor_auth_static_code/
 
 | Environment Variable                                      | Required     | Description                                                                                             |
 | --------------------------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------- |
-| `NATURALI_ENGINE_ACTOR_SIGN_IN_CODE_DELIVERY_URL`         | No           | The `http(s)` URL codes are `POST`ed to. Unset, send is `503` except for an address with a static code. |
+| `NATURALI_ENGINE_ACTOR_SIGN_IN_CODE_DELIVERY_URL`         | No           | The `http(s)` URL codes and notices of linked chats are `POST`ed to. Unset, send is `503` except for an address with a static code, and no notice is sent. |
 | `NATURALI_ENGINE_ACTOR_SIGN_IN_CODE_DELIVERY_SECRET`      | With the URL | The secret deliveries are signed with. A URL without it stops the server at boot.                       |
 | `NATURALI_ENGINE_ACTOR_SIGN_IN_CODES_PER_PROJECT_PER_DAY` | No           | Codes one project may ask for in 24 hours (default `1000`); a positive integer.                         |
 

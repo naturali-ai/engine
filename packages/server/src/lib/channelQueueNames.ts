@@ -43,3 +43,11 @@ export const erasureQueue = {
   onInterrupted: 'repeat',
   leaseTtlMs,
 } satisfies Queue;
+
+/** Tells an account's owner of a chat linked to it. */
+export const linkNoticeQueue = {
+  name: 'channel_link_notices',
+  attempts: 14,
+  onInterrupted: 'repeat',
+  leaseTtlMs,
+} satisfies Queue;

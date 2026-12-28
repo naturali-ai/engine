@@ -256,6 +256,7 @@ A kind is a `ChannelDefinition` (`packages/server/src/lib/channelDefinition.ts`)
 | --- | --- |
 | `surfaces[].audience` | Takes a code where it is `one`, and ends one written where it is `many` |
 | `composeUrl` | A link that opens the person's chat with the code written and not sent; `null` where the provider has none |
+| `title`, `maskContact` | Names the channel and the contact in [the email to the account's owner](./actor-auth.md#the-email-a-linked-chat-sends), never the whole contact |
 | `connection.reaches` | Refuses a code for a channel whose settings deliver no `one` surface; `null` where all are delivered |
 | `sentAt` of a message | Takes no yes written before the question was sent, though it arrives after. `null` where the provider tells no time: only the time of arrival counts then |
 
@@ -263,7 +264,7 @@ Linking sees only what reaches the shared flow. A kind that drops messages unsto
 
 Only the delivery worker calls `post` (`tests/harness/channelDelivery.test.mjs`). A connected kind needs a driver in `tests/unit/fixtures/channels/kindDrivers.ts`, and the crash and linking tests then run for it.
 
-A stuck message shows in [`GET /orchestrations/queue/stats`](/docs/api/orchestrations/get-queue-stats): `queues` lists `channel_inbound`, `channel_turns`, `channel_deliveries` and `channel_erasures` with their depth, the age of the oldest item and the failures.
+A stuck message shows in [`GET /orchestrations/queue/stats`](/docs/api/orchestrations/get-queue-stats): `queues` lists `channel_inbound`, `channel_turns`, `channel_deliveries`, `channel_erasures` and `channel_link_notices` with their depth, the age of the oldest item and the failures.
 
 ## Configuration
 
