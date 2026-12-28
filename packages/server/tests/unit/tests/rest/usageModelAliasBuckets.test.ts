@@ -1,4 +1,5 @@
 import { db } from 'src/db';
+import { projectSubject } from 'src/lib/callSubject';
 import { recordCompletionUsage } from 'src/lib/usageRecording';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
@@ -57,7 +58,10 @@ describe('usage by model under a provider alias', () => {
     });
     await recordCompletionUsage({
       source: 'chat',
-      projectId: internalProjectId,
+      subject: projectSubject({
+        projectId: internalProjectId,
+        apiKeyPublicId: null,
+      }),
       provider: 'ollama',
       aiProviderId: provider!.id,
       model: args.model,

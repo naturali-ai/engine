@@ -42,7 +42,8 @@ const SUBJECT_READERS = {
   'lib/corpusWriteQuotas.ts': ['assertCorpusWriteQuotas'],
   'lib/usageEventWrite.ts': ['insertUsageEvent'],
   'lib/usageTokenEvent.ts': ['persistTokenEvent'],
-  'lib/usageRecording.ts': ['recordGenerationUsage'],
+  'lib/usageRecording.ts': ['recordGenerationUsage', 'recordCompletionUsage'],
+  'lib/usageEmbeddingRecording.ts': ['recordEmbeddingUsage'],
   'lib/quotaStorage.ts': ['assertStorageQuota'],
   'lib/quotaRecordCount.ts': ['writeWithinRecordQuotas'],
   'lib/quotaProviderSpend.ts': ['assertProviderSpendWithinQuota'],
@@ -123,6 +124,19 @@ describe('call subject chokepoint', () => {
         source,
         /\bsubjectOfRows\(/,
         `${path} re-derives the subject`
+      );
+    }
+  });
+
+  test("embedding and completion token events read their caller's subject", () => {
+    for (const file of [
+      'lib/usageEmbeddingRecording.ts',
+      'lib/usageRecording.ts',
+    ]) {
+      assert.doesNotMatch(
+        code(file),
+        /\bsubjectOfRows\(/,
+        `${file} re-derives the subject`
       );
     }
   });

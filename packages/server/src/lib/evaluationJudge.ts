@@ -228,7 +228,7 @@ export const runJudgeCompletion = async (args: {
     model,
     fallback: attribution,
     source: JUDGE_USAGE_SOURCE,
-    projectId: args.projectId,
+    subject,
     pinnedModel: modelName,
     usage: result.usage,
   });

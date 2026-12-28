@@ -92,8 +92,7 @@ export const runExtractionCompletion = async (args: {
     model: resolved.model,
     fallback: resolved.attribution,
     source: 'memory_extraction',
-    projectId: resolved.projectId,
-    agentId: resolved.agentDbId,
+    subject,
     usage: result.usage,
   });
 

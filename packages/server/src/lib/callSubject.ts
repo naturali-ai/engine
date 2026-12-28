@@ -93,6 +93,26 @@ export const subjectOfRows = async (args: {
 };
 
 /**
+ * The subject of work a generation of `projectId` asked for after its turn
+ * admitted it, such as a memory write: the generation's agent and actor. A
+ * public id naming no generation of the project names the project alone.
+ */
+export const subjectOfGeneration = async (args: {
+  projectId: number;
+  generationPublicId: string;
+}): Promise<CallSubject> => {
+  const generation = await db.Generation.findOne({
+    where: { publicId: args.generationPublicId, projectId: args.projectId },
+    attributes: ['agentId', 'startedByActorId'],
+  });
+  return subjectOfRows({
+    projectId: args.projectId,
+    agentId: generation?.agentId ?? null,
+    actorId: generation?.startedByActorId ?? null,
+  });
+};
+
+/**
  * The subject of a call made for an end user its entry point names, in
  * `projectId` only, with the session it names. An id that does not resolve
  * names no one.

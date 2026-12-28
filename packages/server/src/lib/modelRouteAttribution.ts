@@ -2,6 +2,7 @@ import type { LanguageModel, LanguageModelUsage } from 'ai';
 import createDebug from 'debug';
 
 import { db } from '../db';
+import type { CallSubject } from './callSubject';
 import { readRoutingMetadata } from './modelRouteExecutor';
 import {
   type CompletionUsageSource,
@@ -89,8 +90,8 @@ export type MeterCompletionArgs = {
   /** Attribution resolved before the call; `null` for a route composite. */
   fallback: CompletionAttribution | null;
   source: CompletionUsageSource;
-  projectId: number;
-  agentId?: number;
+  /** Who the completion is for, as its caller admitted it. */
+  subject: CallSubject;
   /**
    * Model name to record for a **pinned** call — typically the id the provider
    * echoed back. Ignored for a routed call, which is always recorded on the
@@ -120,9 +121,8 @@ const recordServedCompletion = async (
     if (!attribution) return;
 
     void recordCompletionUsage({
+      subject: args.subject,
       source: args.source,
-      projectId: args.projectId,
-      ...(args.agentId !== undefined && { agentId: args.agentId }),
       provider: attribution.provider,
       aiProviderId: attribution.aiProviderDbId,
       model: args.fallback

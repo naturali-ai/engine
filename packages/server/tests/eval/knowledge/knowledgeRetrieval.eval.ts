@@ -1,3 +1,4 @@
+import { projectEmbeddingBilling } from 'src/lib/embedding';
 import type { StoreKnowledgeResult } from 'src/lib/knowledge';
 import { searchKnowledge } from 'src/lib/knowledge';
 
@@ -59,10 +60,9 @@ const runGoldenQueries = async (args: {
   for (const query of args.golden.queries) {
     const results = await searchKnowledge({
       projectIds: [args.corpus.projectId],
-      embeddingBilling: {
+      embeddingBilling: projectEmbeddingBilling({
         projectId: args.corpus.projectId,
-        generationId: null,
-      },
+      }),
       query: query.query,
       tags: CORPUS_TAGS,
       owner: 'any',

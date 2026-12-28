@@ -145,6 +145,8 @@ const turnCites = (args: {
 };
 
 const assembleContextMessages = async (args: {
+  /** Who the turn is, as it was admitted; its retrieval is metered to it. */
+  subject: CallSubject;
   agentId: string;
   generationId: string;
   typedAgent: TypedAgent;
@@ -167,8 +169,9 @@ const assembleContextMessages = async (args: {
 }> => {
   const { typedAgent } = args;
   const embeddingBilling = {
-    projectId: typedAgent.project.id,
+    subject: args.subject,
     generationId: args.generationId,
+    sessionId: null,
   };
   const knowledge = await withPlaybookCaseContext({
     typedAgent,
@@ -454,6 +457,7 @@ export const buildGenerationContext = async (
   const citesSources = turnCites({ typedAgent, args });
   const connectionNotice = args.connectionNotice ?? true;
   const assembled = await assembleContextMessages({
+    subject,
     agentId: args.agentId,
     generationId,
     typedAgent,

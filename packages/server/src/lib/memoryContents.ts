@@ -5,11 +5,29 @@ import {
 import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 import { db } from 'src/db';
-import { getEmbedding } from 'src/lib/embedding';
+import {
+  type EmbeddingBilling,
+  generationEmbeddingBilling,
+  getEmbedding,
+  projectEmbeddingBilling,
+} from 'src/lib/embedding';
 import { askEmbeddingWrite } from 'src/lib/embeddingAdmission';
 import type { RequestPrincipal } from 'src/lib/principals';
 
 const log = createDebug('naturali-engine:memories');
+
+const memoryEmbeddingBilling = async (args: {
+  projectId: number | null;
+  generationId: string | null | undefined;
+}): Promise<EmbeddingBilling> => {
+  if (args.projectId === null || !args.generationId) {
+    return projectEmbeddingBilling({ projectId: args.projectId });
+  }
+  return generationEmbeddingBilling({
+    projectId: args.projectId,
+    generationId: args.generationId,
+  });
+};
 
 const embedOrNull = async (args: {
   content: string;
@@ -27,13 +45,7 @@ const embedOrNull = async (args: {
   try {
     return await getEmbedding({
       text: args.content,
-      billing:
-        args.projectId === null
-          ? null
-          : {
-              projectId: args.projectId,
-              generationId: args.generationId ?? null,
-            },
+      billing: await memoryEmbeddingBilling(args),
       subject: { memoryStoreId: args.memoryStoreId },
       ask,
     });
