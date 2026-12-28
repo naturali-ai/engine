@@ -14,7 +14,7 @@ import { startContentRetentionScheduler } from './lib/contentRetentionScheduler'
 import { startDecisionsScheduler } from './lib/decisionsScheduler';
 import { startEvalReaper } from './lib/evaluationWorker';
 import { startFileExpiryScheduler } from './lib/fileDeletion';
-import { startGenerationSweepScheduler } from './lib/generationSweep';
+import { startGenerationSweepScheduler } from './lib/generationSweepScheduler';
 import { backfillKnowledgeConfigCasing } from './lib/knowledgeConfigBackfill';
 import { loggableError } from './lib/loggableError';
 import { startOrchestrationScheduler } from './lib/orchestrationScheduler';

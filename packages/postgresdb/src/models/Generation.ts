@@ -62,6 +62,12 @@ import { Trace } from './Trace';
       name: 'generations_status_lease_expires_at_idx',
       fields: ['status', 'lease_expires_at'],
     },
+    // Backs the sweep of completed turns whose reply is still pending.
+    {
+      name: 'generations_reply_pending_completed_at_idx',
+      fields: ['completed_at'],
+      where: { status: 'completed', reply_pending: true },
+    },
     // Backs the walk from a generation up to the conversation it served.
     {
       name: 'generations_conversation_id_idx',

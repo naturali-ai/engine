@@ -11,12 +11,10 @@ import {
   generationInterrupted,
 } from './generationFailure';
 import { findExpiredGenerations } from './generationSettle';
-import { createScheduler } from './scheduler';
 
 const log = createDebug('naturali-engine:generation-sweep');
 
 const BATCH_LIMIT = 50;
-const DEFAULT_INTERVAL_MS = 60 * 1000;
 
 /** Fails every generation whose lease lapsed by `now`; the count it settled. */
 export const sweepExpiredGenerations = async (args?: {
@@ -37,13 +35,3 @@ export const sweepExpiredGenerations = async (args?: {
   log('sweepExpiredGenerations: due=%d swept=%d', due.length, swept);
   return swept;
 };
-
-const scheduler = createScheduler({
-  log,
-  defaultIntervalMs: DEFAULT_INTERVAL_MS,
-  envVar: 'GENERATION_SWEEP_INTERVAL_MS',
-  disabledEnvVar: 'GENERATION_SWEEP_DISABLED',
-  sweeps: [sweepExpiredGenerations],
-});
-
-export const startGenerationSweepScheduler = scheduler.start;
