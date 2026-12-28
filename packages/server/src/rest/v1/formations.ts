@@ -1,5 +1,6 @@
 import { Router } from '@ttoss/http-server';
 import type { AuthUser, Context } from 'src/Context';
+import { notFound } from 'src/errors';
 import { callerPrincipal, requestRefusal } from 'src/lib/authorizationDenial';
 import {
   createFormation,
@@ -48,6 +49,7 @@ import {
   requireAuth,
   resolveWriteProjectId,
   resolveWriteProjectPublicId,
+  writePreconditionOf,
 } from './helpers';
 import { resolveListScope } from './listScope';
 import { registerSystemTagRoutes } from './tagRoutes';
@@ -265,6 +267,7 @@ const updateFromBody = async (args: {
     }),
     metadata: scope.metadata,
     parameters: body.parameters,
+    expectedVersion: writePreconditionOf(ctx),
     authorize: formationAuthorizer({ ctx, projectPublicId }),
     actor: formationActorOf({ ctx, action: 'formations:ApplyFormation' }),
   });
@@ -286,6 +289,10 @@ formationsRouter.post('/formations/apply', async (ctx: Context) => {
   if (formationId !== null) {
     ctx.body = await updateFromBody({ ctx, body, scope, formationId });
     return;
+  }
+  // A precondition names a version of a formation that exists; none does.
+  if (writePreconditionOf(ctx) !== null) {
+    throw notFound({ noun: 'Formation', id: body.name });
   }
   const created = await createFromBody({
     ctx,
@@ -373,6 +380,7 @@ formationsRouter.put('/formations/:formation_id', async (ctx: Context) => {
     template: parsedTemplate,
     metadata,
     parameters: body.parameters,
+    expectedVersion: writePreconditionOf(ctx),
     authorize: formationAuthorizer({
       ctx,
       projectPublicId: formation.project_id,

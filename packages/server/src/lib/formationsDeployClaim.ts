@@ -6,6 +6,7 @@ import type { Transaction } from './dbTransaction';
 import { buildFormationError } from './formationsTypes';
 import { durationFromEnv, holdLease } from './leases';
 import { loggableError } from './loggableError';
+import { assertWritePrecondition } from './writePrecondition';
 
 const log = createDebug('naturali-engine:formationsDeployClaim');
 
@@ -106,10 +107,13 @@ const settleDeadOperations = async (args: {
  * Moves the formation to `updating` and opens the operation that deploys it,
  * unless a live deploy holds it. A status no live operation stands behind was
  * left by a process that died: its operations fail and the claim proceeds.
- * The formation row lock serializes concurrent claims.
+ * The formation row lock serializes concurrent claims, and the stated version
+ * is compared under it, so nothing lands between the check and the claim.
  */
 export const claimFormationUpdate = async (args: {
   formation: FormationRow;
+  /** The version the caller read; `null` states none. */
+  expectedVersion: number | null;
 }): Promise<OperationRow> => {
   const { formation } = args;
   const formationId = formation.id as number;
@@ -121,6 +125,12 @@ export const claimFormationUpdate = async (args: {
     if (!locked || locked.status === 'deleted') {
       throw notFound({ noun: 'Formation', id: formation.publicId });
     }
+    assertWritePrecondition({
+      expectedVersion: args.expectedVersion,
+      currentVersion: locked.version,
+      resourceLabel: 'Formation',
+      resourceId: formation.publicId,
+    });
     const held = await settleDeadOperations({ formationId, transaction });
     if (held && IN_FLIGHT_STATUSES.includes(locked.status)) {
       throw new DomainError(

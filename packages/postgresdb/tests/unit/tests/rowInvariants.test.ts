@@ -28,6 +28,11 @@ const DATABASE = `naturali_engine_row_invariants_${process.pid}`;
 
 const TABLES = Object.keys(ROW_INVARIANTS);
 
+/** The tables whose rows stay; a formation only counts its writes. */
+const KEPT = TABLES.filter((table) => {
+  return !table.startsWith('formation');
+});
+
 let sequelize: Sequelize;
 let projectId: number;
 let kindVersionId: number;
@@ -280,7 +285,7 @@ describe('the triggers in the database', () => {
   });
 });
 
-describe.each(TABLES)('%s', (table) => {
+describe.each(KEPT)('%s', (table) => {
   beforeEach(fill);
 
   test.each([

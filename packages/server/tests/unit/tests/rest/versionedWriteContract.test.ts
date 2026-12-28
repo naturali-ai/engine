@@ -9,8 +9,9 @@ import { authenticatedTestClient } from '../../testClient';
  * (`resourceVersionStore.ts`), so a write response that disagrees with the
  * read after it is a defect in all of them at once. Each write here must answer
  * the `version` and `updated_at` the next `GET` returns, bump the version by
- * exactly one, and, where the resource archives its config, add exactly one
- * history row naming the caller as its author.
+ * exactly one (a formation: at least one, since its deploy stores several
+ * times), and, where the resource archives its config, add exactly one history
+ * row naming the caller as its author.
  */
 
 type Write = {
@@ -23,6 +24,8 @@ type Driver = {
   path: string;
   /** Whether the resource keeps a `/versions` history. */
   archived: boolean;
+  /** Whether one write stores the resource several times, each a version. */
+  storesInSteps?: boolean;
   create: () => Promise<string>;
   /** Applied in order to one freshly created resource. */
   writes: Write[];
@@ -58,6 +61,17 @@ describe('versioned write contract', () => {
       return client()
         .post(`${path}/${id}/versions/${version}/restore`)
         .send({});
+    };
+  };
+
+  const formationTemplate = (name: string) => {
+    return {
+      resources: {
+        Rail: {
+          type: 'guardrail',
+          properties: { name, class: 'block' },
+        },
+      },
     };
   };
 
@@ -127,6 +141,32 @@ describe('versioned write contract', () => {
         {
           name: 'restoreDeciderVersion',
           send: restore('/api/v1/deciders', 1),
+        },
+      ],
+    },
+    'Formation.ts': {
+      path: '/api/v1/formations',
+      archived: false,
+      storesInSteps: true,
+      create: () => {
+        return createIn('/api/v1/formations', {
+          project_id: projectId,
+          name: unique('contract-formation'),
+          template: formationTemplate('first'),
+        });
+      },
+      writes: [
+        {
+          name: 'updateFormation',
+          send: (id, extra) => {
+            return client()
+              .put(`/api/v1/formations/${id}`)
+              .send({
+                template: formationTemplate('second'),
+                metadata: { step: 2 },
+                ...extra,
+              });
+          },
         },
       ],
     },
@@ -367,6 +407,7 @@ describe('versioned write contract', () => {
         'agents:*',
         'tools:CallTool',
         'deciders:*',
+        'formations:*',
         'guardrails:*',
         'orchestrations:*',
         'workflows:*',
@@ -487,10 +528,11 @@ describe('versioned write contract', () => {
           version: current.version,
           updated_at: current.updated_at,
         });
-        expect({ write: write.name, version: current.version }).toEqual({
+        const moved = current.version - previous.version;
+        expect({
           write: write.name,
-          version: previous.version + 1,
-        });
+          moved: driver.storesInSteps ? Math.min(moved, 1) : moved,
+        }).toEqual({ write: write.name, moved: 1 });
         if (driver.archived) {
           expect({ write: write.name, history: current.history }).toEqual({
             write: write.name,

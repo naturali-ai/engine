@@ -69,6 +69,7 @@ One template replaces the separate API calls that create an AI provider, memory 
 | `id`                  | string | Public ID (`form_` prefix)                                                                                                                                                                                                       |
 | `project_id`          | string | Project public ID                                                                                                                                                                                                                |
 | `name`                | string | Formation name (unique per project)                                                                                                                                                                                              |
+| `version`             | number | Rises with every write to the formation or its resources; see [Updating Only What Was Read](#updating-only-what-was-read)                                                                                                        |
 | `template`            | object | The last applied template (raw — substitution expressions preserved)                                                                                                                                                             |
 | `outputs`             | object | Resolved output values                                                                                                                                                                                                           |
 | `status`              | string | `creating` \| `active` \| `updating` \| `failed` \| `deleting` \| `deleted` \| `delete_failed`                                                                                                                                   |
@@ -609,6 +610,52 @@ A formation's `name` is unique among the project's formations that are not `dele
 A formation runs one deploy at a time. While its `status` is `creating` or `updating`, [`PUT /api/v1/formations/{formation_id}`](/docs/api/formations/update-formation) and an apply to its name answer `409 FORMATION_DEPLOY_IN_PROGRESS`, `error.meta.status` naming the running deploy's status; nothing is deployed, and the running deploy finishes unchanged. Retry once the formation's `status` is neither.
 
 A running deploy holds its formation through its `running` operation, whose `updated_at` the deploying process renews three times per `FORMATION_DEPLOY_LEASE_TTL_MS` (two minutes by default). A deploy whose process stopped (a crash, a restart mid-deploy) stops renewing, so its formation does not stay locked: once its operation is older than `FORMATION_DEPLOY_LEASE_TTL_MS`, the next update or apply fails that operation with `error.code: "FORMATION_DEPLOY_INTERRUPTED"` and deploys, and the formation ends as that deploy says. Changes the interrupted deploy applied stay recorded on the formation, so the next deploy reconciles them to its template.
+
+### Updating Only What Was Read
+
+An update replaces the template, and the metadata when sent, so a caller that read a formation and writes it back changed would overwrite an update that landed in between. Name the `version` that was read, as [`expected_version` or `If-Match`](../advanced/concurrent-writes.md), on [`PUT /api/v1/formations/{formation_id}`](/docs/api/formations/update-formation) or [`POST /api/v1/formations/apply`](/docs/api/formations/apply-formation): when the formation holds another, the update is `409 VERSION_CONFLICT`, `error.meta.current_version` naming the one in force, and nothing is written or deployed. Read again, redo the change and retry. The version is compared as the update takes the formation, so of two updates naming one version, one applies.
+
+- **Every write a reader can see moves it**: a deploy that succeeds, one that fails (which keeps the `metadata` it sent), a delete that began and was refused, a system tag. A delete refused by its pre-flight changes nothing and leaves it.
+- **It moves several times in one deploy**, so compare it, never add to it. A version read while a deploy runs is refused once that deploy settles.
+- **An update answers the version it left**, which the next update can name without another read.
+- An update that names an old version while a deploy runs is `VERSION_CONFLICT`; one that names the current version is `FORMATION_DEPLOY_IN_PROGRESS`.
+- An apply that names a version when no formation holds the name is `404 RESOURCE_NOT_FOUND`: it creates nothing.
+
+Without a version, an update applies over whatever the formation holds.
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine update-formation \
+  --formation-id form_01 \
+  --template-file formation.json \
+  --expected-version 7
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data, error } = await naturaliEngine.formations.updateFormation({
+  path: { formation_id: 'form_01' },
+  body: { template: {/* updated template */}, expected_version: 7 },
+});
+if (error) throw new Error(JSON.stringify(error));
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -X PUT https://api.example.com/api/v1/formations/form_01 \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{ "template": { "resources": { ... } }, "expected_version": 7 }'
+```
+
+</TabItem>
+</Tabs>
 
 ### A Failed Deploy Still Answers 2xx
 

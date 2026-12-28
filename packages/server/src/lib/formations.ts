@@ -123,6 +123,7 @@ const mapFormation = (
     srn: rowSrn({ type: 'formation', row: instance }),
     project_id: projectId,
     name: instance.name,
+    version: instance.version,
     template: template ? redactTemplateSecrets({ template }) : template,
     // A stored output resolved from a signing secret is dropped on the way out;
     // the template validator refuses new ones.
@@ -165,6 +166,18 @@ const formations = makeResourceAccessor<FormationRow>({
   },
   label: 'Formation',
 });
+
+/**
+ * What a deploy answers. Its version is the one its own last write took, not
+ * the re-read row's: a write landing in between must refuse a caller that
+ * names this one next.
+ */
+const deployedFormation = async (
+  formation: FormationRow
+): Promise<MappedFormation> => {
+  const refreshed = await formations.reload(formation);
+  return { ...mapFormation(refreshed, true), version: formation.version };
+};
 
 /** A deleted formation reads as absent on every single-formation lookup. */
 const NOT_DELETED = { status: { [Op.ne]: 'deleted' } };
@@ -275,15 +288,15 @@ export const createFormation = async (args: {
     },
   });
 
-  const refreshed = await formations.reload(formation);
+  const deployed = await deployedFormation(formation);
 
   log(
     'createFormation: formation completed formationId=%s status=%s',
     formation.publicId,
-    refreshed.status
+    deployed.status
   );
 
-  return mapFormation(refreshed, true);
+  return deployed;
 };
 
 /** Narrowed by the stored `metadata`, never the template's `resolved_metadata`. */
@@ -340,6 +353,8 @@ export const updateFormation = async (args: {
   template: FormationTemplate;
   metadata?: Record<string, unknown> | null;
   parameters?: Record<string, string>;
+  /** The version the caller read; `null` states none. */
+  expectedVersion: number | null;
   authorize: FormationAuthorizer;
   actor: FormationActor;
 }): Promise<MappedFormation> => {
@@ -364,7 +379,10 @@ export const updateFormation = async (args: {
     existingResources,
   });
 
-  const operation = await claimFormationUpdate({ formation });
+  const operation = await claimFormationUpdate({
+    formation,
+    expectedVersion: args.expectedVersion,
+  });
 
   log('updateFormation: created operation operationId=%s', operation.publicId);
 
@@ -388,9 +406,7 @@ export const updateFormation = async (args: {
     },
   });
 
-  const refreshed = await formations.reload(formation);
-
-  return mapFormation(refreshed, true);
+  return deployedFormation(formation);
 };
 
 export const listFormationEvents = async (args: {

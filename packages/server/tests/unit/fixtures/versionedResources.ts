@@ -22,6 +22,8 @@ export const VERSIONED_RESOURCES: Record<
   ],
   // Only a changed question set bumps it; a rename or a new agent does not.
   'Decider.ts': [{ module: 'deciders.ts', update: 'updateDecider' }],
+  // `expected_version` on either: the update by id and the one by name.
+  'Formation.ts': [{ module: 'formations.ts', update: 'updateFormation' }],
   'Guardrail.ts': [{ module: 'guardrails.ts', update: 'updateGuardrail' }],
   // Only a changed definition bumps it; a case pins the version it was created on.
   'Playbook.ts': [{ module: 'playbooks.ts', update: 'updatePlaybook' }],

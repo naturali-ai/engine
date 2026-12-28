@@ -8,6 +8,7 @@ import {
   Table,
 } from '@ttoss/postgresdb';
 
+import { applyRowInvariants } from '../rowInvariants';
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
 import { FormationResource } from './FormationResource';
 import { Project } from './Project';
@@ -19,6 +20,13 @@ import { Project } from './Project';
       if (!instance.publicId) {
         instance.publicId = generatePublicId(PUBLIC_ID_PREFIXES.formation);
       }
+    },
+    // The trigger sets `version`, so an update reads it back.
+    beforeUpdate: (_instance: Formation, options: { returning?: boolean }) => {
+      options.returning = true;
+    },
+    afterSync: async () => {
+      await applyRowInvariants(Formation);
     },
   },
   indexes: [
@@ -68,6 +76,10 @@ export class Formation extends Model {
 
   @Column({ type: DataType.STRING, allowNull: false, defaultValue: 'creating' })
   declare status: string;
+
+  /** Moved by `formations_version` (`rowInvariants.ts`); never written here. */
+  @Column({ type: DataType.INTEGER, allowNull: false, defaultValue: 1 })
+  declare version: number;
 
   /** Stored in `metadata_jsonb`: a column is never renamed (`postgresdb.md`). */
   @Column({ type: DataType.JSONB, allowNull: true, field: 'metadata_jsonb' })

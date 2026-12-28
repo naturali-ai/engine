@@ -7,7 +7,7 @@ import TabItem from '@theme/TabItem';
 
 # Concurrent Writes
 
-Every resource that carries a `version` counter — [agents](../modules/agents.md), [guardrails](../modules/guardrails.md), [orchestrations](../modules/orchestrations.md), [workflows](../modules/workflows.md), [documents](../modules/documents.md), [memories](../modules/memories.md) — accepts a **write precondition**:
+Every resource that carries a `version` counter — [agents](../modules/agents.md), [guardrails](../modules/guardrails.md), [orchestrations](../modules/orchestrations.md), [workflows](../modules/workflows.md), [documents](../modules/documents.md), [memories](../modules/memories.md), [formations](../modules/formations.md#updating-only-what-was-read) — accepts a **write precondition**:
 
 **A write may name the version it believes the resource holds. If the resource is at any other version the write is refused whole, and nothing is written.**
 
@@ -100,6 +100,8 @@ Re-read the resource, re-apply the change on top of version 5, and retry against
 Omitting the precondition does not make a write unordered. The version bump is a conditional update inside the same transaction as the field write, so two writes that reach the server together are still separated: one takes the version, and the other is refused with the same `409` — with `expected_version` absent from `meta`, because the caller named none.
 
 So a write that states nothing is still never lost silently. What stating a version adds is refusing a write whose author read the resource some time ago and has not seen what happened since — the case a request-scoped race cannot catch, because by the time the second write arrives the first is long committed.
+
+A formation is the exception: its deploy outlasts the write that starts it, so an update that states no version is refused with `409 FORMATION_DEPLOY_IN_PROGRESS` while another deploy runs, and applies over it once it settles. State the version to be refused then too.
 
 ## What "refused whole" means
 

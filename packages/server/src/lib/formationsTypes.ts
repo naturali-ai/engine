@@ -681,6 +681,7 @@ export type MappedFormation = {
   srn: string;
   project_id: string;
   name: string;
+  version: number;
   template: FormationTemplate | null;
   outputs: Record<string, string> | null;
   status: string;

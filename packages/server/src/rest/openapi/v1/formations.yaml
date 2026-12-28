@@ -209,6 +209,11 @@ paths:
         previews the same decision.
 
 
+        A precondition (`If-Match` or `expected_version`) names a version of
+        the formation holding `name`: at another version the apply is
+        `409 VERSION_CONFLICT`, and `404` when no formation holds the name.
+
+
         A **template-shape** error is refused with `400`. A **deploy** failure
         is not: the formation is returned with `status: "failed"`, and `error`
         explains why. Read `status` — a `2xx` here means the deploy was
@@ -232,8 +237,11 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+        - VERSION_CONFLICT
       x-iam-action: formations:ApplyFormation
       x-iam-resource-type: formation
+      parameters:
+        - $ref: './concurrency.yaml#/components/parameters/IfMatchVersion'
       requestBody:
         required: true
         content:
@@ -273,6 +281,12 @@ paths:
                     kept.
                   allOf:
                     - $ref: './metadata.yaml#/components/schemas/NullableMetadataBag'
+                expected_version:
+                  description: >-
+                    Refuses the update unless the formation is at this version:
+                    the `version` a read or the last update answered.
+                  allOf:
+                    - $ref: './concurrency.yaml#/components/schemas/ExpectedVersion'
       responses:
         '200':
           description: The formation holding `name`, updated
@@ -309,10 +323,19 @@ paths:
             application/json:
               schema:
                 $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: A version was named and no formation holds `name`
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '409':
           description: >-
-            Another create took the name while this apply ran, or the
-            formation holding it is still deploying
+            Another create took the name while this apply ran
+            (`NAME_CONFLICT`), the formation holding it is still deploying
+            (`FORMATION_DEPLOY_IN_PROGRESS`), or it has moved past the version
+            the apply named (`VERSION_CONFLICT`, with `meta.current_version`).
+            Nothing is written.
           content:
             application/json:
               schema:
@@ -617,6 +640,12 @@ paths:
         holds the formation only until its operation goes unrenewed for the
         lease period: the next update fails that operation with
         `FORMATION_DEPLOY_INTERRUPTED` and deploys.
+
+
+        An update may name the `version` of the formation it read, in
+        `expected_version` or `If-Match`. When the formation holds another, the
+        update is `409 VERSION_CONFLICT` and nothing is written. Without one,
+        the update applies over whatever the formation holds.
       operationId: updateFormation
       x-raises:
         - FORBIDDEN
@@ -633,6 +662,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+        - VERSION_CONFLICT
       x-iam-action: formations:UpdateFormation
       x-iam-resource-type: formation
       parameters:
@@ -642,6 +672,7 @@ paths:
           schema:
             type: string
           example: form_V1StGXR8Z5jdHi6B
+        - $ref: './concurrency.yaml#/components/parameters/IfMatchVersion'
       requestBody:
         content:
           application/json:
@@ -675,6 +706,12 @@ paths:
                     which is resolved into `resolved_metadata`.
                   allOf:
                     - $ref: './metadata.yaml#/components/schemas/NullableMetadataBag'
+                expected_version:
+                  description: >-
+                    Refuses the update unless the formation is at this version:
+                    the `version` a read or the last update answered.
+                  allOf:
+                    - $ref: './concurrency.yaml#/components/schemas/ExpectedVersion'
       responses:
         '200':
           description: Updated formation
@@ -711,7 +748,11 @@ paths:
               schema:
                 $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '409':
-          description: The formation's deploy is still running
+          description: >-
+            The formation's deploy is still running
+            (`FORMATION_DEPLOY_IN_PROGRESS`), or the formation has moved past
+            the version the update named (`VERSION_CONFLICT`, with
+            `meta.current_version`). Nothing is written.
           content:
             application/json:
               schema:
@@ -3111,6 +3152,16 @@ components:
         name:
           type: string
           description: Human-readable formation name
+        version:
+          type: integer
+          minimum: 1
+          description: >-
+            Rises with every write to the formation or its resources: a deploy
+            (which moves it several times), a failed one, a delete that began,
+            a system tag. Name it as `expected_version` to refuse an update of
+            a formation that changed since it was read. An update answers the
+            version it left, for the next one to name.
+          example: 7
         template:
           allOf:
             - $ref: '#/components/schemas/FormationTemplate'

@@ -7,6 +7,7 @@ import {
   Table,
 } from '@ttoss/postgresdb';
 
+import { applyRowInvariants } from '../rowInvariants';
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
 import { Formation } from './Formation';
 
@@ -19,6 +20,9 @@ import { Formation } from './Formation';
           PUBLIC_ID_PREFIXES.formationResource
         );
       }
+    },
+    afterSync: async () => {
+      await applyRowInvariants(FormationResource);
     },
   },
   indexes: [

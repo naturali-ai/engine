@@ -1,13 +1,13 @@
 import type { ModelCtor } from '@ttoss/postgresdb';
 
+import {
+  FORMATION_RESOURCE_VERSION,
+  FORMATION_VERSION,
+} from './formationVersionTriggers';
+import { END_OF_FUNCTION } from './triggerFunction';
+
 /** Names the project being deleted: only then may a row held here go. */
 export const DELETING_PROJECT_SETTING = 'control.deleting_project';
-
-/**
- * Every function here reads the tables of the schema it was created in, never
- * a temporary one of the same name: `applyRowInvariants` sets that path.
- */
-const END_OF_FUNCTION = '$$ LANGUAGE plpgsql SET search_path FROM CURRENT;';
 
 const REFUSE_CHANGE = `
   CREATE OR REPLACE FUNCTION refuse_row_change() RETURNS trigger AS $$
@@ -366,10 +366,12 @@ export const CANONICAL_TIME = `
   END ${END_OF_FUNCTION}`;
 
 /**
- * What the database refuses whoever asks, by table. It lives beside the models
- * and not in a migration, so every sync and every test database has it.
+ * What the database refuses or keeps whoever asks, by table. It lives beside
+ * the models and not in a migration, so every sync and test database has it.
  */
 export const ROW_INVARIANTS: Record<string, string> = {
+  formations: FORMATION_VERSION,
+  formation_resources: FORMATION_RESOURCE_VERSION,
   observation_streams:
     following({ table: 'observation_streams', follow: STREAM_FOLLOWS }) +
     STREAM_MOVES +

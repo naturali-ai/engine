@@ -288,6 +288,10 @@ triggers do not check that the project goes too. They stop a mistake, not the
 owner of the tables, who can disable them. `schemaSyncState.ts` reads the triggers and their
 functions, so a lost or altered one makes the next schema sync run in full.
 
+A counter that must move whoever writes is a trigger there too:
+`formations.version` moves on every update of a formation and on every write of
+its resources, so no write path can leave a reader's version standing.
+
 What a column repeats from its own row is a generated column, declared in the
 `type` of its attribute: `supervision_records.evaluated_at`. The model's
 `beforeSync` installs the function it calls and turns `alter: true` into
