@@ -1,3 +1,4 @@
+import { readsRoot } from '../expr/reads';
 import { canonicalJson, type JsonValue } from '../json';
 import { CLOSE, isEntitled } from '../kind/authorize';
 import { CORE_STATUSES, eventsOf, own } from '../kind/machine';
@@ -10,8 +11,18 @@ import {
   type SupervisionRecord,
   versionsOf,
 } from '../supervision/record';
-import { openSupervision, step } from '../supervision/step';
-import type { Observation, Sender, Supervision } from '../supervision/types';
+import {
+  openCommitted,
+  openSupervision,
+  requireKind,
+  step,
+} from '../supervision/step';
+import type {
+  AuditedSupervision,
+  Observation,
+  Sender,
+  Supervision,
+} from '../supervision/types';
 import { requireTimes } from '../time';
 import { checkContents, checkCreator, observationsOf } from './contents';
 import {
@@ -53,9 +64,14 @@ class Divergence extends Error {
 }
 
 /**
- * The supervision after a record. `knowsMemory` is false after an erased one.
+ * The supervision after a record, with no `config` where it was erased.
+ * `knowsMemory` is false after an erased one.
  */
-type Course = { kind: Kind; supervision: Supervision; knowsMemory: boolean };
+type Course = {
+  kind: Kind;
+  supervision: AuditedSupervision;
+  knowsMemory: boolean;
+};
 
 const openCourse = (document: JsonValue): Course => {
   const { value: header, mismatches } = readHeader(document);
@@ -63,31 +79,38 @@ const openCourse = (document: JsonValue): Course => {
     const [{ at, message }] = mismatches;
     throw new RangeError(`the header of the supervision: ${at} ${message}`);
   }
-  const config_salt = readSalt(header.config_salt);
-  return { ...openSupervision({ ...header, config_salt }), knowsMemory: true };
+  const { config, config_salt: salt } = header;
+  if (config === undefined || salt === undefined) {
+    const kind = requireKind(header.kind);
+    const supervision = openCommitted({ ...header, kind });
+    return { kind, supervision, knowsMemory: false };
+  }
+  const config_salt = readSalt(salt);
+  const opened = openSupervision({ ...header, config, config_salt });
+  return { ...opened, knowsMemory: true };
 };
 
-/** Whoever is still named has a role for it, though the rest was erased. */
+/** Whoever is still named has a role for it, where the config is there to say. */
 const checkSender = (
-  { kind, supervision }: Omit<Course, 'knowsMemory'>,
+  { kind, supervision }: Course,
   type: string,
   principal: Sender | undefined
 ): void => {
   const { config } = supervision;
-  if (principal && !isEntitled({ kind, config, type, principal })) {
+  if (config && principal && !isEntitled({ kind, config, type, principal })) {
     throw new Divergence('sender');
   }
 };
 
-/** Whether who opened it is known, and whom the config lets open it. */
-const checkOpening = (
-  { kind, supervision }: Course,
-  header: AuditHeader
-): boolean => {
+/** Whether all of the opening is known, and is what the header commits to. */
+const checkOpening = (course: Course, header: AuditHeader): boolean => {
   const match = checkCreator(header);
-  if (match === 'differs') throw new Divergence('input');
-  checkSender({ kind, supervision }, CLOSE, header.content.creator);
-  return match === 'same';
+  const { config, config_commitment } = course.supervision;
+  if (match === 'differs' || config_commitment !== header.config_commitment) {
+    throw new Divergence('input');
+  }
+  checkSender(course, CLOSE, header.content.creator);
+  return match === 'same' && config !== undefined;
 };
 
 const checkChain = (course: Course, record: SupervisionRecord): void => {
@@ -167,13 +190,14 @@ type Checked = AuditEntry & { stored: Map<string, StoredObservation> };
 /** Decides again from the same evidence, by the same function. */
 const redo = (course: Course, entry: Checked): Supervision => {
   const { kind, supervision } = course;
+  const { config } = supervision;
   const { record, content, salts } = entry;
   const { event_id: id = null, input = null, principal } = content;
   const { type, cause } = record.event;
-  if (!principal) throw new Divergence('record');
+  if (!principal || !config) throw new Divergence('record');
   const redone = step({
     kind,
-    supervision,
+    supervision: { ...supervision, config },
     event: { id, type, input, cause, principal },
     candidates: candidatesOf(record, entry.stored),
     seen: record.seen,
@@ -199,13 +223,19 @@ const tellsOfAction = (
   if (effect !== 'acts') {
     return action_commitment === null && action_until === null;
   }
+  if (action_commitment === null) return false;
+  const { config } = supervision;
+  const { after = null } = kind.machine.states[state_to].timeout ?? {};
+  if (!config && readsRoot({ expression: after, roots: ['config'] })) {
+    // How long it lasts is not known, but that is a second at the least.
+    return action_until !== null && action_until > evaluated_at;
+  }
   const memory = {
     state: state_to,
     entered_at: evaluated_at,
     open_action: generation,
   };
-  const due = dueAt({ kind, config: supervision.config, memory });
-  return action_commitment !== null && action_until === due;
+  return action_until === dueAt({ kind, config: config ?? {}, memory });
 };
 
 /**
@@ -230,10 +260,10 @@ const isImpossible = (course: Course, entry: AuditEntry): boolean => {
 /**
  * The supervision after a record that cannot be redone, as the chain has it.
  */
-const follow = (course: Course, entry: Checked): Supervision => {
+const follow = (course: Course, entry: Checked): AuditedSupervision => {
   const { supervision } = course;
   const { record, content } = entry;
-  requireTimes([record.evaluated_at]);
+  requireTimes([record.evaluated_at, record.decision.action_until]);
   if (isImpossible(course, entry)) throw new Divergence('record');
   const { state_to: state } = record.decision;
   const memory = content.memory ?? { ...supervision.memory, state };
@@ -255,6 +285,7 @@ const advance = (
   if (memory === 'differs') throw new Divergence('memory');
   checkSender(course, record.event.type, entry.content.principal);
   const isRedone =
+    course.supervision.config !== undefined &&
     course.knowsMemory &&
     evidence === 'same' &&
     entry.salts.memory !== undefined;

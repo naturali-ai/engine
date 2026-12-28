@@ -1,28 +1,15 @@
-import { type JsonValue, measureJson } from '../json';
+import type { JsonValue } from '../json';
 import { nowProblems } from './clock';
 import { deadlineProblems } from './deadline';
 import { expressionProblems } from './expressions';
 import { flowProblems } from './flow';
 import { readFormat } from './format';
 import { nameProblems } from './names';
-import type { KindProblem } from './problem';
+import { type KindProblem, sizeProblem } from './problem';
 import { structureProblems } from './structure';
 import type { Kind } from './types';
 
 const MAX_KIND_BYTES = 256 * 1024;
-
-const sizeProblem = (value: JsonValue): KindProblem | undefined => {
-  const size = measureJson(value);
-  if ('error' in size) {
-    return { code: 'not_canonical', at: '', message: size.error };
-  }
-  if (size.bytes <= MAX_KIND_BYTES) return undefined;
-  return {
-    code: 'too_large',
-    at: '',
-    message: `a kind has at most ${MAX_KIND_BYTES} bytes`,
-  };
-};
 
 /** Enough to mend a kind by: a small one may have a problem in every byte. */
 const MAX_PROBLEMS = 100;
@@ -45,7 +32,7 @@ const firstDistinct = (problems: KindProblem[]): KindProblem[] => {
 export const validateKind = (
   value: JsonValue
 ): { kind: Kind; problems: [] } | { kind: null; problems: KindProblem[] } => {
-  const size = sizeProblem(value);
+  const size = sizeProblem({ value, what: 'kind', max: MAX_KIND_BYTES });
   if (size) return { kind: null, problems: [size] };
   const { kind, problems: format } = readFormat(value);
   if (!kind) return { kind, problems: format };

@@ -1,4 +1,5 @@
 import type { ExpressionProblem } from '../expr/check';
+import { type JsonValue, measureJson } from '../json';
 
 export type KindProblem = {
   code:
@@ -22,4 +23,20 @@ export type KindProblem = {
   /** A JSON Pointer in the kind; inside an expression, `/operator/argument`. */
   at: string;
   message: string;
+};
+
+/** Why a document is not read at all, if it is not. */
+export const sizeProblem = (args: {
+  value: JsonValue;
+  what: string;
+  max: number;
+}) => {
+  const { value, what, max } = args;
+  const size = measureJson(value);
+  if ('error' in size) {
+    return { code: 'not_canonical' as const, at: '', message: size.error };
+  }
+  if (size.bytes <= max) return undefined;
+  const message = `a ${what} has at most ${max} bytes`;
+  return { code: 'too_large' as const, at: '', message };
 };

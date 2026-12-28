@@ -11,6 +11,7 @@ import {
   type Supervision,
 } from 'src/index';
 
+import { ALTERED, DENIED, OTHER } from '../fixtures/alterations';
 import { historyOf, rechain, restocked } from '../fixtures/history';
 import {
   accepted,
@@ -64,8 +65,6 @@ const approved = () => {
     ],
   });
 };
-
-const other = `sha256s:${'0'.repeat(64)}`;
 
 describe('audit', () => {
   test('redoes every decision of a supervision', async () => {
@@ -176,175 +175,7 @@ describe('audit', () => {
     }
   );
 
-  test.each<
-    [string, (e: AuditEntry[], h: AuditHeader) => void, number, string]
-  >([
-    [
-      'an edited record',
-      (e) => {
-        e[3].record.decision.status = 'OK';
-      },
-      4,
-      'chain',
-    ],
-    [
-      'a removed record',
-      (e) => {
-        e.splice(3, 1);
-      },
-      4,
-      'sequence',
-    ],
-    [
-      'two records in another order',
-      (e) => {
-        e.splice(3, 2, e[4], e[3]);
-      },
-      4,
-      'sequence',
-    ],
-    [
-      'a repeated record',
-      (e) => {
-        e.splice(3, 0, structuredClone(e[2]));
-      },
-      4,
-      'sequence',
-    ],
-    [
-      'a record after the head',
-      (e, h) => {
-        h.head = e[6].record.digest;
-      },
-      8,
-      'head',
-    ],
-    [
-      'a supervision cut at the end',
-      (e) => {
-        e.splice(7);
-      },
-      8,
-      'head',
-    ],
-    [
-      'a record of another supervision',
-      (e) => {
-        e[3].record.supervision_id = 'sup_2';
-      },
-      4,
-      'sequence',
-    ],
-    [
-      'another config',
-      (_, h) => {
-        h.config = { ...RESTOCK_CONFIG, min: 4 };
-      },
-      1,
-      'chain',
-    ],
-    [
-      'another kind',
-      (_, h) => {
-        h.kind = { ...restock, version: 3 };
-      },
-      1,
-      'chain',
-    ],
-    [
-      'a generation of zero',
-      (e) => {
-        e[3].record.generation = 0;
-      },
-      4,
-      'sequence',
-    ],
-    [
-      'the value of a reading',
-      (e) => {
-        const { body } = e[3].observations[0];
-        if (body) body.value = { qty: 2 };
-      },
-      4,
-      'input',
-    ],
-    [
-      'the time of a reading',
-      (e) => {
-        const { body } = e[3].observations[0];
-        if (body) body.recorded_at = at(38);
-      },
-      4,
-      'input',
-    ],
-    [
-      'who made a reading',
-      (e) => {
-        const { observer } = e[3].observations[0];
-        if (observer) observer.identity = 'svc:other';
-      },
-      4,
-      'input',
-    ],
-    [
-      'the nature of who made a reading',
-      (e) => {
-        const { observer } = e[3].observations[0];
-        if (observer) observer.kind = 'human';
-      },
-      4,
-      'input',
-    ],
-    [
-      'the input of an event',
-      (e) => {
-        e[5].content.input = { outcome: 'cancelled', note: 'x' };
-      },
-      6,
-      'input',
-    ],
-    [
-      'the id of an event',
-      (e) => {
-        e[5].content.event_id = null;
-      },
-      6,
-      'input',
-    ],
-    [
-      'an id given to the clock',
-      (e) => {
-        e[4].content.event_id = 'x';
-      },
-      5,
-      'input',
-    ],
-    [
-      'an action the supervision did not take',
-      (e) => {
-        e[2].content.action = { order_up_to: 1 };
-      },
-      3,
-      'input',
-    ],
-    [
-      'an action of another size',
-      (e) => {
-        e[3].content.action = { order_up_to: 1 };
-      },
-      4,
-      'input',
-    ],
-    [
-      'the memory after a decision',
-      (e) => {
-        const { memory } = e[3].content;
-        if (memory) memory.open_action = 0;
-      },
-      4,
-      'memory',
-    ],
-  ])('finds %s', async (_, touch, generation, reason) => {
+  test.each(ALTERED)('finds %s', async (_, touch, generation, reason) => {
     expect(await auditAfter(touch)).toEqual({
       verified: false,
       diverged: { at: generation, reason },
@@ -396,7 +227,7 @@ describe('audit', () => {
     [
       'the memory it left',
       (e) => {
-        e[3].record.memory_commitment = other;
+        e[3].record.memory_commitment = OTHER;
         delete e[3].content.memory;
       },
       4,
@@ -795,83 +626,17 @@ describe('audit', () => {
     expect(verdict.diverged).toEqual({ at: 4, reason: 'record' });
   });
 
-  test.each<[string, (e: AuditEntry) => void]>([
-    [
-      'another version of the kind',
-      ({ record }) => {
-        record.versions.kind.version = 7;
-      },
-    ],
-    [
-      'another config',
-      ({ record }) => {
-        record.versions.config_commitment = other;
-      },
-    ],
-    [
-      'a state the supervision was not in',
-      ({ record }) => {
-        record.decision.state_from = 'normal';
-      },
-    ],
-    [
-      'a state the kind has not',
-      ({ record, content }) => {
-        record.decision.state_to = 'constructor';
-        delete content.memory;
-      },
-    ],
-    [
-      'a memory in another state',
-      ({ content, salts }) => {
-        if (content.memory) content.memory.state = 'blind';
-        delete salts.memory;
-      },
-    ],
-    [
-      'a status the kind has not',
-      ({ record }) => {
-        record.decision.status = 'nothing';
-      },
-    ],
-    [
-      'a meaning its status has not',
-      ({ record }) => {
-        record.decision.meaning = 'waits';
-      },
-    ],
-    [
-      'an effect of an action it did not take',
-      ({ record }) => {
-        record.decision.effect = 'acts';
-      },
-    ],
-    [
-      'the end of an action it did not take',
-      ({ record }) => {
-        record.decision.action_until = at(9999);
-      },
-    ],
-    [
-      'an event the kind has not',
-      ({ record }) => {
-        record.event.type = 'other';
-      },
-    ],
-    [
-      'a time in another form',
-      ({ record }) => {
-        record.evaluated_at = 'yesterday';
-      },
-    ],
-  ])('an erased person does not hide %s in the clear', async (_, touch) => {
-    const verdict = await auditAfter((e, h) => {
-      delete e[5].content.principal;
-      touch(e[5]);
-      rechain(e, h);
-    });
-    expect(verdict.diverged).toEqual({ at: 6, reason: 'record' });
-  });
+  test.each(DENIED)(
+    'an erased person does not hide %s in the clear',
+    async (_, touch) => {
+      const verdict = await auditAfter((e, h) => {
+        delete e[5].content.principal;
+        touch(e[5]);
+        rechain(e, h);
+      });
+      expect(verdict.diverged).toEqual({ at: 6, reason: 'record' });
+    }
+  );
 
   test.each<[string, Partial<Supervision>]>([
     ['with no settle', { last_settle: null }],

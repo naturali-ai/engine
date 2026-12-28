@@ -116,6 +116,7 @@ const headerOf = (supervision: SupervisionRow) => {
     kind,
     config: supervision.config as JsonObject,
     config_salt: supervision.configSalt,
+    config_commitment: supervision.configDigest,
     ...creatorOf(supervision),
     head: supervision.head,
   };

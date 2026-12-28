@@ -714,7 +714,8 @@ paths:
         - Supervisions
       summary: Export a supervision
       description: >-
-        Streams what an audit needs, one JSON object a line: a header, then
+        Streams what an audit needs, one JSON object a line: a header, with the
+        `config`, its `config_salt` and the `config_commitment` they give, then
         each record with its content, its salts and every observation it had to
         choose from, withdrawn ones too, with its value. The file is audited with no access to this server.
       operationId: exportSupervision

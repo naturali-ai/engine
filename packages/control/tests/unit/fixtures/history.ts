@@ -184,6 +184,7 @@ export const historyOf = (args: {
       kind,
       config,
       config_salt: hex(new Uint8Array(16).fill(9)),
+      config_commitment: supervision.config_commitment,
       creator: COMMITTED_CREATOR,
       content: { creator: CREATOR },
       salts: { creator: hex(CREATOR_SALT) },
@@ -203,6 +204,15 @@ export const rechain = (entries: AuditEntry[], header: AuditHeader) => {
     prev = record.digest;
   }
   header.head = prev;
+};
+
+/** The export of a supervision whose config was erased, with its salt. */
+export const withoutConfig = ({
+  config: _config,
+  config_salt: _salt,
+  ...header
+}: AuditHeader): AuditHeader => {
+  return header;
 };
 
 /** Orders, sees it arrive, orders again, runs late and a person settles. */

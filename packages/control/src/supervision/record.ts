@@ -5,6 +5,7 @@ import type { Effect, Kind, Meaning } from '../kind/types';
 import { commitPrincipal } from './commitments';
 import type { ResolvedInput } from './inputs';
 import type {
+  AuditedSupervision,
   Committed,
   Evidence,
   Memory,
@@ -82,7 +83,7 @@ export const recordDigest = (
 
 export const versionsOf = (
   kind: Kind,
-  supervision: Supervision
+  supervision: AuditedSupervision
 ): SupervisionRecord['versions'] => {
   const { evaluator, key, version } = kind;
   const { kind_digest, config_commitment } = supervision;
@@ -94,11 +95,11 @@ export const versionsOf = (
 };
 
 /** The supervision as a record leaves it, with the memory after it. */
-export const afterRecord = (args: {
-  supervision: Supervision;
+export const afterRecord = <T extends AuditedSupervision>(args: {
+  supervision: T;
   record: SupervisionRecord;
   memory: Memory;
-}): Supervision => {
+}): T => {
   const { supervision, record, memory } = args;
   const { generation, evaluated_at, seen, decision, event } = record;
   const { effect } = decision;

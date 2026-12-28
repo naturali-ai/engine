@@ -36,6 +36,10 @@ export type Supervision = {
   last_settle: Anchor | null;
 };
 
+/** One whose config may have been erased, and is then only committed to. */
+export type AuditedSupervision = Omit<Supervision, 'config'> &
+  Partial<Pick<Supervision, 'config'>>;
+
 /** A principal, who is behind the credential and whom it acts for. */
 export type Sender = Principal & { identity: string; acts_for: JsonValue };
 

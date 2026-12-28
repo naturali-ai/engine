@@ -259,12 +259,16 @@ describe('who opened the supervision', () => {
     const config_salt = Uint8Array.from({ length: 16 }, (_, index) => {
       return 255 - index * 17;
     });
-    const { supervision } = openSupervision({ ...header, config_salt });
-    const { head } = supervision;
+    const { supervision } = openSupervision({
+      ...header,
+      config: RESTOCK_CONFIG,
+      config_salt,
+    });
+    const { head, config_commitment } = supervision;
     const written = Buffer.from(config_salt).toString('hex');
     expect(
       await audit({
-        header: { ...header, config_salt: written, head },
+        header: { ...header, config_salt: written, config_commitment, head },
         entries: [],
       })
     ).toEqual(VERIFIED);

@@ -96,25 +96,26 @@ const sinceOf = (
   return { recorded_at, observed_at, seen };
 };
 
+/** What an expression reads, but for the time and what was observed. */
+export const scopeOf = ({ supervision, event }: Asking): JsonObject => {
+  const { config, memory, generation } = supervision;
+  const { type, input, principal } = event;
+  const sent = { type, input, principal };
+  return { config, memory, generation: generation + 1, event: sent };
+};
+
 /** `null` when the input counts from an action, and there was none. */
 const queryOf = (args: Asking & { input: KindInput }): InputQuery | null => {
-  const { kind, supervision, event, input } = args;
+  const { kind, supervision, input } = args;
   const since = sinceOf(input.since, supervision);
   if (!since || (input.causation && !supervision.last_action)) return null;
-  const { config, memory } = supervision;
-  const { type, input: sent, principal } = event;
-  const scope: JsonObject = {
-    config,
-    memory,
-    generation: supervision.generation + 1,
-    event: { type, input: sent, principal },
-  };
+  const scope = scopeOf(args);
   const { subject, name, revision } = input.observation;
   return {
     subject: textOf(subject, scope),
     name,
     revision: revision === undefined ? null : textOf(revision, scope),
-    observers: holdersOf(config, input.observer),
+    observers: holdersOf(supervision.config, input.observer),
     principal_kind: kind.roles[input.observer].principal_kind ?? [],
     since,
     causation: input.causation

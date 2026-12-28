@@ -101,6 +101,16 @@ const compare = ([left, right]: JsonValue[]): number => {
   throw mismatch('two numbers or two canonical times');
 };
 
+const ordering = (holds: (order: number) => boolean): Operator => {
+  return {
+    min: 2,
+    max: 2,
+    apply: (args) => {
+      return holds(compare(args));
+    },
+  };
+};
+
 const memberOf = (args: { item: JsonValue; key: string }): JsonValue => {
   const object = asObject(args.item);
   if (!Object.hasOwn(object, args.key)) {
@@ -165,20 +175,22 @@ const uniqueBy = (args: {
   });
 };
 
-const selectAgainst = (args: {
-  values: JsonValue[];
-  keepShared: boolean;
-}): JsonValue[] => {
-  const [left, right, keys] = args.values;
-  const identity = identityOf(keys);
-  const others = new Set(asList(right).map(identity));
-  return uniqueBy({
-    list: asList(left),
-    identity,
-    keeps: (id) => {
-      return others.has(id) === args.keepShared;
+const selectAgainst = (args: { keepShared: boolean }): Operator => {
+  return {
+    min: 2,
+    max: 3,
+    apply: ([left, right, keys]) => {
+      const identity = identityOf(keys);
+      const others = new Set(asList(right).map(identity));
+      return uniqueBy({
+        list: asList(left),
+        identity,
+        keeps: (id) => {
+          return others.has(id) === args.keepShared;
+        },
+      });
     },
-  });
+  };
 };
 
 /**
@@ -200,34 +212,18 @@ export const OPERATORS: Record<string, Operator> = {
       return !isEqual({ left, right });
     },
   },
-  '<': {
-    min: 2,
-    max: 2,
-    apply: (args) => {
-      return compare(args) < 0;
-    },
-  },
-  '<=': {
-    min: 2,
-    max: 2,
-    apply: (args) => {
-      return compare(args) <= 0;
-    },
-  },
-  '>': {
-    min: 2,
-    max: 2,
-    apply: (args) => {
-      return compare(args) > 0;
-    },
-  },
-  '>=': {
-    min: 2,
-    max: 2,
-    apply: (args) => {
-      return compare(args) >= 0;
-    },
-  },
+  '<': ordering((order) => {
+    return order < 0;
+  }),
+  '<=': ordering((order) => {
+    return order <= 0;
+  }),
+  '>': ordering((order) => {
+    return order > 0;
+  }),
+  '>=': ordering((order) => {
+    return order >= 0;
+  }),
   '!': {
     min: 1,
     max: 1,
@@ -297,20 +293,8 @@ export const OPERATORS: Record<string, Operator> = {
       return result;
     },
   },
-  set_difference: {
-    min: 2,
-    max: 3,
-    apply: (values) => {
-      return selectAgainst({ values, keepShared: false });
-    },
-  },
-  set_intersection: {
-    min: 2,
-    max: 3,
-    apply: (values) => {
-      return selectAgainst({ values, keepShared: true });
-    },
-  },
+  set_difference: selectAgainst({ keepShared: false }),
+  set_intersection: selectAgainst({ keepShared: true }),
   set_union: {
     min: 2,
     max: 3,

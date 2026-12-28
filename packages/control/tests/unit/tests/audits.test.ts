@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { audit, type AuditVerdict, type JsonObject } from 'src/index';
 
+import { withoutConfig } from '../fixtures/history';
 import { type Edit, edit, readJson } from '../fixtures/kinds';
 
 type Case = Edit & {
@@ -33,6 +34,21 @@ describe('the published audits', () => {
     await (verdict
       ? expect(found).resolves.toEqual(verdict)
       : expect(found).rejects.toThrow(RangeError));
+  });
+
+  // The rest is found by the config itself, or by the step that needs it.
+  test.each(
+    cases.filter(({ verdict }) => {
+      const { at = 0, reason = '' } = verdict?.diverged ?? {};
+      return (
+        at > 0 && !['decision', 'memory', 'record', 'sender'].includes(reason)
+      );
+    })
+  )('$name, with no config', async ({ verdict, ...given }) => {
+    const [header, ...entries] = edit(linesOf({ ...given, verdict }), given);
+    const erased = withoutConfig(header as never);
+    const { diverged } = await audit({ header: erased, entries });
+    expect(diverged).toEqual(verdict?.diverged);
   });
 
   test('show each way that an audit ends', () => {

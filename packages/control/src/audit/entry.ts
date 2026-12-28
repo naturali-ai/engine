@@ -32,9 +32,11 @@ export type AuditHeader = {
   supervision_id: string;
   created_at: string;
   kind: JsonValue;
-  config: JsonValue;
+  /** Erased, it is absent with its salt, and its commitment remains. */
+  config?: JsonValue;
   /** In hexadecimal, as every salt here. */
-  config_salt: string;
+  config_salt?: string;
+  config_commitment: string;
   creator: Committed;
   /** Who the creator is. Erased, both are absent. */
   content: { creator?: Sender };
@@ -71,18 +73,23 @@ export type AuditEntry = {
 
 const salt = { type: 'string', minLength: 32, maxLength: 32 };
 
-const HEADER = object({
-  format: { const: FORMAT },
-  supervision_id: text,
-  created_at: text,
-  kind: {},
-  config: {},
-  config_salt: salt,
-  creator: COMMITTED,
-  content: object({}, { creator: SENDER }),
-  salts: object({}, { creator: salt }),
-  head: text,
-});
+const HEADER = {
+  ...object(
+    {
+      format: { const: FORMAT },
+      supervision_id: text,
+      created_at: text,
+      kind: {},
+      config_commitment: text,
+      creator: COMMITTED,
+      content: object({}, { creator: SENDER }),
+      salts: object({}, { creator: salt }),
+      head: text,
+    },
+    { config: {}, config_salt: salt }
+  ),
+  dependentRequired: { config: ['config_salt'], config_salt: ['config'] },
+};
 
 const CANDIDATE = object({ ...EVIDENCE, ...FATE });
 
