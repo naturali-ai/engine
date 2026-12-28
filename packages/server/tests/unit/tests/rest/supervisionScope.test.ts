@@ -393,10 +393,11 @@ describe('supervisions of two projects', () => {
            WITH opened AS (
              INSERT INTO supervisions (public_id, project_id, kind_version_id,
                kind_key, subject, config, config_salt, config_digest,
-               created_at, head, memory, last_evaluated_at, closed_at)
+               creator_commitment, created_at, head, memory, last_evaluated_at,
+               closed_at)
              SELECT concat_ws('_', 'sup', :project, :readers, n), :project,
                     :kind, 'restock', concat_ws(':', 'reader', :readers, n),
-                    '{}', 's', 'd', now(), 'h', '{}', now(),
+                    '{}', 's', 'd', '{}', now(), 'h', '{}', now(),
                     :closedAt::timestamptz
                FROM generate_series(1, :readers) AS n RETURNING id, project_id)
            INSERT INTO supervision_watches

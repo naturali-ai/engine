@@ -24,11 +24,11 @@ const ROWS = 3000;
 const COPIES = `
   SET LOCAL session_replication_role = replica;
   INSERT INTO supervisions (public_id, project_id, kind_version_id, kind_key,
-    subject, config, config_salt, config_digest, created_at, head, memory,
-    last_evaluated_at)
+    subject, config, config_salt, config_digest, creator_commitment, created_at,
+    head, memory, last_evaluated_at)
   SELECT 'sup_plan' || n, project_id, kind_version_id, kind_key, 'copy:' || n,
-         config, config_salt, config_digest, created_at - n * interval '1 s',
-         head, memory, last_evaluated_at
+         config, config_salt, config_digest, creator_commitment,
+         created_at - n * interval '1 s', head, memory, last_evaluated_at
     FROM supervisions, generate_series(1, ${ROWS}) AS n;
   INSERT INTO observations (public_id, project_id, stream_id, stream_seq,
     revision, value, value_salt, value_commitment, observed_at, recorded_at,

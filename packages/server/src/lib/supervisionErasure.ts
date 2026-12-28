@@ -16,7 +16,6 @@ import {
   type ProjectRef,
   writeInProject,
 } from './projectHold';
-import { creatorCommitmentOf } from './supervisionHistory';
 import { isDecidable } from './supervisionKinds';
 import {
   getSupervision,
@@ -108,7 +107,6 @@ export const eraseSupervision = async (
       creator: NULL,
       creatorSalt: NULL,
       memory: NULL,
-      creatorCommitment: creatorCommitmentOf(row),
       ...redaction,
     },
     { where: { id: row.id }, transaction }

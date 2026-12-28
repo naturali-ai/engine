@@ -121,6 +121,7 @@ const seedSupervision = async (project: Seeded, config = {}) => {
     config,
     configSalt: 'salt',
     configDigest: 'config',
+    creatorCommitment: { kind: 'human', commitment: 'ana' },
     createdAt: new Date(),
     head: 'genesis',
     memory: {},

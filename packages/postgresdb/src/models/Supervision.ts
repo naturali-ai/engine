@@ -136,9 +136,9 @@ export class Supervision extends Model {
   @Column({ type: DataType.STRING(32), allowNull: true })
   declare creatorSalt: string | null;
 
-  /** `{ kind, commitment }`, as the genesis has it. The previous release writes none. */
-  @Column({ type: DataType.JSON, allowNull: true })
-  declare creatorCommitment: object | null;
+  /** `{ kind, commitment }`, as the genesis has it. It outlives who it was. */
+  @Column({ type: DataType.JSON, allowNull: false })
+  declare creatorCommitment: object;
 
   @Column({ type: DataType.DATE, allowNull: false })
   declare createdAt: Date;

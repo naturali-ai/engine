@@ -134,17 +134,6 @@ describe('DELETE /api/v1/supervisions/{supervision_id}/content', () => {
     expect(verdict.diverged).toEqual(diverged);
   });
 
-  test('one the previous release created keeps what commits to its creator', async () => {
-    const id = await world.closed('erase:older');
-    const [header] = (await exported(id)).split('\n');
-    await setBehind('creator_commitment = NULL', id);
-    expect((await exported(id)).split('\n')[0]).toBe(header);
-    await world.done(erase(id));
-    const [erased] = (await exported(id)).split('\n');
-    expect(JSON.parse(erased).creator).toEqual(JSON.parse(header).creator);
-    expect(await get(`/supervisions/${id}/audit`)).toMatchObject(ERASED);
-  });
-
   test('is announced once, by ids alone, and done again changes nothing', async () => {
     const id = await world.closed('erase:twice');
     let first: { content_redacted_at: string; head: string } | undefined;

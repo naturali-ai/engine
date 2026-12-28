@@ -44,6 +44,7 @@ const firstRecord = async (evaluatedAt: unknown) => {
     config: {},
     configSalt: 'salt',
     configDigest: 'config',
+    creatorCommitment: { kind: 'human', commitment: 'ana' },
     createdAt: START,
     head: 'genesis',
     memory: {},
