@@ -302,7 +302,7 @@ const MainArea = ({
   if (loading) {
     return (
       <div className="flex items-center justify-center py-16 text-muted-foreground">
-        {'Loading workspace…'}
+        {'Loading console…'}
       </div>
     );
   }
@@ -339,7 +339,7 @@ const MainArea = ({
     );
   }
 
-  // No project selected (either at the workspace root or on a project-scoped
+  // No project selected (either at the console root or on a project-scoped
   // page) — prompt the user to pick one, listing the projects inline.
   if (!activeProjectId) {
     return (
@@ -361,9 +361,9 @@ const MainArea = ({
   );
 };
 
-// ─── Workspace ────────────────────────────────────────────────────────────────
+// ─── Console ────────────────────────────────────────────────────────────────
 
-export const Workspace = () => {
+export const Console = () => {
   const { state } = useAuth();
   const token = state.status === 'authenticated' ? state.token : '';
   const { modules, loading: specLoading } = useSpec();
