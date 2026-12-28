@@ -7430,9 +7430,11 @@ fi
 $NATURALI_ENGINE_CLI release-legal-hold --hold_id "$HOLD_ID" > /dev/null
 SUP_WOULD=$($NATURALI_ENGINE_CLI preview-supervision-purge --project_id "$PROJECT_PUBLIC_ID" --subject smoke | jq -r '"\(.supervisions) \(.legal_hold)"')
 SUP_PURGED=$($NATURALI_ENGINE_CLI create-supervision-purge --project_id "$PROJECT_PUBLIC_ID" --subject smoke | jq -r '.supervisions')
+# The opening and each record, which the clock may have added to.
+SUP_ERASED=$($NATURALI_ENGINE_CLI list-supervision-records --supervision_id "$SUP_ID" | jq -r '.data | length + 1')
 SUP_LEFT=$($NATURALI_ENGINE_CLI audit-supervision --supervision_id "$SUP_ID" | jq -r '"\(.diverged) \(.unverifiable | length)"')
-if [ "$SUP_WOULD $SUP_PURGED $SUP_LEFT" != "1 false 1 null 4" ]; then
-  echo "ERROR: preview, purge and audit should be '1 false 1 null 4', got '$SUP_WOULD $SUP_PURGED $SUP_LEFT'" >&2
+if [ "$SUP_WOULD $SUP_PURGED $SUP_LEFT" != "1 false 1 null $SUP_ERASED" ]; then
+  echo "ERROR: preview, purge and audit should be '1 false 1 null $SUP_ERASED', got '$SUP_WOULD $SUP_PURGED $SUP_LEFT'" >&2
   exit 1
 fi
 echo "Supervisions: event recorded once, stale refused, previewed, audited, stop released, closed, held, purged, woken by the clock: OK"
