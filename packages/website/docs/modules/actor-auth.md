@@ -189,9 +189,9 @@ curl -X POST https://api.example.com/api/v1/actor-auth/link/channel-code \
 | Conversations, sessions and OAuth connections | Erased | Erased |
 | The actor | [Joined](./actors.md#joined-actors) into the account: its id answers the account | Erased |
 
-The chat asks once, and its question says which of the two a yes does. With neither a case nor a memory it speaks only of the conversations. A yes does everything at once or nothing:
+The chat asks once, and its question says which of the two a yes does. With neither a case nor a memory it speaks only of the conversations, and with an OAuth connection it adds that the connected accounts are disconnected. A yes does everything at once or nothing:
 
-- A case begun after the question follows the choice. When it is the chat's first, and the question spoke of none, the yes links nothing and the chat asks again, saying what becomes of it.
+- A case begun after the question follows the choice. When the question spoke of no case or no connection and the chat has one by then, the yes links nothing and the chat asks again, saying what becomes of it.
 - When the cases cannot be moved, such as while a [policy](./policies.md) names the chat's actor, nothing is linked, moved or erased, and the chat says so.
 - An actor of your own that the address speaks as keeps everything: only what was created for the address moves or is erased.
 
@@ -211,7 +211,7 @@ The app states the language the person reads it in as `language`, a tag such as 
 | A yes from another address, in a group, written before the question arrived or told twice by the provider | Nothing is bound |
 | A yes after the actor was deleted | Nothing is bound |
 | A yes when the cases to bring cannot be moved | Nothing is bound, moved or erased, and the code is spent |
-| A yes when the chat got its first case or memory after the question | Nothing is bound yet: the chat asks again, for another 10 minutes |
+| A yes when the chat got its first case, memory or connection after the question | Nothing is bound yet: the chat asks again, for another 10 minutes |
 
 | Refusal of the route | When |
 | --- | --- |

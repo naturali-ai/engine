@@ -8,7 +8,7 @@ import {
   bindAddress,
   CasesNotMoved,
   heldByAnother,
-  holdsCases,
+  holdingsOf,
   mintedActorOf,
 } from './channelLinkBinding';
 import { isYes, linkCodeIn } from './channelLinkCode';
@@ -97,17 +97,17 @@ const askQuestion = async (
 ): Promise<string> => {
   const { language, link, transaction } = args;
   const contact = await mintedActorOf(args);
-  const casesStated =
-    contact !== null && (await holdsCases({ contact, transaction }));
+  const stated = await holdingsOf({ contact, transaction });
   await recordQuestion({
     link,
     askedInboundId: args.row.id as number,
-    casesStated,
+    stated,
     transaction,
   });
   const chosen = link.bringCases ? 'bring' : 'erase';
   return questionLine({
-    outcome: casesStated ? chosen : 'none',
+    outcome: stated.cases ? chosen : 'none',
+    disconnects: stated.connections,
     account: await accountLabelOf({ actorDbId: link.actorId, transaction }),
     language,
   });

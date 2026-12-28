@@ -170,17 +170,25 @@ export const claimLinkCode = async (args: {
   return db.ActorChannelLink.findOne({ where: { codeHash }, transaction });
 };
 
+/** What of a chat its question speaks of: what a yes moves or erases. */
+export type Stated = { cases: boolean; connections: boolean };
+
 /** Records the question a claimed code is asked, from when it may be answered. */
 export const recordQuestion = async (args: {
   link: ChannelLinkRow;
   askedInboundId: number;
-  casesStated: boolean;
+  stated: Stated;
   transaction: Transaction;
 }): Promise<void> => {
-  const { askedInboundId, casesStated, transaction } = args;
+  const { askedInboundId, stated, transaction } = args;
   const expiresAt = new Date(Date.now() + LINK_TTL_MS);
   await args.link.update(
-    { askedInboundId, casesStated, expiresAt },
+    {
+      askedInboundId,
+      casesStated: stated.cases,
+      connectionsStated: stated.connections,
+      expiresAt,
+    },
     { transaction }
   );
 };

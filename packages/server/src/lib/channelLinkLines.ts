@@ -63,6 +63,13 @@ const OUTCOMES = {
   },
 } as const satisfies Record<string, Line>;
 
+/** Added for a chat with accounts connected, whichever outcome it has. */
+const DISCONNECTS: Line = {
+  en: 'The accounts of other services you connected here are disconnected.',
+  pt: 'As contas de outros serviços que você conectou aqui são desconectadas.',
+  es: 'Las cuentas de otros servicios que conectaste aquí se desconectan.',
+};
+
 const QUESTION: Line = {
   en: 'Link this contact to {account}?\n\nWhoever uses that account will read what you write, in every chat this contact has with this business, and you will see its cases. {outcome}\n\nReply YES within 10 minutes to link it. Any other answer changes nothing. If you did not ask for this in the app, do not reply YES.',
   pt: 'Vincular este contato a {account}?\n\nQuem usa essa conta vai ler o que você escrever, em todas as conversas deste contato com esta empresa, e você vai ver os casos dela. {outcome}\n\nResponda SIM em até 10 minutos para vincular. Qualquer outra resposta não muda nada. Se você não pediu isto no app, não responda SIM.',
@@ -108,10 +115,17 @@ export const accountLine = (
 
 /** The one question of a link: what a yes shares, moves and erases. */
 export const questionLine = (
-  args: Named & { outcome: keyof typeof OUTCOMES }
+  args: Named & { outcome: keyof typeof OUTCOMES; disconnects: boolean }
 ): string => {
   const { language } = args;
-  const outcome = inLanguage({ line: OUTCOMES[args.outcome], language });
+  const outcome = [
+    OUTCOMES[args.outcome],
+    ...(args.disconnects ? [DISCONNECTS] : []),
+  ]
+    .map((line) => {
+      return inLanguage({ line, language });
+    })
+    .join(' ');
   const question = inLanguage({ line: QUESTION, language });
   // The account last: a name its holder chose is never read as a mark.
   return naming({ ...args, text: question.replace('{outcome}', outcome) });

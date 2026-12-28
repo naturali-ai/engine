@@ -5,7 +5,10 @@ import { sessionOf } from '../../fixtures/channels/channelFlow';
 import { erasuresDone } from '../../fixtures/channels/erasures';
 import { KIND_DRIVERS } from '../../fixtures/channels/kindDrivers';
 import { DECLINED, startLinkFlow } from '../../fixtures/channels/linkFlow';
-import { startHoldings } from '../../fixtures/channels/linkHoldings';
+import {
+  startConnections,
+  startHoldings,
+} from '../../fixtures/channels/linkHoldings';
 import { pollUntil } from '../../fixtures/poll';
 
 /**
@@ -19,6 +22,8 @@ const ERASES =
   'The cases, what was saved about you here and what was said in the chats so far are deleted.';
 const SAYS_NOTHING =
   'you will see its cases. What was said in the chats so far is deleted.';
+const DISCONNECTS =
+  'What was said in the chats so far is deleted. The accounts of other services you connected here are disconnected.';
 const REFUSED =
   'The cases of this chat could not be moved, so nothing changed. Ask the app for a new code.';
 const DONE = 'Done. This chat is linked to “Ana”.';
@@ -32,15 +37,18 @@ const CHOICES = [
 let link: Awaited<ReturnType<typeof startLinkFlow>>;
 let flow: typeof link.flow;
 let holdings: Awaited<ReturnType<typeof startHoldings>>;
+let connections: Awaited<ReturnType<typeof startConnections>>;
 
 beforeAll(async () => {
   link = await startLinkFlow({ prefix: 'chcases' });
   flow = link.flow;
   holdings = await startHoldings(link);
+  connections = await startConnections(link);
 });
 
 afterAll(async () => {
   await link.stop();
+  await connections.close();
 });
 
 beforeEach(() => {
@@ -188,6 +196,26 @@ describe.each(KIND_DRIVERS)('a $kind chat', (driver) => {
     }
   );
 
+  test.each([true, false])(
+    'connected to another service is told it is disconnected (bring_cases %j)',
+    async (bringCases) => {
+      const chat = await startedChat({ driver });
+      const id = await connections.connect(chat.contact);
+
+      const [asked] = await chat.say(await chat.codeFor(bringCases));
+      expect(asked).toContain(`you will see its cases. ${DISCONNECTS}\n\n`);
+      expect(await chat.say('yes')).toEqual([DONE]);
+      await pollUntil({
+        read: () => {
+          return link.statusOf(`/api/v1/oauth-connections/${id}`);
+        },
+        done: (status) => {
+          return status === 404;
+        },
+      });
+    }
+  );
+
   test('told of the yes twice brings each case once', async () => {
     const chat = await startedChat({ driver });
     await holdings.openCase(chat.contact);
@@ -266,6 +294,61 @@ describe('the question', () => {
 
     expect((await chat.say(code))[0]).toContain(SAYS_NOTHING);
     expect(await chat.say('yes')).toEqual([DONE]);
+  });
+});
+
+describe('an account of another service', () => {
+  test('connected after a question that spoke of cases alone is asked about', async () => {
+    const chat = await startedChat();
+    const caseId = await holdings.openCase(chat.contact);
+    const [asked] = await chat.say(await chat.codeFor());
+    expect(asked).not.toContain('disconnected');
+    const id = await connections.connect(chat.contact);
+
+    const [again] = await chat.say('yes');
+    expect(again).toContain('this cannot be undone.');
+    expect(again).toContain(DISCONNECTS);
+    expect(await link.statusOf(`/api/v1/oauth-connections/${id}`)).toBe(200);
+    expect(await holdings.caseOwner(caseId)).toBe(chat.contact);
+
+    expect(await chat.say('yes')).toEqual([DONE]);
+    expect(await holdings.caseOwner(caseId)).toBe(chat.account);
+  });
+
+  test('is spoken of after the cases that are erased', async () => {
+    const chat = await startedChat();
+    await holdings.openCase(chat.contact);
+    await connections.connect(chat.contact);
+
+    const [asked] = await chat.say(await chat.codeFor(false));
+    expect(asked).toContain(
+      `${ERASES} The accounts of other services you connected here are disconnected.\n\n`
+    );
+  });
+
+  test('whose connection was never completed is not spoken of', async () => {
+    const chat = await startedChat();
+    await connections.begin(chat.contact);
+
+    const [asked] = await chat.say(await chat.codeFor());
+    expect(asked).not.toContain('disconnected');
+    expect(await chat.say('yes')).toEqual([DONE]);
+  });
+
+  test.each([
+    [
+      'pt',
+      'é apagado. As contas de outros serviços que você conectou aqui são desconectadas.\n\n',
+    ],
+    [
+      'es',
+      'se borra. Las cuentas de otros servicios que conectaste aquí se desconectan.\n\n',
+    ],
+  ])('reads in %s', async (language, text) => {
+    const chat = await startedChat();
+    await connections.connect(chat.contact);
+    const [asked] = await chat.say(await chat.codeFor(true, language));
+    expect(asked).toContain(text);
   });
 });
 

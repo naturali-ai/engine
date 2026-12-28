@@ -117,6 +117,10 @@ export class ActorChannelLink extends Model {
   @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })
   declare casesStated: boolean;
 
+  /** Whether the question said that accounts connected here are disconnected. */
+  @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })
+  declare connectionsStated: boolean;
+
   /** Of the code, then of the confirmation. */
   @Column({ type: DataType.DATE, allowNull: false })
   declare expiresAt: Date;

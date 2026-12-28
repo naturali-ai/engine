@@ -4,7 +4,7 @@ import { db } from '../db';
 import { uniteActors } from './actorUnion';
 import { lockActors } from './actorUnionMoves';
 import { detachAddress } from './channelErasure';
-import { type ChannelLinkRow, isOver } from './channelLinks';
+import { type ChannelLinkRow, isOver, type Stated } from './channelLinks';
 import { isReportedBefore, type Routing } from './channelRoutingSteps';
 import type { AddressRow } from './channelTurnRecord';
 import type { Transaction } from './dbTransaction';
@@ -46,15 +46,35 @@ export const mintedActorOf = async (args: {
   return actor && { id: actor.id as number, publicId: actor.publicId };
 };
 
-/** Whether the question must say what becomes of what the contact has. */
-export const holdsCases = async (args: {
-  contact: Contact;
+/** What the contact has that the question must speak of. */
+export const holdingsOf = async (args: {
+  contact: Contact | null;
+  transaction: Transaction;
+}): Promise<Stated> => {
+  const { contact, transaction } = args;
+  if (!contact) return { cases: false, connections: false };
+  const where = { actorId: contact.id };
+  const saved =
+    (await db.PlaybookCase.count({ where, transaction })) +
+    (await db.Memory.count({ where, transaction }));
+  const connected = await db.OauthConnection.count({
+    where: { ...where, status: 'connected' },
+    transaction,
+  });
+  return { cases: saved > 0, connections: connected > 0 };
+};
+
+/** Whether a yes would move or erase what the question did not speak of. */
+const holdsUnstated = async (args: {
+  contact: Contact | null;
+  link: ChannelLinkRow;
   transaction: Transaction;
 }): Promise<boolean> => {
-  const { transaction } = args;
-  const where = { actorId: args.contact.id };
-  if ((await db.PlaybookCase.count({ where, transaction })) > 0) return true;
-  return (await db.Memory.count({ where, transaction })) > 0;
+  const { link } = args;
+  const { cases, connections } = await holdingsOf(args);
+  return (
+    (cases && !link.casesStated) || (connections && !link.connectionsStated)
+  );
 };
 
 /** Thrown out of the transaction, so what was written beside the union goes too. */
@@ -132,7 +152,7 @@ const bringCases = async (args: {
 /**
  * Gives the address the link's actor, unless the actor, the link or the address
  * moved on, or the yes is a message already handled, told again as another
- * event. `unstated` when the contact has cases the question did not speak of.
+ * event. `unstated` when the contact has what the question did not speak of.
  */
 export const bindAddress = async (
   args: Binding
@@ -145,11 +165,7 @@ export const bindAddress = async (
   const { actorId } = link;
   const { address, contact } = await lockAddressOf({ ...args, ...locked });
   if (heldByAnother({ address, actorDbId: actorId })) return 'held';
-  const unstated =
-    contact !== null &&
-    !link.casesStated &&
-    (await holdsCases({ contact, transaction }));
-  if (unstated) return 'unstated';
+  if (await holdsUnstated({ contact, link, transaction })) return 'unstated';
   if (address.actorId !== actorId) {
     await detachAddress({ address, transaction });
   }

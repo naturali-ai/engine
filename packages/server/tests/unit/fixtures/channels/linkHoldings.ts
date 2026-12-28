@@ -1,3 +1,4 @@
+import { oauthBuilders } from '../actorUnions';
 import { testGrant } from '../bootstrap';
 import { createPlaybookCase } from '../playbookCase';
 import { nextPerson, type startLinkFlow } from './linkFlow';
@@ -31,6 +32,38 @@ const createPlaybook = async (link: LinkFlow): Promise<string> => {
       ],
     },
   });
+};
+
+/** Connects accounts of a provider of the run's own, until closed. */
+export const startConnections = async (link: LinkFlow) => {
+  const { admin, projectId } = link.flow.project;
+  const { connect, oauth, oauthClient } = await oauthBuilders({
+    turn: {
+      projectId,
+      unique: (name) => {
+        return `link-${name}-${nextPerson()}`;
+      },
+    },
+    created: async (path, body) => {
+      const res = await admin.post(path).send(body);
+      expect(res.status).toBe(201);
+      return res.body;
+    },
+  });
+  const clientId = await oauthClient();
+  return {
+    connect: (actorId: string): Promise<string> => {
+      return connect({ actorId, clientId });
+    },
+    /** Starts a connection the person never completes. */
+    begin: async (actorId: string): Promise<void> => {
+      const res = await admin
+        .post('/api/v1/oauth-connections')
+        .send({ oauth_client_id: clientId, actor_id: actorId });
+      expect(res.status).toBe(201);
+    },
+    close: oauth.close,
+  };
 };
 
 export const startHoldings = async (link: LinkFlow) => {
