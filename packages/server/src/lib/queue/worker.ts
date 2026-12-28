@@ -16,6 +16,8 @@ type Held = { consumer: QueueConsumer; item: QueueItem };
 
 const held = new Set<Held>();
 const drains = new Set<Promise<number>>();
+/** Claims in progress: a stop waits for each, as its items are held or given back. */
+const claims = new Set<Promise<Held[]>>();
 /** Slots a claim in progress may fill, counted so concurrent drains share the cap. */
 const reserved = new Map<string, number>();
 /** Queues to drain again once no claim is in progress ({@link workQueue}). */
@@ -92,8 +94,18 @@ const claimBatch = async (args: DrainArgs): Promise<Held[]> => {
   }
 };
 
+const trackedClaim = async (args: DrainArgs): Promise<Held[]> => {
+  const claim = claimBatch(args);
+  claims.add(claim);
+  try {
+    return await claim;
+  } finally {
+    claims.delete(claim);
+  }
+};
+
 const drainBatch = async (args: DrainArgs): Promise<number> => {
-  const batch = await claimBatch(args);
+  const batch = await trackedClaim(args);
   await Promise.all(
     batch.map(async (entry) => {
       await runAsJob(() => {
@@ -187,7 +199,8 @@ const settledWithin = async (timeoutMs: number): Promise<void> => {
 };
 
 /**
- * Stops claiming and waits up to `timeoutMs` for what is running. Items still
+ * Stops claiming and waits up to `timeoutMs` for what is running, and past it
+ * for each claim in progress, which gives back what it took. Items still
  * running then are released for another worker where an interrupted one repeats,
  * and left to their lease where it does not. Returns how many were still
  * running.
@@ -198,6 +211,7 @@ export const stopQueueWorker = async (args: {
   stopping = true;
   for (const scheduler of schedulers.splice(0)) scheduler.stop();
   await settledWithin(args.timeoutMs);
+  await Promise.allSettled([...claims]);
 
   const remaining = [...held];
   await Promise.all(
