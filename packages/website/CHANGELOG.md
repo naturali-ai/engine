@@ -8,6 +8,10 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 ### ⚠ BREAKING CHANGES
 
 * **control:** a kind is published with `format: kind/1` and `evaluator: control/1`. A kind of another evaluator is still read and exported, and refused with `SUPERVISION_KIND_UNSUPPORTED` when asked to decide.
+* **supervisions:** the data of action_stops.created and action_stops.released is
+  a notice (id, project_id, created_at, released_at), without the reason or who.
+  The subject, config, memory, value and observer of a supervision, a record or an
+  observation are null once erased.
 * **control:** the header of an export requires `config_commitment`, and an audit refuses one without it. A config that is not the one committed to diverges at the opening.
 
 ### Features
@@ -15,6 +19,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * **control:** a supervision whose config was erased is still audited ([#2992](https://github.com/naturali-ai/engine/issues/2992)) ([6de655e](https://github.com/naturali-ai/engine/commit/6de655ec0083659fae64b4fe57b664f8a9faf4d7))
 * **control:** the first version of the formats is control/1, kind/1 and supervision/1 ([#2989](https://github.com/naturali-ai/engine/issues/2989)) ([d79ebdc](https://github.com/naturali-ai/engine/commit/d79ebdcdf1295680c7d7e76d12636dd181d9a4da))
 * **quotas:** measure an organization's requests in each of its projects ([#2985](https://github.com/naturali-ai/engine/issues/2985)) ([a6e6c97](https://github.com/naturali-ai/engine/commit/a6e6c97f234707213f2b0bbbf8b20952956cc8e6))
+* **supervisions:** erase supervision content, and keep it under a legal hold ([#2994](https://github.com/naturali-ai/engine/issues/2994)) ([89f72a6](https://github.com/naturali-ai/engine/commit/89f72a63007fd9b7da98d8d6777c770a61ad88a1))
 
 ### Bug Fixes
 
