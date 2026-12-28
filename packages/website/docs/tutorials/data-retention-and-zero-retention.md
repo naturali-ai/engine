@@ -480,7 +480,7 @@ Ids, timestamps, `status`, `stop_reason`, token counts, cost, and every attribut
 
 ## Step 7 — Automate it with a retention window
 
-`trace_content_retention_days` on the project makes erasure a policy: a daily sweep content-purges every trace in the project older than the window.
+`trace_content_retention_days` on the project makes erasure a policy: a daily sweep content-purges every trace in the project older than the window. It also erases [what supervisions and observations keep](/docs/modules/supervisions#retention) past it.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>

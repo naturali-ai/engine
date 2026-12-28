@@ -5,12 +5,14 @@ import { setupProjectWithUsers } from './bootstrap';
 import { decodeJwtClaims } from './jwtClaims';
 import { conformanceKind, createServiceKey } from './supervisions';
 
-type Method = 'delete' | 'get' | 'post';
+type Method = 'delete' | 'get' | 'patch' | 'post';
 
 /** `body` is the query of a method that takes no body. */
 const callAs = (token: string, method: Method, route: string, body: object) => {
   const request = authenticatedTestClient(token)[method](`/api/v1${route}`);
-  return method === 'post' ? request.send(body) : request.query(body);
+  return method === 'post' || method === 'patch'
+    ? request.send(body)
+    : request.query(body);
 };
 
 type Answer = ReturnType<typeof callAs>;

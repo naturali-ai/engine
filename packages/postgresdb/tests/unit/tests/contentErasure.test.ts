@@ -159,7 +159,7 @@ const OBSERVATION = `value_salt = NULL, value = NULL, revision = NULL,
   causation = NULL, observer_type = NULL, observer_id = NULL,
   observer_identity = NULL, observer_salt = NULL, idempotency_key = NULL`;
 
-const eraseRecords = ({ id }: Supervision, set = RECORD) => {
+const eraseRecords = ({ id }: Supervision, set = `${RECORD}, ${REDACTED}`) => {
   return run(
     `UPDATE supervision_records SET ${set} WHERE supervision_id = ${id}`
   );
@@ -242,7 +242,20 @@ describe('a record', () => {
       action: null,
       memory: null,
       salts: null,
+      contentRedactedAt: new Date(later(60)),
+      contentRedactedByPrincipalType: 'user',
+      contentRedactedByPrincipalId: 'ana',
     });
+  });
+
+  test('is erased now, unless it says when', async () => {
+    const supervision = await append(await createSupervision());
+    const [{ before }] = await run('SELECT clock_timestamp()::text AS before');
+    await eraseRecords(supervision, RECORD);
+    const dated = await run(`SELECT generation FROM supervision_records
+       WHERE supervision_id = ${supervision.id} AND content_redacted_at
+             BETWEEN '${String(before)}' AND clock_timestamp()`);
+    expect(dated).toHaveLength(1);
   });
 
   test.each(
@@ -251,7 +264,8 @@ describe('a record', () => {
     const supervision = await append(await createSupervision(), {
       actionUntil: later(9),
     });
-    await expect(eraseRecords(supervision, set)).rejects.toThrow(
+    const erased = `${set}, ${REDACTED}`;
+    await expect(eraseRecords(supervision, erased)).rejects.toThrow(
       /erased whole|is refused/
     );
   });
@@ -398,6 +412,31 @@ describe('a supervision', () => {
     await expect(eraseSupervision(supervision, again)).rejects.toThrow();
     await supervision.reload();
     expect(supervision.contentRedactedByPrincipalId).toBe('ana');
+  });
+
+  test('open, still adds up once its first records are erased', async () => {
+    const supervision = await createSupervision();
+    await append(supervision);
+    await append(supervision, { actionUntil: later(50) });
+    await append(supervision);
+    await run(`UPDATE supervision_records SET ${RECORD}, ${REDACTED}
+      WHERE supervision_id = ${supervision.id} AND generation < 3`);
+
+    expect(await isKept(supervision)).toEqual([{ holds: true }]);
+    for (const change of [
+      'action_until = NULL',
+      'changed_generation = 4',
+      `memory = '{}'`,
+    ]) {
+      await run(`BEGIN; SET LOCAL session_replication_role = replica;
+        UPDATE supervisions SET ${change} WHERE id = ${supervision.id}; COMMIT`);
+      expect(await isKept(supervision)).toEqual([{ holds: false }]);
+      await run(`BEGIN; SET LOCAL session_replication_role = replica;
+        UPDATE supervisions SET action_until = '${later(50)}',
+          changed_generation = 3, memory = '{"state":"idle","count":3}'
+         WHERE id = ${supervision.id}; COMMIT`);
+      expect(await isKept(supervision)).toEqual([{ holds: true }]);
+    }
   });
 
   test('that was open ends there, with nothing to be done', async () => {

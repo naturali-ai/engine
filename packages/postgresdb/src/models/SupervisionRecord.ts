@@ -96,11 +96,28 @@ export class SupervisionRecord extends Model {
   @Column({ type: DataType.JSON, allowNull: true })
   declare memory: object | null;
 
-  /** In hexadecimal, by the content each one hides. Null says it is erased. */
+  /** In hexadecimal, by the content each one hides. */
   @Column({ type: DataType.JSON, allowNull: true })
   declare salts: Record<string, string> | null;
 
   /** How many stops the project had when this was decided. */
   @Column({ type: DataType.INTEGER, allowNull: true })
   declare stopsSeen: number | null;
+
+  /** Set once the content of the row is erased. */
+  @Column({ type: DataType.DATE, allowNull: true })
+  declare contentRedactedAt: Date | null;
+
+  @Column({ type: DataType.STRING, allowNull: true })
+  declare contentRedactedByPrincipalType: string | null;
+
+  @Column({ type: DataType.STRING, allowNull: true })
+  declare contentRedactedByPrincipalId: string | null;
+
+  /** Whom that principal acted for: an IAM token's or `On-Behalf-Of` principal. */
+  @Column({ type: DataType.STRING(255), allowNull: true })
+  declare contentRedactedByActsForType: string | null;
+
+  @Column({ type: DataType.STRING(255), allowNull: true })
+  declare contentRedactedByActsForId: string | null;
 }

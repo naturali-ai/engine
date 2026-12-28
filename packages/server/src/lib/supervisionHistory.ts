@@ -23,7 +23,12 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { observationsForAudit } from './observations';
 import { type Page, paginatedList } from './pagination';
-import { supervisionNotFound, type SupervisionRow } from './supervisions';
+import { servedPrincipal } from './principals';
+import {
+  loadSupervision,
+  supervisionNotFound,
+  type SupervisionRow,
+} from './supervisions';
 
 /**
  * The records of a supervision, read in the order of their generations. They
@@ -37,11 +42,7 @@ type RecordRow = InstanceType<(typeof db)['SupervisionRecord']>;
 /** Each may name hundreds of observations, and all of a batch are in memory. */
 const BATCH_SIZE = 10;
 
-export const mapRecord = (args: {
-  row: RecordRow;
-  redactedAt: Date | null;
-}) => {
-  const { row, redactedAt } = args;
+export const mapRecord = (row: RecordRow) => {
   return {
     generation: row.generation,
     event: {
@@ -52,7 +53,12 @@ export const mapRecord = (args: {
     action: row.action as JsonObject | null,
     memory: row.memory as Memory | null,
     record: row.record as SupervisionRecord,
-    content_redacted_at: redactedAt,
+    content_redacted_at: row.contentRedactedAt,
+    ...servedPrincipal({
+      row,
+      prefix: 'contentRedactedBy',
+      wire: 'content_redacted_by_',
+    }),
   };
 };
 
@@ -74,23 +80,9 @@ export const listRecords = async (args: {
     order: [['generation', 'ASC']],
     tiebreak: [],
     query: ({ where, limit: rows, order }) => {
-      return db.SupervisionRecord.findAll({
-        where,
-        include: [
-          {
-            model: db.Supervision,
-            as: 'supervision',
-            attributes: ['contentRedactedAt'],
-          },
-        ],
-        order,
-        limit: rows,
-      });
+      return db.SupervisionRecord.findAll({ where, order, limit: rows });
     },
-    map: (row: RecordRow) => {
-      const { contentRedactedAt } = row.supervision;
-      return mapRecord({ row, redactedAt: contentRedactedAt });
-    },
+    map: mapRecord,
   });
 };
 
@@ -291,14 +283,16 @@ const givenOf = async (
 
 /**
  * Whether the row, as it is now, is what its records add up to by the function
- * that writes it. One statement, so an event decided meanwhile is in both.
+ * that writes it. One statement, so an event decided meanwhile is in both. One
+ * erased meanwhile, which happens once, is asked again for what it is since.
  */
 const isItsRecords = async (
   supervision: SupervisionRow,
   header: AuditHeader
 ): Promise<boolean> => {
   const [rows] = await db.sequelize.query(
-    `SELECT supervisions_holds(it, :given) AS holds
+    `SELECT supervisions_holds(it, :given) AS holds,
+            content_redacted_at IS NOT NULL AS erased
        FROM supervisions it WHERE id = :id`,
     {
       replacements: {
@@ -307,8 +301,11 @@ const isItsRecords = async (
       },
     }
   );
-  const [row] = rows as { holds: boolean }[];
+  const [row] = rows as { holds: boolean; erased: boolean }[];
   if (!row) throw supervisionNotFound(supervision.publicId);
+  if (row.erased && !supervision.contentRedactedAt) {
+    return isItsRecords(await loadSupervision(supervision.publicId), header);
+  }
   return row.holds;
 };
 

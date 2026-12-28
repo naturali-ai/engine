@@ -338,9 +338,10 @@ const PLUMBING = new Set([
   'rest/v1/queryParams',
 ]);
 
-/** Who serves the routes, who starts and stops the clock, and who deploys. */
+/** Who serves the routes, who runs the clock, who erases and who deploys. */
 const SUPERVISION_USERS = [
   'lib/backgroundStop',
+  'lib/contentRetention',
   'lib/formation-modules/supervisionKindsFormationModule',
   'lib/formation-modules/supervisionsFormationModule',
   'rest/v1/index',
@@ -354,8 +355,7 @@ const CONTROL_USERS = ['lib/identifiedPrincipal'];
 const serverModules = ({ entry, source }) => {
   const file = path.join(serverDir, `${entry}.ts`);
   return specifiersOf({ file, source }).map((specifier) => {
-    const isLocal = /^(?:\.|src\/)/.test(specifier);
-    if (!isLocal) return specifier;
+    if (!/^(?:\.|src\/)/.test(specifier)) return specifier;
     return path.relative(serverDir, targetOf({ file, specifier }));
   });
 };
@@ -416,15 +416,13 @@ describe('supervisions in the server', () => {
 
   /** Who else names a module that matches. */
   const usersOf = (pattern) => {
-    const users = modules.filter(({ entry, names }) => {
-      return !SUPERVISION.test(entry) && among({ names, pattern }).length > 0;
-    });
-    return users.map(({ entry }) => {
-      return entry;
+    return modules.flatMap(({ entry, names }) => {
+      const isUser = among({ names, pattern }).length > 0;
+      return isUser && !SUPERVISION.test(entry) ? [entry] : [];
     });
   };
 
-  test('nothing depends on them but their routes, their clock and a deploy', () => {
+  test('nothing depends on them but their routes, clock, retention and deploy', () => {
     assert.deepEqual(usersOf(SUPERVISION).sort(), SUPERVISION_USERS);
   });
 
@@ -437,14 +435,11 @@ describe('supervisions in the server', () => {
       return SUPERVISION.test(entry);
     });
     assert.ok(own.length > 0);
+    const taken = new Set();
     for (const { entry, names } of own) {
       assert.deepEqual(beyond(names), [], entry);
+      for (const name of names) taken.add(name);
     }
-    const taken = new Set(
-      own.flatMap(({ names }) => {
-        return names;
-      })
-    );
     // One that nobody takes would let its next user in unseen.
     assert.deepEqual([...PLUMBING.difference(taken)], []);
   });
