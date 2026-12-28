@@ -1,8 +1,9 @@
 import { inLanguage } from './channelLines';
+import { UNLINK_WORDS } from './channelUnlinkWord';
 
 /** What the chat reads while an address is linked to an account. */
 
-type Line = Record<'en' | 'pt' | 'es', string>;
+export type Line = Record<'en' | 'pt' | 'es', string>;
 
 const LINES = {
   invalid: {
@@ -21,9 +22,9 @@ const LINES = {
     es: 'Este código se envió donde otras personas pueden leerlo, así que ya no funciona. Pide otro en la app y envíalo en un mensaje directo.',
   },
   held: {
-    en: 'This chat is already linked to another account, so nothing changed. Unlink it there first, then ask the app for a new code.',
-    pt: 'Esta conversa já está vinculada a outra conta, então nada mudou. Desvincule lá primeiro e depois peça um novo código no app.',
-    es: 'Este chat ya está vinculado a otra cuenta, así que nada cambió. Desvincúlalo allí primero y luego pide un código nuevo en la app.',
+    en: 'This chat is already linked to another account, so nothing changed. To unlink it, write {unlink} here. Then ask the app for a new code.',
+    pt: 'Esta conversa já está vinculada a outra conta, então nada mudou. Para desvincular, escreva {unlink} aqui. Depois peça um novo código no app.',
+    es: 'Este chat ya está vinculado a otra cuenta, así que nada cambió. Para desvincularlo, escribe {unlink} aquí. Luego pide un código nuevo en la app.',
   },
   declined: {
     en: 'Nothing was linked. To link this chat, ask the app for a new code.',
@@ -45,33 +46,49 @@ const ACCOUNT_LINES = {
     es: '¿Vincular este contacto a {account}? Esto abarca todos los chats de este contacto con esta empresa: quien use esa cuenta leerá lo que escribas, y tú verás sus casos. Lo que se dijo en esos chats hasta ahora, y todo lo que se guardó para ti en ellos, como casos, memorias y conexiones, se borra.\n\nResponde SÍ en 10 minutos para vincularlo. Cualquier otra respuesta no vincula nada. Si no pediste esto en la app, no respondas SÍ.',
   },
   linked: {
-    en: 'Done. This chat is linked to {account}.',
-    pt: 'Pronto. Esta conversa está vinculada a {account}.',
-    es: 'Listo. Este chat está vinculado a {account}.',
+    en: 'Done. This chat is linked to {account}. To unlink it, write {unlink} here.',
+    pt: 'Pronto. Esta conversa está vinculada a {account}. Para desvincular, escreva {unlink} aqui.',
+    es: 'Listo. Este chat está vinculado a {account}. Para desvincularlo, escribe {unlink} aquí.',
   },
   already: {
-    en: 'This chat is already linked to {account}.',
-    pt: 'Esta conversa já está vinculada a {account}.',
-    es: 'Este chat ya está vinculado a {account}.',
+    en: 'This chat is already linked to {account}. To unlink it, write {unlink} here.',
+    pt: 'Esta conversa já está vinculada a {account}. Para desvincular, escreva {unlink} aqui.',
+    es: 'Este chat ya está vinculado a {account}. Para desvincularlo, escribe {unlink} aquí.',
   },
 } as const satisfies Record<string, Line>;
+
+/**
+ * A line as the chat reads it, with the word that unlinks where it says how,
+ * and the account by its {@link accountLabel}.
+ */
+export const writeLine = (args: {
+  line: Line;
+  language: string | null;
+  /** `null` for a line that names none, or an account with no name. */
+  account: string | null;
+}): string => {
+  const { language } = args;
+  const account = args.account ?? inLanguage({ line: UNNAMED, language });
+  return inLanguage({ line: args.line, language })
+    .split('{unlink}')
+    .join(inLanguage({ line: UNLINK_WORDS, language }))
+    .split('{account}')
+    .join(account);
+};
 
 export const linkLine = (args: {
   line: keyof typeof LINES;
   language: string | null;
 }): string => {
-  return inLanguage({ line: LINES[args.line], language: args.language });
+  const { language } = args;
+  return writeLine({ line: LINES[args.line], language, account: null });
 };
 
-/** A line that names the account, by its {@link accountLabel}. */
+/** A line that names the account. */
 export const accountLine = (args: {
   line: keyof typeof ACCOUNT_LINES;
   account: string | null;
   language: string | null;
 }): string => {
-  const { language } = args;
-  const account = args.account ?? inLanguage({ line: UNNAMED, language });
-  return inLanguage({ line: ACCOUNT_LINES[args.line], language })
-    .split('{account}')
-    .join(account);
+  return writeLine({ ...args, line: ACCOUNT_LINES[args.line] });
 };

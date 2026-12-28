@@ -37,6 +37,7 @@ import {
   surfaceNamed,
 } from './channelTurnRecord';
 import { enqueueTurn } from './channelTurns';
+import { takeUnlinkMessage } from './channelUnlinking';
 import type { Transaction } from './dbTransaction';
 import { isPlainObject } from './plainObject';
 import type { QueueItem } from './queue';
@@ -237,7 +238,8 @@ const decide = async (routing: Routing): Promise<Answering | InboundReason> => {
  * only for one that something answers.
  */
 const routeMessage = async (received: Routing): Promise<void> => {
-  const routing = await takeLinkMessage(received);
+  const kept = await takeUnlinkMessage(received);
+  const routing = kept && (await takeLinkMessage(kept));
   if (!routing) return;
   const { message, row } = routing;
   const decided = await decide(routing);

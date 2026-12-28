@@ -91,7 +91,7 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
     await settledOutcomes({ channelId, events: 2 });
     expect(flow.posts(driver)[1]).toEqual({
       person: '42',
-      text: 'Done. This chat is linked to “Ana Souza”.',
+      text: 'Done. This chat is linked to “Ana Souza”. To unlink it, write UNLINK here.',
     });
     expect(await link.addressOf(identifier)).toMatchObject({
       actor_id: actorId,
