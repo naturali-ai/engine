@@ -22,6 +22,7 @@ import { INCLUDING_EXPIRED_FILES } from './expiredFiles';
 import { deleteStorageObjects } from './fileStorage';
 import { discardRuleRuns } from './memoryRuleQueue';
 import { orchestrationQueue } from './orchestrationQueue';
+import { assertNoLegalHold } from './projectHold';
 import { discardItems } from './queue';
 import { discardTaskDeadlines } from './tasksDeadlines';
 import { discardTaskDispatch, taskRunWaitQueue } from './tasksQueue';
@@ -106,6 +107,7 @@ export const PROJECT_CASCADE_ORDER = [
   'Supervision',
   'SupervisionKindVersion',
   'ActionStop',
+  'LegalHold',
   'Observation',
   'ObservationStream',
 
@@ -225,6 +227,7 @@ export const PROJECT_COUNTED_MODELS = [
   'Supervision',
   'SupervisionKindVersion',
   'ActionStop',
+  'LegalHold',
   'MemoryStore',
   'MetadataSchema',
   'ModelRoute',
@@ -540,6 +543,7 @@ export const forceDeleteProjectWithDependents = async (args: {
       namespace: 'projectDeletion',
       id: projectId,
     });
+    await assertNoLegalHold({ projectId, transaction });
     await db.sequelize.query('SELECT set_config(:setting, :projectId, true)', {
       replacements: {
         setting: DELETING_PROJECT_SETTING,

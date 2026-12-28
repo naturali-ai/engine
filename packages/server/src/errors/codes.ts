@@ -1234,6 +1234,16 @@ export const ERROR_CODES = {
     description:
       'Too many open supervisions of the project already read one of the observations this one would, which `meta.subject` and `meta.name` give. Nothing was created.',
   },
+  LEGAL_HOLD_ACTIVE: {
+    httpStatus: 409,
+    description:
+      'The project is under a legal hold, so the content its supervisions keep is not erased and the project is not deleted, with `force` too. Nothing was changed.',
+  },
+  SUPERVISION_OPEN: {
+    httpStatus: 409,
+    description:
+      'What an open supervision keeps is not erased, as it still decides by it. `meta.supervision_ids` names up to 100 of them. Nothing was erased.',
+  },
   SUPERVISION_ROLE_FORBIDDEN: {
     httpStatus: 403,
     description:

@@ -85,9 +85,15 @@ const NOT_FOLDED = [
   'config_digest',
   'creator',
   'creator_salt',
+  'creator_commitment',
   'created_at',
   'head',
   'wake_attempted_at',
+  'content_redacted_at',
+  'content_redacted_by_principal_type',
+  'content_redacted_by_principal_id',
+  'content_redacted_by_acts_for_type',
+  'content_redacted_by_acts_for_id',
 ];
 
 /** Every other column, and what it is not in a supervision that ordered. */

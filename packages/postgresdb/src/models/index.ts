@@ -58,6 +58,7 @@ export { Ledger } from './Ledger';
 export { LedgerAccount } from './LedgerAccount';
 export { LedgerEntry } from './LedgerEntry';
 export { LedgerTransfer } from './LedgerTransfer';
+export { LegalHold } from './LegalHold';
 export { Memory } from './Memory';
 export { MemoryAssertion } from './MemoryAssertion';
 export { MemoryContent } from './MemoryContent';

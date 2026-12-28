@@ -82,7 +82,7 @@ const replayOf = async (args: Within): Promise<ObservationRow | null> => {
     where: { projectId, observerIdentity: observer.identity, idempotencyKey },
     transaction,
   });
-  if (!row) return null;
+  if (!row?.valueSalt) return null;
   const salt = Buffer.from(row.valueSalt, 'hex');
   if (digestOf({ ...args, salt }) !== row.requestDigest) {
     throw idempotencyKeyReused({ idempotencyKey, claimedBy: 'observation' });
@@ -90,7 +90,10 @@ const replayOf = async (args: Within): Promise<ObservationRow | null> => {
   return row;
 };
 
-/** Looked up first: an insert that conflicts still spends an id. */
+/**
+ * Looked up first: an insert that conflicts still spends an id. Held, so that a
+ * purge under way ends first and what it erased is not found.
+ */
 const streamOf = async (args: Within): Promise<StreamRow> => {
   const { projectId, observer, content, transaction } = args;
   const reading = {
@@ -100,8 +103,11 @@ const streamOf = async (args: Within): Promise<StreamRow> => {
     observerIdentity: observer.identity,
   };
   return (
-    (await db.ObservationStream.findOne({ where: reading, transaction })) ??
-    (await db.ObservationStream.create(reading, { transaction }))
+    (await db.ObservationStream.findOne({
+      where: reading,
+      lock: transaction.LOCK.NO_KEY_UPDATE,
+      transaction,
+    })) ?? (await db.ObservationStream.create(reading, { transaction }))
   );
 };
 
@@ -171,7 +177,7 @@ const withdrawnId = async (
     where: { projectId, publicId: withdraws },
     transaction,
   });
-  if (named && named.observerIdentity !== observer.identity) {
+  if (named?.observerIdentity && named.observerIdentity !== observer.identity) {
     throw new DomainError(
       'OBSERVATION_WITHDRAW_FORBIDDEN',
       `Observation '${withdraws}' was made by another observer.`

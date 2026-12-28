@@ -115,14 +115,16 @@ export class Supervision extends Model {
   @Column({ type: DataType.STRING(64), allowNull: false })
   declare kindKey: string;
 
+  /** A code of this row alone once the content is erased. */
   @Column({ type: DataType.TEXT, allowNull: false })
   declare subject: string;
 
-  @Column({ type: DataType.JSON, allowNull: false })
-  declare config: object;
+  /** Null once erased, as each content here. */
+  @Column({ type: DataType.JSON, allowNull: true })
+  declare config: object | null;
 
-  @Column({ type: DataType.STRING(32), allowNull: false })
-  declare configSalt: string;
+  @Column({ type: DataType.STRING(32), allowNull: true })
+  declare configSalt: string | null;
 
   @Column({ type: DataType.STRING(80), allowNull: false })
   declare configDigest: string;
@@ -134,6 +136,10 @@ export class Supervision extends Model {
   @Column({ type: DataType.STRING(32), allowNull: true })
   declare creatorSalt: string | null;
 
+  /** `{ kind, commitment }`, as the genesis has it. The previous release writes none. */
+  @Column({ type: DataType.JSON, allowNull: true })
+  declare creatorCommitment: object | null;
+
   @Column({ type: DataType.DATE, allowNull: false })
   declare createdAt: Date;
 
@@ -144,8 +150,8 @@ export class Supervision extends Model {
   @Column({ type: DataType.STRING(80), allowNull: false })
   declare head: string;
 
-  @Column({ type: DataType.JSON, allowNull: false })
-  declare memory: object;
+  @Column({ type: DataType.JSON, allowNull: true })
+  declare memory: object | null;
 
   /** Starts as `createdAt`. Time never goes back in a supervision. */
   @Column({
@@ -199,4 +205,21 @@ export class Supervision extends Model {
   /** The sweep's own, and the only column written without a record. */
   @Column({ type: DataType.DATE, allowNull: true })
   declare wakeAttemptedAt: Date | null;
+
+  /** Set once the content of the row is erased. */
+  @Column({ type: DataType.DATE, allowNull: true })
+  declare contentRedactedAt: Date | null;
+
+  @Column({ type: DataType.STRING, allowNull: true })
+  declare contentRedactedByPrincipalType: string | null;
+
+  @Column({ type: DataType.STRING, allowNull: true })
+  declare contentRedactedByPrincipalId: string | null;
+
+  /** Whom that principal acted for: an IAM token's or `On-Behalf-Of` principal. */
+  @Column({ type: DataType.STRING(255), allowNull: true })
+  declare contentRedactedByActsForType: string | null;
+
+  @Column({ type: DataType.STRING(255), allowNull: true })
+  declare contentRedactedByActsForId: string | null;
 }

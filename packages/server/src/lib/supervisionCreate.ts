@@ -189,13 +189,16 @@ const insert = async (
   const createdAt = await databaseNow(transaction);
   const configSalt = randomBytes(16);
   const salt = randomBytes(16);
-  const commitment = commitPrincipal({ principal: creator, salt });
+  const creatorCommitment = {
+    kind: creator.kind,
+    commitment: commitPrincipal({ principal: creator, salt }),
+  };
   const { supervision } = openSupervision({
     supervision_id: publicId,
     kind: kindRow.content as JsonObject,
     config,
     config_salt: configSalt,
-    creator: { kind: creator.kind, commitment },
+    creator: creatorCommitment,
     created_at: createdAt.toISOString(),
   });
   const { id: supervisionId } = await db.Supervision.create(
@@ -210,6 +213,7 @@ const insert = async (
       configDigest: supervision.config_commitment,
       creator,
       creatorSalt: salt.toString('hex'),
+      creatorCommitment,
       createdAt,
       head: supervision.head,
       memory: supervision.memory,

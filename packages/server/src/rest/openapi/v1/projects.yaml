@@ -495,12 +495,16 @@ paths:
         it runs. Audit log entries are the one exception: they outlive the
         project, keeping their record with `project_id` cleared. A deleted
         formation and a usage event with no cost go with the project.
+
+
+        A project under a legal hold is not deleted, with `force=true` too.
       operationId: deleteProject
       x-raises:
         - API_KEY_PROJECT_SCOPE
         - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
         - INTERNAL_ERROR
+        - LEGAL_HOLD_ACTIVE
         - PROJECT_HAS_DEPENDENTS
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
@@ -546,7 +550,10 @@ paths:
               schema:
                 $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '409':
-          description: Project has dependent resources (pass `force=true` to delete anyway)
+          description: >-
+            The project has dependent resources (`PROJECT_HAS_DEPENDENTS`), which
+            `force=true` deletes too, or is under a legal hold
+            (`LEGAL_HOLD_ACTIVE`).
           content:
             application/json:
               schema:

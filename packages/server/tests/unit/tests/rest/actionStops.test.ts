@@ -208,7 +208,7 @@ describe('POST /api/v1/action-stops with an Idempotency-Key', () => {
     };
 
     test('a stop is announced once, however many times it is sent', async () => {
-      let body: { id: string; srn: string } | undefined;
+      let body: { id: string; srn: string; created_at: string } | undefined;
       const events = await announced({
         type: 'action_stops.created',
         action: async () => {
@@ -219,12 +219,22 @@ describe('POST /api/v1/action-stops with an Idempotency-Key', () => {
           await stop({ key: 'told' });
         },
       });
-      expect(events).toEqual([{ name: body?.srn, data: body }]);
+      expect(events).toEqual([
+        {
+          name: body?.srn,
+          data: {
+            id: body?.id,
+            project_id: projectId,
+            created_at: body?.created_at,
+            released_at: null,
+          },
+        },
+      ]);
     });
 
     test('of releases sent at once, only the first is announced', async () => {
       const { body } = await stop({});
-      let released: unknown;
+      let released: { released_at: string } | undefined;
       const events = await announced({
         type: 'action_stops.released',
         action: async () => {
@@ -235,7 +245,17 @@ describe('POST /api/v1/action-stops with an Idempotency-Key', () => {
           await release(body.id);
         },
       });
-      expect(events).toEqual([{ name: body.srn, data: released }]);
+      expect(events).toEqual([
+        {
+          name: body.srn,
+          data: {
+            id: body.id,
+            project_id: projectId,
+            created_at: body.created_at,
+            released_at: released?.released_at,
+          },
+        },
+      ]);
     });
 
     test('404 for a release while the project is being deleted, with no event', async () => {

@@ -12,6 +12,11 @@ import {
 import { senderOf } from 'src/lib/identifiedPrincipal';
 import { rowSrn } from 'src/lib/srnNames';
 import { createSupervision } from 'src/lib/supervisionCreate';
+import {
+  previewSubjectPurge,
+  purgeSubject,
+  purgeSupervisionContent,
+} from 'src/lib/supervisionErasure';
 import { submitEvent } from 'src/lib/supervisionEvents';
 import {
   auditSupervision,
@@ -35,6 +40,7 @@ import {
 import {
   parseEnumQuery,
   parsePagination,
+  requestPrincipalFromCtx,
   requireAuth,
   resolveWriteProjectId,
   resolveWriteProjectPublicId,
@@ -50,7 +56,7 @@ const supervisionsRouter = new Router<Context>();
 type Written = { action: string; resourceType: string };
 
 /** The project a body names, once the caller may write there. */
-const writeScope = async (args: Written & { ctx: Context }) => {
+export const writeScope = async (args: Written & { ctx: Context }) => {
   const { ctx } = args;
   const { project_id } = ctx.request.body as { project_id?: string };
   const projectPublicId = resolveWriteProjectPublicId({
@@ -282,6 +288,43 @@ supervisionsRouter.get(
     });
   }
 );
+
+supervisionsRouter.delete(
+  '/supervisions/:supervision_id/content',
+  async (ctx: Context) => {
+    const supervision = await allowedSupervision({
+      ctx,
+      action: 'supervisions:PurgeSupervisionContent',
+    });
+    ctx.body = await purgeSupervisionContent({
+      supervision,
+      principal: requestPrincipalFromCtx(ctx),
+    });
+  }
+);
+
+supervisionsRouter.post('/supervision-purges', async (ctx: Context) => {
+  requireAuth(ctx);
+  const scope = await writeScope({
+    ctx,
+    action: 'supervisions:CreateSupervisionPurge',
+    resourceType: 'supervision',
+  });
+  const { subject } = ctx.request.body as { subject: string };
+  const principal = requestPrincipalFromCtx(ctx);
+  ctx.body = await purgeSubject({ ...scope, subject, principal });
+});
+
+supervisionsRouter.post('/supervision-purges/preview', async (ctx: Context) => {
+  requireAuth(ctx);
+  const scope = await writeScope({
+    ctx,
+    action: 'supervisions:PreviewSupervisionPurge',
+    resourceType: 'supervision',
+  });
+  const { subject } = ctx.request.body as { subject: string };
+  ctx.body = await previewSubjectPurge({ ...scope, subject });
+});
 
 supervisionsRouter.post('/action-stops', async (ctx: Context) => {
   requireAuth(ctx);

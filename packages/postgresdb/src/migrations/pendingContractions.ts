@@ -14,8 +14,12 @@ export type PendingContraction = {
 
 export const PENDING_CONTRACTIONS: PendingContraction[] = [
   {
-    expand: '2026-12-28-supervision-watch-observer-contracted',
-    oldShape: 'supervisions.seen_count, which the previous release reads',
-    shims: [],
+    expand: '2026-12-28-supervision-content-erasable',
+    oldShape:
+      'a null supervisions.creator_commitment, which the previous release writes',
+    shims: [
+      'packages/postgresdb/src/rowInvariants.ts',
+      'packages/server/src/lib/supervisionHistory.ts',
+    ],
   },
 ];

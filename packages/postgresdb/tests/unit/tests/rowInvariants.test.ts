@@ -207,6 +207,12 @@ const fill = async () => {
     observerIdentity: 'meter',
   });
   await stop();
+  await models.LegalHold.create({
+    projectId,
+    reason: 'the case of the shelf',
+    createdBy: { id: 'user' },
+    createdAt: START,
+  });
 };
 
 beforeAll(async () => {
@@ -264,6 +270,7 @@ describe('the triggers in the database', () => {
     );
     expect(rows).toEqual([
       { proname: 'supervisions_at_rest', provolatile: 's' },
+      { proname: 'supervisions_ended', provolatile: 's' },
       { proname: 'supervisions_holds', provolatile: 's' },
       { proname: 'supervisions_next', provolatile: 's' },
     ]);
@@ -816,8 +823,14 @@ const UNFOLDED = new Set([
   'configDigest',
   'creator',
   'creatorSalt',
+  'creatorCommitment',
   'createdAt',
   'wakeAttemptedAt',
+  'contentRedactedAt',
+  'contentRedactedByPrincipalType',
+  'contentRedactedByPrincipalId',
+  'contentRedactedByActsForType',
+  'contentRedactedByActsForId',
 ]);
 
 const foldedOf = (supervision: Supervision): object => {

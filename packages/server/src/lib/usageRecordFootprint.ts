@@ -117,6 +117,7 @@ export const projectRecordFootprint = async (args: {
               db.SupervisionWatch,
               db.SupervisionRecord,
               db.ActionStop,
+              db.LegalHold,
             ])} AS supervision_bytes,
             ${tableWidths([db.ObservationStream, db.Observation])} AS observation_bytes
        FROM (SELECT COALESCE(SUM(${rowWidth({ model: db.Generation, alias: 'g' })}), 0) AS generation_bytes

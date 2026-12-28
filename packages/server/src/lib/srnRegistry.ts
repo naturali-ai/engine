@@ -149,6 +149,7 @@ export const BUILT_IN_SRN_TYPES: Readonly<Record<string, SrnTypeDefinition>> = {
   supervision: flat('supervisions'),
   supervision_kind: flat('supervisions'),
   action_stop: flat('supervisions'),
+  legal_hold: flat('supervisions'),
   model_route: flat('model-routes'),
   oauth_client: flat('oauth-clients'),
   oauth_connection: flat('oauth-connections'),
@@ -388,9 +389,7 @@ export const retractSrnTypeActions = (args: { modules: readonly string[] }) => {
 
 /** Every type a share may carry to another project, built in or registered. */
 export const listShareableSrnTypes = (): string[] => {
-  return [
-    ...new Set([...Object.keys(BUILT_IN_SRN_TYPES), ...registered.keys()]),
-  ].filter((type) => {
+  return listSrnTypes().filter((type) => {
     return findSrnType(type)?.shareActions !== undefined;
   });
 };
