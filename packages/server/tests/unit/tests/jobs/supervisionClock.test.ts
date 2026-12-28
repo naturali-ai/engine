@@ -135,7 +135,7 @@ describe('the clock of supervisions', () => {
     subject: string,
     qty: number,
     changes: object = {}
-  ): Promise<{ id: string; stream_id: string }> => {
+  ): Promise<{ id: string; stream_id: string; recorded_at: string }> => {
     const body = {
       project_id: projectId,
       subject,
@@ -421,18 +421,17 @@ describe('the clock of supervisions', () => {
   });
 
   describe('loses nothing', () => {
-    test('of what arrives while it decides', async () => {
+    test('of what arrives while it waits for the lock', async () => {
       const { id, subject } = await atRest();
       await level(subject, 14);
-      let waking: ReturnType<typeof wake> | undefined;
-      await whileHeld(id, async () => {
-        waking = wake(id);
+      const { waking, last } = await whileHeld(id, async () => {
+        const waking = wake(id);
         await waiterPid();
-        await level(subject, 1);
+        return { waking, last: await level(subject, 1) };
       });
-      // Read under the lock, the second is part of the first.
-      const { seen = {} } = (await waking)?.record.record ?? {};
+      const { seen, evaluated_at } = (await waking)!.record.record;
       expect(Object.values(seen)).toEqual([3]);
+      expect(evaluated_at >= last.recorded_at).toBe(true);
     });
 
     test('of a wake that dies, or is claimed and never tried', async () => {

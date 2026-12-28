@@ -130,7 +130,7 @@ describe('the clock, while what it wakes waits', () => {
   );
 
   test('tries first the one it did not try', async () => {
-    const both = [await create(projectId), await create(projectId)];
+    const both = [await create(projectId), await create(otherProjectId)];
     const next = async () => {
       const [{ public_id }] = await findDue({ limit: 1 });
       return public_id;
@@ -138,6 +138,25 @@ describe('the clock, while what it wakes waits', () => {
     const first = await next();
     await setBehind('wake_attempted_at = now()', first);
     expect([first, await next()].sort()).toEqual(both.sort());
+  });
+
+  test('is late since what held it ended, or since it last decided', async () => {
+    const id = await create(projectId);
+    await setBehind(
+      `held = true, next_wake_at = NULL,
+       last_evaluated_at = now() - interval '1 hour'`,
+      id
+    );
+    const lateness = async () => {
+      return (await findDue({ limit: 1 }))[0].most_late_ms;
+    };
+    expect(await lateness()).toBeGreaterThanOrEqual(3_600_000);
+    const admin = authenticatedTestClient(adminToken);
+    const { body } = await admin
+      .post('/api/v1/action-stops')
+      .send({ project_id: projectId, reason: 'x' });
+    await admin.post(`/api/v1/action-stops/${body.id}/release`);
+    expect(await lateness()).toBeLessThan(3_600_000);
   });
 
   const close = async (id: string) => {

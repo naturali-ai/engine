@@ -228,15 +228,19 @@ describe('GET /api/v1/supervisions', () => {
     });
 
     test('under a pause a reading is due, and what is held only once it ends', async () => {
-      const made = await create(ENOUGH);
+      const [made, other] = [await create(ENOUGH), await create(ENOUGH)];
       await wake(made.id);
       await pause();
       await level(made.subject, LOW);
+      await level(other.subject, LOW);
       expect(await isDue(made)).toBe(true);
       await wake(made.id);
+      await wake(other.id);
       expect(await isDue(made)).toBe(false);
       await resume();
       expect(await isDue(made)).toBe(true);
+      await setBehind('closed_at = now()', made.id);
+      expect(await isDue(made)).toBe(false);
     });
   });
 });

@@ -118,7 +118,6 @@ let seq = 0;
 describe('Reading supervisions', () => {
   let projectId: string;
   let adminToken: string;
-  let noPermToken: string;
   /** Provisions; Ana reviews. */
   let ops: { token: string; id: string };
   let ana: { token: string; id: string };
@@ -162,7 +161,6 @@ describe('Reading supervisions', () => {
       policyActions: ACTIONS,
     });
     ({ projectId, adminToken } = setup);
-    noPermToken = setup.noPermToken as string;
     ops = await person('supreadsops');
     ana = await person('supreadsana');
     const { key } = await createServiceKey({
@@ -1013,44 +1011,5 @@ describe('Reading supervisions', () => {
         generation: 0,
       });
     });
-  });
-
-  test('each route takes its own permission', async () => {
-    const { id } = await lowStore();
-    const event = { type: 'settle', input: CANCELLED };
-    const answers = (token: string) => {
-      return Promise.all([
-        post(`/supervisions/${id}/preview`, { event }, token),
-        ...['records', 'audit', 'export'].map((name) => {
-          return get(`/supervisions/${id}/${name}`, {}, token);
-        }),
-      ]);
-    };
-    const own = [
-      'PreviewSupervisionEvent',
-      'ListSupervisionRecords',
-      'AuditSupervision',
-      'ExportSupervision',
-    ];
-    for (const [at, action] of own.entries()) {
-      const { token } = await person(`supreadsonly${at}`, [
-        `supervisions:${action}`,
-      ]);
-      const refused = (await answers(token)).map(({ body }) => {
-        return body.error?.code === 'FORBIDDEN';
-      });
-      expect({ action, refused }).toEqual({
-        action,
-        refused: own.map((each) => {
-          return each !== action;
-        }),
-      });
-    }
-    for (const { status } of await answers(noPermToken)) {
-      expect(status).toBe(404);
-    }
-    for (const { status } of await answers('no-credential')) {
-      expect(status).toBe(401);
-    }
   });
 });

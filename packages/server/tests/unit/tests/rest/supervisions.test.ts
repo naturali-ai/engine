@@ -496,7 +496,8 @@ describe('Supervisions', () => {
         status: 403,
         code: 'SUPERVISION_ROLE_FORBIDDEN',
       });
-      expect((await propose(id)).status).toBe(200);
+      expect((await propose(id, { id: 'hers' })).status).toBe(200);
+      expect((await propose(id, { id: 'hers' }, token)).status).toBe(409);
     });
 
     test('records what it decided, and moves the supervision', async () => {

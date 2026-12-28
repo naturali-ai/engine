@@ -854,6 +854,11 @@ describe('what the host owes', () => {
     ).toHaveLength(problems);
   });
 
+  test('declares no event by an inherited name', () => {
+    const asked = { kind: restock, id: null, input: null };
+    expect(eventProblems({ ...asked, type: 'constructor' })).toHaveLength(1);
+  });
+
   test('refuses the input of an event that takes none, as a whole', () => {
     const asked = { kind: restock, id: null, type: 'tick' };
     expect(eventProblems({ ...asked, input: null })).toEqual([]);
