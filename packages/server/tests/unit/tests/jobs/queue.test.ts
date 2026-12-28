@@ -1047,14 +1047,16 @@ describe('the worker', () => {
   test('past its timeout a stop releases what may be repeated, at no cost in attempts', async () => {
     await startTicking();
     const work = gate();
+    let running = 0;
     handle = () => {
+      running += 1;
       return work.opened;
     };
     const { id } = await add();
     const kept = await add({ queue: once });
     await pollUntil({
       read: () => {
-        return db.QueueItem.count({ where: { attempts: 1 } });
+        return running;
       },
       done: (count) => {
         return count === 2;
