@@ -32,6 +32,7 @@ import {
 import { searchPlaybookCaseKnowledge } from 'src/lib/playbookKnowledgeSearch';
 import { recordSessionCase } from 'src/lib/playbookSessionCase';
 
+import { callerCanAnswer } from './decisionAccess';
 import {
   parseEnumListQuery,
   parsePagination,
@@ -85,6 +86,7 @@ playbookCasesRouter.post(
       actorId: servedCreateActor({ ctx, actorId: body.actor_id }),
       upstreams: body.upstreams,
       canReadCase: caseReadableBy(ctx),
+      canAnswerDecision: callerCanAnswer(ctx),
       reuseExisting: body.reuse_existing,
       view,
     });
@@ -156,6 +158,7 @@ playbookCasesRouter.get('/playbook-cases/:case_id', async (ctx: Context) => {
     id: ctx.params.case_id,
     nodeIds: parseIdListQuery({ ctx, name: 'node_id', max: LIST_IDS_MAX }),
     inputs: parseIdListQuery({ ctx, name: 'input', max: LIST_IDS_MAX }),
+    canAnswerDecision: callerCanAnswer(ctx),
   });
 });
 
@@ -204,6 +207,7 @@ playbookCasesRouter.post(
       runWorkPublicId: ctx.authUser.work?.work ?? undefined,
       wait: body.wait === true,
       view,
+      canAnswerDecision: callerCanAnswer(ctx),
     });
   }
 );
@@ -358,7 +362,11 @@ playbookCasesRouter.post(
       ctx,
       action: 'playbooks:PausePlaybookCase',
     });
-    ctx.body = await pausePlaybookCase({ projectIds, id: ctx.params.case_id });
+    ctx.body = await pausePlaybookCase({
+      projectIds,
+      id: ctx.params.case_id,
+      canAnswerDecision: callerCanAnswer(ctx),
+    });
   }
 );
 
@@ -375,7 +383,11 @@ playbookCasesRouter.post(
       ctx,
       action: 'playbooks:ResumePlaybookCase',
     });
-    ctx.body = await resumePlaybookCase({ projectIds, id: ctx.params.case_id });
+    ctx.body = await resumePlaybookCase({
+      projectIds,
+      id: ctx.params.case_id,
+      canAnswerDecision: callerCanAnswer(ctx),
+    });
   }
 );
 
@@ -401,6 +413,7 @@ playbookCasesRouter.post(
       version: body.version,
       upstreams: body.upstreams,
       canReadCase: caseReadableBy(ctx),
+      canAnswerDecision: callerCanAnswer(ctx),
       createdBy: requestPrincipalFromCtx(ctx),
       onBehalfOf: ctx.authUser.onBehalfOf ?? null,
       runWorkPublicId: ctx.authUser.work?.work ?? undefined,

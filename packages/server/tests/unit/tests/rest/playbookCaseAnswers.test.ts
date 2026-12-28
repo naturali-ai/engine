@@ -223,6 +223,7 @@ describe('Playbook case answers', () => {
         blocked_by: [],
         run: null,
         decision_id: null,
+        decision_answerable: null,
         inputs: [
           { name: 'text', revision: 1 },
           { name: 'court', revision: null },
@@ -233,6 +234,7 @@ describe('Playbook case answers', () => {
       expect(approval).toMatchObject({
         state: 'ready',
         decision_id: expect.stringMatching(/^dec_/),
+        decision_answerable: false,
         inputs: [
           {
             name: 'text',
@@ -257,6 +259,7 @@ describe('Playbook case answers', () => {
           {
             node_id: 'approval',
             decision_id: approval?.decision_id,
+            decision_answerable: false,
           },
         ],
         instructions: [
@@ -506,7 +509,11 @@ describe('Playbook case answers', () => {
       const decisionId = nodeOf(res.body, 'approval')?.decision_id;
       expect(decisionId).toMatch(/^dec_/);
       expect(res.body.next.decisions).toEqual([
-        { node_id: 'approval', decision_id: decisionId },
+        {
+          node_id: 'approval',
+          decision_id: decisionId,
+          decision_answerable: true,
+        },
       ]);
       expect(res.body.next.instructions[0].node_id).toBeNull();
     });
@@ -720,6 +727,7 @@ describe('Playbook case answers', () => {
           blocked_by: [],
           run: null,
           decision_id: null,
+          decision_answerable: null,
           inputs: [{ name: 'text', value: TEXT, revision: 1 }],
         },
       ]);

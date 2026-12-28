@@ -5,6 +5,7 @@ import { compileJsonSchema, describeSchemaErrors } from './jsonSchemaValidator';
 import type { OnBehalfOf } from './onBehalfOf';
 import { isPlainObject } from './plainObject';
 import { advancePlaybookCase } from './playbookCascade';
+import type { CanAnswerDecision } from './playbookCaseDecisions';
 import { changedCaseNodes, type PlaybookCaseView } from './playbookCaseNodes';
 import {
   appendEntries,
@@ -216,6 +217,7 @@ export const writePlaybookCaseInputs = async (args: {
   runWorkPublicId?: string;
   wait?: boolean;
   view: PlaybookCaseView;
+  canAnswerDecision: CanAnswerDecision;
 }): Promise<AnsweredPlaybookCase> => {
   log('writePlaybookCaseInputs: id=%s count=%d', args.id, args.writes.length);
   const found = await playbookCases.getByPublicId(args);
@@ -264,6 +266,7 @@ export const writePlaybookCaseInputs = async (args: {
   return answerPlaybookCase({
     row: found,
     wait: args.wait === true,
+    canAnswerDecision: args.canAnswerDecision,
     changes: before && {
       select: changedCaseNodes({ before, written }),
       opening: false,

@@ -7,6 +7,7 @@ import { db } from '../db';
 import type { Transaction } from './dbTransaction';
 import { approvalDecisionRow } from './decisionApprovals';
 import { announceDecision } from './decisionRecord';
+import type { SourcedDecision } from './decisionSelfAnswer';
 import { cancelPending, insertDecision } from './decisionWrites';
 import type { PlaybookDefinition, PlaybookNode } from './playbookDefinition';
 import type { PlaybookBasis, PlaybookNodeView } from './playbookState';
@@ -199,18 +200,34 @@ export const announceDecisions = async (args: {
   }
 };
 
-/** The pending decision of each decision node, by node id. */
-export const pendingDecisionIds = async (args: {
+/** Whether the caller may answer a decision (`rest/v1/decisionAccess.ts`). */
+export type CanAnswerDecision = (decision: SourcedDecision) => Promise<boolean>;
+
+/** A node's pending decision on the wire, always with who may answer it. */
+export type PendingCaseDecision =
+  | { decision_id: string; decision_answerable: boolean }
+  | { decision_id: null; decision_answerable: null };
+
+/** Reads the pending decision of each decision node, by node id. */
+export const pendingCaseDecisions = async (args: {
   casePublicId: string;
-}): Promise<Map<string, string>> => {
-  const pending = await pendingOf(args);
-  return new Map(
-    pending.flatMap((decision) => {
-      return decision.sourceNode
-        ? [[decision.sourceNode, decision.publicId] as const]
-        : [];
-    })
-  );
+  canAnswerDecision: CanAnswerDecision;
+}): Promise<(node: string) => PendingCaseDecision> => {
+  const source = { type: PLAYBOOK_DECISION_SOURCE, id: args.casePublicId };
+  const byNode = new Map<string, PendingCaseDecision>();
+  for (const { publicId, sourceNode } of await pendingOf(args)) {
+    if (!sourceNode) continue;
+    byNode.set(sourceNode, {
+      decision_id: publicId,
+      decision_answerable: await args.canAnswerDecision({
+        id: publicId,
+        source,
+      }),
+    });
+  }
+  return (node) => {
+    return byNode.get(node) ?? { decision_id: null, decision_answerable: null };
+  };
 };
 
 /** Cancels the pending decisions of a case being deleted. */

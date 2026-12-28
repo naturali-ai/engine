@@ -270,8 +270,21 @@ describe('Decisions a request serving an actor reaches', () => {
       expect(await statusOf(id())).toBe('pending');
     });
 
-    test("answers its own case's decision", async () => {
-      const res = await authenticatedTestClient(actorToken)
+    test("answers its own case's decision, as its case says it may", async () => {
+      const client = authenticatedTestClient(actorToken);
+      const decision = await client.get(`/api/v1/decisions/${mine}`);
+      const read = await client.get(
+        `/api/v1/playbook-cases/${decision.body.source.id}`
+      );
+      expect(read.status).toBe(200);
+      expect(read.body.nodes).toContainEqual(
+        expect.objectContaining({
+          decision_id: mine,
+          decision_answerable: true,
+        })
+      );
+
+      const res = await client
         .post(`/api/v1/decisions/${mine}/answer`)
         .send(approvalAnswer({ approved: true }));
       expect(res.status).toBe(200);

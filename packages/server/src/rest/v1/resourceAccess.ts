@@ -338,6 +338,28 @@ const checkContext = (args: {
   };
 };
 
+/** The resource a check names, and the check on it: one for asking and acting. */
+const resourceCheck = (args: {
+  scope: ResourceScope;
+  resourceType: string;
+  parent?: SrnParent;
+  resourceId?: string;
+  action: string;
+  actionContext?: Record<string, string>;
+}) => {
+  return {
+    projectPublicId: args.scope.projectPublicId,
+    action: args.action,
+    resource: projectSrn({
+      projectId: args.scope.projectPublicId,
+      type: args.resourceType,
+      parent: args.parent,
+      id: args.resourceId,
+    }),
+    ...checkContext(args),
+  };
+};
+
 export const authorizeResource = async (args: {
   ctx: Context;
   /**
@@ -413,38 +435,22 @@ export const authorizeResource = async (args: {
     throw notFound;
   }
 
-  const resource = projectSrn({
-    projectId: args.scope.projectPublicId,
-    type: args.resourceType,
-    parent: args.parent,
-    id: args.resourceId,
-  });
-  const check = checkContext({ ...args, scope: args.scope });
-  const allowed = await ctx.authUser.isAllowed({
-    projectPublicId: args.scope.projectPublicId,
-    action: args.action,
-    resource,
-    ...check,
-  });
-
-  if (!allowed) {
+  const check = resourceCheck({ ...args, scope: args.scope });
+  if (!(await ctx.authUser.isAllowed(check))) {
     if (args.onDenied === 'hide') {
       throw await readRefusal({
         ctx,
-        projectPublicId: args.scope.projectPublicId,
         notFound,
-        action: args.action,
-        resource,
         ...check,
         shownBy: args.shownBy,
       });
     }
     throw await resourceRefusal({
       ctx,
-      projectPublicId: args.scope.projectPublicId,
+      projectPublicId: check.projectPublicId,
       notFound,
-      action: args.action,
-      resource,
+      action: check.action,
+      resource: check.resource,
     });
   }
 
@@ -460,6 +466,9 @@ type ItemRouteArgs = {
   action: string;
   actionContext?: Record<string, string>;
 };
+
+/** An item another route asks about: `params` names it as its own route would. */
+export type ItemQuestion = ItemRouteArgs & { params: Record<string, string> };
 
 /**
  * The binding of {@link authorizeResource} to one module: where the scope comes
@@ -490,29 +499,31 @@ export const makeItemRouteAuthorizer = (config: {
   /** See {@link authorizeResource}'s `shownBy`. */
   shownBy: readonly string[];
 }) => {
-  const authorize = async (
-    args: ItemRouteArgs & { onDenied: 'hide' | 'refuse' }
-  ): Promise<ResourceAccess> => {
-    const id: string = args.ctx.params[config.param];
-    const childId: unknown = config.childParam
-      ? args.ctx.params[config.childParam]
-      : undefined;
+  /** The resource a route's path parameters name. */
+  const target = async (params: Record<string, string>) => {
+    const id = params[config.param];
+    const childId = config.childParam ? params[config.childParam] : undefined;
     const nested = config.parentType
       ? {
           parent: { type: config.parentType, id },
           resourceId:
-            typeof childId === 'string' && isSrnId(childId)
-              ? childId
-              : undefined,
+            childId !== undefined && isSrnId(childId) ? childId : undefined,
           missingId: id,
         }
       : { resourceId: id };
-
-    return authorizeResource({
-      ctx: args.ctx,
+    return {
       scope: await config.findScope({ id }),
       resourceType: config.resourceType,
       ...nested,
+    };
+  };
+
+  const authorize = async (
+    args: ItemRouteArgs & { onDenied: 'hide' | 'refuse' }
+  ): Promise<ResourceAccess> => {
+    return authorizeResource({
+      ctx: args.ctx,
+      ...(await target(args.ctx.params)),
       label: config.label,
       errorCode: config.errorCode,
       shownBy: config.shownBy,
@@ -537,5 +548,20 @@ export const makeItemRouteAuthorizer = (config: {
      * read, and preserving that is not the same decision as making a read hide.
      */
     authorize,
+    /** Whether `authorize` would pass, for an answer that only says so. */
+    wouldAuthorize: async (args: ItemQuestion): Promise<boolean> => {
+      const { ctx, action, actionContext } = args;
+      requireAuth(ctx);
+      const { scope, ...named } = await target(args.params);
+      if (
+        !scope ||
+        outsideCredential({ ctx, projectPublicId: scope.projectPublicId })
+      ) {
+        return false;
+      }
+      return ctx.authUser.wouldAllow(
+        resourceCheck({ scope, ...named, action, actionContext })
+      );
+    },
   };
 };

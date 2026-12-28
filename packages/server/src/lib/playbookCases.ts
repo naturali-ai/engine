@@ -8,8 +8,9 @@ import { type Page, paginatedList } from './pagination';
 import { automationWhere, caseAutomation } from './playbookCaseAutomation';
 import {
   announceDecisions,
+  type CanAnswerDecision,
   cancelCaseDecisions,
-  pendingDecisionIds,
+  pendingCaseDecisions,
 } from './playbookCaseDecisions';
 import {
   mapPlaybookCaseNodes,
@@ -66,10 +67,12 @@ const caseIds = (row: PlaybookCaseRow) => {
 };
 
 /** The whole case, or the part `select` picks from the read it answers. */
-export const mapPlaybookCase = async (
-  row: PlaybookCaseRow,
-  select?: SelectPlaybookCaseNodes
-) => {
+export const mapPlaybookCase = async (args: {
+  row: PlaybookCaseRow;
+  canAnswerDecision: CanAnswerDecision;
+  select?: SelectPlaybookCaseNodes;
+}) => {
+  const { row, select } = args;
   const definition = await caseDefinition({ row });
   const { snapshot, views } = await caseNodeStates({
     caseDbId: row.id as number,
@@ -93,7 +96,10 @@ export const mapPlaybookCase = async (
       views,
       selection: select?.({ definition, snapshot, views }),
       runs: await playbookNodeRuns({ snapshot }),
-      decisions: await pendingDecisionIds({ casePublicId: row.publicId }),
+      decisionOf: await pendingCaseDecisions({
+        casePublicId: row.publicId,
+        canAnswerDecision: args.canAnswerDecision,
+      }),
     }),
     created_at: row.createdAt,
     updated_at: row.updatedAt,
@@ -207,10 +213,15 @@ export const getPlaybookCase = async (args: {
   /** Only these nodes, and of them only these inputs. */
   nodeIds?: string[];
   inputs?: string[];
+  canAnswerDecision: CanAnswerDecision;
 }): Promise<MappedPlaybookCase> => {
   log('getPlaybookCase: id=%s nodes=%o', args.id, args.nodeIds);
   const select = readCaseSelection(args);
-  return mapPlaybookCase(await playbookCases.getByPublicId(args), select);
+  return mapPlaybookCase({
+    row: await playbookCases.getByPublicId(args),
+    canAnswerDecision: args.canAnswerDecision,
+    select,
+  });
 };
 
 /**

@@ -2,6 +2,7 @@ import createDebug from 'debug';
 
 import { DomainError } from '../errors';
 import { advancePlaybookCase } from './playbookCascade';
+import type { CanAnswerDecision } from './playbookCaseDecisions';
 import { mapPlaybookCase, playbookCases } from './playbookCases';
 import { kickPlaybookWorker } from './playbookWorker';
 import { assertProjectAcceptsWork } from './projectPause';
@@ -16,17 +17,22 @@ const log = createDebug('naturali-engine:playbookCases');
 export const pausePlaybookCase = async (args: {
   projectIds?: number[];
   id: string;
+  canAnswerDecision: CanAnswerDecision;
 }) => {
   log('pausePlaybookCase: id=%s', args.id);
   const row = await playbookCases.getByPublicId(args);
   if (!row.pauseRequestedAt) await row.update({ pauseRequestedAt: new Date() });
-  return mapPlaybookCase(await playbookCases.reload(row));
+  return mapPlaybookCase({
+    row: await playbookCases.reload(row),
+    canAnswerDecision: args.canAnswerDecision,
+  });
 };
 
 /** Lifts the pause, queues what became runnable meanwhile, and wakes the worker. */
 export const resumePlaybookCase = async (args: {
   projectIds?: number[];
   id: string;
+  canAnswerDecision: CanAnswerDecision;
 }) => {
   log('resumePlaybookCase: id=%s', args.id);
   const row = await playbookCases.getByPublicId(args);
@@ -43,5 +49,8 @@ export const resumePlaybookCase = async (args: {
   await advancePlaybookCase({ caseDbId: row.id as number });
   // Executions queued before the pause stay queued.
   kickPlaybookWorker();
-  return mapPlaybookCase(await playbookCases.reload(row));
+  return mapPlaybookCase({
+    row: await playbookCases.reload(row),
+    canAnswerDecision: args.canAnswerDecision,
+  });
 };
