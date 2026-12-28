@@ -192,6 +192,7 @@ const KEPT_ROWS: Record<
       projectId: project.projectId,
       subject: note,
       name: 'stock.count',
+      observerIdentity: 'meter',
     });
   },
   action_stops: async (project, note) => {
