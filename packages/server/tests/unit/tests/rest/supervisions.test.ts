@@ -351,10 +351,10 @@ describe('Supervisions', () => {
       await db.sequelize.query(
         `WITH opened AS (
            INSERT INTO supervisions (public_id, project_id, kind_version_id,
-             kind_key, subject, config, config_salt, config_digest, created_at,
-             head, memory, last_evaluated_at)
+             kind_key, subject, config, config_salt, config_digest,
+             creator_commitment, created_at, head, memory, last_evaluated_at)
            SELECT 'sup_reader' || n, :project, :kind, 'restock',
-                  'reader:' || n, '{}', 's', 'd', now(), 'h', '{}', now()
+                  'reader:' || n, '{}', 's', 'd', '{}', now(), 'h', '{}', now()
              FROM generate_series(1, 10000) AS n RETURNING id, project_id)
          INSERT INTO supervision_watches
            (supervision_id, project_id, subject, name, observer_identity)

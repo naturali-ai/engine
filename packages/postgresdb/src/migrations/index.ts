@@ -157,6 +157,7 @@ import { supervisionRecordSettlesNullable } from './2026-12-27-supervisionRecord
 import { generationReplyPendingIndex } from './2026-12-28-generationReplyPendingIndex';
 import { recordIdsBigintContracted } from './2026-12-28-recordIdsBigintContracted';
 import { supervisionContentErasable } from './2026-12-28-supervisionContentErasable';
+import { supervisionCreatorCommitmentRequired } from './2026-12-28-supervisionCreatorCommitmentRequired';
 import { supervisionSeenCountContracted } from './2026-12-28-supervisionSeenCountContracted';
 import { supervisionWatchObserver } from './2026-12-28-supervisionWatchObserver';
 import { supervisionWatchObserverContracted } from './2026-12-28-supervisionWatchObserverContracted';
@@ -340,5 +341,6 @@ export const MIGRATIONS: Migration[] = [
   supervisionWatchObserverContracted,
   supervisionContentErasable,
   supervisionSeenCountContracted,
+  supervisionCreatorCommitmentRequired,
   generationReplyPendingIndex,
 ];

@@ -5,7 +5,6 @@ import {
   type AuditVerdict,
   CanonicalJsonError,
   commit,
-  commitPrincipal,
   digest,
   type JsonObject,
   type JsonValue,
@@ -91,36 +90,9 @@ const isAltered = (error: unknown): boolean => {
   return error instanceof RangeError || error instanceof CanonicalJsonError;
 };
 
-/** Empty for who no genesis commits to: an audit finds that it is not theirs. */
-const committed = (args: Parameters<typeof commitPrincipal>[0]): string => {
-  try {
-    return commitPrincipal(args);
-  } catch (error) {
-    if (!isAltered(error)) throw error;
-    return '';
-  }
-};
-
-/** What the genesis commits to of who opened it, which outlives who it was. */
-export const creatorCommitmentOf = (
-  supervision: Pick<
-    SupervisionRow,
-    'creator' | 'creatorSalt' | 'creatorCommitment'
-  >
-): AuditHeader['creator'] | null => {
-  const { creator, creatorSalt, creatorCommitment } = supervision;
-  if (creatorCommitment) return creatorCommitment as AuditHeader['creator'];
-  // expand-contract: 2026-12-28-supervision-content-erasable
-  if (!creator || !creatorSalt) return null;
-  const principal = creator as Sender;
-  const salt = Buffer.from(creatorSalt, 'hex');
-  return { kind: principal.kind, commitment: committed({ principal, salt }) };
-};
-
 /** Who opened it, as its genesis commits to them. */
 const creatorOf = (supervision: SupervisionRow) => {
-  const creator = creatorCommitmentOf(supervision);
-  if (!creator) return null;
+  const creator = supervision.creatorCommitment as AuditHeader['creator'];
   if (supervision.contentRedactedAt) {
     return { creator, content: {}, salts: {} };
   }
@@ -237,7 +209,7 @@ const headerIn = (supervision: SupervisionRow): AuditHeader | OpeningFault => {
   const fault = contentRedactedAt ? null : configFault({ supervision, kind });
   if (fault) return fault;
   const opener = creatorOf(supervision);
-  if (!opener?.creator.commitment) return 'chain';
+  if (!opener.creator.commitment) return 'chain';
   return { ...headerOf(supervision), ...opener, format: 'supervision/1' };
 };
 

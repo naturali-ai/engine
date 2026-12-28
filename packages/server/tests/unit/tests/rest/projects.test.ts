@@ -1092,6 +1092,7 @@ describe('Projects', () => {
         config: {},
         configSalt: 'salt',
         configDigest: 'config',
+        creatorCommitment: { kind: 'human', commitment: 'ana' },
         createdAt: now,
         head: 'genesis',
         memory: {},

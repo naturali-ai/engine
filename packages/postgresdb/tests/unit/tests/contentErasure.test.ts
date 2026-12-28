@@ -475,25 +475,6 @@ describe('a supervision', () => {
     ).rejects.toThrow(/erased whole|only by its next record/);
   });
 
-  test('of the previous release leaves what commits to its creator', async () => {
-    const supervision = await closed();
-    await run(`BEGIN; SET LOCAL session_replication_role = replica;
-      UPDATE supervisions SET creator_commitment = NULL
-       WHERE id = ${supervision.id}; COMMIT`);
-    await eraseRecords(supervision);
-    await expect(eraseSupervision(supervision)).rejects.toThrow(
-      'keeps what commits to its creator'
-    );
-    await eraseSupervision(
-      supervision,
-      `${SUPERVISION}, ${REDACTED}, creator_commitment = '{"kind":"human"}'`
-    );
-    expect(await supervision.reload()).toMatchObject({
-      creator: null,
-      creatorCommitment: { kind: 'human' },
-    });
-  });
-
   test('says when', async () => {
     const supervision = await closed();
     await eraseRecords(supervision);

@@ -14,10 +14,7 @@ const COLUMNS: Record<string, string[]> = {
   ],
 };
 
-/**
- * Erased content is null, and its row stays. The previous release erases
- * nothing and writes no `creator_commitment`, which sync adds nullable.
- */
+/** Erased content is null, and its row stays. */
 export const supervisionContentErasable = defineMigration({
   name: '2026-12-28-supervision-content-erasable',
   description:
