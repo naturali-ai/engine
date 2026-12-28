@@ -2254,13 +2254,14 @@ components:
       type: object
       nullable: true
       description: >-
-        Prompt caching for this agent's turns. `{"enabled": true}` marks two
-        cache breakpoints: the end of the system block, which covers the tool
-        definitions and the instructions, and the last message of each step,
-        which covers the conversation so far. A provider that caches by
+        Prompt caching for this agent's turns. `{"enabled": true}` marks up to
+        three cache breakpoints: the end of the instructions, which covers them
+        and the tool definitions; the end of the system block, when the turn
+        adds system text after the instructions; and the last message of each
+        step, which covers the conversation so far. A provider that caches by
         explicit breakpoint then reads, on every later step and every later
-        turn of the session, the whole prefix the previous one sent, and
-        writes only what was appended. Null or omitted is off: a cache write
+        turn of the session, the whole prefix it shares with the previous
+        one, and writes only the rest. Null or omitted is off: a cache write
         costs more than an uncached token, so an agent whose prefix is never
         re-read would pay for the privilege. A prefix below the model's
         minimum cacheable length is not cached. Cache reads are reported as

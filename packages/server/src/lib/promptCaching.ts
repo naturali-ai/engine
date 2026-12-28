@@ -3,17 +3,18 @@
  *
  * A provider that caches by explicit breakpoint (Anthropic, and Anthropic
  * models served through Bedrock) caches the request *prefix* up to the marked
- * block. The prefix is ordered tools → system → messages, so one mark at the
- * end of the system block covers the tool definitions and the instructions
- * together — the whole of what stays byte-identical across the steps of a turn
- * and across the turns of a session. Everything after it is the conversation,
- * which grows every step and is what the prefix cache exists to stop re-buying.
+ * block. The prefix is ordered tools → system → messages. One mark at the end of
+ * the instructions covers them and the tool definitions, which stay
+ * byte-identical across the turns of a session. One at the end of the system
+ * block covers what the turn added after them, such as its playbook cases:
+ * stable across the steps of a turn, and changed between turns without
+ * touching the first mark's prefix.
  *
- * A second mark rides on the last message of each step, applied per step by
+ * A last mark rides on the last message of each step, applied per step by
  * `buildStepCacheBreakpoint` and never stored: each step then reads the whole
  * prefix the previous step wrote — history, knowledge and tool results — and
- * writes only what it appended. Two marks stay under the provider's ceiling of
- * four per request.
+ * writes only what it appended. Three marks stay under the provider's ceiling
+ * of four per request.
  *
  * Caching is off unless the agent asks for it: a cache write costs more than an
  * uncached token, so an agent whose prefix is never re-read would pay for the
@@ -62,24 +63,26 @@ export const assertValidPromptCaching = (value: unknown): void => {
 };
 
 /**
- * Marks the turn's static prefix, by hanging the breakpoint off the last system
- * message.
+ * Marks the end of the instructions and the end of the system block: one mark
+ * when the turn adds no system text after the instructions.
  *
  * The returned array is what the generation persists, so a turn that pauses for
  * an approval or a client tool and resumes hours later replays the same
  * breakpoint rather than re-deriving one from an agent that may since have been
  * edited.
  *
- * An agent with no `instructions` contributes no system message and so has no
- * block to mark: its tool definitions stay uncached. Marking the first user
- * message instead would cache a prefix that includes the turn's own question,
- * which never repeats.
+ * With no system message there is no block to mark: the tool definitions are
+ * cached only with the conversation. Marking the first user message instead
+ * would cache a prefix that includes the turn's own question, which never
+ * repeats.
  */
 export const withPromptCacheBreakpoint = <
   T extends { role: string; content: unknown },
 >(args: {
   promptCaching: unknown;
   messages: T[];
+  /** Whether `messages` opens with the instructions, the same every turn. */
+  leadsWithInstructions: boolean;
 }): T[] => {
   if (!readPromptCachingConfig(args.promptCaching).enabled) {
     return args.messages;
@@ -91,7 +94,8 @@ export const withPromptCacheBreakpoint = <
   if (lastSystemIndex === -1) return args.messages;
 
   return args.messages.map((message, index) => {
-    if (index !== lastSystemIndex) return message;
+    const endsInstructions = args.leadsWithInstructions && index === 0;
+    if (!endsInstructions && index !== lastSystemIndex) return message;
     return { ...message, providerOptions: CACHE_BREAKPOINT };
   });
 };

@@ -8,7 +8,7 @@ import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
  * `step_rules` × `prompt_caching`, on the wire.
  *
  * A rule's `active_tool_ids` narrows the tool block the SDK serializes, and the
- * cache breakpoint hangs off the last system message — which sits *after* the
+ * system cache breakpoints hang off system messages — which sit *after* the
  * tools in the prefix. A step whose active set differs from the previous step's
  * therefore sends a different prefix and re-buys all of it.
  *
