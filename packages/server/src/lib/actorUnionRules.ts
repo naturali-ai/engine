@@ -195,6 +195,7 @@ export const QUEUED_ACTOR_REFERENCES = {
     why: 'it deletes an actor minted for a dialogue, and spares one joined since',
   },
   channel_inbound: { does: 'none', holds: 'the event' },
+  channel_link_notices: { does: 'resolved', by: 'findActor' },
   channel_turns: { does: 'none', holds: 'the event' },
   decision_evaluations: { does: 'resolved', by: 'openEvaluation' },
   decision_expiries: { does: 'none', holds: 'the decision' },
