@@ -286,7 +286,7 @@ describe('Observations', () => {
       });
     });
 
-    test('a forced deletion takes what was written since it counted none', async () => {
+    test('a plain deletion is refused by what was written since it counted none', async () => {
       const admin = authenticatedTestClient(adminToken);
       const project = await admin
         .post('/api/v1/projects')
@@ -298,11 +298,11 @@ describe('Observations', () => {
           return 0;
         });
       const deletion = await admin.delete(
-        `/api/v1/projects/${project.body.id}?force=true`
+        `/api/v1/projects/${project.body.id}`
       );
-      expect(count).toHaveBeenCalled();
       count.mockRestore();
-      expect(deletion.status).toBe(204);
+      expect(deletion.status).toBe(409);
+      expect(deletion.body.error.code).toBe('PROJECT_HAS_DEPENDENTS');
     });
 
     test('409 in a stream another is writing, so that nobody holds a connection', async () => {

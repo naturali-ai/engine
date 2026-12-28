@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { AuditEntry, AuditSink } from '@ttoss/audit';
 import { makeAuditEntry, runAuditSinkConformance } from '@ttoss/audit/testing';
 import { db } from 'src/db';
+import { writeAssertedAuditEntries } from 'src/lib/auditEntryWrites';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { authenticatedTestClient, testClient } from '../../testClient';
@@ -303,6 +304,25 @@ describe('POST /api/v1/audit-log', () => {
       0
     );
   });
+
+  test.each(['project', 'organization'])(
+    'the entries are answered though their %s was deleted since',
+    async (owner) => {
+      const { id, metadata: _none, ...entry } = makeAuditEntry();
+      const gone = { id: 2 ** 31 - 1, publicId: 'gone' };
+      const answered = await writeAssertedAuditEntries({
+        scope: owner === 'project' ? { project: gone } : { organization: gone },
+        writer: {
+          principalType: 'user',
+          principalId: userId,
+          onBehalfOf: null,
+        },
+        entries: [{ ...entry, id, metadata: null, source: SOURCE }],
+      });
+
+      expect(answered).toMatchObject([{ id }]);
+    }
+  );
 
   test('an entry without source is 400', async () => {
     const { source: _source, ...entry } = toWire(makeAuditEntry());

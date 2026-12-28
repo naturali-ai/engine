@@ -3,7 +3,7 @@ import createDebug from 'debug';
 import { DomainError } from 'src/errors';
 
 import type { ActsFor } from './actsFor';
-import { type AuditWriteScope, findScopedAuditEntries } from './auditLog';
+import { type AuditWriteScope, findStoredAuditEntries } from './auditLog';
 import { writeAudited } from './auditor';
 import {
   AUDIT_COLUMNS_KEY,
@@ -112,7 +112,7 @@ export const writeAssertedAuditEntries = async (args: {
     };
   });
   await writeAudited(stored);
-  return findScopedAuditEntries({
+  return findStoredAuditEntries({
     ids: entries.map((entry) => {
       return entry.id;
     }),

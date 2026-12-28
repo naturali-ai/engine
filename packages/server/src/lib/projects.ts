@@ -416,22 +416,27 @@ export const deleteProject = async (args: {
 
   const projectId = (project as unknown as { id: number }).id;
 
-  const dependentCount = await countProjectDependents({ projectId });
-
-  if (dependentCount > 0 && !args.force) {
+  const assertNoDependents = async (): Promise<void> => {
+    if ((await countProjectDependents({ projectId })) === 0) return;
     throw new DomainError(
       'PROJECT_HAS_DEPENDENTS',
       `Project '${args.id}' has dependent resources and cannot be deleted.`
     );
-  }
+  };
 
-  log('deleteProject: id=%s dependents=%d', args.id, dependentCount);
+  if (!args.force) await assertNoDependents();
 
   await carryDeletedProjectRuns({ projectId });
   // Whatever the count: a dependent may have been written since.
   if (args.force) {
     await forceDeleteProjectWithDependents({ project, projectId });
   } else {
-    await deleteProjectWithNonDependents({ project, projectId });
+    try {
+      await deleteProjectWithNonDependents({ project, projectId });
+    } catch (error) {
+      // The database refuses one written since the count.
+      await assertNoDependents();
+      throw error;
+    }
   }
 };

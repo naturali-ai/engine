@@ -275,6 +275,25 @@ describe('what an input reads', () => {
     }
   );
 
+  test.each(['constructor', 'shelf'])('an input named %s', async (name) => {
+    const text = JSON.stringify(ANY);
+    const input = String((ANY.inputs as unknown as { name: string }[])[0].name);
+    const content = JSON.parse(
+      text
+        .replaceAll(`inputs.${input}`, `inputs.${name}`)
+        .replaceAll(`"needs":["${input}"]`, `"needs":["${name}"]`)
+        .replaceAll(`"name":"${input}"`, `"name":"${name}"`)
+        .replace('restock-any', `restock-${name}`)
+    );
+    await post('/supervision-kinds', { project_id: projectId, content });
+    const { id, level } = await restock(content, [bound.principal]);
+    const last = await level(bound.key, 9);
+    expect(await decisionOf(id)).toEqual({
+      reason: 'level_ok',
+      chosen: [last],
+    });
+  });
+
   test('no action on one observer while another, later, says otherwise', async () => {
     const { id, level } = await restock(ANY, [approver.user, bound.principal]);
     await level(approver.token, 1);
