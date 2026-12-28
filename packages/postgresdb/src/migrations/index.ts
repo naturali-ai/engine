@@ -154,6 +154,7 @@ import { sessionCreateIdempotencyKey } from './2026-12-27-sessionCreateIdempoten
 import { sessionTurnIdempotencyKey } from './2026-12-27-sessionTurnIdempotencyKey';
 import { supervisionRecordSettlesContracted } from './2026-12-27-supervisionRecordSettlesContracted';
 import { supervisionRecordSettlesNullable } from './2026-12-27-supervisionRecordSettlesNullable';
+import { generationReplyPendingIndex } from './2026-12-28-generationReplyPendingIndex';
 import { recordIdsBigintContracted } from './2026-12-28-recordIdsBigintContracted';
 import { supervisionContentErasable } from './2026-12-28-supervisionContentErasable';
 import { supervisionCreatorCommitmentRequired } from './2026-12-28-supervisionCreatorCommitmentRequired';
@@ -341,4 +342,5 @@ export const MIGRATIONS: Migration[] = [
   supervisionContentErasable,
   supervisionSeenCountContracted,
   supervisionCreatorCommitmentRequired,
+  generationReplyPendingIndex,
 ];

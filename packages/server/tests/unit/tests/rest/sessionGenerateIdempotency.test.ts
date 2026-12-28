@@ -455,6 +455,40 @@ describe('POST /api/v1/sessions/:session_id/generate with an idempotency key', (
       expect(await turnsOf(session)).toHaveLength(1);
     });
 
+    test('that failed leaves no reply pending', async () => {
+      const session = await openSession();
+      stub.reply(providerFailure(400));
+      const failed = await waited({ session, key: newKey() });
+      stub.reply(answer(ANSWER));
+      const interrupted = await waited({ session, key: newKey() });
+      await db.Generation.update(
+        {
+          status: 'running',
+          replyPending: true,
+          leaseExpiresAt: new Date(Date.now() - 1000),
+        },
+        { where: { publicId: interrupted.body.generation_id } }
+      );
+      await sweepExpiredGenerations();
+
+      const generations = await db.Generation.findAll({
+        where: {
+          publicId: [
+            failed.body.error.meta.generation_id,
+            interrupted.body.generation_id,
+          ],
+        },
+      });
+      expect(
+        generations.map((generation) => {
+          return [generation.status, generation.replyPending];
+        })
+      ).toEqual([
+        ['failed', false],
+        ['failed', false],
+      ]);
+    });
+
     test('of an agent whose steps are never stored still answers its text', async () => {
       const agent = await createAgent({ trace_content_mode: 'none' });
       const session = await openSession({ agent });

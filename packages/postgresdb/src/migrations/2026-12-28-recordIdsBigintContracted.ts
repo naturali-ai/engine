@@ -1,5 +1,6 @@
 import { defineMigration, type MigrationContext } from '@ttoss/postgresdb';
 
+import { buildIndexConcurrently } from './indexBuild';
 import { runGivingWay } from './lockWait';
 import {
   backfill,
@@ -96,29 +97,6 @@ const primaryKeyOf = async (args: {
 };
 
 /**
- * `CONCURRENTLY` builds without blocking writes, and a failed build leaves an
- * invalid index that `IF NOT EXISTS` would keep: it is dropped first.
- */
-const buildConcurrently = async (args: {
-  context: MigrationContext;
-  name: string;
-  definition: string;
-}) => {
-  const { context, name, definition } = args;
-  const invalid = await context.select({
-    sql: `SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
-           WHERE c.relname = $1 AND NOT i.indisvalid`,
-    values: [name],
-  });
-  if (invalid.length > 0) {
-    await context.run({ sql: `DROP INDEX CONCURRENTLY IF EXISTS ${name}` });
-  }
-  await context.run({
-    sql: `CREATE ${definition.replace('INDEX', `INDEX CONCURRENTLY IF NOT EXISTS ${name}`)}`,
-  });
-};
-
-/**
  * A `NOT VALID` check takes its lock for an instant, and validating it blocks
  * no writer; `SET NOT NULL` then trusts it instead of scanning the table.
  */
@@ -188,13 +166,13 @@ const swapSql = (args: {
 const swapCopies = async (args: Widening & { foreignKeyHeld: boolean }) => {
   const { context, table, columns, foreignKeyHeld } = args;
   await backfill({ context, table, columns });
-  await buildConcurrently({
+  await buildIndexConcurrently({
     context,
     name: uniqueCopyIndex(table),
     definition: `UNIQUE INDEX ON ${table} (${copyOf('id')})`,
   });
   for (const column of Object.keys(KEPT_INDEXES[table] ?? {})) {
-    await buildConcurrently({
+    await buildIndexConcurrently({
       context,
       name: keptCopyIndex({ table, column }),
       definition: `INDEX ON ${table} (${copyOf(column)})`,

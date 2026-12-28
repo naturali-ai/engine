@@ -86,10 +86,12 @@ const outcomeColumns = (outcome: SettleOutcome): Record<string, unknown> => {
     return { lastActivityAt: new Date(), pendingState: outcome.pendingState };
   }
   if (outcome.status === 'failed') {
+    // A failed turn has no reply to store, so none stays pending.
     return {
       completedAt: new Date(),
       stopReason: 'error',
       error: outcome.error,
+      replyPending: false,
     };
   }
   return {
