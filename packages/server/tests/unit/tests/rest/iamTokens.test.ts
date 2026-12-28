@@ -281,6 +281,15 @@ describe('IAM tokens', () => {
       }
     );
 
+    test.each(['store\0', 'store\ud800'])(
+      '400 VALIDATION_FAILED for a principal no record can name: %j',
+      async (id) => {
+        const res = await mint(key, { principal: { type: 'user', id } });
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('VALIDATION_FAILED');
+      }
+    );
+
     test('400 IAM_TOKEN_POLICY_INVALID for an unknown action', async () => {
       const res = await mint(key, {
         policy: {

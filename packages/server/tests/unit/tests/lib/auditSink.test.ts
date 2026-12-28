@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto';
+
 import type { AuditEntry } from '@ttoss/audit';
-import { runAuditSinkConformance } from '@ttoss/audit/testing';
+import { makeAuditEntry, runAuditSinkConformance } from '@ttoss/audit/testing';
 import { db } from 'src/db';
 import {
   AUDIT_COLUMNS_KEY,
@@ -56,6 +58,35 @@ runAuditSinkConformance({
 });
 
 describe('audit_entries columns', () => {
+  const stored = async (columns: object) => {
+    const id = `audit_${randomUUID()}`;
+    const entry = makeAuditEntry({
+      id,
+      metadata: { [AUDIT_COLUMNS_KEY]: columns },
+    });
+    const beside = makeAuditEntry({ id: `audit_${randomUUID()}` });
+    const sink = createAuditEntrySink({ insert: insertAuditEntries });
+    await sink.write({ entries: [entry, beside] });
+    expect(await db.AuditEntry.count({ where: { publicId: beside.id } })).toBe(
+      1
+    );
+    return db.AuditEntry.findOne({ where: { publicId: id } });
+  };
+
+  test.each(['projectId', 'organizationId'])(
+    'one whose %s was deleted since is stored without it',
+    async (column) => {
+      expect(await stored({ [column]: 2 ** 31 - 1 })).toMatchObject({
+        [column]: null,
+      });
+    }
+  );
+
+  test('a name longer than its column is none, and not that of another', async () => {
+    const resourceSrn = `srn:project/proj_x/ledger/${'x'.repeat(255)}`;
+    expect(await stored({ resourceSrn })).toMatchObject({ resourceSrn: null });
+  });
+
   test('the columns key fills the columns and stays out of detail', async () => {
     const sink = createAuditEntrySink({ insert: insertAuditEntries });
     await sink.write({

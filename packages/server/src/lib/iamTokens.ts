@@ -234,13 +234,15 @@ export const requirePrincipal = (
     return (
       typeof field === 'string' &&
       field.length > 0 &&
-      field.length <= PRINCIPAL_FIELD_MAX
+      field.length <= PRINCIPAL_FIELD_MAX &&
+      !field.includes('\0') &&
+      field.isWellFormed()
     );
   };
   if (!isPlainObject(value) || !valid(value.type) || !valid(value.id)) {
     throw new DomainError(
       'VALIDATION_FAILED',
-      `principal must be { type, id }, each a string of 1 to ${PRINCIPAL_FIELD_MAX} characters.`
+      `principal must be { type, id }, each a string of 1 to ${PRINCIPAL_FIELD_MAX} characters, with no null character and no half of a surrogate pair.`
     );
   }
   return { type: value.type, id: value.id };
