@@ -268,6 +268,13 @@ export const updateAddress = async (
     writer: args.writer,
   });
   await db.sequelize.transaction(async (transaction: Transaction) => {
+    if (actor.actorId) {
+      // Before the address, the order a link takes them in.
+      await db.Actor.findByPk(actor.actorId, {
+        transaction,
+        lock: transaction.LOCK.KEY_SHARE,
+      });
+    }
     const address = await lockAddress({ row, transaction });
     if (actor.actorId !== undefined && actor.actorId !== address.actorId) {
       await detachAddress({ address, transaction });

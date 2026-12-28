@@ -103,6 +103,20 @@ export class ActorChannelLink extends Model {
   @Column({ type: DataType.TEXT, allowNull: true })
   declare language: string | null;
 
+  /**
+   * Whether the cases and memories of the actor created for the address go to
+   * this one, as the person chose in the app, or are erased.
+   */
+  @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: true })
+  declare bringCases: boolean;
+
+  /**
+   * Whether the question said what becomes of them. A yes to one that did not
+   * neither moves nor erases any: the question is asked again.
+   */
+  @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })
+  declare casesStated: boolean;
+
   /** Of the code, then of the confirmation. */
   @Column({ type: DataType.DATE, allowNull: false })
   declare expiresAt: Date;

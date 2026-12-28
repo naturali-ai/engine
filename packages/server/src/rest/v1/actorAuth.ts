@@ -261,6 +261,7 @@ actorAuthRouter.post('/actor-auth/link/channel-code', async (ctx: Context) => {
     project_id?: string;
     channel_id: string;
     language?: string | null;
+    bring_cases?: boolean;
   };
   const { projectId } = await resolveLinkProject({
     ctx,
@@ -273,6 +274,7 @@ actorAuthRouter.post('/actor-auth/link/channel-code', async (ctx: Context) => {
     actorPublicId,
     channelPublicId: body.channel_id,
     language: body.language ?? null,
+    bringCases: body.bring_cases ?? true,
   });
 });
 

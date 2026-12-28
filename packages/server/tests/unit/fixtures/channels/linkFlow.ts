@@ -9,7 +9,11 @@ import { createProjectPolicy } from '../bootstrap';
 import { pollUntil } from '../poll';
 import { sendHook } from './channelFlow';
 import { startChannelFlow } from './flowSetup';
-import { WEBHOOK_DRIVERS, type WebhookDriver } from './kindDrivers';
+import {
+  type KindDriver,
+  WEBHOOK_DRIVERS,
+  type WebhookDriver,
+} from './kindDrivers';
 
 /** The app and the chats of people who link a channel address to their actor. */
 
@@ -125,16 +129,22 @@ const appOf = (args: { flow: Flow; linkPolicy: string }) => {
     actorId: string;
     channelId: string;
     language?: unknown;
+    bringCases?: unknown;
   }): Promise<Awaited<ReturnType<(typeof testClient)['post']>>> => {
     return authenticatedTestClient(await tokenOf(args.actorId))
       .post(LINK_ROUTE)
-      .send({ channel_id: args.channelId, language: args.language });
+      .send({
+        channel_id: args.channelId,
+        language: args.language,
+        bring_cases: args.bringCases,
+      });
   };
 
   const codeFor = async (args: {
     actorId: string;
     channelId: string;
     language?: string;
+    bringCases?: boolean;
   }): Promise<string> => {
     const res = await askCode(args);
     expect(res.status).toBe(201);
@@ -156,36 +166,54 @@ const appOf = (args: { flow: Flow; linkPolicy: string }) => {
   return { createActor, tokenOf, askCode, codeFor, addressOf, statusOf };
 };
 
+/** One person's chat with a connected channel. */
+const chatOfPerson = (args: {
+  flow: Flow;
+  driver: KindDriver;
+  connected: Awaited<ReturnType<Flow['connect']>>;
+}) => {
+  const { connected, driver, flow } = args;
+  const { channelId } = connected;
+  return (own: number) => {
+    return {
+      person: own,
+      identifier: driver.identifier({
+        account: connected.account,
+        person: own,
+      }),
+      /** Sends a text and answers what the chat reads back. */
+      say: async (text: string): Promise<string[]> => {
+        const before = flow.posts(driver).length;
+        await settling({
+          channelId,
+          send: () => {
+            return connected.write({ text, person: own });
+          },
+        });
+        return flow
+          .posts(driver)
+          .slice(before)
+          .map((post) => {
+            expect(post.person).toBe(String(own));
+            return post.text;
+          });
+      },
+    };
+  };
+};
+
 const chatStarter = (flow: Flow) => {
-  /** A Telegram channel, and one person's chat with it. */
-  return async (args: { person?: number; language?: string } = {}) => {
+  /** A channel, Telegram's unless told, and one person's chat with it. */
+  return async (
+    args: { person?: number; language?: string; driver?: KindDriver } = {}
+  ) => {
+    const { driver = telegram } = args;
     const connected = await flow.connect({
-      driver: telegram,
+      driver,
       default: args.language ? { language: args.language } : undefined,
     });
     const { channelId } = connected;
-    const chatOf = (own: number) => {
-      return {
-        identifier: `telegram:dm:${own}`,
-        /** Sends a text and answers what the chat reads back. */
-        say: async (text: string): Promise<string[]> => {
-          const before = flow.posts(telegram).length;
-          await settling({
-            channelId,
-            send: () => {
-              return connected.write({ text, person: own });
-            },
-          });
-          return flow
-            .posts(telegram)
-            .slice(before)
-            .map((post) => {
-              expect(post.person).toBe(String(own));
-              return post.text;
-            });
-        },
-      };
-    };
+    const chatOf = chatOfPerson({ flow, driver, connected });
     return {
       ...connected,
       chatOf,

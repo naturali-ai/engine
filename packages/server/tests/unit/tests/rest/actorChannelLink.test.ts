@@ -756,7 +756,7 @@ describe('the confirmation', () => {
     expect(question).toContain(
       'every chat this contact has with this business'
     );
-    expect(question).toContain('memories and connections, is deleted');
+    expect(question).toContain('What was said in the chats so far is deleted.');
     expect(question).toContain('If you did not ask for this');
   });
 
