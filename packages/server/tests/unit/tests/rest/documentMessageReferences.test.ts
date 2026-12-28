@@ -1,4 +1,6 @@
 import { db } from 'src/db';
+import { lockForTransaction } from 'src/lib/advisoryLocks';
+import type { Response } from 'supertest';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { captureEvents } from '../../fixtures/eventCapture';
@@ -130,6 +132,50 @@ describe('Deleting a document a conversation message names', () => {
       return await deleting;
     } catch (error) {
       await adding.rollback().catch(() => {});
+      throw error;
+    }
+  };
+
+  /**
+   * Sends `send` while another transaction holds the conversation's write
+   * lock, so the message has read its document and waits to insert it; runs
+   * `meanwhile` there, then releases the lock and answers the message.
+   */
+  const addMessageWhile = async (args: {
+    conversationId: string;
+    send: () => PromiseLike<Response>;
+    meanwhile: () => Promise<void>;
+  }) => {
+    const conversation = await db.Conversation.findOne({
+      where: { publicId: args.conversationId },
+    });
+    const holding = await db.sequelize.transaction();
+    try {
+      await lockForTransaction({
+        sequelize: db.sequelize,
+        transaction: holding,
+        namespace: 'conversationWrites',
+        id: conversation?.id as number,
+      });
+      // Supertest is lazy: `then` sends the request now.
+      const adding = Promise.resolve(args.send());
+      await pollFor({
+        read: async () => {
+          const [rows] = await db.sequelize.query(
+            `SELECT 1 FROM pg_stat_activity
+             WHERE datname = current_database() AND wait_event_type = 'Lock'`
+          );
+          return rows.length;
+        },
+        pick: (waiters) => {
+          return waiters === 1 || undefined;
+        },
+      });
+      await args.meanwhile();
+      await holding.commit();
+      return await adding;
+    } catch (error) {
+      await holding.rollback().catch(() => {});
       throw error;
     }
   };
@@ -369,6 +415,69 @@ describe('Deleting a document a conversation message names', () => {
       expect(deleted.status).toBe(204);
 
       expect(await documentStatus(documentId)).toBe(200);
+    });
+  });
+
+  describe('a message naming a document deleted while it is added', () => {
+    test('POST /sessions/{id}/messages with document_id is 404 for the document', async () => {
+      const created = await admin().post('/api/v1/documents').send({
+        project_id: projectId,
+        content: 'Deleted meanwhile',
+        path: '/notes/deleted-meanwhile.txt',
+      });
+      const documentId = created.body.id as string;
+      const session = await admin()
+        .post('/api/v1/sessions')
+        .send({ agent_id: agentId, auto_generate: false });
+
+      const added = await addMessageWhile({
+        conversationId: session.body.conversation_id,
+        send: () => {
+          return admin()
+            .post(`/api/v1/sessions/${session.body.id}/messages`)
+            .send({ document_id: documentId });
+        },
+        meanwhile: async () => {
+          const deleted = await admin().delete(
+            `/api/v1/documents/${documentId}`
+          );
+          expect(deleted.status).toBe(204);
+        },
+      });
+
+      expect(added.status).toBe(404);
+      expect(added.body.error.code).toBe('RESOURCE_NOT_FOUND');
+      expect(added.body.error.message).toContain(documentId);
+      expect(await messageDocumentIds(session.body.conversation_id)).toEqual(
+        []
+      );
+    });
+
+    test('POST /conversations/{id}/messages is 404 for the turn document', async () => {
+      const conversationId = await createConversation();
+      let documentId = '';
+
+      const added = await addMessageWhile({
+        conversationId,
+        send: () => {
+          return admin()
+            .post(`/api/v1/conversations/${conversationId}/messages`)
+            .send({ message: 'Deleted meanwhile', role: 'user' });
+        },
+        meanwhile: async () => {
+          const turn = await db.Document.findOne({ order: [['id', 'DESC']] });
+          documentId = turn?.publicId as string;
+          const deleted = await admin().delete(
+            `/api/v1/documents/${documentId}`
+          );
+          expect(deleted.status).toBe(204);
+        },
+      });
+
+      expect(added.status).toBe(404);
+      expect(added.body.error.code).toBe('RESOURCE_NOT_FOUND');
+      expect(added.body.error.message).toContain(documentId);
+      expect(await messageDocumentIds(conversationId)).toEqual([]);
     });
   });
 });

@@ -1,6 +1,10 @@
 import type { AuthUser } from '../Context';
 import { db } from '../db';
 import type { Citation } from './citationVerification';
+import {
+  readMessageDocument,
+  readStoredFileContent,
+} from './conversationMessageDocument';
 import { claimMessageKey } from './conversationMessageIdempotency';
 import { insertMessage } from './conversationMessageWrites';
 import { conversationEmbedsTurns } from './conversationRetrieval';
@@ -12,7 +16,6 @@ import type { Transaction } from './dbTransaction';
 import { createDocument } from './documents';
 import { assertEnumField } from './enumField';
 import { emitResourceEvent } from './eventBus';
-import { readFileBuffer } from './fileStorage';
 import { NO_PROVENANCE, type ProvenanceCounts } from './generationProvenance';
 import { assertMessageFilesReadable } from './messageFileParts';
 import type { RequestPrincipal } from './principals';
@@ -25,17 +28,6 @@ export const MESSAGE_ROLES = ['user', 'assistant'] as const;
 
 /** The role of a notice the engine writes itself; no write route accepts it. */
 export const NOTICE_ROLE = 'system';
-
-const readStoredFileContent = async (
-  file?: InstanceType<(typeof db)['File']>
-): Promise<string | null> => {
-  if (!file?.storagePath) return null;
-  const buffer = await readFileBuffer({
-    storageType: file.storageType,
-    storagePath: file.storagePath,
-  });
-  return buffer ? buffer.toString('utf-8') : null;
-};
 
 export type ConversationMessageRow = InstanceType<
   (typeof db)['ConversationMessage']
@@ -287,24 +279,20 @@ const createTextMessage = async (
     }),
   });
 
-  const document = await db.Document.findOne({
-    where: { publicId: createdDoc.id },
-    include: [{ model: db.File, as: 'file' }],
+  const named = await readMessageDocument({
+    documentId: createdDoc.id,
+    projectId: conversation.projectId,
   });
-
-  if (!document) {
-    return null;
-  }
 
   return insertMessage({
     announce: announceMessage({
       conversationId: args.conversationId,
       projectId: conversation.projectId,
-      content: await readStoredFileContent(document.file),
+      content: named.content,
       answers: args.answers,
     }),
     conversationId: conversation.id,
-    documentId: document.id,
+    document: named.document,
     role: args.role,
     actorId: actorDbId,
     agentId: agentDbId,
@@ -394,23 +382,19 @@ const createDocumentMessage = async (
     return null;
   }
 
-  const document = await db.Document.findOne({
-    where: { publicId: args.documentId },
-    include: [{ model: db.File, as: 'file' }],
+  const named = await readMessageDocument({
+    documentId: args.documentId,
+    projectId: conversation.projectId,
   });
-
-  if (!document || document.file?.projectId !== conversation.projectId) {
-    return null;
-  }
 
   return insertMessage({
     announce: announceMessage({
       conversationId: args.conversationId,
       projectId: conversation.projectId,
-      content: await readStoredFileContent(document.file),
+      content: named.content,
     }),
     conversationId: conversation.id,
-    documentId: document.id,
+    document: named.document,
     role: args.role,
     actorId: participants.actorDbId,
     agentId: participants.agentDbId,
