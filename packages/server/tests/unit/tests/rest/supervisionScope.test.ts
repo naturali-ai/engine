@@ -369,13 +369,14 @@ describe('supervisions of two projects', () => {
   });
 
   describe('how many read a subject and name', () => {
-    /** As many readers as the limit, where no trigger opens them again. */
+    /** Readers with two observers each, where no trigger opens them again. */
     const fill = async (args: {
       side: Side;
       subject: string;
+      readers: number;
       closedAt: Date | null;
     }) => {
-      const { side, subject, closedAt } = args;
+      const { side, subject, readers, closedAt } = args;
       const kind = await db.SupervisionKindVersion.findOne({
         include: [
           {
@@ -393,18 +394,20 @@ describe('supervisions of two projects', () => {
              INSERT INTO supervisions (public_id, project_id, kind_version_id,
                kind_key, subject, config, config_salt, config_digest,
                created_at, head, memory, last_evaluated_at, closed_at)
-             SELECT 'sup_' || :project || '_' || n, :project, :kind, 'restock',
-                    'reader:' || n, '{}', 's', 'd', now(), 'h', '{}', now(),
+             SELECT concat_ws('_', 'sup', :project, :readers, n), :project,
+                    :kind, 'restock', concat_ws(':', 'reader', :readers, n),
+                    '{}', 's', 'd', now(), 'h', '{}', now(),
                     :closedAt::timestamptz
-               FROM generate_series(1, :max) AS n RETURNING id, project_id)
+               FROM generate_series(1, :readers) AS n RETURNING id, project_id)
            INSERT INTO supervision_watches
-             (supervision_id, project_id, subject, name)
-           SELECT id, project_id, :subject, 'stock.level' FROM opened`,
+             (supervision_id, project_id, subject, name, observer_identity)
+           SELECT id, project_id, :subject, 'stock.level', observer
+             FROM opened, unnest(ARRAY['a', 'b']) AS observer`,
           {
             replacements: {
               project: kind.projectId,
               kind: kind.id,
-              max: MAX_READERS,
+              readers,
               subject,
               closedAt,
             },
@@ -414,10 +417,17 @@ describe('supervisions of two projects', () => {
       });
     };
 
-    test('counts the open ones of the project', async () => {
+    test('counts the open ones of the project, however many observe', async () => {
       const subject = newSubject();
-      await fill({ side: mine, subject, closedAt: new Date() });
-      await fill({ side: neighbour, subject, closedAt: null });
+      const readers = MAX_READERS;
+      await fill({ side: mine, subject, readers, closedAt: new Date() });
+      await fill({
+        side: mine,
+        subject,
+        readers: readers / 2,
+        closedAt: null,
+      });
+      await fill({ side: neighbour, subject, readers, closedAt: null });
       expect((await create(mine, subject)).status).toBe(201);
       const refused = await create(neighbour, subject);
       expect(refused.body.error.code).toBe('SUPERVISION_READERS_EXCEEDED');
