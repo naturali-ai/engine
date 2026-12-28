@@ -340,6 +340,11 @@ export type ChannelDefinition = {
         text: string;
       }) => string | null)
     | null;
+  /**
+   * How a contact is named, by its place in a surface of one, to whoever reads
+   * of it outside the chat: enough for its owner to know it, never all of it.
+   */
+  maskContact: (place: string) => string;
   connection: {
     /**
      * Validates the body and acquires the credential. It may run inside a

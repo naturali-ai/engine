@@ -107,7 +107,7 @@ export const ERROR_CODES = {
   ACTOR_SIGN_IN_CODE_DELIVERY_FAILED: {
     httpStatus: 502,
     description:
-      "The deployment's delivery URL did not accept a sign-in code. Recorded on the request, never answered: the send route answers `204` either way.",
+      "The deployment's delivery URL did not accept a sign-in code, or the notice of a linked chat. Recorded on the code's request or the notice's queue item, never answered: the send route answers `204` either way.",
   },
   STATIC_CODE_EXISTS: {
     httpStatus: 409,
