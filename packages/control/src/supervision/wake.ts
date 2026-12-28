@@ -20,6 +20,11 @@ const timeOf = (expression: JsonValue, scope: JsonObject): string | null => {
   return isCanonicalTime(value) ? value : null;
 };
 
+/** The next time a clock is sent. No time can be written past the year 9999. */
+export const soonAfter = (time: string): string => {
+  return addSeconds({ time, seconds: 1 }) ?? time;
+};
+
 /**
  * When time alone may change what the supervision decides, or `null` for never;
  * at least a second from now. Where the memory stays, each is a time still to
@@ -37,7 +42,7 @@ export const wakeAt = (args: {
   const { kind, supervision, decision, inputs, scope, now } = args;
   const { config, memory: before } = supervision;
   const { status, memory } = decision;
-  const soon = addSeconds({ time: now, seconds: 1 }) ?? now;
+  const soon = soonAfter(now);
   if (canonicalJson(before) !== canonicalJson(memory)) return soon;
   const { state } = memory;
   const read = clockReads({ kind, state }).map(({ expression }) => {

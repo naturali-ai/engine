@@ -99,6 +99,7 @@ export const openSupervision = (
   }
 ): { kind: Kind; supervision: Supervision } => {
   const { config, config_salt: salt } = args;
+  requireTimes([args.created_at]);
   const kind = requireKind(args.kind);
   const start = validateConfig({ kind, config });
   if (!start.memory || !isJsonObject(config)) {

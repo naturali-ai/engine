@@ -448,12 +448,17 @@ Of each entry, the first of these that does not hold is why it diverges:
    one, used or not, and it does not throw (`record`); it answers the same candidates (`input`), the rest of the inputs and the decision
    (`decision`), the memory (`memory`) and all else (`record`);
 10. `record`, where something was: the clear text tells what the kind does. Its
-    `evaluated_at` is a time as the core writes it. Its versions are those
-    of the supervision, and its states and its event the kind's. Its `meaning` is that of the
+    times are as the core writes them. Its versions are those
+    of the supervision. `state_from` is the `state_to` of the record before,
+    and `state_to` where its own memory is. Its `status`, `reason`, `rule_id`, `effect` and `state_to` are, together,
+    one decision that its event may lead to from that state: by a row, by evidence, by the deadline, by
+    `on_missing`, or by the core, which closes, holds an action under a stop and records a failure. Its `meaning` is that of the
     state it leads to. `action_commitment` and `action_until` are `null` but where it `acts`, and then the
-    second is the deadline of the state it leads to: where only an erased config tells it, a time after
-    `evaluated_at`. `state_from` is the `state_to` of the record before,
-    and `state_to` where its own memory is.
+    second is the deadline of the state it leads to: where only an erased config tells it, a number of whole seconds,
+    one at least, after `evaluated_at`. `wake_at` is `null`, as after a `close`, or a second at least after `evaluated_at`.
+
+The clear text does not tell which of those decisions the erased content gives, nor when it wakes: a record that
+says another of them, or another later `wake_at`, is only unverifiable.
 
 A redone step needs each content, but for the memory, and each salt of what it commits to. It also
 needs the config, and the memory before it: that of the opening is known, and another where that step was redone, or where that memory and its

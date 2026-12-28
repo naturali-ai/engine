@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
 import {
   audit,
   type AuditEntry,
@@ -7,13 +10,14 @@ import {
 
 import { ALTERED, DENIED, OTHER } from '../fixtures/alterations';
 import {
+  erasures,
   historyOf,
   rechain,
   restocked,
   withoutConfig,
 } from '../fixtures/history';
 import { accepted, change, RESTOCK_CONFIG } from '../fixtures/kinds';
-import { at, restock, SALTS, sent } from '../fixtures/supervision';
+import { at, level, restock, SALTS, sent } from '../fixtures/supervision';
 
 /** The verdict on the supervision with no config, after somebody touched it. */
 const auditErased = (
@@ -25,7 +29,23 @@ const auditErased = (
   return audit({ header: erased, entries });
 };
 
+const HISTORIES = path.join(__dirname, '../../../conformance/supervisions');
+
 describe('a config that may be erased', () => {
+  test.each(fs.readdirSync(HISTORIES))(
+    'no erasure accuses the honest history of %s',
+    async (file) => {
+      const text = fs.readFileSync(path.join(HISTORIES, file), 'utf-8');
+      const lines = text.trimEnd().split('\n');
+      const [header, ...entries] = lines.map((line) => {
+        return JSON.parse(line);
+      });
+      for (const erased of erasures({ header, entries })) {
+        expect((await audit(erased)).diverged).toBeNull();
+      }
+    }
+  );
+
   test.each(ALTERED)(
     'an erased config does not hide %s',
     async (_, touch, generation, reason) => {
@@ -68,6 +88,8 @@ describe('a config that may be erased', () => {
     ['no commitment', { action_commitment: null }],
     ['no end', { action_until: null }],
     ['its end at once', { action_until: at(40) }],
+    ['its end in under a second', { action_until: at(40.001) }],
+    ['an end that is no whole second', { action_until: at(41.5) }],
     ['an end that is no time', { action_until: 'z' }],
   ])('an erased config does not hide an action with %s', async (_, forged) => {
     const verdict = await auditErased((e, h) => {
@@ -76,6 +98,43 @@ describe('a config that may be erased', () => {
       rechain(e, h);
     });
     expect(verdict.diverged).toEqual({ at: 4, reason: 'record' });
+  });
+
+  test.each<[string, number, Partial<AuditEntry['record']['decision']>]>([
+    ['a person settling at a clock', 5, { effect: 'settles' }],
+    ['a confirmation by no evidence', 1, { effect: 'confirms' }],
+    ['a wake after the close', 9, { wake_at: at(9999) }],
+  ])('an erased config does not hide %s', async (_, generation, forged) => {
+    const verdict = await auditErased((e, h) => {
+      Object.assign(e[generation - 1].record.decision, forged);
+      rechain(e, h);
+    });
+    expect(verdict.diverged).toEqual({ at: generation, reason: 'record' });
+  });
+
+  test('a deadline reads nothing that could fail', async () => {
+    const { header, entries } = historyOf({
+      kind: restock,
+      config: RESTOCK_CONFIG,
+      moves: [
+        { now: at(10), readings: [level(9, 2)] },
+        {
+          now: at(20),
+          event: sent('settle', { outcome: 'done', note: 'x' }, 'r'),
+        },
+      ],
+    });
+    Object.assign(entries[1].record.decision, {
+      status: 'CONTROL_INVALID',
+      reason: 'evaluation_failed',
+      rule_id: null,
+    });
+    rechain(entries, header);
+    const { diverged } = await audit({
+      header: withoutConfig(header),
+      entries,
+    });
+    expect(diverged).toEqual({ at: 2, reason: 'record' });
   });
 
   test('only the config tells when an action ends, unless the kind does', async () => {

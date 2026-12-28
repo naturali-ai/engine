@@ -16,6 +16,11 @@ export const isDelay = (value: unknown): value is number => {
   return Number.isInteger(value) && Math.abs(Number(value)) <= MAX_SECONDS;
 };
 
+/** What a deadline is counted by: it is never due as it begins. */
+export const isTimeout = (value: unknown): value is number => {
+  return isDelay(value) && value >= 1;
+};
+
 /** The host writes every time, so another form is its defect and no data. */
 export const requireTimes = (times: (string | null)[]): void => {
   for (const time of times) {

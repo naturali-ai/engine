@@ -186,6 +186,9 @@ export const ALTERED: [
   ],
 ];
 
+/** Where the sixth record starts, and what that means. */
+const STAYED = { state_to: 'review_overdue', meaning: 'calls' };
+
 /** What the sixth record says in the clear, and the kind or the course denies. */
 export const DENIED: [string, (e: AuditEntry) => void][] = [
   [
@@ -254,6 +257,123 @@ export const DENIED: [string, (e: AuditEntry) => void][] = [
     'a time in another form',
     ({ record }) => {
       record.evaluated_at = 'yesterday';
+    },
+  ],
+  [
+    'an effect that is none',
+    ({ record, content }) => {
+      delete content.memory;
+      Object.assign(record.decision, { effect: 'bogus' });
+    },
+  ],
+  [
+    'an effect its row has not',
+    ({ record, content }) => {
+      delete content.memory;
+      Object.assign(record.decision, { effect: 'keeps' });
+    },
+  ],
+  [
+    'a reason the kind has not',
+    ({ record, content }) => {
+      delete content.memory;
+      Object.assign(record.decision, { reason: 'bogus' });
+    },
+  ],
+  [
+    'a reason its row has not',
+    ({ record, content }) => {
+      delete content.memory;
+      Object.assign(record.decision, { reason: 'restocked' });
+    },
+  ],
+  [
+    'a row the kind has not',
+    ({ record, content }) => {
+      delete content.memory;
+      Object.assign(record.decision, { rule_id: 'bogus' });
+    },
+  ],
+  [
+    'no row',
+    ({ record, content }) => {
+      delete content.memory;
+      Object.assign(record.decision, { rule_id: null });
+    },
+  ],
+  [
+    'a hold where nothing was stopped',
+    ({ record, content }) => {
+      delete content.memory;
+      Object.assign(record.decision, {
+        status: 'HELD',
+        reason: 'stopped',
+        effect: 'keeps',
+        ...STAYED,
+      });
+    },
+  ],
+  [
+    'a close that nobody asked for',
+    ({ record, content }) => {
+      delete content.memory;
+      Object.assign(record.decision, {
+        status: 'CLOSED',
+        reason: 'closed',
+        rule_id: null,
+        effect: 'keeps',
+        ...STAYED,
+      });
+    },
+  ],
+  [
+    'a wake in another form',
+    ({ record, content }) => {
+      delete content.memory;
+      Object.assign(record.decision, { wake_at: 'soon' });
+    },
+  ],
+  [
+    'a wake at once',
+    ({ record, content }) => {
+      delete content.memory;
+      Object.assign(record.decision, { wake_at: at(3700) });
+    },
+  ],
+  [
+    'the row of another reason',
+    ({ record, content }) => {
+      delete content.memory;
+      Object.assign(record.decision, { rule_id: 'restocked' });
+    },
+  ],
+  [
+    'a state its row does not lead to',
+    ({ record, content }) => {
+      delete content.memory;
+      Object.assign(record.decision, { ...STAYED });
+    },
+  ],
+  [
+    'a failure of no such reason',
+    ({ record, content }) => {
+      delete content.memory;
+      Object.assign(record.decision, {
+        status: 'CONTROL_INVALID',
+        reason: 'closed',
+        effect: 'keeps',
+        ...STAYED,
+      });
+    },
+  ],
+  [
+    'the evidence only a clock looks for',
+    ({ record }) => {
+      Object.assign(record.decision, {
+        reason: 'restocked',
+        rule_id: 'restocked',
+        effect: 'confirms',
+      });
     },
   ],
 ];

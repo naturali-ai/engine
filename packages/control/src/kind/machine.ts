@@ -1,5 +1,5 @@
 import type { JsonValue } from '../json';
-import type { Confirm, Effect, Handler, Kind, Row } from './types';
+import type { Confirm, Effect, Handler, Kind, Outcome, Row } from './types';
 
 /** `undefined` for a name the map only inherits. */
 export const own = <T>(
@@ -21,26 +21,28 @@ type PlacedHandler = { at: string; event: string; handler: Handler };
 
 type PlacedConfirm = { at: string; rows: Confirm[] };
 
-const placeHandlers = (args: {
-  at: string;
-  handlers: Record<string, Handler> | undefined;
-}): PlacedHandler[] => {
-  return Object.entries(args.handlers ?? {}).map(([event, handler]) => {
-    return { at: `${args.at}/${event}`, event, handler };
+const placeHandlers = (
+  at: string,
+  handlers: Record<string, Handler> = {}
+): PlacedHandler[] => {
+  return Object.entries(handlers).map(([event, handler]) => {
+    return { at: `${at}/${event}`, event, handler };
   });
 };
 
+const ownHandlers = ({ machine }: Kind, state: string): PlacedHandler[] => {
+  return placeHandlers(`/machine/states/${state}/on`, machine.states[state].on);
+};
+
+const defaultHandlers = ({ machine }: Kind): PlacedHandler[] => {
+  return placeHandlers('/machine/default', machine.default);
+};
+
 export const handlersOf = (kind: Kind): PlacedHandler[] => {
-  const { states, default: defaults } = kind.machine;
-  return [
-    ...Object.entries(states).flatMap(([name, state]) => {
-      return placeHandlers({
-        at: `/machine/states/${name}/on`,
-        handlers: state.on,
-      });
-    }),
-    ...placeHandlers({ at: '/machine/default', handlers: defaults }),
-  ];
+  const stated = Object.keys(kind.machine.states).flatMap((state) => {
+    return ownHandlers(kind, state);
+  });
+  return [...stated, ...defaultHandlers(kind)];
 };
 
 export const confirmsOf = (kind: Kind): PlacedConfirm[] => {
@@ -87,19 +89,62 @@ export const effectOf = (row: Row): Effect => {
   return row.settle ? 'settles' : 'keeps';
 };
 
+/** One outcome the kind declares, and what it does to the open action. */
+type Way = {
+  at: string;
+  outcome: Outcome;
+  /** `null` where no row states it. */
+  rule_id: string | null;
+  effect: Effect;
+};
+
+const byRows = (
+  at: string,
+  rows: (Confirm | Row)[] = [],
+  effect?: Effect
+): Way[] => {
+  return rows.map((row, index) => {
+    const way = { at: `${at}/${index}`, outcome: row, rule_id: row.id };
+    return { ...way, effect: effect ?? effectOf(row) };
+  });
+};
+
+const byNone = (at: string, outcome?: Outcome): Way[] => {
+  return outcome ? [{ at, outcome, rule_id: null, effect: 'keeps' }] : [];
+};
+
+/** What a handler decides: for want of evidence, or by a row. */
+export const waysIn = ({ at, handler }: PlacedHandler): Way[] => {
+  return [
+    ...byNone(`${at}/on_missing`, handler.on_missing),
+    ...byRows(`${at}/rows`, handler.rows),
+  ];
+};
+
+/** What a state decides whatever the handler says: by evidence, or in the end. */
+export const exitsOf = (kind: Kind, state: string): Way[] => {
+  const { confirm, timeout } = kind.machine.states[state];
+  const at = `/machine/states/${state}`;
+  return [
+    ...byRows(`${at}/confirm`, confirm, 'confirms'),
+    ...byNone(`${at}/timeout`, timeout),
+  ];
+};
+
 /** What the core itself decides, so no kind declares it. */
 export const CORE_STATUSES = ['CLOSED', 'CONTROL_INVALID', 'HELD'] as const;
 
-/** What the core itself writes as a reason, so no kind declares it. */
-export const CORE_REASONS = [
+/** Why the data gives no decision. */
+export const FAILURES = [
   'action_too_large',
   'candidates_exceeded',
-  'closed',
   'evaluation_failed',
   'memory_invalid',
   'memory_too_large',
-  'stopped',
 ] as const;
+
+/** What the core itself writes as a reason, so no kind declares it. */
+export const CORE_REASONS = [...FAILURES, 'closed', 'stopped'] as const;
 
 export type CoreReason = (typeof CORE_REASONS)[number];
 
@@ -116,15 +161,8 @@ export const handlerIn = (args: {
   event: string;
 }): PlacedHandler | undefined => {
   const { kind, state, event } = args;
-  const { states, default: defaults } = kind.machine;
-  const stated = own(states[state].on, event);
-  if (stated) {
-    return {
-      at: `/machine/states/${state}/on/${event}`,
-      event,
-      handler: stated,
-    };
-  }
-  const handler = own(defaults, event);
-  return handler && { at: `/machine/default/${event}`, event, handler };
+  const handlers = [...ownHandlers(kind, state), ...defaultHandlers(kind)];
+  return handlers.find((placed) => {
+    return placed.event === event;
+  });
 };

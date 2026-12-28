@@ -1,7 +1,11 @@
 import type { JsonObject, JsonValue } from '../json';
 import { compileSchema } from '../schema';
 import type { ObservationBody } from '../supervision/commitments';
-import type { Salts, SupervisionRecord } from '../supervision/record';
+import {
+  SALTED,
+  type Salts,
+  type SupervisionRecord,
+} from '../supervision/record';
 import {
   COMMITTED,
   count,
@@ -154,13 +158,11 @@ const ENTRY = object({
   ),
   salts: object(
     {},
-    {
-      event_id: salt,
-      input: salt,
-      principal: salt,
-      action: salt,
-      memory: salt,
-    }
+    Object.fromEntries(
+      SALTED.map((name) => {
+        return [name, salt];
+      })
+    )
   ),
   observations: list(
     object(

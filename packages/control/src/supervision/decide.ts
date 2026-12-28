@@ -6,20 +6,29 @@ import {
   type JsonValue,
   measureJson,
 } from '../json';
-import { CLOCK, effectOf, handlerIn, type Ruling } from '../kind/machine';
+import { CLOSE } from '../kind/authorize';
+import {
+  CLOCK,
+  effectOf,
+  exitsOf,
+  FAILURES,
+  handlerIn,
+  type Ruling,
+  waysIn,
+} from '../kind/machine';
 import type { Confirm, Effect, Kind, Outcome, Row, State } from '../kind/types';
 import { compileSchema } from '../schema';
 import { addSeconds } from '../time';
-import { attempt, DataFailure } from './failure';
+import { attempt, DataFailure, FAILED } from './failure';
+import type { SupervisionRecord } from './record';
 import type { Memory, Supervision } from './types';
 
 const MAX_ACTION_BYTES = 16 * 1024;
 
-export type Decision = {
-  status: string;
-  reason: string;
-  rule_id: string | null;
-  effect: Effect;
+export type Decision = Pick<
+  SupervisionRecord['decision'],
+  'effect' | 'reason' | 'rule_id' | 'status'
+> & {
   action: JsonObject | null;
   memory: Memory;
 };
@@ -225,4 +234,40 @@ export const decide = (deciding: Deciding): Decision => {
   const row = firstTrue(rows, scope);
   if (!row) throw new RangeError('a published handler ends in `when: true`');
   return decideRow(deciding, row);
+};
+
+/**
+ * All that the clear text may say of a decision, by some values or by others:
+ * what `decide` answers is one of them.
+ */
+export const decisionsAt = (args: {
+  kind: Kind;
+  state: string;
+  event: string;
+  isStopped: boolean;
+}) => {
+  const { kind, state, event, isStopped } = args;
+  const kept = { effect: 'keeps', rule_id: null, state_to: state } as const;
+  if (event === CLOSE) return [{ ...kept, status: 'CLOSED', reason: 'closed' }];
+  const placed = handlerIn(args);
+  if (!placed) return [];
+  const { timeout } = kind.machine.states[state];
+  // Until a deadline is due, only the clock looks for evidence.
+  const exits = timeout || event === CLOCK ? exitsOf(kind, state) : [];
+  return [...exits, ...waysIn(placed)].flatMap(
+    ({ outcome, rule_id, effect }) => {
+      const { status, reason, to: state_to = state } = outcome;
+      const said = { status, reason, rule_id, effect, state_to };
+      if (outcome === timeout) return [said];
+      const held = { ...kept, status: 'HELD', reason: 'stopped', rule_id };
+      return [
+        effect === 'acts' && isStopped ? held : said,
+        // With no action open, evidence confirms none.
+        ...(effect === 'confirms' ? [{ ...said, effect: kept.effect }] : []),
+        ...FAILURES.map((failure) => {
+          return { ...kept, status: FAILED, reason: failure, rule_id };
+        }),
+      ];
+    }
+  );
 };

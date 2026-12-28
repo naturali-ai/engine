@@ -1,9 +1,8 @@
 import { readsRoot } from '../expr/reads';
 import { canonicalJson, type JsonValue } from '../json';
 import { CLOSE, isEntitled } from '../kind/authorize';
-import { CORE_STATUSES, eventsOf, own } from '../kind/machine';
 import type { Kind } from '../kind/types';
-import { dueAt } from '../supervision/decide';
+import { decisionsAt, dueAt } from '../supervision/decide';
 import {
   afterRecord,
   recordDigest,
@@ -23,7 +22,8 @@ import type {
   Sender,
   Supervision,
 } from '../supervision/types';
-import { requireTimes } from '../time';
+import { soonAfter } from '../supervision/wake';
+import { isTimeout, requireTimes } from '../time';
 import { checkContents, checkCreator, observationsOf } from './contents';
 import {
   type AuditEntry,
@@ -227,8 +227,9 @@ const tellsOfAction = (
   const { config } = supervision;
   const { after = null } = kind.machine.states[state_to].timeout ?? {};
   if (!config && readsRoot({ expression: after, roots: ['config'] })) {
-    // How long it lasts is not known, but that is a second at the least.
-    return action_until !== null && action_until > evaluated_at;
+    // How long it lasts is not known, but that is in whole seconds.
+    const lasts = Date.parse(action_until ?? '') - Date.parse(evaluated_at);
+    return isTimeout(lasts / 1000);
   }
   const memory = {
     state: state_to,
@@ -243,16 +244,22 @@ const tellsOfAction = (
  */
 const isImpossible = (course: Course, entry: AuditEntry): boolean => {
   const { kind, supervision } = course;
-  const { event, versions, decision } = entry.record;
-  const { state_from, state_to, status, meaning } = decision;
+  const { event, versions, decision, stop, evaluated_at } = entry.record;
+  const { state_from: state, state_to, meaning, wake_at } = decision;
+  const { status, reason, rule_id, effect } = decision;
+  const said = canonicalJson({ status, reason, rule_id, effect, state_to });
+  const isStopped = stop !== null;
   const { memory } = entry.content;
   return (
     canonicalJson(versions) !== canonicalJson(versionsOf(kind, supervision)) ||
-    ![CLOSE, ...eventsOf(kind)].includes(event.type) ||
-    ![...kind.statuses, ...CORE_STATUSES].includes(status) ||
-    meaning !== own(kind.machine.states, state_to)?.meaning ||
+    state !== supervision.memory.state ||
+    !decisionsAt({ kind, state, event: event.type, isStopped }).some((may) => {
+      return canonicalJson(may) === said;
+    }) ||
+    meaning !== kind.machine.states[state_to].meaning ||
     !tellsOfAction(course, entry.record) ||
-    state_from !== supervision.memory.state ||
+    (wake_at !== null &&
+      (event.type === CLOSE || wake_at < soonAfter(evaluated_at))) ||
     (memory !== undefined && memory.state !== state_to)
   );
 };
@@ -263,9 +270,9 @@ const isImpossible = (course: Course, entry: AuditEntry): boolean => {
 const follow = (course: Course, entry: Checked): AuditedSupervision => {
   const { supervision } = course;
   const { record, content } = entry;
-  requireTimes([record.evaluated_at, record.decision.action_until]);
+  const { action_until, wake_at, state_to: state } = record.decision;
+  requireTimes([record.evaluated_at, action_until, wake_at]);
   if (isImpossible(course, entry)) throw new Divergence('record');
-  const { state_to: state } = record.decision;
   const memory = content.memory ?? { ...supervision.memory, state };
   return afterRecord({ supervision, record, memory });
 };

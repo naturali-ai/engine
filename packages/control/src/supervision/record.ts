@@ -14,14 +14,17 @@ import type {
   SupervisionEvent,
 } from './types';
 
-/** 16 random bytes each: one per content that may be erased by itself. */
-export type Salts = {
-  event_id: Uint8Array;
-  input: Uint8Array;
-  principal: Uint8Array;
-  action: Uint8Array;
-  memory: Uint8Array;
-};
+/** The contents that may be erased, each by itself. */
+export const SALTED = [
+  'event_id',
+  'input',
+  'principal',
+  'action',
+  'memory',
+] as const;
+
+/** 16 random bytes each for one content. */
+export type Salts = Record<(typeof SALTED)[number], Uint8Array>;
 
 /** Why a supervision decided what it decided, with no content in the clear. */
 export type SupervisionRecord = {

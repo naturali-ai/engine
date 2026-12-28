@@ -936,6 +936,101 @@
     "verdict": null
   },
   {
+    "name": "the config erased, and an effect that is none",
+    "supervision": "restock",
+    "generations": 1,
+    "set": {
+      "/0/head": "sha256:2e47385e1559a9a9f17f24f092ee366d735ff68d952b0569b015f1fb1ba312dc",
+      "/1/record/decision/effect": "bogus",
+      "/1/record/digest": "sha256:2e47385e1559a9a9f17f24f092ee366d735ff68d952b0569b015f1fb1ba312dc"
+    },
+    "remove": ["/0/config", "/0/config_salt"],
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 1,
+        "reason": "record"
+      },
+      "unverifiable": [0]
+    }
+  },
+  {
+    "name": "the config erased, and a reason its row has not",
+    "supervision": "restock",
+    "generations": 1,
+    "set": {
+      "/0/head": "sha256:34145ed73949fe7764635cedffdedb6155a2b0fe9ed0c40debadf32cae21868e",
+      "/1/record/decision/reason": "level_ok",
+      "/1/record/digest": "sha256:34145ed73949fe7764635cedffdedb6155a2b0fe9ed0c40debadf32cae21868e"
+    },
+    "remove": ["/0/config", "/0/config_salt"],
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 1,
+        "reason": "record"
+      },
+      "unverifiable": [0]
+    }
+  },
+  {
+    "name": "the config erased, and a row the kind has not",
+    "supervision": "restock",
+    "generations": 1,
+    "set": {
+      "/0/head": "sha256:8a30281c09b657ac2a32f9909f22e281107a831256792d3f80db8c6a91da0c58",
+      "/1/record/decision/rule_id": "bogus",
+      "/1/record/digest": "sha256:8a30281c09b657ac2a32f9909f22e281107a831256792d3f80db8c6a91da0c58"
+    },
+    "remove": ["/0/config", "/0/config_salt"],
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 1,
+        "reason": "record"
+      },
+      "unverifiable": [0]
+    }
+  },
+  {
+    "name": "the config erased, and a wake that is no time",
+    "supervision": "restock",
+    "generations": 1,
+    "set": {
+      "/0/head": "sha256:be7f1a46ff9fd3ee1c739d18c33dd9f11e7b8b974a86c41d4f3459fccfd16c72",
+      "/1/record/decision/wake_at": "soon",
+      "/1/record/digest": "sha256:be7f1a46ff9fd3ee1c739d18c33dd9f11e7b8b974a86c41d4f3459fccfd16c72"
+    },
+    "remove": ["/0/config", "/0/config_salt"],
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 1,
+        "reason": "record"
+      },
+      "unverifiable": [0]
+    }
+  },
+  {
+    "name": "the config erased, and an action that ends in a millisecond",
+    "supervision": "restock",
+    "generations": 1,
+    "set": {
+      "/0/head": "sha256:cf3be5e506bf4858cda572f632c524d14e16ad1f82dca8a93423ca5168268fd9",
+      "/1/record/decision/action_until": "2026-01-01T10:00:10.001Z",
+      "/1/record/digest": "sha256:cf3be5e506bf4858cda572f632c524d14e16ad1f82dca8a93423ca5168268fd9"
+    },
+    "remove": ["/0/config", "/0/config_salt"],
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 1,
+        "reason": "record"
+      },
+      "unverifiable": [0]
+    }
+  },
+  {
     "name": "another head",
     "supervision": "restock",
     "generations": 9,

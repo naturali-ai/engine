@@ -237,3 +237,22 @@ export const restocked = (kind = restock) => {
     ],
   });
 };
+
+/** What a host may erase of every record and still have the chain. */
+export const erasures = (args: {
+  header: AuditHeader;
+  entries: AuditEntry[];
+}) => {
+  const { header, entries } = args;
+  const bare = withoutConfig(header);
+  const forgetful = entries.map(({ content, salts, ...entry }) => {
+    const { memory: _memory, ...kept } = content;
+    const { memory: _salt, ...others } = salts;
+    return { ...entry, content: kept, salts: others };
+  });
+  return [
+    { header: bare, entries },
+    { header, entries: forgetful },
+    { header: bare, entries: forgetful },
+  ];
+};
