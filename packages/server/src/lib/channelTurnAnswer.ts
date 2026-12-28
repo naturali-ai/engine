@@ -23,6 +23,7 @@ import {
 import { answerToMessage } from './channelTurnRun';
 import type { Transaction } from './dbTransaction';
 import type { StoringTurn } from './generatedTurnHook';
+import { SPEND_REFUSAL_CODES } from './stepRefusal';
 import {
   INTERNAL_FAILURE,
   type StoredError,
@@ -194,14 +195,14 @@ export const deliverStoredTurn = async (turn: StoringTurn): Promise<void> => {
 
 /**
  * Refusals that are a limit of the owner's or their pause, which the contact
- * reads as the neutral line; so does any refusal another party decided.
+ * reads as the neutral line; so does any refusal another party decided, and
+ * every spend refusal.
  */
 const LIMIT_CODES: ReadonlySet<string> = new Set([
   'PROJECT_PAUSED',
   'QUOTA_EXCEEDED',
   'QUOTA_STORAGE_EXCEEDED',
-  'SPEND_UNPAYABLE',
-  'SPEND_LIMIT_REACHED',
+  ...SPEND_REFUSAL_CODES,
   'SHARE_CAP_EXCEEDED',
   'MODEL_NOT_PRICED',
 ]);

@@ -2,6 +2,7 @@ import type { playbookCaseFrontier } from './playbookCaseReads';
 import type { PlaybookCaseRow } from './playbookCaseStore';
 import { endNodes } from './playbookGraph';
 import { missingInstructions } from './playbookMissingInstructions';
+import { anyRequired, byRequirement } from './playbookRequired';
 import type { PlaybookNodeView } from './playbookState';
 import {
   caseChangesTexts,
@@ -38,9 +39,18 @@ const isFinished = ({ row, definitions, views }: TurnCase): boolean => {
   });
 };
 
-/** Where a case with no frontier stands: asking for nothing is not being done. */
+const nodeNames = (nodes: TurnCase['nodes']): string => {
+  return nodes
+    .map((node) => {
+      return `${node.case_id}/${node.node_id}`;
+    })
+    .join(', ');
+};
+
+/** Where a case that requires nothing now stands: it may not be done. */
 const standing = (turnCase: TurnCase): string => {
-  const { row, views } = turnCase;
+  const { row, views, nodes } = turnCase;
+  const required = nodes.length > 0 ? ' required' : '';
   const done: string[] = [];
   const notDone: string[] = [];
   for (const [nodeId, view] of views) {
@@ -50,8 +60,8 @@ const standing = (turnCase: TurnCase): string => {
   }
   return [
     isFinished(turnCase)
-      ? 'is finished: nothing is missing.'
-      : 'has no final node waiting on an input or an answer, but is not finished.',
+      ? `is finished: nothing${required} is missing.`
+      : `has no final node waiting on ${required ? 'a required' : 'an'} input or an answer, but is not finished.`,
     ...(notDone.length > 0 ? [`Not done: ${notDone.join(', ')}.`] : []),
     ...(done.length > 0 ? [`Done: ${done.join(', ')}.`] : []),
     ...(row.pauseRequestedAt ? ['The case is paused: no node runs.'] : []),
@@ -59,21 +69,23 @@ const standing = (turnCase: TurnCase): string => {
 };
 
 const headline = (turnCase: TurnCase): string => {
-  const { nodes } = turnCase;
-  if (nodes.length === 0) return standing(turnCase);
-  const next = nodes.map((node) => {
-    return `${node.case_id}/${node.node_id}`;
-  });
-  return `needs now: ${next.join(', ')}`;
+  const { required, optional } = byRequirement(turnCase.nodes);
+  const needs =
+    required.length === 0
+      ? standing(turnCase)
+      : `needs now: ${nodeNames(required)}`;
+  if (optional.length === 0) return needs;
+  const end = required.length === 0 ? '' : '.';
+  return `${needs}${end} Optional, may stay unset: ${nodeNames(optional)}.`;
 };
 
 /**
- * The cases with something to ask first, each group in the order it came: the
- * cut at `MAX_TURN_CASE_INSTRUCTIONS` takes from the ones that ask nothing.
+ * The cases that require an input or an answer first, each group in the order
+ * it came: the cut at `MAX_TURN_CASE_INSTRUCTIONS` takes from the others.
  */
 export const askingFirst = (cases: TurnCase[]): TurnCase[] => {
   const asks = ({ nodes }: TurnCase): boolean => {
-    return nodes.length > 0;
+    return anyRequired(nodes);
   };
   return [
     ...cases.filter(asks),

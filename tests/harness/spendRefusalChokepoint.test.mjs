@@ -85,7 +85,7 @@ describe('step refusal chokepoint', () => {
   const module = code(path.join(srcDir, 'lib/stepRefusal.ts'));
   const spendCodes = [
     ...module
-      .match(/export type SpendRefusalCode =([^;]*);/)[1]
+      .match(/export const SPEND_REFUSAL_CODES = \[([^\]]*)\]/)[1]
       .matchAll(/'(\w+)'/g),
   ].map((match) => {
     return match[1];
