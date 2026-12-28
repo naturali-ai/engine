@@ -1,6 +1,13 @@
 import { isJsonObject, type JsonValue } from '../json';
 import { costOfSchema, propertiesOf } from '../schema';
-import { confirmsOf, handlerIn, handlersOf, own } from './machine';
+import {
+  CLOCK,
+  confirmsOf,
+  eventsOf,
+  handlerIn,
+  handlersOf,
+  own,
+} from './machine';
 import type { KindProblem } from './problem';
 import type { Kind } from './types';
 
@@ -26,16 +33,6 @@ const refuseClasses = (kind: Kind, refuse: Refuse): void => {
   }
 };
 
-const refuseClockSenders = (kind: Kind, refuse: Refuse): void => {
-  for (const [name, role] of Object.entries(kind.roles)) {
-    for (const [index, event] of (role.events ?? []).entries()) {
-      if (own(kind.events, event)?.class === 'clock') {
-        refuse(`/roles/${name}/events/${index}`, 'only the host sends a clock');
-      }
-    }
-  }
-};
-
 const refuseObservers = (kind: Kind, refuse: Refuse): void => {
   for (const [index, { observer, causation }] of kind.inputs.entries()) {
     const role = own(kind.roles, observer);
@@ -58,29 +55,8 @@ const roleProblems = (kind: Kind): KindProblem[] => {
     problems.push({ code: 'bad_role', at, message });
   };
   refuseClasses(kind, refuse);
-  refuseClockSenders(kind, refuse);
   refuseObservers(kind, refuse);
   return problems;
-};
-
-const clockProblems = (kind: Kind): KindProblem[] => {
-  const clocks = Object.values(kind.events).filter((event) => {
-    return event.class === 'clock';
-  }).length;
-  const waits =
-    kind.inputs.length > 0 ||
-    Object.values(kind.machine.states).some(({ confirm, timeout }) => {
-      return confirm !== undefined || timeout !== undefined;
-    });
-  if (clocks === 1 || (clocks === 0 && !waits)) return [];
-  return [
-    {
-      code: 'bad_clock',
-      at: '/events',
-      message:
-        'a kind has at most one clock, and one if it has inputs, a timeout or a `confirm`',
-    },
-  ];
 };
 
 const conditionProblems = (kind: Kind): KindProblem[] => {
@@ -117,7 +93,7 @@ const conditionProblems = (kind: Kind): KindProblem[] => {
 
 const needsProblems = (kind: Kind): KindProblem[] => {
   return handlersOf(kind).flatMap(({ at, event, handler }) => {
-    const isClock = own(kind.events, event)?.class === 'clock';
+    const isClock = event === CLOCK;
     const isSilent = isClock && kind.inputs.length > 0 && !handler.needs;
     const isOdd = !!handler.needs?.length !== !!handler.on_missing;
     if (!isSilent && !isOdd) return [];
@@ -134,7 +110,7 @@ const needsProblems = (kind: Kind): KindProblem[] => {
 
 const coverProblems = (kind: Kind): KindProblem[] => {
   return Object.keys(kind.machine.states).flatMap((state) => {
-    return Object.keys(kind.events)
+    return eventsOf(kind)
       .filter((event) => {
         return !handlerIn({ kind, state, event });
       })
@@ -200,7 +176,6 @@ export const structureProblems = (kind: Kind): KindProblem[] => {
   return [
     ...schemaProblems(kind),
     ...roleProblems(kind),
-    ...clockProblems(kind),
     ...conditionProblems(kind),
     ...needsProblems(kind),
     ...coverProblems(kind),

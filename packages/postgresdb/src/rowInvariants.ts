@@ -206,11 +206,7 @@ const SUPERVISION_AT_REST = `
     it.review_generation := NULL;
     it.stuck_generation := NULL;
     it.held := false;
-    it.next_wake_at := (
-      SELECT it.created_at
-        FROM supervision_kind_versions kind, json_each(kind.content->'events')
-       WHERE kind.id = it.kind_version_id AND value->>'class' = 'clock'
-    );
+    it.next_wake_at := it.created_at;
     it.seen_by_clock := '{}';
     it.seen_count := 0;
     it.closed_at := NULL;
@@ -267,17 +263,18 @@ const SUPERVISION_NEXT = `
     ELSIF moved THEN
       it.action_until := NULL;
     END IF;
-    IF decision->>'meaning' = 'calls' THEN
-      it.review_generation := it.generation;
-    ELSIF decision->>'meaning' = 'answers'
-        OR decision->>'state_from' <> decision->>'state_to' THEN
+    IF decision->>'meaning' <> 'calls' THEN
       it.review_generation := NULL;
+    ELSIF it.review_generation IS NULL
+        OR decision->>'state_from' <> decision->>'state_to' THEN
+      it.review_generation := it.generation;
     END IF;
     IF decision->>'effect' = 'settles' THEN
       it.last_settle_generation := it.generation;
     END IF;
     IF written->'event'->>'type' = 'close' THEN
       it.closed_at := at;
+      it.review_generation := NULL;
       it.stuck_generation := NULL;
     END IF;
 

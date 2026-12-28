@@ -68,7 +68,7 @@ describe('Supervision kinds', () => {
     const again = await post('/supervision-kinds', body);
     expect([again.status, again.body]).toEqual([200, kind]);
 
-    const statuses = { ...(RESTOCK.statuses as JsonObject), MORE: 'waits' };
+    const statuses = [...(RESTOCK.statuses as string[]), 'MORE'];
     const changed = { ...content, statuses };
     const other = await post('/supervision-kinds', {
       ...body,
@@ -128,7 +128,7 @@ describe('Supervision kinds', () => {
 
   test.each([
     ['is it with the same content', {}, 200],
-    ['is refused with another', { statuses: { OK: 'answers' } }, 409],
+    ['is refused with another', { statuses: ['OK'] }, 409],
   ])('a version published meanwhile %s', async (_, change, status) => {
     const content = { ...RESTOCK, key: `restock-meanwhile-${status}` };
     const { id } = await db.Project.findOne({

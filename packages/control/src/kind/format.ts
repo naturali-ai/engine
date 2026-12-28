@@ -53,8 +53,6 @@ const listOf = (args: { of: JsonObject; max: number }): JsonObject => {
 
 const EXPRESSIONS = mapOf({ of: ANY, max: 256 });
 
-const MEANING = { type: 'string', enum: [...WORDS.meaning] };
-
 const OUTCOME = { status: NAMED, reason: NAMED, to: NAMED };
 
 const ROW = { id: ID, when: ANY, ...OUTCOME };
@@ -143,15 +141,7 @@ const ROLE = {
   },
 };
 
-/** The host sends a clock, and always with no input. */
-const EVENT = {
-  ...record({
-    required: ['class'],
-    properties: { class: { enum: [...WORDS.event] }, input: OBJECT_SCHEMA },
-  }),
-  if: { properties: { class: { const: 'clock' } } },
-  then: { properties: { input: false } },
-};
+const EVENT = record({ properties: { input: OBJECT_SCHEMA } });
 
 const INPUT = record({
   required: ['name', 'observation', 'observer', 'since', 'pick'],
@@ -203,8 +193,9 @@ const HANDLER = record({
 });
 
 const STATE = record({
-  required: ['on'],
+  required: ['meaning', 'on'],
   properties: {
+    meaning: { type: 'string', enum: [...WORDS.meaning] },
     confirm: listOf({
       of: record({ required: Object.keys(ROW), properties: ROW }),
       max: 128,
@@ -246,7 +237,7 @@ const KIND: JsonObject = {
       config_invariants: listOf({ of: ANY, max: 128 }),
       roles: mapOf({ of: ROLE, max: 64 }),
       events: mapOf({ of: EVENT, max: 64 }),
-      statuses: mapOf({ of: MEANING, max: 64 }),
+      statuses: { ...listOf({ of: NAMED, max: 64 }), uniqueItems: true },
       reasons: mapOf({ of: TEXT, max: 1024 }),
       inputs: listOf({ of: INPUT, max: MAX_INPUTS }),
       memory: record({

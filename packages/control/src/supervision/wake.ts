@@ -1,7 +1,7 @@
 import { evaluate } from '../expr/evaluate';
 import { comparedWithNow } from '../expr/reads';
 import { canonicalJson, type JsonObject, type JsonValue } from '../json';
-import { clockActions, clockOf, clockReads } from '../kind/clock';
+import { clockActions, clockReads } from '../kind/clock';
 import type { Kind } from '../kind/types';
 import { addSeconds, isCanonicalTime } from '../time';
 import { type Decision, dueAt } from './decide';
@@ -37,15 +37,13 @@ export const wakeAt = (args: {
   const { kind, supervision, decision, inputs, scope, now } = args;
   const { config, memory: before } = supervision;
   const { status, memory } = decision;
-  const clock = clockOf(kind);
-  if (clock === undefined) return null;
   const soon = addSeconds({ time: now, seconds: 1 }) ?? now;
   if (canonicalJson(before) !== canonicalJson(memory)) return soon;
   const { state } = memory;
-  const read = clockReads({ kind, state, clock }).map(({ expression }) => {
+  const read = clockReads({ kind, state }).map(({ expression }) => {
     return expression;
   });
-  const acted = status === FAILED ? clockActions({ kind, state, clock }) : [];
+  const acted = status === FAILED ? clockActions({ kind, state }) : [];
   const compared = [...read, ...acted]
     .flatMap((expression) => {
       return comparedWithNow(expression).times;

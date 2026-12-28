@@ -117,7 +117,7 @@ describe('the format of a kind', () => {
       expected_generation: generation,
     });
     expect(body.record.record.decision).toMatchObject({
-      meaning: 'answers',
+      meaning: 'rests',
       effect: 'settles',
     });
     expect(await read(path)).toMatchObject({
@@ -190,7 +190,7 @@ describe('the format of a kind', () => {
   });
 
   test.each([
-    ['control/2', 'supervision/2'],
+    ['control/3', 'supervision/3'],
     ['control/9', 'supervision/9'],
   ])(
     '%s decides nothing here, and stays due for who knows it',

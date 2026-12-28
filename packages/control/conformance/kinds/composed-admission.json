@@ -1,8 +1,8 @@
 {
-  "format": "kind/3",
+  "format": "kind/4",
   "key": "composed-admission",
   "version": 1,
-  "evaluator": "control/3",
+  "evaluator": "control/4",
   "config": {
     "type": "object",
     "additionalProperties": false,
@@ -76,11 +76,7 @@
     }
   },
   "events": {
-    "tick": {
-      "class": "clock"
-    },
     "open": {
-      "class": "actor",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -101,7 +97,6 @@
       }
     },
     "settle": {
-      "class": "actor",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -117,13 +112,7 @@
       }
     }
   },
-  "statuses": {
-    "OK": "answers",
-    "WAIT": "waits",
-    "COLLECT": "answers",
-    "BLOCKED": "answers",
-    "REVIEW": "calls"
-  },
+  "statuses": ["OK", "WAIT", "COLLECT", "BLOCKED", "REVIEW"],
   "reasons": {
     "idle": "No round is open",
     "nothing_asked": "No rule allows any of what was asked",
@@ -220,6 +209,7 @@
     "initial": "idle",
     "states": {
       "idle": {
+        "meaning": "rests",
         "on": {
           "open": {
             "rows": [
@@ -329,6 +319,7 @@
         }
       },
       "collecting": {
+        "meaning": "waits",
         "confirm": [
           {
             "id": "answered",
@@ -424,13 +415,14 @@
         }
       },
       "answered": {
+        "meaning": "rests",
         "on": {
           "tick": {
             "needs": ["tests", "manual", "operation"],
             "on_missing": {
               "status": "REVIEW",
               "reason": "answer_withdrawn",
-              "to": "idle"
+              "to": "referred"
             },
             "rows": [
               {
@@ -465,7 +457,7 @@
                 },
                 "status": "REVIEW",
                 "reason": "port_waiting",
-                "to": "idle"
+                "to": "referred"
               },
               {
                 "id": "review",
@@ -499,7 +491,7 @@
                 },
                 "status": "REVIEW",
                 "reason": "port_review",
-                "to": "idle"
+                "to": "referred"
               },
               {
                 "id": "blocked",
@@ -616,7 +608,7 @@
                 },
                 "status": "REVIEW",
                 "reason": "port_unknown",
-                "to": "idle"
+                "to": "referred"
               },
               {
                 "id": "over",
@@ -683,7 +675,7 @@
                 },
                 "status": "REVIEW",
                 "reason": "port_review",
-                "to": "idle"
+                "to": "referred"
               },
               {
                 "id": "disjoint",
@@ -748,6 +740,7 @@
         }
       },
       "review": {
+        "meaning": "calls",
         "confirm": [
           {
             "id": "answered",
@@ -841,6 +834,33 @@
                 "reason": "settled",
                 "to": "idle",
                 "settle": true
+              }
+            ]
+          }
+        }
+      },
+      "referred": {
+        "meaning": "calls",
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          },
+          "settle": {
+            "rows": [
+              {
+                "id": "ended",
+                "when": true,
+                "status": "OK",
+                "reason": "settled",
+                "to": "idle"
               }
             ]
           }

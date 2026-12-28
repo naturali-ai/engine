@@ -101,7 +101,9 @@ const byPeople = ({ state }: Memory): Move<Round>[] => {
   return [
     open('t', ['read', 'write', 'delete', 'admin']),
     open('u', ['delete']),
-    ...(state === 'review' ? [{ label: 'settles', sends: settle }] : []),
+    ...(['referred', 'review'].includes(state)
+      ? [{ label: 'settles', sends: settle }]
+      : []),
   ];
 };
 

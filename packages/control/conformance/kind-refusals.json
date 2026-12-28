@@ -155,13 +155,22 @@
     "name": "the reserved event",
     "kind": "restock",
     "set": {
-      "/events/close": {
-        "class": "actor"
-      }
+      "/events/close": {}
     },
     "problem": {
       "code": "reserved",
       "at": "/events/close"
+    }
+  },
+  {
+    "name": "the clock declared",
+    "kind": "restock",
+    "set": {
+      "/events/tick": {}
+    },
+    "problem": {
+      "code": "reserved",
+      "at": "/events/tick"
     }
   },
   {
@@ -309,11 +318,11 @@
     "name": "a reserved status",
     "kind": "restock",
     "set": {
-      "/statuses/CONTROL_INVALID": "waits"
+      "/statuses/0": "CONTROL_INVALID"
     },
     "problem": {
       "code": "reserved",
-      "at": "/statuses/CONTROL_INVALID"
+      "at": "/statuses/0"
     }
   },
   {
@@ -371,7 +380,7 @@
       "/roles/reviewer/events/0": "tick"
     },
     "problem": {
-      "code": "bad_role",
+      "code": "undeclared",
       "at": "/roles/reviewer/events/0"
     }
   },
@@ -415,46 +424,6 @@
     "problem": {
       "code": "bad_role",
       "at": "/roles/meter/principal_kind"
-    }
-  },
-  {
-    "name": "two clocks",
-    "kind": "restock",
-    "set": {
-      "/events/tock": {
-        "class": "clock"
-      }
-    },
-    "problem": {
-      "code": "bad_clock",
-      "at": "/events"
-    }
-  },
-  {
-    "name": "a clock that takes an input",
-    "kind": "restock",
-    "set": {
-      "/events/tick/input": {
-        "type": "object",
-        "properties": {}
-      }
-    },
-    "problem": {
-      "code": "bad_format",
-      "at": "/events/tick/input"
-    }
-  },
-  {
-    "name": "an input with no clock",
-    "kind": "restock",
-    "set": {
-      "/events/tick": {
-        "class": "actor"
-      }
-    },
-    "problem": {
-      "code": "bad_clock",
-      "at": "/events"
     }
   },
   {
@@ -827,6 +796,7 @@
     "kind": "restock",
     "set": {
       "/machine/states/a b": {
+        "meaning": "rests",
         "on": {}
       }
     },
@@ -839,11 +809,11 @@
     "name": "the status of a stopped supervision",
     "kind": "restock",
     "set": {
-      "/statuses/HELD": "waits"
+      "/statuses/0": "HELD"
     },
     "problem": {
       "code": "reserved",
-      "at": "/statuses/HELD"
+      "at": "/statuses/0"
     }
   },
   {
@@ -872,9 +842,7 @@
     "name": "a settle no person sends, in an event named rows",
     "kind": "restock",
     "set": {
-      "/events/rows": {
-        "class": "actor"
-      },
+      "/events/rows": {},
       "/roles/buyer-agent": {
         "class": "actor",
         "principal_kind": ["agent"],
@@ -909,20 +877,6 @@
     "problem": {
       "code": "bad_format",
       "at": "/config/properties/list/uniqueItems"
-    }
-  },
-  {
-    "name": "a timeout with no clock",
-    "kind": "four-eyes",
-    "set": {
-      "/events/tick": {
-        "class": "actor"
-      },
-      "/inputs": []
-    },
-    "problem": {
-      "code": "bad_clock",
-      "at": "/events"
     }
   },
   {
@@ -1225,9 +1179,7 @@
     "name": "an event that is only inherited",
     "kind": "restock",
     "set": {
-      "/events/constructor": {
-        "class": "actor"
-      }
+      "/events/constructor": {}
     },
     "problem": {
       "code": "handler_missing",
@@ -1405,6 +1357,7 @@
     "kind": "restock",
     "set": {
       "/machine/states/pa": {
+        "meaning": "waits",
         "confirm": [
           {
             "id": "c",
@@ -1431,6 +1384,7 @@
         }
       },
       "/machine/states/pb": {
+        "meaning": "waits",
         "confirm": [
           {
             "id": "c",
@@ -1946,6 +1900,7 @@
     "kind": "restock",
     "set": {
       "/machine/states/pa": {
+        "meaning": "waits",
         "timeout": {
           "after": 60,
           "status": "WAIT",
@@ -1967,6 +1922,7 @@
         }
       },
       "/machine/states/pb": {
+        "meaning": "waits",
         "timeout": {
           "after": 60,
           "status": "WAIT",
@@ -2081,6 +2037,7 @@
     "kind": "restock",
     "set": {
       "/machine/states/pa": {
+        "meaning": "waits",
         "timeout": {
           "after": 60,
           "status": "REVIEW",
@@ -2103,6 +2060,7 @@
         }
       },
       "/machine/states/pb": {
+        "meaning": "waits",
         "timeout": {
           "after": 60,
           "status": "REVIEW",
@@ -2135,6 +2093,7 @@
     "kind": "restock",
     "set": {
       "/machine/states/pa": {
+        "meaning": "waits",
         "timeout": {
           "after": 60,
           "status": "REVIEW",
@@ -2161,6 +2120,7 @@
         }
       },
       "/machine/states/pb": {
+        "meaning": "waits",
         "timeout": {
           "after": 60,
           "status": "REVIEW",
@@ -7487,10 +7447,12 @@
     }
   },
   {
-    "name": "a list of statuses",
+    "name": "a map of statuses",
     "kind": "restock",
     "set": {
-      "/statuses": ["OK", "ACT", "WAIT", "REVIEW"]
+      "/statuses": {
+        "OK": "answers"
+      }
     },
     "problem": {
       "code": "bad_format",
@@ -7498,14 +7460,32 @@
     }
   },
   {
-    "name": "a status with a meaning of its own",
+    "name": "a state with a meaning of its own",
     "kind": "restock",
     "set": {
-      "/statuses/WAIT": "pauses"
+      "/machine/states/normal/meaning": "pauses"
     },
     "problem": {
       "code": "bad_format",
-      "at": "/statuses/WAIT"
+      "at": "/machine/states/normal/meaning"
+    }
+  },
+  {
+    "name": "a state that says no meaning",
+    "kind": "restock",
+    "remove": ["/machine/states/normal/meaning"],
+    "problem": {
+      "code": "bad_format",
+      "at": "/machine/states/normal/meaning"
+    }
+  },
+  {
+    "name": "a state that rests without its evidence",
+    "kind": "restock",
+    "remove": ["/machine/states/normal/on/tick/on_missing/to"],
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/normal"
     }
   },
   {
@@ -7530,24 +7510,6 @@
     "problem": {
       "code": "bad_format",
       "at": "/machine/states/proposed/on/approve/refuse"
-    }
-  },
-  {
-    "name": "a confirm with no clock",
-    "kind": "four-eyes",
-    "set": {
-      "/events/tick": {
-        "class": "actor"
-      },
-      "/inputs": []
-    },
-    "remove": [
-      "/machine/states/proposed/timeout",
-      "/machine/states/executing/timeout"
-    ],
-    "problem": {
-      "code": "bad_clock",
-      "at": "/events"
     }
   },
   {
@@ -7653,6 +7615,7 @@
     "kind": "restock",
     "set": {
       "/machine/states/pa": {
+        "meaning": "waits",
         "on": {
           "tick": {
             "needs": [],
@@ -7685,6 +7648,7 @@
         }
       },
       "/machine/states/pb": {
+        "meaning": "waits",
         "on": {
           "tick": {
             "needs": [],
@@ -7727,6 +7691,7 @@
     "kind": "restock",
     "set": {
       "/machine/states/pa": {
+        "meaning": "waits",
         "on": {
           "tick": {
             "needs": [],
@@ -7753,6 +7718,7 @@
         }
       },
       "/machine/states/pb": {
+        "meaning": "waits",
         "on": {
           "tick": {
             "needs": [],
@@ -7887,7 +7853,9 @@
   {
     "name": "a settle that only says it is done",
     "kind": "restock",
-    "set": { "/events/settle/input/properties/outcome/enum": ["done"] },
+    "set": {
+      "/events/settle/input/properties/outcome/enum": ["done"]
+    },
     "problem": {
       "code": "bad_settle",
       "at": "/machine/states/review_overdue/on/settle/rows/0/settle"
@@ -7896,7 +7864,9 @@
   {
     "name": "a confirm with a reason not declared",
     "kind": "restock",
-    "set": { "/machine/states/ordered/confirm/0/reason": "nope" },
+    "set": {
+      "/machine/states/ordered/confirm/0/reason": "nope"
+    },
     "problem": {
       "code": "undeclared",
       "at": "/machine/states/ordered/confirm/0/reason"
@@ -7906,12 +7876,20 @@
     "name": "a handler with one row that acts, and no executor",
     "kind": "four-eyes",
     "remove": ["/roles/executor"],
-    "problem": { "code": "bad_role", "at": "/roles" }
+    "problem": {
+      "code": "bad_role",
+      "at": "/roles"
+    }
   },
   {
     "name": "the reason closed of the core",
     "kind": "restock",
-    "set": { "/reasons/closed": "x" },
-    "problem": { "code": "reserved", "at": "/reasons/closed" }
+    "set": {
+      "/reasons/closed": "x"
+    },
+    "problem": {
+      "code": "reserved",
+      "at": "/reasons/closed"
+    }
   }
 ]

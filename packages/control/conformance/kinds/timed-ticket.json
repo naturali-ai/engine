@@ -1,8 +1,8 @@
 {
-  "format": "kind/3",
+  "format": "kind/4",
   "key": "timed-ticket",
   "version": 1,
-  "evaluator": "control/3",
+  "evaluator": "control/4",
   "config": {
     "type": "object",
     "additionalProperties": false,
@@ -34,11 +34,7 @@
     }
   },
   "events": {
-    "tick": {
-      "class": "clock"
-    },
     "check": {
-      "class": "actor",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -56,7 +52,6 @@
       }
     },
     "use": {
-      "class": "actor",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -70,14 +65,7 @@
       }
     }
   },
-  "statuses": {
-    "OK": "answers",
-    "WAIT": "waits",
-    "ELIGIBLE": "answers",
-    "BLOCKED": "answers",
-    "EXPIRED": "answers",
-    "REVIEW": "calls"
-  },
+  "statuses": ["OK", "WAIT", "ELIGIBLE", "BLOCKED", "EXPIRED", "REVIEW"],
   "reasons": {
     "idle": "No ticket is out",
     "eligible": "The evidence is fresh, and a ticket holds until the first of it expires",
@@ -211,6 +199,7 @@
     "initial": "idle",
     "states": {
       "idle": {
+        "meaning": "rests",
         "on": {
           "check": {
             "needs": [],
@@ -444,6 +433,7 @@
         }
       },
       "ticketed": {
+        "meaning": "waits",
         "timeout": {
           "after": 60,
           "status": "EXPIRED",

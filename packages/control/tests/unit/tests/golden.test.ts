@@ -91,8 +91,7 @@ const wayShown = (golden: Golden, entry: AuditEntry): string[] => {
   return shownIn({
     action: decision.action_commitment !== null,
     confirm: isConfirmed,
-    'confirm at the event of a person':
-      isConfirmed && kind.events[event.type].class !== 'clock',
+    'confirm at the event of a person': isConfirmed && event.type !== 'tick',
     on_missing: isByNoRow && handler?.on_missing?.reason === reason,
     settle: decision.effect === 'settles',
     timeout: isByNoRow && timeout?.reason === reason,
@@ -223,8 +222,8 @@ describe('the published supervisions', () => {
         'HELD stopped',
         'a failure beside a reading that ends',
         'a failure of two entries at once',
-        'meaning answers',
         'meaning calls',
+        'meaning rests',
         'meaning waits',
         'effect acts',
         'effect confirms',

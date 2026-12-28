@@ -9,8 +9,8 @@ export {
   type JsonValue,
 } from './json';
 export { authorize, CLOSE } from './kind/authorize';
-export { clockOf } from './kind/clock';
 export { validateConfig } from './kind/config';
+export { CLOCK } from './kind/machine';
 export { overlappingRoles } from './kind/roles';
 export { EVALUATOR, type Kind } from './kind/types';
 export { validateKind } from './kind/validate';

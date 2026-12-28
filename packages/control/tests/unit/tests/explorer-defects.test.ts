@@ -112,6 +112,7 @@ const TURNING: Edit = {
   set: {
     [`${STATES}/idle/on/tick/rows/0/to`]: 'again',
     [`${STATES}/again`]: {
+      meaning: 'rests',
       on: {
         tick: {
           needs: [],

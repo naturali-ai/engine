@@ -1,8 +1,8 @@
 {
-  "format": "kind/3",
+  "format": "kind/4",
   "key": "restock",
   "version": 1,
-  "evaluator": "control/3",
+  "evaluator": "control/4",
   "config": {
     "type": "object",
     "additionalProperties": false,
@@ -86,11 +86,7 @@
     }
   },
   "events": {
-    "tick": {
-      "class": "clock"
-    },
     "settle": {
-      "class": "actor",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -107,7 +103,6 @@
       }
     },
     "resolve": {
-      "class": "actor",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -121,12 +116,7 @@
       }
     }
   },
-  "statuses": {
-    "OK": "answers",
-    "ACT": "answers",
-    "WAIT": "waits",
-    "REVIEW": "calls"
-  },
+  "statuses": ["OK", "ACT", "WAIT", "REVIEW"],
   "reasons": {
     "level_ok": "The level is at the minimum or above",
     "below_min": "The level fell below the minimum",
@@ -170,6 +160,7 @@
     "initial": "normal",
     "states": {
       "normal": {
+        "meaning": "rests",
         "on": {
           "tick": {
             "needs": ["level"],
@@ -195,7 +186,9 @@
                 "reason": "below_min",
                 "to": "ordered",
                 "action": {
-                  "order_up_to": { "var": "config.target" }
+                  "order_up_to": {
+                    "var": "config.target"
+                  }
                 }
               },
               {
@@ -209,6 +202,7 @@
         }
       },
       "blind": {
+        "meaning": "waits",
         "confirm": [
           {
             "id": "back",
@@ -262,7 +256,9 @@
                 "reason": "below_min",
                 "to": "ordered",
                 "action": {
-                  "order_up_to": { "var": "config.target" }
+                  "order_up_to": {
+                    "var": "config.target"
+                  }
                 }
               }
             ]
@@ -270,6 +266,7 @@
         }
       },
       "ordered": {
+        "meaning": "waits",
         "confirm": [
           {
             "id": "restocked",
@@ -327,6 +324,7 @@
         }
       },
       "review_overdue": {
+        "meaning": "calls",
         "confirm": [
           {
             "id": "restocked",
@@ -388,6 +386,7 @@
         }
       },
       "review_silent": {
+        "meaning": "calls",
         "confirm": [
           {
             "id": "sensor-back",
@@ -433,7 +432,9 @@
                 "reason": "below_min",
                 "to": "ordered",
                 "action": {
-                  "order_up_to": { "var": "config.target" }
+                  "order_up_to": {
+                    "var": "config.target"
+                  }
                 }
               }
             ]

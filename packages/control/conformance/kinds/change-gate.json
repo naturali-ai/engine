@@ -1,8 +1,8 @@
 {
-  "format": "kind/3",
+  "format": "kind/4",
   "key": "change-gate",
   "version": 1,
-  "evaluator": "control/3",
+  "evaluator": "control/4",
   "config": {
     "type": "object",
     "additionalProperties": false,
@@ -86,11 +86,7 @@
     }
   },
   "events": {
-    "tick": {
-      "class": "clock"
-    },
     "propose": {
-      "class": "actor",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -104,7 +100,6 @@
       }
     },
     "contest": {
-      "class": "actor",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -117,7 +112,6 @@
       }
     },
     "resolve": {
-      "class": "actor",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -133,7 +127,6 @@
       }
     },
     "settle": {
-      "class": "actor",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -149,7 +142,6 @@
       }
     },
     "break_glass": {
-      "class": "actor",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -167,13 +159,7 @@
       }
     }
   },
-  "statuses": {
-    "OK": "answers",
-    "WAIT": "waits",
-    "ACT": "answers",
-    "REJECT": "answers",
-    "REVIEW": "calls"
-  },
+  "statuses": ["OK", "WAIT", "ACT", "REJECT", "REVIEW"],
   "reasons": {
     "idle": "No change is being judged",
     "judging": "The change waits for its report",
@@ -313,6 +299,7 @@
     "initial": "idle",
     "states": {
       "idle": {
+        "meaning": "rests",
         "on": {
           "propose": {
             "rows": [
@@ -438,6 +425,7 @@
         }
       },
       "judging": {
+        "meaning": "waits",
         "timeout": {
           "after": {
             "var": "config.evidence_within"
@@ -716,6 +704,7 @@
         }
       },
       "merging": {
+        "meaning": "waits",
         "confirm": [
           {
             "id": "merged",
@@ -783,6 +772,7 @@
         }
       },
       "merged": {
+        "meaning": "rests",
         "on": {
           "tick": {
             "needs": [],
@@ -825,6 +815,7 @@
         }
       },
       "review_merge": {
+        "meaning": "calls",
         "confirm": [
           {
             "id": "merged",
@@ -937,6 +928,7 @@
         }
       },
       "review": {
+        "meaning": "calls",
         "on": {
           "tick": {
             "needs": [],

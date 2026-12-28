@@ -1,8 +1,8 @@
 {
-  "format": "kind/3",
+  "format": "kind/4",
   "key": "quorum-publication",
   "version": 1,
-  "evaluator": "control/3",
+  "evaluator": "control/4",
   "config": {
     "type": "object",
     "additionalProperties": false,
@@ -116,11 +116,7 @@
     }
   },
   "events": {
-    "tick": {
-      "class": "clock"
-    },
     "propose": {
-      "class": "actor",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -134,7 +130,6 @@
       }
     },
     "resolve": {
-      "class": "actor",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -150,7 +145,6 @@
       }
     },
     "settle": {
-      "class": "actor",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -166,13 +160,7 @@
       }
     }
   },
-  "statuses": {
-    "OK": "answers",
-    "WAIT": "waits",
-    "ACT": "answers",
-    "REVISE": "answers",
-    "REVIEW": "calls"
-  },
+  "statuses": ["OK", "WAIT", "ACT", "REVISE", "REVIEW"],
   "reasons": {
     "idle": "What is published still has its sources",
     "weighing": "The proposal waits for its sources",
@@ -253,6 +241,7 @@
     "initial": "idle",
     "states": {
       "idle": {
+        "meaning": "rests",
         "on": {
           "propose": {
             "rows": [
@@ -403,6 +392,7 @@
         }
       },
       "weighing": {
+        "meaning": "waits",
         "timeout": {
           "after": {
             "var": "config.evidence_within"
@@ -655,6 +645,7 @@
         }
       },
       "publishing": {
+        "meaning": "waits",
         "confirm": [
           {
             "id": "published",
@@ -708,6 +699,7 @@
         }
       },
       "published": {
+        "meaning": "rests",
         "on": {
           "tick": {
             "needs": [],
@@ -730,6 +722,7 @@
         }
       },
       "review_publication": {
+        "meaning": "calls",
         "confirm": [
           {
             "id": "published",
@@ -808,6 +801,7 @@
         }
       },
       "review": {
+        "meaning": "calls",
         "on": {
           "tick": {
             "needs": [],
