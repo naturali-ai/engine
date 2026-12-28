@@ -19,7 +19,7 @@ import { authenticatedTestClient } from '../../testClient';
  * A turn of an agent bound to a case tool starts knowing what the session's
  * cases need next: the instructions of each case's frontier nodes and their
  * playbook, and one knowledge search over those nodes' knowledge. A case with
- * no frontier states where its nodes stand and its playbook's instructions.
+ * no frontier node states where its nodes stand and its playbook's instructions.
  * Nodes past the frontier and another actor's cases add nothing.
  */
 const script = createTurnScript();

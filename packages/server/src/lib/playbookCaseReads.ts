@@ -16,7 +16,7 @@ import {
   playbookMissingInputs,
 } from './playbookMissing';
 import { missingInstructions } from './playbookMissingInstructions';
-import { throughFirstRequired } from './playbookRequired';
+import { anyRequired, throughFirstRequired } from './playbookRequired';
 import { servedPrincipal } from './principals';
 
 const log = createDebug('naturali-engine:playbookCases');
@@ -90,7 +90,8 @@ const missingAcrossCases = async (args: {
 
 /**
  * The manual inputs still to fill before `node` can be reached, in waves: an
- * agent asks for the first wave first, since nothing later can run before it.
+ * agent asks for the first wave first, since only its required inputs hold the
+ * next one back.
  * Each names its case: a bound upstream case's inputs are listed too. Without
  * `node`, one entry per final node: final nodes can need different inputs.
  * Beside the waves, the instructions of the cases and nodes they list.
@@ -146,8 +147,15 @@ export const getPlaybookCaseMissing = async (args: {
   return { case_id: row.publicId, nodes };
 };
 
-/** A node a case needs now: an input to fill, or a decision to answer. */
-export type PlaybookFrontierNode = { case_id: string; node_id: string };
+/**
+ * A node a case can take now: an input to fill, or a decision to answer.
+ * `required` is false when every input it lists may stay unset.
+ */
+type PlaybookFrontierNode = {
+  case_id: string;
+  node_id: string;
+  required: boolean;
+};
 
 const awaitingDecision = (states: CaseStates): PlaybookFrontierNode[] => {
   return states.definition.nodes
@@ -162,30 +170,41 @@ const awaitingDecision = (states: CaseStates): PlaybookFrontierNode[] => {
       );
     })
     .map((node) => {
-      return { case_id: states.publicId, node_id: node.id };
+      return { case_id: states.publicId, node_id: node.id, required: true };
     });
 };
 
-/** The waves `take` keeps toward each final node, each input once. */
-const missingTowardFinals = async (args: {
-  states: CaseStates;
-  definitions: Definitions;
-  take: (waves: MissingWaves) => MissingWaves;
-}): Promise<MissingWaves[number]> => {
-  const finals = args.states.definition.nodes.filter((node) => {
+/**
+ * The one answer to what a case can take now, nothing later: toward each final
+ * node, across bound upstream cases, the missing inputs of every wave through
+ * the first with a required one, each once, and the decisions awaited.
+ */
+const caseNeeds = async (args: { caseDbId: number }) => {
+  const states = await caseStates(args);
+  const definitions: Definitions = new Map([
+    [states.publicId, states.definition],
+  ]);
+  const finals = states.definition.nodes.filter((node) => {
     return node.final;
   });
-  const taken = await Promise.all(
+  const reachable = await Promise.all(
     finals.map(async (node) => {
-      return args.take(await missingAcrossCases({ ...args, node: node.id }));
+      return throughFirstRequired(
+        await missingAcrossCases({ states, definitions, node: node.id })
+      );
     })
   );
   const byField = new Map(
-    taken.flat(2).map((input) => {
+    reachable.flat(2).map((input) => {
       return [`${input.case_id}/${input.node_id}/${input.input}`, input];
     })
   );
-  return [...byField.values()];
+  return {
+    states,
+    definitions,
+    inputs: [...byField.values()],
+    decisions: awaitingDecision(states),
+  };
 };
 
 /**
@@ -198,20 +217,13 @@ export const playbookCaseNext = async (args: {
   caseDbId: number;
   opening: boolean;
 }) => {
-  const states = await caseStates({ caseDbId: args.caseDbId });
-  const definitions: Definitions = new Map();
-  const inputs = await missingTowardFinals({
-    states,
-    definitions,
-    take: throughFirstRequired,
-  });
-  definitions.set(states.publicId, states.definition);
+  const { states, definitions, inputs, decisions } = await caseNeeds(args);
   const decisionIds = await pendingDecisionIds({
     casePublicId: states.publicId,
   });
   return {
     inputs,
-    decisions: awaitingDecision(states).map(({ node_id }) => {
+    decisions: decisions.map(({ node_id }) => {
       return { node_id, decision_id: decisionIds.get(node_id) ?? null };
     }),
     instructions: missingInstructions({
@@ -225,10 +237,9 @@ export const playbookCaseNext = async (args: {
 };
 
 /**
- * What a case needs now, nothing later: the first wave of its missing read
- * toward each final node, across bound upstream cases, and the decision nodes
- * whose decision a person can answer. No nodes means nothing to ask, never that
- * the case is done: `views` says where each of its own nodes stands.
+ * What a case needs next, for a turn: the nodes its inputs and decisions are
+ * on. None `required` never means that the case is done: `views` says where
+ * each of its own nodes stands.
  */
 export const playbookCaseFrontier = async (args: {
   caseDbId: number;
@@ -237,22 +248,15 @@ export const playbookCaseFrontier = async (args: {
   definitions: Definitions;
   views: CaseStates['views'];
 }> => {
-  const states = await caseStates({ caseDbId: args.caseDbId });
-  const definitions: Definitions = new Map();
-  const inputs = await missingTowardFinals({
-    states,
-    definitions,
-    take: (waves) => {
-      return waves.slice(0, 1);
-    },
-  });
-  definitions.set(states.publicId, states.definition);
-  const seen = new Set<string>();
-  const nodes = [...inputs, ...awaitingDecision(states)].flatMap((input) => {
-    const key = `${input.case_id}/${input.node_id}`;
-    if (seen.has(key)) return [];
-    seen.add(key);
-    return [{ case_id: input.case_id, node_id: input.node_id }];
+  const { states, definitions, inputs, decisions } = await caseNeeds(args);
+  const byNode = new Map<string, PlaybookFrontierNode[]>();
+  for (const { case_id, node_id, required } of [...inputs, ...decisions]) {
+    const key = `${case_id}/${node_id}`;
+    const needs = byNode.get(key) ?? [];
+    byNode.set(key, [...needs, { case_id, node_id, required }]);
+  }
+  const nodes = [...byNode.values()].map((needs) => {
+    return { ...needs[0], required: anyRequired(needs) };
   });
   return { nodes, definitions, views: states.views };
 };
