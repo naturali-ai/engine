@@ -122,9 +122,8 @@ export class Session extends Model {
    * The session this one was forked from, when it was created by
    * `POST /sessions/{id}/fork`.
    *
-   * `ON DELETE SET NULL`: a fork is a real session with its own history, so
-   * deleting the parent orphans the lineage pointer rather than taking the
-   * fork with it.
+   * `ON DELETE SET NULL`: deleting the parent takes the messages the fork
+   * inherited, never the fork, which keeps the turns added to it.
    */
   @ForeignKey(() => {
     return Session;
