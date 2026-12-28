@@ -7,6 +7,7 @@ import { answerWithText } from './channelFixedText';
 import { accountLabelOf } from './channelLinkAccount';
 import { isYes, linkCodeIn } from './channelLinkCode';
 import { accountLine, linkLine } from './channelLinkLines';
+import { queueLinkNotice } from './channelLinkNotice';
 import {
   burnLinkCode,
   type ChannelLinkRow,
@@ -224,7 +225,7 @@ const decline = async (args: Linking): Promise<void> => {
   });
 };
 
-/** The answer, the binding and the end of the question commit together. */
+/** The answer, the binding, its notice and the end of the question commit together. */
 const confirm = async (
   args: Linking & { link: ChannelLinkRow }
 ): Promise<void> => {
@@ -251,6 +252,7 @@ const confirm = async (
         return linkLine({ line, language });
       }
       const actorDbId = link.actorId;
+      await queueLinkNotice({ ...args, actorDbId, transaction });
       const account = await accountLabelOf({ actorDbId, transaction });
       return accountLine({ line: 'linked', account, language });
     },

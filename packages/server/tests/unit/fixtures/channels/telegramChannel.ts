@@ -10,6 +10,7 @@ import type {
   InboundMessage,
   PlaceMoved,
 } from 'src/lib/channelDefinition';
+import { lastCharacters } from 'src/lib/maskedContact';
 
 import {
   listAt,
@@ -363,6 +364,7 @@ export const telegramChannel = (args: {
     transports: [webhook(args.webhookKey)],
     parse,
     composeUrl: null,
+    maskContact: lastCharacters,
     connection: connection(args),
   };
 };

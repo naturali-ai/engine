@@ -47,6 +47,17 @@ const plainName = (name: string): string => {
   return shortened(plain);
 };
 
+/** The first address the account proved; one written in a name is none. */
+const provedAddress = (
+  identities: string[]
+): { local: string; domain: string } | null => {
+  const [address] = identities.flatMap((identity) => {
+    const [, local, domain] = identity.match(PROVED_EMAIL) ?? [];
+    return local && domain ? [{ local, domain }] : [];
+  });
+  return address ?? null;
+};
+
 /**
  * `null` for an account with nothing to be known by. An address comes only
  * from an identity the account proved; the name is always quoted.
@@ -56,34 +67,46 @@ export const accountLabel = (args: {
   identities: string[];
 }): string | null => {
   const named = plainName(args.name ?? '');
-  const [email] = args.identities.flatMap((identity) => {
-    const [, local, domain] = identity.match(PROVED_EMAIL) ?? [];
-    return local && domain ? [maskedEmail({ local, domain })] : [];
-  });
-  if (!named) return email ?? null;
+  const proved = provedAddress(args.identities);
+  const email = proved && maskedEmail(proved);
+  if (!named) return email;
   return email ? `“${named}” (${email})` : `“${named}”`;
 };
 
+type StoredAccount = { actorDbId: number; transaction?: Transaction };
+
+/** What the account signs in by, the first it proved first. */
+const identitiesOf = async (args: StoredAccount): Promise<string[]> => {
+  const rows = await db.ActorIdentity.findAll({
+    where: { actorId: args.actorDbId },
+    attributes: ['identity'],
+    order: [['id', 'ASC']],
+    transaction: args.transaction,
+  });
+  return rows.map(({ identity }) => {
+    return identity;
+  });
+};
+
+/** The address a letter to the account goes to; `null` where it proved none. */
+export const provedEmailOf = async (
+  args: StoredAccount
+): Promise<string | null> => {
+  const proved = provedAddress(await identitiesOf(args));
+  return proved && `${proved.local}@${proved.domain}`;
+};
+
 /** The label of a stored actor; `null` also when it was deleted. */
-export const accountLabelOf = async (args: {
-  actorDbId: number;
-  transaction?: Transaction;
-}): Promise<string | null> => {
+export const accountLabelOf = async (
+  args: StoredAccount
+): Promise<string | null> => {
   const { transaction } = args;
   const actor = await db.Actor.findByPk(args.actorDbId, {
     attributes: ['name'],
     transaction,
   });
-  const identities = await db.ActorIdentity.findAll({
-    where: { actorId: args.actorDbId },
-    attributes: ['identity'],
-    order: [['id', 'ASC']],
-    transaction,
-  });
   return accountLabel({
     name: actor?.name ?? null,
-    identities: identities.map(({ identity }) => {
-      return identity;
-    }),
+    identities: await identitiesOf(args),
   });
 };
