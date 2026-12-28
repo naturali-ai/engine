@@ -92,3 +92,15 @@ export const requiredProblems = (args: {
     });
   });
 };
+
+/** The waves that can be filled now: only a required input holds the next back. */
+export const throughFirstRequired = <Input extends { required: boolean }>(
+  waves: Input[][]
+): Input[][] => {
+  const holding = waves.findIndex((wave) => {
+    return wave.some((input) => {
+      return input.required;
+    });
+  });
+  return holding === -1 ? waves : waves.slice(0, holding + 1);
+};

@@ -13,6 +13,11 @@ import {
   pendingDecisionIds,
 } from './playbookCaseDecisions';
 import {
+  mapPlaybookCaseNodes,
+  readCaseSelection,
+  type SelectPlaybookCaseNodes,
+} from './playbookCaseNodes';
+import {
   findOrInsertReusableCase,
   readReuseExisting,
   type Reusable,
@@ -32,9 +37,8 @@ import {
   writeCaseBindings,
 } from './playbookCaseUpstreams';
 import type { PlaybookDefinition } from './playbookDefinition';
-import { type PlaybookNodeRun, playbookNodeRuns } from './playbookNodeRuns';
+import { playbookNodeRuns } from './playbookNodeRuns';
 import { playbooks } from './playbooks';
-import type { PlaybookCaseSnapshot, PlaybookNodeView } from './playbookState';
 import { resolveCaseSubject } from './playbookSubject';
 import { parsePlaybookDefinition } from './playbookWire';
 import { registerResourceFieldMap } from './policyCompiler';
@@ -60,41 +64,6 @@ export {
 
 const log = createDebug('naturali-engine:playbookCases');
 
-const mapNodes = (args: {
-  definition: PlaybookDefinition;
-  snapshot: PlaybookCaseSnapshot;
-  views: Map<string, PlaybookNodeView>;
-  runs: Map<string, PlaybookNodeRun>;
-  decisions: Map<string, string>;
-}) => {
-  // One view per node, in definition order.
-  const views = [...args.views.values()];
-
-  return args.definition.nodes.map((node, index) => {
-    const view = views[index];
-    const output = args.snapshot[node.id]?.output;
-
-    return {
-      id: node.id,
-      state: view.state,
-      missing: view.missing,
-      blocked_by: view.blockedBy,
-      run: args.runs.get(node.id) ?? null,
-      decision_id: args.decisions.get(node.id) ?? null,
-      inputs: node.inputs.map((input) => {
-        return {
-          name: input.name,
-          value: view.values[input.name] ?? null,
-          revision: view.basis[input.name]?.revision ?? null,
-        };
-      }),
-      output: output
-        ? { value: output.value, revision: output.revision }
-        : null,
-    };
-  });
-};
-
 const caseIds = (row: PlaybookCaseRow) => {
   return {
     id: row.publicId,
@@ -108,7 +77,11 @@ const caseIds = (row: PlaybookCaseRow) => {
   };
 };
 
-export const mapPlaybookCase = async (row: PlaybookCaseRow) => {
+/** The whole case, or the part `select` picks from the read it answers. */
+export const mapPlaybookCase = async (
+  row: PlaybookCaseRow,
+  select?: SelectPlaybookCaseNodes
+) => {
   const definition = await caseDefinition({ row });
   const { snapshot, views } = await caseNodeStates({
     caseDbId: row.id as number,
@@ -126,10 +99,11 @@ export const mapPlaybookCase = async (row: PlaybookCaseRow) => {
     revision: row.revision,
     ...(await caseAutomation({ rows: [row] }))(row),
     upgrade_error: row.upgradeError ?? null,
-    nodes: mapNodes({
+    nodes: mapPlaybookCaseNodes({
       definition,
       snapshot,
       views,
+      selection: select?.({ definition, snapshot, views }),
       runs: await playbookNodeRuns({ snapshot }),
       decisions: await pendingDecisionIds({ casePublicId: row.publicId }),
     }),
@@ -351,9 +325,13 @@ export const listPlaybookCases = async (args: {
 export const getPlaybookCase = async (args: {
   projectIds?: number[];
   id: string;
+  /** Only these nodes, and of them only these inputs. */
+  nodeIds?: string[];
+  inputs?: string[];
 }): Promise<MappedPlaybookCase> => {
-  log('getPlaybookCase: id=%s', args.id);
-  return mapPlaybookCase(await playbookCases.getByPublicId(args));
+  log('getPlaybookCase: id=%s nodes=%o', args.id, args.nodeIds);
+  const select = readCaseSelection(args);
+  return mapPlaybookCase(await playbookCases.getByPublicId(args), select);
 };
 
 /**
