@@ -2,7 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import type { Transaction } from './dbTransaction';
-import { declareRelease, queueRelease } from './fileRelease';
+import { declareRelease, fieldsOf, listOf, queueRelease } from './fileRelease';
 import { getStorageProvider } from './fileStorage';
 
 /**
@@ -13,40 +13,20 @@ import { getStorageProvider } from './fileStorage';
 
 const log = createDebug('naturali-engine:storageRelease');
 
-type StoredObject = { storagePath: string; storageType: string };
-
 /** A row's stored object; a row with no `storagePath` stores none. */
 type StoredObjectOf = { storagePath: string | null; storageType: string };
 
-const objectList = (value: unknown): StoredObject[] => {
-  if (!Array.isArray(value)) throw new Error('a release names no object list');
-  return value.map((object: unknown) => {
-    if (typeof object !== 'object' || object === null) {
-      throw new Error('a stored object is not an object');
-    }
-    const { storagePath, storageType } = Object.fromEntries(
-      Object.entries(object)
-    );
-    return {
-      storagePath: String(storagePath),
-      storageType: String(storageType),
-    };
-  });
-};
-
 const storageObjects = declareRelease({
   kind: 'storage_objects',
-  parse: (payload) => {
-    return { objects: objectList(payload.objects) };
-  },
   // Every object is tried; any failure leaves the item to run again.
-  run: async (args: { objects: StoredObject[] }) => {
-    log('storageObjects: %d objects', args.objects.length);
+  run: async (args) => {
+    const objects = listOf(args.objects).map(fieldsOf);
+    log('storageObjects: %d objects', objects.length);
     const results = await Promise.allSettled(
-      args.objects.map((object) => {
-        return getStorageProvider({ storageType: object.storageType }).delete({
-          storagePath: object.storagePath,
-        });
+      objects.map((object) => {
+        return getStorageProvider({
+          storageType: String(object.storageType),
+        }).delete({ storagePath: String(object.storagePath) });
       })
     );
     const failed = results.find((result) => {

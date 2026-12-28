@@ -12,7 +12,9 @@ import {
 } from './filePaths';
 import {
   declareRelease,
+  fieldsOf,
   idList,
+  listOf,
   queueRelease,
   type Release,
 } from './fileRelease';
@@ -27,17 +29,14 @@ const RELEASE_BATCH = 50;
 type TraceRef = { projectId: number; publicId: string };
 
 const traceList = (value: unknown): TraceRef[] => {
-  if (!Array.isArray(value)) throw new Error('a release names no trace list');
-  return value.map((trace: unknown) => {
-    if (typeof trace !== 'object' || trace === null) {
-      throw new Error('a trace is not an object');
-    }
-    const fields = Object.fromEntries(Object.entries(trace));
-    return {
-      projectId: Number(fields.projectId),
-      publicId: String(fields.publicId),
-    };
-  });
+  return listOf(value)
+    .map(fieldsOf)
+    .map((fields) => {
+      return {
+        projectId: Number(fields.projectId),
+        publicId: String(fields.publicId),
+      };
+    });
 };
 
 /** Deletes what a module wrote under one directory of its own. */
@@ -88,10 +87,6 @@ export const releaseConversationDirectory = async (args: {
   }
 };
 
-const projectId = (payload: Record<string, unknown>): number => {
-  return Number(payload.projectId);
-};
-
 /**
  * How each owner's delete releases what its module wrote under `/.system/`.
  * A caller cannot delete those files itself, so a module without an entry
@@ -105,24 +100,16 @@ type SystemReleaseArgs = {
   traces: { fileIds: number[]; traces: TraceRef[] };
 };
 
-const SYSTEM_FILE_RELEASES: {
-  [M in SystemModule]: Release<SystemReleaseArgs[M]>;
-} = {
+const SYSTEM_FILE_RELEASES: { [M in SystemModule]: Release } = {
   // A contact's media, deleted once read: this takes what a crash left.
   channels: declareRelease({
     kind: 'system_files.channels',
-    parse: (payload) => {
-      return {
-        projectId: projectId(payload),
-        channelPublicId: String(payload.channelPublicId),
-      };
-    },
     run: async (args) => {
       await releaseDirectory({
-        projectId: args.projectId,
+        projectId: Number(args.projectId),
         directory: systemPath({
           module: 'channels',
-          leaf: args.channelPublicId,
+          leaf: String(args.channelPublicId),
         }),
       });
     },
@@ -131,11 +118,8 @@ const SYSTEM_FILE_RELEASES: {
   // of any other conversation only references it.
   conversations: declareRelease({
     kind: 'system_files.conversations',
-    parse: (payload) => {
-      return { documentIds: idList(payload.documentIds) };
-    },
     run: async (args) => {
-      const documentIds = [...new Set(args.documentIds)];
+      const documentIds = [...new Set(idList(args.documentIds))];
       log('conversations: %d documents', documentIds.length);
       for (let start = 0; start < documentIds.length; start += RELEASE_BATCH) {
         const documents = await db.Document.findAll({
@@ -151,16 +135,13 @@ const SYSTEM_FILE_RELEASES: {
   // `playbook_exports.file_id` does not take the file with the export.
   playbooks: declareRelease({
     kind: 'system_files.playbooks',
-    parse: (payload) => {
-      return {
-        projectId: projectId(payload),
-        casePublicId: String(payload.casePublicId),
-      };
-    },
     run: async (args) => {
       await releaseDirectory({
-        projectId: args.projectId,
-        directory: systemPath({ module: 'playbooks', leaf: args.casePublicId }),
+        projectId: Number(args.projectId),
+        directory: systemPath({
+          module: 'playbooks',
+          leaf: String(args.casePublicId),
+        }),
       });
     },
   }),
@@ -168,19 +149,16 @@ const SYSTEM_FILE_RELEASES: {
   // finding its trace gone deletes what it wrote, so nothing lands after.
   traces: declareRelease({
     kind: 'system_files.traces',
-    parse: (payload) => {
-      return {
-        fileIds: idList(payload.fileIds),
-        traces: traceList(payload.traces),
-      };
-    },
     run: async (args) => {
-      log('traces: %d files', args.fileIds.length);
+      const fileIds = idList(args.fileIds);
+      log('traces: %d files', fileIds.length);
       const files = await db.File.findAll({
-        where: { id: args.fileIds },
+        where: { id: fileIds },
         attributes: ['id', 'storagePath', 'storageType'],
       });
-      const stepFiles = await findTraceStepFiles({ traces: args.traces });
+      const stepFiles = await findTraceStepFiles({
+        traces: traceList(args.traces),
+      });
       await destroyStoredFiles([...files, ...stepFiles]);
     },
   }),

@@ -4,6 +4,9 @@ import path from 'node:path';
 
 import { Op } from '@ttoss/postgresdb';
 import { db } from 'src/db';
+import * as documentDeletion from 'src/lib/documentDeletion';
+import { fileReleaseQueue } from 'src/lib/fileRelease';
+import { enqueue } from 'src/lib/queue';
 import { startQueueWorker, stopQueueWorker } from 'src/lib/queues';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
@@ -145,4 +148,64 @@ test('killed deleting a document, its bytes go', async () => {
   await finishedByAnother(async () => {
     return storedBytes(storagePaths);
   });
+});
+
+test('a release that fails at once is run by the worker', async () => {
+  const client = authenticatedTestClient(token);
+  const created = await client
+    .post('/api/v1/conversations')
+    .send({ project_id: projectId });
+  const conversationId = created.body.id as string;
+  const added = await client
+    .post(`/api/v1/conversations/${conversationId}/messages`)
+    .send({ message: 'gone', role: 'user' });
+  const document = await db.Document.findOne({
+    where: { publicId: added.body.document_id },
+    include: [{ model: db.File, as: 'file', required: true }],
+    rejectOnEmpty: true,
+  });
+  const storagePaths = [document.file.storagePath];
+  // Drives the release's catch: the item stays for the worker.
+  const fail = jest
+    .spyOn(documentDeletion, 'releaseTurnDocument')
+    .mockRejectedValueOnce(new Error('the storage is unreachable'));
+  try {
+    const res = await client.delete(
+      `/api/v1/conversations/${conversationId}/messages/${document.publicId}`
+    );
+    expect(res.status).toBe(204);
+  } finally {
+    fail.mockRestore();
+  }
+  const documentLeft = () => {
+    return db.Document.count({ where: { id: document.id as number } });
+  };
+  expect(await documentLeft()).toBe(1);
+
+  await finishedByAnother(async () => {
+    return (await documentLeft()) + storedBytes(storagePaths);
+  });
+});
+
+test('an item of a release nothing declares fails and stays', async () => {
+  await enqueue({
+    queue: fileReleaseQueue,
+    payload: { kind: 'undeclared', args: {} },
+    group: 'undeclared',
+  });
+  startQueueWorker();
+  try {
+    const [item] = await pollUntil({
+      read: () => {
+        return db.QueueItem.findAll({ where: { groupKey: 'undeclared' } });
+      },
+      done: (items) => {
+        return items.length === 1 && items[0].failures > 0;
+      },
+    });
+    expect(item.error?.code).toBe('INTERNAL_ERROR');
+    expect(item.failedAt).toBeNull();
+  } finally {
+    await stopQueueWorker({ timeoutMs: 1000 });
+  }
 });

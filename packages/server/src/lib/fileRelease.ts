@@ -31,26 +31,36 @@ export const fileReleaseQueue = {
 
 type Payload = Record<string, unknown>;
 
-/** A release: its stored arguments read back, and what it deletes. */
-export type Release<A extends Payload> = {
-  /** Stored on every item, so permanent. */
-  kind: string;
-  parse: (payload: Payload) => A;
-  run: (args: A) => Promise<void>;
+/** A stored object's fields; none for anything else. */
+export const fieldsOf = (value: unknown): Payload => {
+  return Object.fromEntries(Object.entries(Object(value)));
 };
 
-const releases = new Map<string, (payload: Payload) => Promise<void>>();
+/** A stored list's elements; none for anything else. */
+export const listOf = (value: unknown): unknown[] => {
+  return Object.values(Object(value));
+};
+
+/** A stored list of database ids. */
+export const idList = (value: unknown): number[] => {
+  return listOf(value).map(Number);
+};
+
+/**
+ * A release, run on its arguments as queued or as stored: it reads each field
+ * through `fieldsOf`, `listOf` or `idList`, which take both alike.
+ */
+export type Release = {
+  /** Stored on every item, so permanent. */
+  kind: string;
+  run: (args: Payload) => Promise<void>;
+};
+
+const releases = new Map<string, Release>();
 
 /** Declares a release at module load, so the worker can run its items. */
-export const declareRelease = <A extends Payload>(
-  release: Release<A>
-): Release<A> => {
-  if (releases.has(release.kind)) {
-    throw new Error(`Release '${release.kind}' is already declared.`);
-  }
-  releases.set(release.kind, (payload) => {
-    return release.run(release.parse(payload));
-  });
+export const declareRelease = (release: Release): Release => {
+  releases.set(release.kind, release);
   return release;
 };
 
@@ -59,27 +69,21 @@ export const runQueuedRelease = async (args: {
   item: QueueItem;
 }): Promise<void> => {
   const { args: payload, kind } = args.item.payload;
-  const run = releases.get(String(kind));
-  if (!run || typeof payload !== 'object' || payload === null) {
-    throw new Error(`no release '${String(kind)}' is declared`);
-  }
-  await run(Object.fromEntries(Object.entries(payload)));
+  const release = releases.get(String(kind));
+  if (!release) throw new Error(`no release '${String(kind)}' is declared`);
+  await release.run(fieldsOf(payload));
 };
 
 /**
  * Queues the release in the delete's transaction. What it answers runs the
  * release once the transaction committed; a failure is left to the worker.
  */
-export const queueRelease = async <A extends Payload>(args: {
-  release: Release<A>;
-  args: A;
+export const queueRelease = async (args: {
+  release: Release;
+  args: Payload;
   transaction: Transaction;
 }): Promise<() => Promise<void>> => {
   const { release, transaction } = args;
-  let committed = false;
-  transaction.afterCommit(() => {
-    committed = true;
-  });
   // Its own group, so the process that runs it discards it alone.
   const group = randomUUID();
   await enqueue({
@@ -90,9 +94,6 @@ export const queueRelease = async <A extends Payload>(args: {
     transaction,
   });
   return async () => {
-    if (!committed) {
-      throw new Error(`release '${release.kind}' runs once its delete commits`);
-    }
     try {
       await release.run(args.args);
     } catch (error) {
@@ -101,10 +102,4 @@ export const queueRelease = async <A extends Payload>(args: {
     }
     await discardItems({ queue: fileReleaseQueue, groups: [group] });
   };
-};
-
-/** The stored list of database ids. */
-export const idList = (value: unknown): number[] => {
-  if (!Array.isArray(value)) throw new Error('a release names no id list');
-  return value.map(Number);
 };
