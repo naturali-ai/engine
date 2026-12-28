@@ -241,7 +241,8 @@ characters, and its `input` at most 16 KiB.
 
 `inputQueries({ kind, supervision, event })` answers what to look for: the last reading
 of each stream that has the `subject`, the `name`, the `revision`, one of the
-`observers` and one of the `principal_kind`, up to 65 streams an input. An input it leaves out has no candidate.
+`observers` and one of the `principal_kind`, up to 65 streams an input: the last recorded, of those whose
+reading was observed at `since.observed_at` or later. An input it leaves out has no candidate.
 
 `seen` is the last place of each stream the host watches, read together with the
 candidates. It may lack a stream.

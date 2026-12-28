@@ -124,7 +124,8 @@ const queryOf = (args: Asking & { input: KindInput }): InputQuery | null => {
 
 /**
  * What the host asks before a step, all in one `SELECT`: of each input that can
- * be asked, the last reading of each of its streams, up to 65 streams.
+ * be asked, the last reading of each of its streams, up to 65 streams that
+ * count from the times of `since`.
  */
 export const inputQueries = (args: Asking): Record<string, InputQuery> => {
   if (args.event.type === CLOSE) return {};

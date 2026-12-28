@@ -218,9 +218,7 @@ const isImpossible = (course: Course, entry: AuditEntry): boolean => {
   const { memory } = entry.content;
   return (
     canonicalJson(versions) !== canonicalJson(versionsOf(kind, supervision)) ||
-    [state_from, state_to].some((state) => {
-      return !own(kind.machine.states, state);
-    }) ||
+    !own(kind.machine.states, state_to) ||
     (event.type !== CLOSE && !own(kind.events, event.type)) ||
     meaning !== own(statusesOf(kind), status) ||
     !tellsOfAction(course, entry.record) ||

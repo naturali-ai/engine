@@ -7,6 +7,7 @@ import {
   setupProjectWithUsers,
 } from '../../fixtures/bootstrap';
 import { decodeJwtClaims } from '../../fixtures/jwtClaims';
+import { pollFor } from '../../fixtures/poll';
 import {
   conformanceKind,
   createServiceKey,
@@ -137,11 +138,15 @@ describe('what an input reads', () => {
   };
 
   /** Restocks below 5, by what `meters` say. */
-  const restock = async (kind: JsonObject, meters: Named[]) => {
-    const { id, subject } = await supervise(
-      String(kind.key),
-      restockConfig({ subject: unique('store'), meters, person: admin })
-    );
+  const restock = async (
+    kind: JsonObject,
+    meters: Named[],
+    changes: JsonObject = {}
+  ) => {
+    const { id, subject } = await supervise(String(kind.key), {
+      ...restockConfig({ subject: unique('store'), meters, person: admin }),
+      ...changes,
+    });
     const level = (token: string, qty: number, changes: object = {}) => {
       const reading = { subject, name: 'stock.level', value: { qty } };
       return measure(token, { ...reading, ...changes });
@@ -357,6 +362,31 @@ describe('what an input reads', () => {
     const { id, level } = await restock(ANY, [bound.principal]);
     const last = await level(bound.key, 9);
     await crowd(last, '2020-01-01T00:00:00.000Z');
+    expect(await decisionOf(id)).toEqual({
+      reason: 'level_ok',
+      chosen: [last],
+    });
+  });
+
+  test('what was observed before the last settle crowds out nothing after it', async () => {
+    const { id, level } = await restock(ANY, [bound.principal], {
+      lead_time: 1,
+    });
+    const before = await level(bound.key, 1);
+    expect((await decisionOf(id)).reason).toBe('below_min');
+    const expected_generation = await pollFor({
+      read: async () => {
+        return (await sendAsHost({ id })).record.record;
+      },
+      pick: ({ decision, generation }) => {
+        return decision.reason === 'delivery_overdue' ? generation : undefined;
+      },
+    });
+    const input = { outcome: 'cancelled', note: 'the supplier closed' };
+    const event = { id: unique('event'), type: 'settle', input };
+    await post(`/supervisions/${id}/events`, { event, expected_generation });
+    const last = await level(bound.key, 9);
+    await crowd(before, new Date().toISOString());
     expect(await decisionOf(id)).toEqual({
       reason: 'level_ok',
       chosen: [last],

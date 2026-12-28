@@ -58,8 +58,8 @@ const LAST = `${lastWhere('asked.revision IS NULL')}
 
 /**
  * Of each input, the last reading of each stream by who may observe it: the
- * core filters again, but nobody else may hide it or crowd it out. Whatever
- * counts from a time is among the last recorded.
+ * core filters again, but nobody else may hide it or crowd it out, nor may what
+ * was observed too early. What was recorded too early is the last of the list.
  */
 const READINGS = `
   SELECT asked.input, stream.public_id AS stream_id, stream.subject, stream.name,
@@ -82,6 +82,7 @@ const READINGS = `
        WHERE stream.project_id = :projectId
          AND stream.subject = asked.subject AND stream.name = asked.name
          AND (asked.causation IS NULL OR last.causation = asked.causation)
+         AND (asked.observed_at IS NULL OR last.observed_at >= asked.observed_at)
        ORDER BY last.recorded_at DESC, last.id DESC LIMIT ${MAX_STREAMS}
     ) stream
     JOIN observations reading ON reading.id = stream.last_id
@@ -118,15 +119,14 @@ export const readInputs = async (
 ): Promise<{ candidates: Record<string, Observation[]>; seen: Seen }> => {
   const { supervisionId, projectId, queries, transaction } = args;
   const asked = Object.entries(queries).map(([input, query]) => {
-    const { subject, name, revision, causation, observers } = query;
-    const kinds = query.principal_kind;
-    return { input, subject, name, revision, causation, observers, kinds };
+    const { principal_kind: kinds, since, ...sought } = query;
+    return { input, kinds, observed_at: since.observed_at, ...sought };
   });
   // Who observes is looked up by key: a list, walked for each reading, has the
   // plan compiled. No type has a space, so a key names one principal.
   const [found] = await db.sequelize.query(
     `WITH asked AS (
-       SELECT input, subject, name, revision, causation, kinds, (
+       SELECT input, subject, name, revision, causation, kinds, observed_at, (
                 SELECT json_object_agg(concat(type, ' ', id), true)::jsonb
                   FROM json_to_recordset(asked.observers)
                     AS bound(type text, id text)
@@ -134,7 +134,7 @@ export const readInputs = async (
               ) AS observers
          FROM json_to_recordset(:asked) AS asked(input text, subject text,
            name text, revision text, causation text, kinds text[],
-           observers json)
+           observed_at timestamptz, observers json)
      )
      SELECT * FROM (${SEEN}) seen LEFT JOIN (${READINGS}) reading ON true`,
     {

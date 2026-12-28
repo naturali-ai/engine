@@ -71,28 +71,27 @@ export const overlappingRoles = (args: {
   /** Each holder of each role, with every identity that can act as it. */
   holders: { role: string; identities: string[] }[];
 }): string[] => {
-  const { kind, holders } = args;
-  const roles = Object.values(kind.roles);
-  if (
-    !roles.some((role) => {
-      return role.class === 'executor';
-    })
-  ) {
-    return [];
-  }
-  const overlapping = holders.filter((one) => {
-    return holders.some((other) => {
-      const [role, otherRole] = [kind.roles[one.role], kind.roles[other.role]];
+  const roles = Object.entries(args.kind.roles).map(([name, role]) => {
+    const held = args.holders.flatMap((holder) => {
+      return holder.role === name ? holder.identities : [];
+    });
+    return { name, role, identities: new Set(held) };
+  });
+  const hasExecutor = roles.some(({ role }) => {
+    return role.class === 'executor';
+  });
+  if (!hasExecutor) return [];
+  const overlapping = roles.filter((one) => {
+    return roles.some((other) => {
       return (
-        (areApart(role, otherRole) || areApart(otherRole, role)) &&
-        one.identities.some((identity) => {
-          return other.identities.includes(identity);
+        (areApart(one.role, other.role) || areApart(other.role, one.role)) &&
+        [...one.identities].some((identity) => {
+          return other.identities.has(identity);
         })
       );
     });
   });
-  const names = overlapping.map(({ role }) => {
-    return role;
+  return overlapping.map(({ name }) => {
+    return name;
   });
-  return [...new Set(names)];
 };
