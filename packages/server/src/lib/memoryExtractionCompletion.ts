@@ -63,6 +63,8 @@ export const runExtractionCompletion = async (args: {
   const subject = await resolveGenerationSubject({
     agentId: args.agentId,
     projectIds: args.projectIds,
+    // The agent's own work after the turn: no end user's, and in no group.
+    authority: null,
   });
   if (!subject) throw notFound({ noun: 'Agent', id: args.agentId });
   const resolved = await resolveCompletionModel({

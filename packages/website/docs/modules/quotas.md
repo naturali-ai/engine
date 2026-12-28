@@ -54,8 +54,8 @@ Counting scope mirrors [API-request metering](./usage.md#api-request-metering) e
 | --------------- | ------- | --------------------------------------------------------------------------------- |
 | `id`            | string  | Public identifier (e.g. `quota_…`)                                                |
 | `project_id`    | string  | ID of the owning project; `null` for an [organization quota](#organization-storage-quota) |
-| `scope`         | string  | `project` \| `api_key` \| `agent` \| `actor` \| `organization` \| `ai_provider` |
-| `scope_ref`     | string  | Public id of the api key / agent / [actor](./actors.md) / [organization](./organizations.md) / [AI provider](./ai-providers.md); `null` = all entities of that scope type (for `actor`, one budget *per* actor — see [Actor scope](#actor-scope)) |
+| `scope`         | string  | `project` \| `api_key` \| `agent` \| `actor` \| `actor_group` \| `organization` \| `ai_provider` |
+| `scope_ref`     | string  | Public id of the api key / agent / [actor](./actors.md) / [actor group](./actor-groups.md) / [organization](./organizations.md) / [AI provider](./ai-providers.md); `null` = all entities of that scope type (for `actor`, one budget *per* actor — see [Actor scope](#actor-scope); for `actor_group`, one *per* group — see [Actor group scope](#actor-group-scope)) |
 | `metric`        | string  | `requests` \| `tokens` \| `cost_usd` \| `storage_bytes` \| `runs` \| `triggers` \| `channels` |
 | `window`        | string  | `rolling_1m` \| `rolling_1h` \| `rolling_24h` \| `calendar_month` \| `current` (`storage_bytes`, `triggers` and `channels` only — see [Storage enforcement](#storage-enforcement), [Trigger enforcement](#trigger-enforcement), [Channel enforcement](#channel-enforcement)) |
 | `limit`         | number  | The cap (> 0); bytes for `storage_bytes`, runs for `runs`, triggers for `triggers`, active channels for `channels` |
@@ -64,11 +64,11 @@ Counting scope mirrors [API-request metering](./usage.md#api-request-metering) e
 | `provider_system_tags` | object | A `cost_usd` cap counts only providers whose system tags carry a listed value (see [Provider scope](#provider-scope)); `null` = every provider |
 | `exclude_provider_system_tags` | object | Providers whose system tags carry a listed value are left out of a `cost_usd` cap; `null` = none |
 | `on_unpriced`   | string  | `block` \| `allow` — what an `enforce` `cost_usd` quota does over a pricing blackout (see [Unpriced usage](#unpriced-usage)). Defaults to `block`; `null` for metrics with no pricing dependency |
-| `current_usage` | object  | Current fixed-window usage for `requests` and `runs` (`window_key`, `count`, `resets_at`), the window's total for `tokens` and `cost_usd` (what the check compares to `limit`; US dollars for `cost_usd`, over the projects, agent and providers the quota counts), the count for `triggers` and `channels`, and for `storage_bytes` the bytes the project, or every project of the organization, stored at its last [storage snapshot](./usage.md#storage-metering): what a refusal's `current_bytes` (or, for an organization, `used`) adds the refused write to (`window_key: current`, `resets_at: null`); `null` for an `actor` quota without `scope_ref` (one budget per actor), and `null` in list responses |
+| `current_usage` | object  | Current fixed-window usage for `requests` and `runs` (`window_key`, `count`, `resets_at`), the window's total for `tokens` and `cost_usd` (what the check compares to `limit`; US dollars for `cost_usd`, over the projects, agent and providers the quota counts), the count for `triggers` and `channels`, and for `storage_bytes` the bytes the project, or every project of the organization, stored at its last [storage snapshot](./usage.md#storage-metering): what a refusal's `current_bytes` (or, for an organization, `used`) adds the refused write to (`window_key: current`, `resets_at: null`); `null` for an `actor` or `actor_group` quota without `scope_ref` (one budget per actor or group), and `null` in list responses |
 | `created_at`    | string  | ISO 8601 creation timestamp                                                       |
 | `updated_at`    | string  | ISO 8601 last-updated timestamp                                                   |
 
-Identity is `(project_id, scope, scope_ref, metric, window, meter_type)` plus the provider selector; a duplicate returns `409 QUOTA_CONFLICT`, and of concurrent creates of one quota exactly one succeeds. An organization quota's identity is `(organization, metric, window)` plus the provider selector. `scope_ref` must reference an api key / agent / actor in the same project, or an AI provider of the project or shared with it, at create time; it is a soft reference: when the entity is deleted the quota goes inert (not cascade-deleted), still visible and deletable.
+Identity is `(project_id, scope, scope_ref, metric, window, meter_type)` plus the provider selector; a duplicate returns `409 QUOTA_CONFLICT`, and of concurrent creates of one quota exactly one succeeds. An organization quota's identity is `(organization, metric, window)` plus the provider selector. `scope_ref` must reference an api key / agent / actor / actor group in the same project, or an AI provider of the project or shared with it, at create time; it is a soft reference: when the entity is deleted the quota goes inert (not cascade-deleted), still visible and deletable.
 
 ## Key Concepts
 
@@ -79,14 +79,14 @@ A quota is accepted only for a scope the metric can be aggregated by; anything e
 | Metric | Valid scopes |
 | --- | --- |
 | `requests` | `project`, `api_key` |
-| `tokens` | `project`, `agent`, `actor` |
-| `cost_usd` | `project`, `agent`, `actor`, `organization`, `ai_provider` |
+| `tokens` | `project`, `agent`, `actor`, `actor_group` |
+| `cost_usd` | `project`, `agent`, `actor`, `actor_group`, `organization`, `ai_provider` |
 | `storage_bytes` | `project`, `organization` |
 | `runs` | `project`, `organization` |
 | `triggers` | `project`, `organization` |
 | `channels` | `project`, `organization` |
 
-Each metric is scoped by what measures it: the request middleware sees API key and project, not agent or end user; the [usage meter](./usage.md) carries project, agent and end user, not API key; the [storage snapshot](./usage.md#storage-metering) measures each project's footprint, which an `organization` quota sums.
+Each metric is scoped by what measures it: the request middleware sees API key and project, not agent or end user; the [usage meter](./usage.md) carries project, agent, end user and actor group, not API key; the [storage snapshot](./usage.md#storage-metering) measures each project's footprint, which an `organization` quota sums.
 
 `window` is validated both ways: `storage_bytes`, `triggers` and `channels` accept only `current`; every other metric refuses it.
 
@@ -381,6 +381,17 @@ This differs from `agent` scope, where a null `scope_ref` aggregates the whole p
 
 The `quotas.exceeded` webhook fires **once per window per quota**, not per actor: the first actor to breach fires it, later ones in that window are silent. Every actor is still blocked independently. To see who hit their cap, query the meter with `group_by=actor` (see [Usage](./usage.md)).
 
+### Actor group scope
+
+An `actor_group` quota caps what an [actor group](./actor-groups.md) spends as one: *"each customer gets 1M tokens a month, whoever uses them"*. It sums the usage of every call made [in the group's context](./actor-groups.md#the-group-a-call-acts-in), whichever member made it.
+
+- `scope_ref: null` is **one budget per group**; a group id caps that group alone.
+- Usage an actor makes outside any group counts toward no group, whatever groups the actor is in. A member of two groups spends each group's budget only in that group.
+- Usage belongs to the group it was made in: a removed member's usage stays in the total.
+- A call with no end user attributed to it, such as a [chat completion](./chats.md) or a memory rule's own extraction, counts toward no group, as it counts toward no actor.
+
+It takes the same metrics, windows and modes as an `actor` quota, and the `quotas.exceeded` webhook fires [once per window per quota](#webhook-granularity), not per group.
+
 ### Windows and counters
 
 For `requests`, rolling windows are fixed windows keyed by the truncated timestamp (`2026-07-07T12:31Z` for `rolling_1m`); `calendar_month` keys are `YYYY-MM`. Each `(quota, window)` is one row incremented with one atomic `UPDATE … RETURNING`, so counters are correct across replicas. Every request reaching the middleware increments it, including requests subsequently rejected.
@@ -390,7 +401,7 @@ For `requests`, rolling windows are fixed windows keyed by the truncated timesta
 
 ### Precedence
 
-When several quotas match, **every** `enforce` quota is checked and any breach blocks (fail closed). The most specific scope (`actor` > `agent` > `api_key` > `project`) is reported in the error body; a more specific quota never loosens a broader one.
+When several quotas match, **every** `enforce` quota is checked and any breach blocks (fail closed). The most specific scope (`actor` > `actor_group` > `agent` > `api_key` > `project`) is reported in the error body; a more specific quota never loosens a broader one.
 
 ### Breach contract
 
@@ -428,11 +439,11 @@ A monitor breach leaves no trace on the request, so it also writes an [audit-log
 
 ### Formation resource
 
-A `quota` formation resource (`QuotaResourceProperties`) takes `scope`, `scope_ref`, `metric`, `window`, `limit`, `mode`, `on_unpriced`, `meter_type`, validated by the same function as the REST route. `scope_ref` may be a `{ "ref": … }` to an actor resource in the same template. Only `limit` and `mode` update through the lifecycle. Unknown fields are `400`.
+A `quota` formation resource (`QuotaResourceProperties`) takes `scope`, `scope_ref`, `metric`, `window`, `limit`, `mode`, `on_unpriced`, `meter_type`, validated by the same function as the REST route. `scope_ref` may be a `{ "ref": … }` to an actor or actor group resource in the same template. Only `limit` and `mode` update through the lifecycle. Unknown fields are `400`.
 
 `scope`, `scope_ref`, `metric`, `window`, and `meter_type` are immutable (they key the window counters). Declaring a **different** value fails the operation: the formation is left `status: "failed"` with the field named in the operation error, and the quota keeps every previous value (`limit` and `mode` are never applied piecemeal). Restating a current value is fine; `scope`, `metric`, and `window` are required on create, so templates carry them on every update. To change one, replace the resource.
 
-Omitting the nullable `scope_ref` means "not supplied", not clearing it; an explicit `null` disagreeing with the stored ref is a change. For `actor` scope, `null` is [one budget per actor](#scope_ref-null-means-one-budget-per-actor), a ref one named actor.
+Omitting the nullable `scope_ref` means "not supplied", not clearing it; an explicit `null` disagreeing with the stored ref is a change. For `actor` scope, `null` is [one budget per actor](#scope_ref-null-means-one-budget-per-actor), a ref one named actor; for `actor_group`, the same per group.
 
 ### Self-modification footgun
 

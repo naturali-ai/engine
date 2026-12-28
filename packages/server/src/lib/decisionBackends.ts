@@ -245,6 +245,7 @@ export const admitDecisionBackend = async (args: {
   const subject = await resolveGenerationSubject({
     agentId: agent.publicId,
     projectIds: args.projectIds,
+    authority: args.authority,
   });
   const breach = subject && (await checkGenerationQuota({ subject }));
   if (breach) throw quotaBreachError(breach);

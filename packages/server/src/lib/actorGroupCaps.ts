@@ -1,4 +1,4 @@
-import type { AuthorityCap } from './workAuthority';
+import type { AuthorityCap, WorkAuthority } from './workAuthority';
 
 /** The group a call acts in and the member it acts for, by public id. */
 export type ActorGroupContext = { group: string; actor: string };
@@ -30,4 +30,11 @@ export const actorGroupOf = (
   caps: readonly AuthorityCap[] | undefined
 ): ActorGroupContext | null => {
   return actorGroupCaps(caps)[0] ?? null;
+};
+
+/** The group work under `authority` acts in, by public id, or null for none. */
+export const actorGroupOfWork = (
+  authority: WorkAuthority | null
+): string | null => {
+  return actorGroupOf(authority?.caps)?.group ?? null;
 };

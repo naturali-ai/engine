@@ -1,7 +1,7 @@
 import type { AuthUser } from '../Context';
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
-import { actorGroupOf } from './actorGroupCaps';
+import { actorGroupOf, actorGroupOfWork } from './actorGroupCaps';
 import { withActorGroup } from './actorGroupContext';
 import type { ConversationWindow } from './conversationWindow';
 import {
@@ -18,9 +18,11 @@ import {
 import { assertAllowedUnder } from './turnAuthority';
 import { type WorkAuthority } from './workAuthority';
 
+/** The end-user columns of a generation's record. */
 export type EndUserAttribution = {
-  actorId: number | null;
+  startedByActorId: number | null;
   sessionId: number | null;
+  actorGroupPublicId: string | null;
 };
 
 /**
@@ -32,6 +34,12 @@ export type GenerationEndUser = {
   sessionId?: string | null;
   actorId?: string | null;
 };
+
+/**
+ * The end user of a call with the group its authority acts in
+ * (`actorGroupOfWork`), required so a new call site says which.
+ */
+export type CallEndUser = GenerationEndUser & { actorGroupId: string | null };
 
 type ResolvedEndUser = {
   actor: { id: number; publicId: string; externalId: string | null } | null;
@@ -138,16 +146,54 @@ export const assertCallerEndUser = async (
 };
 
 /**
+ * The group a call acts in: its authority's, else its session's. Read in
+ * `projectId` only, so another tenant's group is never charged.
+ */
+const resolveCallActorGroup = async (args: {
+  actorGroupId: string | null;
+  session: ResolvedEndUser['session'];
+  projectId: number;
+}): Promise<string | null> => {
+  const publicId = args.actorGroupId ?? args.session?.actorGroupId ?? null;
+  if (!publicId) return null;
+  const group = await db.ActorGroup.findOne({
+    where: { publicId, projectId: args.projectId },
+    attributes: ['publicId'],
+  });
+  return group?.publicId ?? null;
+};
+
+/** The end user of a call and the group it acts in, in `projectId` only. */
+export const resolveCallEndUser = async (
+  args: CallEndUser & { projectId: number }
+): Promise<ResolvedEndUser & { actorGroupPublicId: string | null }> => {
+  const { actor, session } = await resolveGenerationEndUser(args);
+  return {
+    actor,
+    session,
+    actorGroupPublicId: await resolveCallActorGroup({ ...args, session }),
+  };
+};
+
+/**
  * The end-user attribution a generation's usage event carries, scoped to the
  * generation's project so attribution can never point across tenants.
  */
 export const resolveEndUserAttribution = async (
-  args: GenerationEndUser & { projectId: number }
+  args: GenerationEndUser & {
+    projectId: number;
+    authority: WorkAuthority | null;
+  }
 ): Promise<EndUserAttribution> => {
-  const resolved = await resolveGenerationEndUser(args);
+  const { authority, ...endUser } = args;
+  const resolved = await resolveCallEndUser({
+    ...endUser,
+    actorGroupId: actorGroupOfWork(authority),
+  });
   return {
-    actorId: resolved.actor?.id ?? null,
+    startedByActorId: resolved.actor?.id ?? null,
     sessionId: resolved.session?.id ?? null,
+    actorGroupPublicId: resolved.actorGroupPublicId,
   };
 };
 

@@ -12,7 +12,7 @@ import {
   subjectOfGeneration,
 } from './callSubject';
 import type { EmbeddingWriteAsk } from './embeddingAdmission';
-import type { GenerationEndUser } from './generationAttribution';
+import type { CallEndUser } from './generationAttribution';
 import { resolveBedrockCredentials } from './linkedProviderSecret';
 import { recordEmbeddingUsage } from './usageEmbeddingRecording';
 
@@ -148,7 +148,7 @@ export const generationEmbeddingBilling = async (args: {
 /** The billing of work no generation runs, made for the end user it names. */
 export const endUserEmbeddingBilling = async (args: {
   projectId: number;
-  endUser: GenerationEndUser;
+  endUser: CallEndUser;
 }): Promise<EmbeddingBilling> => {
   const { subject, sessionId } = await resolveEndUserSubject({
     projectId: args.projectId,

@@ -198,6 +198,11 @@ export class Generation extends Model {
   )
   declare startedByActor: Actor | null;
 
+  // The group the turn acts in, by public id: what its usage counts toward
+  // outlives the group.
+  @Column({ type: DataType.STRING(32), allowNull: true })
+  declare actorGroupPublicId: string | null;
+
   // With `startedByActorId`, the end-user attribution chain the usage event
   // copies at metering time. SET NULL on delete so removing a session never
   // blocks on the generations it produced.

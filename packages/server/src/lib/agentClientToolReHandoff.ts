@@ -154,6 +154,7 @@ export const emitClientToolReHandoff = async (args: {
       agentId,
       projectIds: [args.projectInternalId],
       sessionId: args.item.sessionId ?? undefined,
+      authority: args.authority,
     }),
     agentId,
     projectIds: [args.projectInternalId],

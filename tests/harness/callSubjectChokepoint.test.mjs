@@ -52,9 +52,9 @@ const SUBJECT_READERS = {
 
 const READER_NAMES = Object.values(SUBJECT_READERS).flat();
 
-/** How a call's actor, its session or its paying account is resolved. */
+/** How a call's actor, its session, its group or its paying account is resolved. */
 const ACTOR_RESOLUTION =
-  /\b(?:resolveGenerationEndUser|resolveEndUserAttribution|actorPayerKey)\(|\bdb\.(?:Actor|Session)\.find/;
+  /\b(?:resolveGenerationEndUser|resolveCallEndUser|resolveEndUserAttribution|actorPayerKey)\(|\bdb\.(?:Actor|ActorGroup|Session)\.find/;
 
 const CALLS_A_READER = new RegExp(`\\b(?:${READER_NAMES.join('|')})\\(`);
 
@@ -92,6 +92,23 @@ describe('call subject chokepoint', () => {
       return /\bactorPayerKey\(/.test(code(file));
     });
     assert.deepEqual(naming, [SUBJECT_MODULE]);
+  });
+
+  test("a call's group is resolved beside its actor, for its subject and its record", () => {
+    const resolving = sourceFiles.filter((file) => {
+      return /\bresolveCallEndUser\(/.test(code(file));
+    });
+    assert.deepEqual(resolving, [
+      SUBJECT_MODULE,
+      'lib/generationAttribution.ts',
+    ]);
+  });
+
+  test("a usage event's group is its subject's", () => {
+    assert.match(
+      code('lib/usageEventWrite.ts'),
+      /actorGroupPublicId: subject\.actorGroupPublicId,/
+    );
   });
 
   test("no file that checks or charges a call resolves the call's actor itself", () => {

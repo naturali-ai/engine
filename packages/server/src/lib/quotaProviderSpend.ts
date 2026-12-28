@@ -54,6 +54,7 @@ const evaluateProviderSpendQuotas = async (args: {
       quota,
       agentInternalId: null,
       actorInternalId: null,
+      actorGroupId: null,
       projectId: args.projectId,
       now,
     });

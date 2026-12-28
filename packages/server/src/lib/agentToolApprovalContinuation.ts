@@ -181,6 +181,7 @@ const executeApprovedNativeAction = async (args: {
       projectId: args.projectInternalId,
       toolId: args.toolId,
       attribution: { generationId: args.item.generationId },
+      authority: args.authority,
     },
     run: (markExecuted) => {
       return nativeTool.execute({

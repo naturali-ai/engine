@@ -417,6 +417,7 @@ export const recoverPendingFromDb = async (args: {
       projectId: gen.projectId,
       agentId: gen.agentId,
       actorId: gen.startedByActorId,
+      actorGroupPublicId: gen.actorGroupPublicId,
     }),
     agentAuthority: await resolveAgentAuthority({
       agentId: args.agentId,

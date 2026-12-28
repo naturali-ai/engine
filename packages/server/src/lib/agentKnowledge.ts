@@ -314,6 +314,7 @@ const buildWriteMemoryTool = (
           projectId: args.projectId,
           toolId: WRITE_MEMORY_TOOL_ID,
           attribution,
+          authority: args.authority,
         },
         run: (markExecuted) => {
           return writeMemoryAsAgent({

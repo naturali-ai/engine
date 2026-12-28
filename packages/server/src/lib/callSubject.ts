@@ -1,19 +1,18 @@
 import createDebug from 'debug';
 
 import { db } from '../db';
+import { actorGroupOfWork } from './actorGroupCaps';
 import { actorPayerKey } from './actorSpendBindings';
-import {
-  type GenerationEndUser,
-  resolveGenerationEndUser,
-} from './generationAttribution';
+import { type CallEndUser, resolveCallEndUser } from './generationAttribution';
 import { projectScopeWhere } from './projectScope';
 import { asSqlRow } from './sqlRow';
+import type { WorkAuthority } from './workAuthority';
 
 /**
  * Who a call is and who pays for it, resolved once where the call is admitted
  * and carried with it. Every admission check (quota, actor and organization
  * spend) and every usage charge reads it; this module is the only place a
- * call's actor or its paying account is resolved
+ * call's actor, its group or its paying account is resolved
  * (`tests/harness/callSubjectChokepoint.test.mjs`).
  */
 
@@ -30,6 +29,8 @@ export type CallSubject = {
   apiKeyPublicId: string | null;
   agent: SubjectRow | null;
   actor: SubjectActor | null;
+  /** Public id of the group the call acts in; null outside any. */
+  actorGroupPublicId: string | null;
 };
 
 const subjectActor = (actor: SubjectRow | null): SubjectActor | null => {
@@ -51,19 +52,22 @@ export const projectSubject = (args: {
     apiKeyPublicId: args.apiKeyPublicId,
     agent: null,
     actor: null,
+    actorGroupPublicId: null,
   };
 };
 
 /**
  * The subject of a call whose agent and actor are already rows of its project,
- * such as a turn's: read off its `agent_id` and `started_by_actor_id`.
+ * such as a turn's: read off its `agent_id`, `started_by_actor_id` and
+ * `actor_group_public_id`.
  */
 export const subjectOfRows = async (args: {
   projectId: number;
   agentId: number | null;
   actorId: number | null;
+  actorGroupPublicId: string | null;
 }): Promise<CallSubject> => {
-  const { projectId, agentId, actorId } = args;
+  const { projectId, agentId, actorId, actorGroupPublicId } = args;
   log(
     'subjectOfRows: project=%d agent=%s actor=%s',
     projectId,
@@ -71,7 +75,10 @@ export const subjectOfRows = async (args: {
     actorId
   );
   if (agentId === null && actorId === null) {
-    return projectSubject({ projectId, apiKeyPublicId: null });
+    return {
+      ...projectSubject({ projectId, apiKeyPublicId: null }),
+      actorGroupPublicId,
+    };
   }
   const [rows] = await db.sequelize.query(
     `SELECT (SELECT public_id FROM agents WHERE id = :agentId) AS "agent",
@@ -89,12 +96,13 @@ export const subjectOfRows = async (args: {
     apiKeyPublicId: null,
     agent: ref(agentId, row.agent),
     actor: subjectActor(ref(actorId, row.actor)),
+    actorGroupPublicId,
   };
 };
 
 /**
  * The subject of work a generation of `projectId` asked for after its turn
- * admitted it, such as a memory write: the generation's agent and actor. A
+ * admitted it, such as a memory write: the generation's agent, actor and group. A
  * public id naming no generation of the project names the project alone.
  */
 export const subjectOfGeneration = async (args: {
@@ -103,12 +111,13 @@ export const subjectOfGeneration = async (args: {
 }): Promise<CallSubject> => {
   const generation = await db.Generation.findOne({
     where: { publicId: args.generationPublicId, projectId: args.projectId },
-    attributes: ['agentId', 'startedByActorId'],
+    attributes: ['agentId', 'startedByActorId', 'actorGroupPublicId'],
   });
   return subjectOfRows({
     projectId: args.projectId,
     agentId: generation?.agentId ?? null,
     actorId: generation?.startedByActorId ?? null,
+    actorGroupPublicId: generation?.actorGroupPublicId ?? null,
   });
 };
 
@@ -120,10 +129,10 @@ export const subjectOfGeneration = async (args: {
 export const resolveEndUserSubject = async (args: {
   projectId: number;
   agent: SubjectRow | null;
-  endUser: GenerationEndUser;
+  endUser: CallEndUser;
 }): Promise<{ subject: CallSubject; sessionId: number | null }> => {
   log('resolveEndUserSubject: project=%d', args.projectId);
-  const { actor, session } = await resolveGenerationEndUser({
+  const { actor, session, actorGroupPublicId } = await resolveCallEndUser({
     ...args.endUser,
     projectId: args.projectId,
   });
@@ -133,6 +142,7 @@ export const resolveEndUserSubject = async (args: {
       apiKeyPublicId: null,
       agent: args.agent,
       actor: subjectActor(actor),
+      actorGroupPublicId,
     },
     sessionId: session?.id ?? null,
   };
@@ -144,6 +154,8 @@ export type GenerationSpendRequest = {
   runProjectId?: number;
   sessionId?: string;
   actorId?: string;
+  /** What the turn runs under, which may name the group it acts in. */
+  authority: WorkAuthority | null;
 };
 
 /**
@@ -171,7 +183,11 @@ export const resolveGenerationSubject = async (
   const { subject } = await resolveEndUserSubject({
     projectId: args.runProjectId ?? agent.projectId,
     agent: { id: agent.id as number, publicId: agent.publicId },
-    endUser: { sessionId: args.sessionId, actorId: args.actorId },
+    endUser: {
+      sessionId: args.sessionId,
+      actorId: args.actorId,
+      actorGroupId: actorGroupOfWork(args.authority),
+    },
   });
   return subject;
 };

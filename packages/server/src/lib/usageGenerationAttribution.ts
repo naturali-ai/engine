@@ -20,10 +20,11 @@ export type GenerationTokenAttribution = Pick<
   | 'publisherProjectId'
 >;
 
-/** The token attribution plus the generation's agent and end user. */
+/** The token attribution plus the generation's agent, end user and group. */
 export type GenerationEventAttribution = GenerationTokenAttribution & {
   agentId: number | null;
   actorId: number | null;
+  actorGroupPublicId: string | null;
 };
 
 // Resolves the run's public id to its internal FK. Returns null when absent or
@@ -82,5 +83,6 @@ export const readGenerationEventAttribution = async (
     agentId: generation.agentId,
     // End-user attribution, copied from the generation's own FK columns.
     actorId: generation.startedByActorId,
+    actorGroupPublicId: generation.actorGroupPublicId,
   };
 };

@@ -56,6 +56,10 @@ A token or a session naming a group its actor is not in is `403 ACTOR_GROUP_MEMB
 
 The caller must hold every grant the policies carry, else `403 POLICY_GRANT_NOT_HELD`. A policy a group names cannot be deleted.
 
+### The group's budget
+
+An [`actor_group` quota](./quotas.md#actor-group-scope) caps the tokens or the cost of every call made in the group, whichever member made it.
+
 ### Removing a member
 
 Removing an actor ends the group for it at once. An actor token naming the group is allowed nothing from then on, a turn of a session in the group is `403 ACTOR_GROUP_MEMBERSHIP_REQUIRED`, and the group's policies stop capping the actor's other calls. Deleting the group does so for every member; the actors stay. Deleting an actor removes its memberships.

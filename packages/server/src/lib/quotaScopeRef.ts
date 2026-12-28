@@ -35,6 +35,12 @@ const SCOPE_REF_TARGETS: Record<
       return db.Actor.findOne({ where, attributes: ['id'] });
     },
   },
+  actor_group: {
+    label: 'an actor group',
+    find: (where) => {
+      return db.ActorGroup.findOne({ where, attributes: ['id'] });
+    },
+  },
   ai_provider: {
     label: 'an AI provider',
     find: (where) => {
@@ -48,7 +54,7 @@ const SCOPE_REF_TARGETS: Record<
 };
 
 /**
- * Verifies `scopeRef` names an existing api key / agent / actor in the same
+ * Verifies `scopeRef` names an existing entity of the scope in the same
  * project. A null/undefined ref (applies to all entities of the scope) is
  * always valid. `project` scope never carries a ref. Throws VALIDATION_FAILED
  * on a mismatch.

@@ -91,6 +91,7 @@ export const restoreQueuedTurn = async (args: {
     projectId: row.projectId,
     agentId: row.agentId,
     actorId: row.startedByActorId,
+    actorGroupPublicId: row.actorGroupPublicId,
   });
   const { model } = await resolveGenerationModel({
     agentId: turn.agentId,

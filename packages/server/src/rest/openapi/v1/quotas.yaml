@@ -48,7 +48,7 @@ paths:
           description: Only quotas of this scope
           schema:
             type: string
-            enum: [project, api_key, agent, actor, organization, ai_provider]
+            enum: [project, api_key, agent, actor, actor_group, organization, ai_provider]
         - name: scope_ref
           in: query
           description: >-
@@ -103,12 +103,15 @@ paths:
       description: >-
         Creates a quota. `requests` is valid for `scope:
         project`/`api_key`; `tokens` is valid for `scope:
-        project`/`agent`/`actor`; `cost_usd` for those and
+        project`/`agent`/`actor`/`actor_group`; `cost_usd` for those and
         `organization`/`ai_provider`; `storage_bytes`, `runs`, `triggers` and `channels` are
         valid for `scope: project`/`organization`. Any other scope/metric pair is rejected with
         400 (no attribution exists to enforce it). An `actor` quota caps one end user's spend,
         matched from the generation's session; a null `scope_ref` means one
-        budget *per* actor rather than a pooled project total. A `cost_usd`
+        budget *per* actor rather than a pooled project total. An
+        `actor_group` quota sums the usage of every call made in a group's
+        context, whichever member made it; a null `scope_ref` means one budget
+        *per* group. A `cost_usd`
         quota may name one `meter_type` to cap; omitting it caps every priced
         meter. A duplicate quota (same project, scope, scope_ref, metric,
         window, meter_type, provider selector) is rejected with 409.
@@ -205,18 +208,19 @@ paths:
                   example: proj_V1StGXR8Z5jdHi6B
                 scope:
                   type: string
-                  enum: [project, api_key, agent, actor, organization, ai_provider]
+                  enum: [project, api_key, agent, actor, actor_group, organization, ai_provider]
                   description: The scope the quota applies to
                 scope_ref:
                   type: string
                   nullable: true
                   description: >-
-                    Public id of the api key / agent / actor / organization /
-                    AI provider the quota applies to. For `api_key` and `agent` scope, NULL
+                    Public id of the api key / agent / actor / actor group /
+                    organization / AI provider the quota applies to. For `api_key` and `agent` scope, NULL
                     means all entities of that scope type in the project. For
                     `actor` scope, NULL means one budget *per* actor — each end
                     user gets their own allowance — rather than a pooled total
-                    across all actors. Required for `organization` and
+                    across all actors; `actor_group` scope is the same, *per*
+                    group. Required for `organization` and
                     `ai_provider` scope.
                   example: key_V1StGXR8Z5jdHi6B
                 metric:
@@ -596,7 +600,7 @@ components:
             The project the quota caps; null for `scope: organization`.
         scope:
           type: string
-          enum: [project, api_key, agent, actor, organization, ai_provider]
+          enum: [project, api_key, agent, actor, actor_group, organization, ai_provider]
         scope_ref:
           type: string
           nullable: true
@@ -604,7 +608,8 @@ components:
             Public id of the api key / agent / actor / organization / AI
             provider the quota applies to. For `api_key` and `agent` scope, NULL means all entities
             of that scope type in the project. For `actor` scope, NULL means one
-            budget *per* actor rather than a pooled total across all actors.
+            budget *per* actor rather than a pooled total across all actors,
+            and for `actor_group` scope one budget *per* group.
         metric:
           type: string
           enum: [requests, tokens, cost_usd, storage_bytes, runs, triggers, channels]
@@ -666,8 +671,8 @@ components:
             organization, as of their last storage snapshot: the figure a
             refusal's `current_bytes` (an organization's: `used`) adds the
             refused write to (`window_key: current`,
-            `resets_at: null`). Null for an actor quota without `scope_ref`
-            (one budget per actor) and in list responses.
+            `resets_at: null`). Null for an actor or actor group quota without
+            `scope_ref` (one budget per actor or group) and in list responses.
           properties:
             window_key:
               type: string
