@@ -3,6 +3,32 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.219.0](https://github.com/naturali-ai/engine/compare/v0.218.0...v0.219.0) (2026-12-28)
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** a JSON Logic `reduce` with `+` or `*` and no initial value over an empty or missing list fails with EXPRESSION_FAILED; it could answer 0 or 1. With an initial value, a missing list answers it; `*` could answer 0.
+
+### Features
+
+* **deciders:** a policy names the node whose decision it lets answer ([#2949](https://github.com/naturali-ai/engine/issues/2949)) ([ae73aa5](https://github.com/naturali-ai/engine/commit/ae73aa5baf4353f451a2619fd30769dcc5deb443))
+* **playbooks:** answer part of a playbook case ([#2948](https://github.com/naturali-ai/engine/issues/2948)) ([765ed63](https://github.com/naturali-ai/engine/commit/765ed635182b978108f3c5dbd8508715538920ae))
+* **playbooks:** open a playbook case without its values ([#2952](https://github.com/naturali-ai/engine/issues/2952)) ([d7dea44](https://github.com/naturali-ai/engine/commit/d7dea44d583877ca6658c961513fdd423670a92b))
+* **playbooks:** say whether the caller may answer a case's pending decision ([#2957](https://github.com/naturali-ai/engine/issues/2957)) ([e6155c0](https://github.com/naturali-ai/engine/commit/e6155c0beaa249153812d398966fe75f183d2bd8))
+* **server:** actor groups cap what their members do, with roles ([#2955](https://github.com/naturali-ai/engine/issues/2955)) ([9251d1c](https://github.com/naturali-ai/engine/commit/9251d1c7f23f03a64b98b4a372f5fc11fe897466))
+
+### Bug Fixes
+
+* **channels:** answer an actor's unpayable spend with the neutral line ([#2953](https://github.com/naturali-ai/engine/issues/2953)) ([79102a1](https://github.com/naturali-ai/engine/commit/79102a199bef99dc9dc8001ff7563adea8ad1c22))
+* **documents:** a message added during a document delete is refused or deleted, never 500 ([#2938](https://github.com/naturali-ai/engine/issues/2938)) ([ddc1923](https://github.com/naturali-ai/engine/commit/ddc1923e6c45d6feab2ca2355a26959017614649))
+* **playbooks:** a turn's case context goes past an unset optional input ([#2954](https://github.com/naturali-ai/engine/issues/2954)) ([c0c22ab](https://github.com/naturali-ai/engine/commit/c0c22ab1737cdce8ce3631c4c86b75a3db0d9edf))
+* **server:** a queue stop waits for each claim in progress ([#2951](https://github.com/naturali-ai/engine/issues/2951)) ([384d4cb](https://github.com/naturali-ai/engine/commit/384d4cb93d8944fd0e4848d86586df658d4fae6b))
+* **server:** a turn that reasoned stays readable from the cache ([#2950](https://github.com/naturali-ai/engine/issues/2950)) ([a6c4052](https://github.com/naturali-ai/engine/commit/a6c4052915d5a6f27bae05d9f4cf7ea02213a4dd))
+
+### Miscellaneous Chores
+
+* **deps:** update json-logic-engine to 5.0.11 ([#2945](https://github.com/naturali-ai/engine/issues/2945)) ([be02d26](https://github.com/naturali-ai/engine/commit/be02d26baab4eca8f73894dc3a1e5226f8a993ef))
+
 ## [0.218.0](https://github.com/naturali-ai/engine/compare/v0.217.0...v0.218.0) (2026-12-28)
 
 ### ⚠ BREAKING CHANGES
