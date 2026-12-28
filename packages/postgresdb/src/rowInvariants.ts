@@ -208,7 +208,6 @@ const SUPERVISION_AT_REST = `
     it.held := false;
     it.next_wake_at := it.created_at;
     it.seen_by_clock := '{}';
-    it.seen_count := 0; -- expand-contract: 2026-12-28-supervision-watch-observer
     it.closed_at := NULL;
     it.wake_attempted_at := NULL;
     RETURN it;
@@ -285,10 +284,6 @@ const SUPERVISION_NEXT = `
     END IF;
     it.next_wake_at := wake;
     it.seen_by_clock := written->'seen';
-    -- expand-contract: 2026-12-28-supervision-watch-observer
-    it.seen_count := (
-      SELECT count(*) FROM jsonb_object_keys(it.seen_by_clock)
-    );
     IF status NOT IN ('HELD', 'CONTROL_INVALID') THEN
       it.stuck_generation := NULL;
     ELSIF it.stuck_generation IS NULL OR it.held <> (status = 'HELD') THEN

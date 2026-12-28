@@ -356,8 +356,9 @@ describe('Supervisions', () => {
            SELECT 'sup_reader' || n, :project, :kind, 'restock',
                   'reader:' || n, '{}', 's', 'd', now(), 'h', '{}', now()
              FROM generate_series(1, 10000) AS n RETURNING id, project_id)
-         INSERT INTO supervision_watches (supervision_id, project_id, subject, name)
-         SELECT id, project_id, :subject, 'stock.level' FROM opened`,
+         INSERT INTO supervision_watches
+           (supervision_id, project_id, subject, name, observer_identity)
+         SELECT id, project_id, :subject, 'stock.level', 'meter' FROM opened`,
         {
           replacements: {
             project: kind.projectId,

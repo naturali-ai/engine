@@ -1120,6 +1120,7 @@ describe('Projects', () => {
         projectId,
         subject: 'item:1',
         name: 'stock.count',
+        observerIdentity: 'meter',
       });
       await db.ActionStop.create({
         projectId,

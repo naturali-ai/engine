@@ -156,6 +156,7 @@ import { supervisionRecordSettlesContracted } from './2026-12-27-supervisionReco
 import { supervisionRecordSettlesNullable } from './2026-12-27-supervisionRecordSettlesNullable';
 import { recordIdsBigintContracted } from './2026-12-28-recordIdsBigintContracted';
 import { supervisionWatchObserver } from './2026-12-28-supervisionWatchObserver';
+import { supervisionWatchObserverContracted } from './2026-12-28-supervisionWatchObserverContracted';
 
 /**
  * The schema changes `sync` cannot make, in the order they run. Order is a
@@ -333,4 +334,5 @@ export const MIGRATIONS: Migration[] = [
   recordIdsBigint,
   recordIdsBigintContracted,
   supervisionWatchObserver,
+  supervisionWatchObserverContracted,
 ];
