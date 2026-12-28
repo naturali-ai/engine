@@ -188,7 +188,8 @@ export const listObservations = async (args: {
   limit?: number;
   cursor?: string;
 }): Promise<Page<MappedObservation>> => {
-  const { projectIds, subject, name, revision, observer, from, to } = args;
+  const { limit, cursor, ...filters } = args;
+  const { projectIds, subject, name, revision, observer, from, to } = filters;
   const recordedAt = timeRangeWhere({ from, to });
   log('listObservations: projects=%o', projectIds);
   const stream: StreamFilter = {
@@ -199,9 +200,9 @@ export const listObservations = async (args: {
   // Apart from `where`: with both, the planner may walk the project, not the stream.
   const inProjects = projectScopeWhere({ projectIds });
   return paginatedList({
-    limit: args.limit,
-    cursor: args.cursor,
-    filters: { projectIds, subject, name, revision, observer, from, to },
+    limit,
+    cursor,
+    filters,
     where: {
       ...(revision === undefined ? {} : { revision }),
       ...(recordedAt ? { recordedAt } : {}),

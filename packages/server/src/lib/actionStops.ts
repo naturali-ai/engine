@@ -95,12 +95,13 @@ export const listActionStops = async (args: {
   limit?: number;
   cursor?: string;
 }): Promise<Page<MappedStop>> => {
-  const { projectIds, limit, cursor } = args;
+  const { limit, cursor, ...filters } = args;
+  const { projectIds } = filters;
   log('listActionStops: projects=%o', projectIds);
   return paginatedList({
     limit,
     cursor,
-    filters: { projectIds },
+    filters,
     where: projectScopeWhere({ projectIds }),
     order: [['createdAt', 'DESC']],
     model: db.ActionStop,

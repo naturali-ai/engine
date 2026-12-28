@@ -7883,5 +7883,35 @@
       "code": "bad_format",
       "at": "/roles/provisioner/principal_kind"
     }
+  },
+  {
+    "name": "a settle that only says it is done",
+    "kind": "restock",
+    "set": { "/events/settle/input/properties/outcome/enum": ["done"] },
+    "problem": {
+      "code": "bad_settle",
+      "at": "/machine/states/review_overdue/on/settle/rows/0/settle"
+    }
+  },
+  {
+    "name": "a confirm with a reason not declared",
+    "kind": "restock",
+    "set": { "/machine/states/ordered/confirm/0/reason": "nope" },
+    "problem": {
+      "code": "undeclared",
+      "at": "/machine/states/ordered/confirm/0/reason"
+    }
+  },
+  {
+    "name": "a handler with one row that acts, and no executor",
+    "kind": "four-eyes",
+    "remove": ["/roles/executor"],
+    "problem": { "code": "bad_role", "at": "/roles" }
+  },
+  {
+    "name": "the reason closed of the core",
+    "kind": "restock",
+    "set": { "/reasons/closed": "x" },
+    "problem": { "code": "reserved", "at": "/reasons/closed" }
   }
 ]

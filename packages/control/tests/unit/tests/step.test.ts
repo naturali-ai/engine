@@ -96,6 +96,23 @@ describe('the course of a supervision', () => {
     expect(again.supervision.memory.open_action).toBe(1);
   });
 
+  test('a rule reads which event it decides', () => {
+    const kind = accepted(
+      change({
+        kind: 'restock',
+        set: {
+          '/machine/states/normal/on/tick/rows/0/when': {
+            '==': [{ var: 'event.type' }, 'tick'],
+          },
+        },
+      })
+    );
+    const supervision = start({ kind, config: RESTOCK_CONFIG });
+    const readings = [level(9, 9)];
+    const result = run({ kind, supervision, now: at(10), readings });
+    expect(decided(result).status).toBe('ACT');
+  });
+
   test('evidence closes the action, and beats the deadline', () => {
     const late = run({
       kind: restock,
@@ -886,6 +903,11 @@ describe('what the host owes', () => {
     [
       'a reading with a time in another form',
       { readings: [{ ...level(1, 1), valid_until: '2026-01-02' }] },
+      'time',
+    ],
+    [
+      'a reading observed at a time in another form',
+      { readings: [{ ...level(1, 1), observed_at: '2026-01-02' }] },
       'time',
     ],
     ['an id nobody can write', { event: { ...tick, id: '\ud800' } }, 'id'],

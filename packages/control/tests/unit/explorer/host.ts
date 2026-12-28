@@ -174,14 +174,10 @@ export const take = <W>(args: {
 
 /** The last place the stream gave, to a reading or to what withdrew one. */
 const lastPlace = <W>(state: State<W>, stream: string): number => {
-  const { last_action, last_settle } = state.supervision;
   return Math.max(
     0,
     ...state.readings.map((other) => {
       return other.stream_id === stream ? lastPlaceOf(other) : 0;
-    }),
-    ...[last_action, last_settle].map((anchor) => {
-      return anchor?.seen[stream] ?? 0;
     })
   );
 };

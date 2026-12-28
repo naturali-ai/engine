@@ -1,4 +1,4 @@
-import type { JsonObject } from '@naturali/control';
+import type { JsonObject, Kind } from '@naturali/control';
 import { db } from 'src/db';
 import { signToken } from 'src/lib/signedTokens';
 import type { Response } from 'supertest';
@@ -658,6 +658,23 @@ describe('Supervisions', () => {
       const changed = { ...event, input: { change: 'two' } };
       expect(codeOf(await propose(id, changed))).toEqual(reused);
       expect(codeOf(await propose(id, event, bia.token))).toEqual(reused);
+    });
+
+    test('409 for the id of another event with the same input', async () => {
+      const content = conformanceKind('four-eyes') as unknown as Kind;
+      const { events, machine, roles } = content;
+      const { default: otherwise = {} } = machine;
+      events.reject = events.approve;
+      otherwise.reject = otherwise.approve;
+      roles.approver.events?.push('reject');
+      content.key = 'may-reject';
+      const registration = { project_id: projectId, content };
+      await created(post('/supervision-kinds', registration));
+      const { id } = await created(create(content.key, fourEyesConfig()));
+      const event = { id: 'answer', input: { proposal: 1 } };
+      expect((await send(id, { ...event, type: 'approve' })).status).toBe(200);
+      const reused = await send(id, { ...event, type: 'reject' });
+      expect(codeOf(reused).code).toBe('SUPERVISION_EVENT_REUSED');
     });
 
     test.each([

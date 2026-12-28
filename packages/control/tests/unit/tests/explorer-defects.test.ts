@@ -373,6 +373,18 @@ describe('finds a planted defect', () => {
     60_000
   );
 
+  test('and tells a shortest path to it', () => {
+    const { broken } = explore(restock(ACTS_BLIND));
+    expect(broken).toEqual({
+      what: 'acts without evidence',
+      path: [
+        'clock: no_reading -> blind',
+        'a second',
+        'clock: below_min -> ordered',
+      ],
+    });
+  });
+
   test('the clock may act on what people counted', () => {
     expect(explore(fourEyes(CLOCK_ACTS)).broken).toBeNull();
   }, 120_000);

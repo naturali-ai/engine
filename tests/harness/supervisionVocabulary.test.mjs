@@ -12,12 +12,13 @@ const { load } = createRequire(path.join(packagesDir, 'server/package.json'))(
   'js-yaml'
 );
 
-const { schemas } = load(
-  fs.readFileSync(
-    path.join(packagesDir, 'server/src/rest/openapi/v1/supervisions.yaml'),
-    'utf-8'
-  )
-).components;
+const schemasOf = (name) => {
+  const file = `server/src/rest/openapi/v1/${name}.yaml`;
+  return load(fs.readFileSync(path.join(packagesDir, file), 'utf-8')).components
+    .schemas;
+};
+
+const schemas = schemasOf('supervisions');
 
 const textsOf = (node) => {
   const texts = ts.isStringLiteralLikeNode(node) ? [node.text] : [];
@@ -166,4 +167,21 @@ test('the database folds by the words of the core', () => {
       `${what} and ${CORE[core].name}`
     );
   }
+});
+
+test('a reading takes each subject and name that a supervision may watch', () => {
+  const { subject, name } =
+    schemasOf('observations').CreateObservationRequest.properties;
+  const readIn = (file) => {
+    return fs.readFileSync(path.join(packagesDir, file), 'utf-8');
+  };
+  const [, longest] = readIn('server/src/lib/supervisionCreate.ts').match(
+    /const MAX_SUBJECT_LENGTH = (\d+);/
+  );
+  assert.equal(subject.maxLength, Number(longest));
+  assert.ok(
+    readIn('control/src/kind/format.ts').includes(
+      `name: { type: 'string', pattern: '${name.pattern}' }`
+    )
+  );
 });
