@@ -16,6 +16,7 @@ import {
   type ProviderCall,
   recordAt,
   sameSecret,
+  secondsAt,
   textAt,
 } from './providerPayload';
 
@@ -96,6 +97,7 @@ const parse = ({
         ? textAt({ value: message, key: 'message_thread_id' })
         : '',
     messageId,
+    sentAt: secondsAt({ value: message, key: 'date' }),
     author: {
       id: authorId,
       displayName: textAt({ value: from, key: 'first_name' }),
@@ -360,6 +362,7 @@ export const telegramChannel = (args: {
     ],
     transports: [webhook(args.webhookKey)],
     parse,
+    composeUrl: null,
     connection: connection(args),
   };
 };

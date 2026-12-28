@@ -35,6 +35,14 @@ export const linkCodeIn = (text: string | null): string | null => {
   return written.replace(new RegExp(DASH, 'gu'), '-').toUpperCase();
 };
 
+/**
+ * Whether a message others can read ends a code, so no kind drops it
+ * unanswered before the shared flow does.
+ */
+export const endsLinkCode = (text: string): boolean => {
+  return linkCodeIn(text) !== null;
+};
+
 /** The stored form of a code. */
 export const hashLinkCode = (args: {
   projectId: number;

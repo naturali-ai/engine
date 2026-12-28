@@ -13,7 +13,8 @@ import { Project } from './Project';
 
 /**
  * An actor's request to be linked to an address of a channel: a code by its
- * SHA-256, then the address that sent it, until that address confirms.
+ * SHA-256, then the address that sent it, until that address confirms. It
+ * outlives its actor and its channel, for what it has left to erase.
  */
 @Table({
   tableName: 'actor_channel_links',
@@ -30,6 +31,11 @@ import { Project } from './Project';
     {
       name: 'actor_channel_links_channel_id_identifier_idx',
       fields: ['channel_id', 'identifier'],
+    },
+    {
+      name: 'actor_channel_links_binding_idx',
+      fields: ['project_id', 'identifier'],
+      where: { status: 'binding' },
     },
   ],
   updatedAt: false,
@@ -52,37 +58,38 @@ export class ActorChannelLink extends Model {
   @ForeignKey(() => {
     return Channel;
   })
-  @Column({ type: DataType.INTEGER, allowNull: false })
-  declare channelId: number;
+  @Column({ type: DataType.INTEGER, allowNull: true })
+  declare channelId: number | null;
 
   @BelongsTo(
     () => {
       return Channel;
     },
-    { onDelete: 'CASCADE' }
+    { onDelete: 'SET NULL' }
   )
-  declare channel: Channel;
+  declare channel: Channel | null;
 
   @ForeignKey(() => {
     return Actor;
   })
-  @Column({ type: DataType.INTEGER, allowNull: false })
-  declare actorId: number;
+  @Column({ type: DataType.INTEGER, allowNull: true })
+  declare actorId: number | null;
 
   @BelongsTo(
     () => {
       return Actor;
     },
-    { onDelete: 'CASCADE' }
+    { onDelete: 'SET NULL' }
   )
-  declare actor: Actor;
+  declare actor: Actor | null;
 
   @Column({ type: DataType.STRING(64), allowNull: false })
   declare codeHash: string;
 
   /**
    * `issued` until an address sends the code, `confirming` until it answers,
-   * `binding` once it said yes and what it held is being erased, then `spent`.
+   * `binding` once it said yes, until what it held is erased and it is told so,
+   * then `spent`.
    */
   @Column({
     type: DataType.STRING(16),
@@ -99,7 +106,19 @@ export class ActorChannelLink extends Model {
   @Column({ type: DataType.INTEGER, allowNull: true })
   declare askedInboundId: number | null;
 
-  /** The actor minted for the address, to delete while `binding`. */
+  /** The event of the yes, which ends the link when it settles. */
+  @Column({ type: DataType.INTEGER, allowNull: true })
+  declare confirmedInboundId: number | null;
+
+  /** Whether the address spoke as another, whose conversations are left to erase. */
+  @Column({
+    type: DataType.BOOLEAN,
+    allowNull: false,
+    defaultValue: false,
+  })
+  declare erases: boolean;
+
+  /** The actor minted for the address, left to delete. */
   @Column({ type: DataType.STRING(32), allowNull: true })
   declare mintedActorPublicId: string | null;
 

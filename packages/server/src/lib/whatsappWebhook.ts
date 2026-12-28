@@ -8,7 +8,7 @@ import type {
   WebhookOutcome,
   WebhookRequest,
 } from './channelDefinition';
-import { listAt, recordAt, textAt } from './providerPayload';
+import { listAt, recordAt, secondsAt, textAt } from './providerPayload';
 
 /**
  * The bytes Meta signs: the body with every non-ASCII UTF-16 unit as a
@@ -148,6 +148,7 @@ export const parseWhatsappMessage = ({
     place: from,
     thread: '',
     messageId: textAt({ value: message, key: 'id' }) ?? '',
+    sentAt: secondsAt({ value: message, key: 'timestamp' }),
     author: {
       id: from,
       displayName: textAt({

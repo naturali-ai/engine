@@ -1,22 +1,29 @@
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { eraseConversations, mintedActorOf } from './addressActor';
+import { mintedActorOf } from './addressActor';
 import { findAddress } from './channelConversations';
 import { answerWithText } from './channelFixedText';
 import { accountLabelOf } from './channelLinkAccount';
 import { isYes, linkCodeIn } from './channelLinkCode';
+import { eraseHeld } from './channelLinkErasure';
 import { accountLine, linkLine } from './channelLinkLines';
 import {
+  bindingLinkOf,
   burnLinkCode,
   type ChannelLinkRow,
   claimLinkCode,
   closeQuestions,
   guessedTooOften,
-  openLinkOf,
+  openQuestionOf,
+  type OwnedLinkRow,
 } from './channelLinks';
 import { resolveChannelAction } from './channelResolver';
-import { leaveUnanswered, type Routing } from './channelRoutingSteps';
+import {
+  isReportedBefore,
+  leaveUnanswered,
+  type Routing,
+} from './channelRoutingSteps';
 import { type AddressRow, senderIdentifierOf } from './channelTurnRecord';
 import type { Transaction } from './dbTransaction';
 
@@ -29,6 +36,12 @@ import type { Transaction } from './dbTransaction';
 const log = createDebug('naturali-engine:channel-links');
 
 type Linking = Routing & { language: string | null };
+
+/**
+ * How far a provider's time may read before the one here for the same moment:
+ * under a second, for one told in whole seconds, and two between the clocks.
+ */
+const CLOCK_SLACK_MS = 3000;
 
 const placeOfLink = ({ row, identifier }: Routing) => {
   return { channelDbId: row.channelId, identifier };
@@ -131,10 +144,14 @@ const isOver = (link: ChannelLinkRow): boolean => {
   return link.expiresAt.getTime() <= Date.now();
 };
 
-/** Whether the question reached the chat before this message was written. */
+/**
+ * Whether the question reached the chat before this message was written, and
+ * before it arrived: the only time known where the provider tells none.
+ */
 const answersTheQuestion = async (args: {
   link: ChannelLinkRow;
   row: Routing['row'];
+  sentAt: number | null;
 }): Promise<boolean> => {
   const question = await db.ChannelDelivery.findOne({
     where: {
@@ -144,50 +161,61 @@ const answersTheQuestion = async (args: {
     },
     attributes: ['updatedAt'],
   });
-  return question !== null && question.updatedAt < args.row.createdAt;
+  if (question === null || question.updatedAt >= args.row.createdAt) {
+    return false;
+  }
+  const { sentAt } = args;
+  const askedAt = question.updatedAt.getTime();
+  return sentAt === null || askedAt < sentAt + CLOCK_SLACK_MS;
 };
 
 /**
- * Gives the address the link's actor; the link then holds what is left to
- * erase, for an address that spoke as another.
+ * Gives the address the link's actor. The link stays `binding`, with what is
+ * left to erase of an address that spoke as another, until the chat is told.
  */
 const writeBinding = async (
   args: Routing & {
-    link: ChannelLinkRow;
+    link: OwnedLinkRow;
     bound: AddressRow | null;
     transaction: Transaction;
   }
 ): Promise<void> => {
   const { bound, identifier, link, message, row, transaction } = args;
   const { kind, projectId } = row.channel;
-  const columns = { actorId: link.actorId, actorBound: true };
-  if (!bound || bound.actorId === link.actorId) {
-    await (bound?.update(columns, { transaction }) ??
-      db.Address.create(
-        {
-          projectId,
-          identifier,
-          kind,
-          displayName: message.author.displayName,
-          ...columns,
-        },
-        { transaction }
-      ));
-    await link.update({ status: 'spent' }, { transaction });
-    return;
+  const { actorId } = link;
+  const erases = bound !== null && bound.actorId !== actorId;
+  const [minted] = erases
+    ? mintedActorOf({
+        actor: await bound.$get('actor', { transaction }),
+        actorBound: bound.actorBound,
+      })
+    : [];
+  const columns = { actorId, actorBound: true };
+  if (bound) await bound.update(columns, { transaction });
+  else {
+    const { displayName } = message.author;
+    await db.Address.create(
+      { projectId, identifier, kind, displayName, ...columns },
+      { transaction }
+    );
   }
-  const actor = await bound.$get('actor', { transaction });
-  const [minted] = mintedActorOf({ actor, actorBound: bound.actorBound });
-  await bound.update(columns, { transaction });
   await link.update(
-    { status: 'binding', mintedActorPublicId: minted ?? null },
+    {
+      status: 'binding',
+      confirmedInboundId: row.id as number,
+      erases,
+      mintedActorPublicId: minted ?? null,
+    },
     { transaction }
   );
 };
 
-/** Binds the address, unless the actor, the link or the address moved on. */
+/**
+ * Binds the address, unless the actor, the link or the address moved on, or
+ * the yes is a message already handled, told again as another event.
+ */
 const bindAddress = async (
-  args: Routing & { link: ChannelLinkRow; transaction: Transaction }
+  args: Routing & { link: OwnedLinkRow; transaction: Transaction }
 ): Promise<'linked' | 'held' | 'gone'> => {
   const { identifier, link, row, transaction } = args;
   const actor = await db.Actor.findByPk(link.actorId, {
@@ -197,6 +225,7 @@ const bindAddress = async (
   if (!actor) return 'gone';
   await link.reload({ transaction, lock: true });
   if (link.status !== 'confirming' || isOver(link)) return 'gone';
+  if (await isReportedBefore(args)) return 'gone';
   const bound = await db.Address.findOne({
     where: { projectId: row.channel.projectId, identifier },
     transaction,
@@ -209,53 +238,37 @@ const bindAddress = async (
 
 /**
  * Erases what the address held before its link and says it is linked. A crash
- * leaves the link `binding`, and the address's next message comes back here
- * before anything runs in the conversation to erase.
+ * leaves the link `binding`, and the yes, or the chat's next message, comes
+ * back here.
  */
 const finishLink = async (
   args: Linking & { link: ChannelLinkRow }
 ): Promise<void> => {
   const { identifier, language, link, row } = args;
   const { projectId } = row.channel;
-  const address = await findAddress({ projectId, identifier });
-  // Released or moved by its operator meanwhile: what it holds is not the link's.
-  const linked = address?.actorId === link.actorId;
-  if (linked && link.status === 'binding') {
-    const { mintedActorPublicId } = link;
-    await eraseConversations({
-      row: address,
-      minted: mintedActorPublicId === null ? [] : [mintedActorPublicId],
-    });
-  }
-  log(
-    'finishLink: channel=%s address=%s',
-    row.channel.publicId,
-    address?.publicId
-  );
+  const linked = await eraseHeld(link);
   return say({
     ...args,
-    address,
+    address: await findAddress({ projectId, identifier }),
     text: async (transaction) => {
-      const account = await accountLabelOf({
-        actorDbId: link.actorId,
-        transaction,
-      });
-      await link.update(
-        { status: 'spent', mintedActorPublicId: null },
-        { transaction }
-      );
-      if (!linked) return linkLine({ line: 'declined', language });
+      const actorDbId = link.actorId;
+      await link.update({ status: 'spent' }, { transaction });
+      if (!linked || actorDbId === null) {
+        return linkLine({ line: 'declined', language });
+      }
+      const account = await accountLabelOf({ actorDbId, transaction });
       return accountLine({ line: 'linked', account, language });
     },
   });
 };
 
 const confirm = async (
-  args: Linking & { link: ChannelLinkRow }
+  args: Linking & { link: OwnedLinkRow }
 ): Promise<void> => {
-  const { language, link, row } = args;
+  const { language, link, message, row } = args;
+  const { sentAt } = message;
   const outcome =
-    isYes(args.message.text) && (await answersTheQuestion({ link, row }))
+    isYes(message.text) && (await answersTheQuestion({ link, row, sentAt }))
       ? await db.sequelize.transaction((transaction: Transaction) => {
           return bindAddress({ ...args, transaction });
         })
@@ -281,25 +294,27 @@ const withoutQuotedCode = (routing: Routing): Routing => {
 };
 
 /**
- * Takes the messages that link an address, before anything decides what
- * answers them. Resolves the routing of any other, or `null` for one it took.
+ * Finishes a link the address said yes to. On its own channel the chat is told
+ * so, and `null` is resolved; on another the message goes on, once nothing of
+ * the conversation before the link is left to carry on.
  */
-export const takeLinkMessage = async (
-  routing: Routing
-): Promise<Routing | null> => {
-  const { message, row, surface } = routing;
-  const code = linkCodeIn(message.text);
-  if (surface.audience === 'many') {
-    const exposed = code ?? linkCodeIn(message.quotedText);
-    if (exposed === null) return routing;
-    await refuseExposed({ ...routing, code: exposed });
-    return null;
-  }
-  const link = await openLinkOf(placeOfLink(routing));
-  if (link?.status === 'binding') {
+const finishBinding = async (routing: Routing): Promise<Routing | null> => {
+  const { identifier, row } = routing;
+  const { projectId } = row.channel;
+  const link = await bindingLinkOf({ projectId, identifier });
+  if (!link) return routing;
+  if (link.channelId === row.channelId) {
     await finishLink({ ...(await withLanguage(routing)), link });
     return null;
   }
+  await eraseHeld(link);
+  return { ...routing, address: await findAddress({ projectId, identifier }) };
+};
+
+/** Takes what one address writes: a code, or the answer to its question. */
+const takeFromOne = async (routing: Routing): Promise<Routing | null> => {
+  const { message, row } = routing;
+  const code = linkCodeIn(message.text);
   if (code !== null) {
     const linking = await withLanguage(routing);
     await say({
@@ -310,12 +325,31 @@ export const takeLinkMessage = async (
     });
     return null;
   }
+  const link = await openQuestionOf(placeOfLink(routing));
   if (!link) return withoutQuotedCode(routing);
   if (isOver(link) && !isYes(message.text)) {
     await closeQuestions(placeOfLink(routing));
     return withoutQuotedCode(routing);
   }
-  log('takeLinkMessage: inbound=%d answers a question', row.id);
+  log('takeFromOne: inbound=%d answers a question', row.id);
   await confirm({ ...(await withLanguage(routing)), link });
   return null;
+};
+
+/**
+ * Takes the messages that link an address, before anything decides what
+ * answers them. Resolves the routing of any other, or `null` for one it took.
+ */
+export const takeLinkMessage = async (
+  routing: Routing
+): Promise<Routing | null> => {
+  const { message, surface } = routing;
+  if (surface.audience === 'many') {
+    const code = linkCodeIn(message.text) ?? linkCodeIn(message.quotedText);
+    if (code === null) return routing;
+    await refuseExposed({ ...routing, code });
+    return null;
+  }
+  const current = await finishBinding(routing);
+  return current && takeFromOne(current);
 };

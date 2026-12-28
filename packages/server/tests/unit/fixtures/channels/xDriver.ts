@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 
 import type { WebhookDriver } from './kindDrivers';
 import { textAt } from './providerPayload';
+import { writtenAt } from './xChatEvents';
 import { fakeX, xApi, xCredentials } from './xProvider';
 
 /** The header X signs a delivery with. */
@@ -48,11 +49,13 @@ export const xDriver: WebhookDriver = {
   identifier: ({ person }) => {
     return `x:dm:${person}`;
   },
-  message: async ({ account, channelId, id, person, text }) => {
+  message: async ({ account, channelId, id, person, sentAt, text }) => {
     const botId = String(account);
     const known = await fakeX.personOf({ botId, person: String(person) });
     const name = `${account}:${person}:${id}`;
-    const event = written.get(name) ?? known.encrypt(text);
+    const event =
+      written.get(name) ??
+      writtenAt({ event: known.encrypt(text), sentAt: sentAt ?? Date.now() });
     written.set(name, event);
     return xDelivery({
       botId,

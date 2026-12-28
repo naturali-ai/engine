@@ -40,9 +40,9 @@ const UNNAMED: Line = {
 
 const ACCOUNT_LINES = {
   question: {
-    en: 'Link this chat to {account}? Whoever uses that account will read what you write here, and this chat will show its cases. What was said here before, and any case started here, is deleted.\n\nReply YES within 10 minutes to link it. Any other answer links nothing. If you did not ask for this in the app, do not reply YES.',
-    pt: 'Vincular esta conversa a {account}? Quem usa essa conta vai ler o que você escrever aqui, e esta conversa vai mostrar os casos dela. O que foi dito aqui antes, e qualquer caso iniciado aqui, é apagado.\n\nResponda SIM em até 10 minutos para vincular. Qualquer outra resposta não vincula nada. Se você não pediu isto no app, não responda SIM.',
-    es: '¿Vincular este chat a {account}? Quien use esa cuenta leerá lo que escribas aquí, y este chat mostrará sus casos. Lo que se dijo aquí antes, y cualquier caso iniciado aquí, se borra.\n\nResponde SÍ en 10 minutos para vincularlo. Cualquier otra respuesta no vincula nada. Si no pediste esto en la app, no respondas SÍ.',
+    en: 'Link this contact to {account}? This covers every chat this contact has with this business: whoever uses that account will read what you write, and you will see its cases. What was said in those chats so far, and everything saved for you in them, such as cases, memories and connections, is deleted.\n\nReply YES within 10 minutes to link it. Any other answer links nothing. If you did not ask for this in the app, do not reply YES.',
+    pt: 'Vincular este contato a {account}? Isso vale para todas as conversas deste contato com esta empresa: quem usa essa conta vai ler o que você escrever, e você vai ver os casos dela. O que foi dito nessas conversas até agora, e tudo o que foi salvo para você nelas, como casos, memórias e conexões, é apagado.\n\nResponda SIM em até 10 minutos para vincular. Qualquer outra resposta não vincula nada. Se você não pediu isto no app, não responda SIM.',
+    es: '¿Vincular este contacto a {account}? Esto abarca todos los chats de este contacto con esta empresa: quien use esa cuenta leerá lo que escribas, y tú verás sus casos. Lo que se dijo en esos chats hasta ahora, y todo lo que se guardó para ti en ellos, como casos, memorias y conexiones, se borra.\n\nResponde SÍ en 10 minutos para vincularlo. Cualquier otra respuesta no vincula nada. Si no pediste esto en la app, no respondas SÍ.',
   },
   linked: {
     en: 'Done. This chat is linked to {account}.',

@@ -7,29 +7,38 @@ import type { Transaction } from './dbTransaction';
  * code. The name is what its holder chose, so nothing in it reads as our text.
  */
 
-const NAME_LIMIT = 40;
+const LIMIT = 40;
 const HIDDEN = '•••';
 
 /** A phone, a document or a provider's id: seven digits or more. */
 const LONG_NUMBER = /\+?\d(?:[\s().-]*\d){6,}/gu;
-const EMAIL = /([^\s@:<>"]+)@([^\s@:<>"]+\.[^\s@:<>"]+)/u;
+const PROVED_EMAIL = /^email:([^\s@]+)@([^\s@]+)$/u;
+/** Whatever is written around an @: only a proved address is shown as one. */
+const CLAIMED_ADDRESS = /\S*@\S*/gu;
 
-const maskedEmail = (email: RegExpMatchArray): string => {
-  const [first] = [...email[1]];
-  const domain = email[2].replace(/[^\p{L}\p{N}.-]/gu, '');
-  return `${first.replace(/[^\p{L}\p{N}]/u, '')}${HIDDEN}@${domain}`;
+/** The start of the address and the end of its domain, which tells whose it is. */
+const maskedEmail = (args: { local: string; domain: string }): string => {
+  const [first] = [...args.local];
+  const domain = [...args.domain.replace(/[^\p{L}\p{N}.-]/gu, '')];
+  const shown =
+    domain.length > LIMIT ? ['…', ...domain.slice(1 - LIMIT)] : domain;
+  return `${first.replace(/[^\p{L}\p{N}]/u, '')}${HIDDEN}@${shown.join('')}`;
 };
 
 const shortened = (name: string): string => {
   const characters = [...name];
-  if (characters.length <= NAME_LIMIT) return name;
-  return `${characters.slice(0, NAME_LIMIT - 1).join('')}…`;
+  if (characters.length <= LIMIT) return name;
+  return `${characters.slice(0, LIMIT - 1).join('')}…`;
 };
 
-/** One line of letters, marks and numbers: no link, markup or control character. */
+/**
+ * One line of letters, marks and numbers: no address, link, markup or control
+ * character. Compatibility forms are folded first, so none passes for another.
+ */
 const plainName = (name: string): string => {
   const plain = name
-    .normalize('NFC')
+    .normalize('NFKC')
+    .replace(CLAIMED_ADDRESS, ' ')
     .replace(LONG_NUMBER, (number) => {
       return `${HIDDEN}${number.replace(/\D/g, '').slice(-3)}`;
     })
@@ -38,23 +47,21 @@ const plainName = (name: string): string => {
   return shortened(plain);
 };
 
-/** `null` for an account with nothing to be known by. */
+/**
+ * `null` for an account with nothing to be known by. An address comes only
+ * from an identity the account proved; the name is always quoted.
+ */
 export const accountLabel = (args: {
   name: string | null;
   identities: string[];
 }): string | null => {
-  const written = args.name?.match(EMAIL) ?? null;
-  const named = written || !args.name ? '' : plainName(args.name);
-  const emails = args.identities.flatMap((identity) => {
-    const email = identity.startsWith('email:') ? identity.match(EMAIL) : null;
-    return email ? [email] : [];
+  const named = plainName(args.name ?? '');
+  const [email] = args.identities.flatMap((identity) => {
+    const [, local, domain] = identity.match(PROVED_EMAIL) ?? [];
+    return local && domain ? [maskedEmail({ local, domain })] : [];
   });
-  const email = written ?? emails.at(0);
-  const parts = [
-    ...(named ? [`“${named}”`] : []),
-    ...(email ? [named ? `(${maskedEmail(email)})` : maskedEmail(email)] : []),
-  ];
-  return parts.length > 0 ? parts.join(' ') : null;
+  if (!named) return email ?? null;
+  return email ? `“${named}” (${email})` : `“${named}”`;
 };
 
 /** The label of a stored actor; `null` also when it was deleted. */

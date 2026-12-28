@@ -29,6 +29,23 @@ export type PersonMessage = {
   text: string;
   /** Names the message and its event: the same one is a redelivery. */
   id: number;
+  /** When the person wrote it, in epoch milliseconds; now when absent. */
+  sentAt?: number;
+  /**
+   * Written where others read it, the bot named only where the provider
+   * delivers nothing else; for a kind with such a surface.
+   */
+  exposed?: boolean;
+};
+
+const firstSent = new Map<string, number>();
+
+/** The time the provider reports, the same in every redelivery. */
+const secondsOf = (message: PersonMessage): number => {
+  const name = `${message.account}:${message.person}:${message.id}`;
+  const sentAt = firstSent.get(name) ?? message.sentAt ?? Date.now();
+  firstSent.set(name, sentAt);
+  return Math.floor(sentAt / 1000);
 };
 
 /**
@@ -47,6 +64,8 @@ type Driver = {
   identifier: (args: { account: number; person: number }) => string;
   /** What has a `oneshot` post its text, where the kind does not by default. */
   oneshotConfig?: Record<string, unknown>;
+  /** The config that has the provider send what others read, where it does not by default. */
+  exposedConfig?: Record<string, unknown>;
   /** The provider method that posts an answer. */
   postMethod: string;
   /** Who a posted answer goes to, as `person`, and its text. */
@@ -76,7 +95,8 @@ const telegram: WebhookDriver = {
   identifier: ({ person }) => {
     return `telegram:dm:${person}`;
   },
-  message: ({ account, channelId, id, person, text }) => {
+  message: (message) => {
+    const { account, channelId, id, person, text } = message;
     return {
       path: `/hooks/channels/telegram/${channelId}`,
       headers: {
@@ -90,8 +110,10 @@ const telegram: WebhookDriver = {
         message: {
           message_id: id,
           from: { id: person, is_bot: false, first_name: `Person ${person}` },
-          chat: { id: person, type: 'private' },
-          date: 1_700_000_000,
+          chat: message.exposed
+            ? { id: -person, type: 'group' }
+            : { id: person, type: 'private' },
+          date: secondsOf(message),
           text,
         },
       }),
@@ -127,20 +149,21 @@ const slack: WebhookDriver = {
   identifier: ({ account, person }) => {
     return `slack:dm:T${account}:U${person}`;
   },
-  message: ({ account, id, person, text }) => {
+  message: (message) => {
+    const { account, id, person, text } = message;
     const body = JSON.stringify({
       type: 'event_callback',
       team_id: `T${account}`,
       event_id: `Ev${id}`,
       event: {
-        type: 'message',
-        channel_type: 'im',
+        ...(message.exposed
+          ? { type: 'app_mention', channel: `C${person}` }
+          : { type: 'message', channel_type: 'im', channel: `D${person}` }),
         user: `U${person}`,
         text,
-        ts: `1700000000.${id}`,
+        ts: `${secondsOf(message)}.${id}`,
         // One thread per person, so their messages are one conversation.
         thread_ts: `1600000000.${person}`,
-        channel: `D${person}`,
       },
     });
     return { path: '/hooks/channels/slack', headers: slackHeaders(body), body };
@@ -169,16 +192,20 @@ const discord: SocketDriver = {
       type: 'MESSAGE_CREATE',
       data: {
         id: String(id),
-        channel_id: `${DIRECT_CHANNEL_PREFIX}${person}`,
+        ...(message.exposed
+          ? { guild_id: '5000', channel_id: `77${id}` }
+          : { channel_id: `${DIRECT_CHANNEL_PREFIX}${person}` }),
         type: 0,
         author: { id: String(person), username: `person${person}` },
         content: text,
+        timestamp: new Date(message.sentAt ?? Date.now()).toISOString(),
         mentions: [],
         attachments: [],
       },
     });
   },
   oneshotConfig: { discord: { reply: 'mention' } },
+  exposedConfig: { modes: { dms: true, mention_threads: true } },
   postMethod: POST_MESSAGE,
   readPost: (payload) => {
     const channel = textAt({ value: payload, key: 'channel_id' }) ?? '';
@@ -209,7 +236,13 @@ export const whatsappDelivery = (args: {
               messaging_product: 'whatsapp',
               metadata: { phone_number_id: phoneNumberId },
               contacts: [{ profile: { name }, wa_id: from }],
-              messages: [{ from, timestamp: '1700000000', ...message }],
+              messages: [
+                {
+                  from,
+                  timestamp: String(Math.floor(Date.now() / 1000)),
+                  ...message,
+                },
+              ],
             },
           },
         ],
@@ -234,12 +267,18 @@ const whatsapp: WebhookDriver = {
   identifier: ({ person }) => {
     return `whatsapp:dm:${person}`;
   },
-  message: ({ account, id, person, text }) => {
+  message: (message) => {
+    const { account, id, person, text } = message;
     const body = JSON.stringify(
       whatsappDelivery({
         phoneNumberId: phoneNumberIdOf(account),
         from: String(person),
-        message: { id: `wamid.${id}`, type: 'text', text: { body: text } },
+        message: {
+          id: `wamid.${id}`,
+          timestamp: String(secondsOf(message)),
+          type: 'text',
+          text: { body: text },
+        },
       })
     );
     return {

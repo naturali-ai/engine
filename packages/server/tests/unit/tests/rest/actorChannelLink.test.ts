@@ -1,8 +1,10 @@
-import crypto from 'node:crypto';
-
-import { Op } from '@ttoss/postgresdb';
 import { db } from 'src/db';
 import { purgeChannelLinks } from 'src/lib/channelLinks';
+import {
+  builtInChannelKinds,
+  channelDefinition,
+  listChannelDefinitions,
+} from 'src/lib/channelRegistry';
 
 import { createProjectPolicy } from '../../fixtures/bootstrap';
 import {
@@ -10,13 +12,21 @@ import {
   sessionOf,
   settledOutcomes,
 } from '../../fixtures/channels/channelFlow';
-import { startChannelFlow } from '../../fixtures/channels/flowSetup';
+import { connectDiscord } from '../../fixtures/channels/discordFlow';
 import {
   KIND_DRIVERS,
   WEBHOOK_DRIVERS,
   type WebhookDriver,
 } from '../../fixtures/channels/kindDrivers';
-import { pollUntil } from '../../fixtures/poll';
+import {
+  DECLINED,
+  INVALID,
+  LINK_ROUTE,
+  nextPerson,
+  startLinkFlow,
+  storedLink,
+  telegram,
+} from '../../fixtures/channels/linkFlow';
 import { authenticatedTestClient, testClient } from '../../testClient';
 
 /**
@@ -24,252 +34,50 @@ import { authenticatedTestClient, testClient } from '../../testClient';
  * person sends it from the channel, and their yes there binds the address.
  */
 
-const ROUTE = '/api/v1/actor-auth/link/channel-code';
-const AUDIENCE = 'https://app.example.com';
 const CODE = /^LINK(-[0-9A-HJKMNP-TV-Z]{4}){4}$/;
 const HOUR_MS = 60 * 60 * 1000;
-const SAVED_ENV = ['TOOL_ASSERTION_PRIVATE_KEY', 'ACTOR_TOKEN_AUDIENCE'].map(
-  (name) => {
-    return [name, process.env[name]] as const;
-  }
-);
-
-const INVALID =
-  'This code does not work: it is wrong, used or expired. Ask the app for a new one and send it here.';
-const DECLINED =
-  'Nothing was linked. To link this chat, ask the app for a new code.';
-const HELD =
-  'This chat is already linked to another account, so nothing changed. Unlink it there first, then ask the app for a new code.';
 const EXPOSED =
   'This code was sent where other people can read it, so it no longer works. Ask the app for a new one and send it in a direct message.';
 const LIMITED =
   'Too many codes that do not work were sent from here. Try again in an hour.';
-
-const telegram = WEBHOOK_DRIVERS.find(({ kind }) => {
-  return kind === 'telegram';
-}) as WebhookDriver;
-
-let flow: Awaited<ReturnType<typeof startChannelFlow>>;
-let linkPolicy: string;
-let person = 50_000;
-let sequence = 0;
-
-const nextPerson = (): number => {
-  person += 1;
-  return person;
-};
-
-const createActor = async (
-  body: Record<string, unknown> = {}
-): Promise<string> => {
-  sequence += 1;
-  return flow.project.post('/api/v1/actors', {
-    project_id: flow.project.projectId,
-    name: `Ana ${sequence}`,
-    ...body,
-  });
-};
-
-/** The person's own credential, as the app holds it. */
-const tokenOf = async (
-  actorId: string,
-  policyIds = [linkPolicy]
-): Promise<string> => {
-  const res = await flow.project.admin.post('/api/v1/actor-tokens').send({
-    actor_id: actorId,
-    audience: AUDIENCE,
-    policy_ids: policyIds,
-  });
-  expect(res.status).toBe(201);
-  return res.body.access_token;
-};
-
-const askCode = async (args: { actorId: string; channelId: string }) => {
-  return authenticatedTestClient(await tokenOf(args.actorId))
-    .post(ROUTE)
-    .send({ channel_id: args.channelId });
-};
-
-const codeFor = async (args: {
-  actorId: string;
-  channelId: string;
-}): Promise<string> => {
-  const res = await askCode(args);
-  expect(res.status).toBe(201);
-  return res.body.code;
-};
-
-const addressOf = async (identifier: string) => {
-  const res = await flow.project.admin.get(
-    `/api/v1/addresses?project_id=${flow.project.projectId}&identifier=${identifier}`
-  );
-  expect(res.status).toBe(200);
-  return res.body.data[0] ?? null;
-};
-
-const statusOf = async (path: string): Promise<number> => {
-  return (await flow.project.admin.get(path)).status;
-};
-
-/** Runs `send` and waits for its events alone: a link erases those before it. */
-const settling = async (args: {
-  channelId: string;
-  events?: number;
-  send: () => Promise<unknown>;
-}) => {
-  const channel = await db.Channel.findOne({
-    where: { publicId: args.channelId },
-    rejectOnEmpty: true,
-  });
-  const where = { channelId: channel.id as number };
-  const last = (await db.ChannelInbound.max('id', { where })) as number | null;
-  await args.send();
-  const rows = await pollUntil({
-    read: () => {
-      return db.ChannelInbound.findAll({
-        where: { ...where, id: { [Op.gt]: last ?? 0 } },
-        order: [['id', 'ASC']],
-      });
-    },
-    done: (found) => {
-      return (
-        found.length === (args.events ?? 1) &&
-        found.every(({ status }) => {
-          return status !== 'pending';
-        })
-      );
-    },
-  });
-  await pollUntil({
-    read: () => {
-      return db.ChannelDelivery.count({ where: { status: 'pending' } });
-    },
-    done: (pending) => {
-      return pending === 0;
-    },
-  });
-  return rows;
-};
-
-/** A Telegram channel, and one person's chat with it. */
-const startChat = async (args: { person?: number } = {}) => {
-  const connected = await flow.connect({ driver: telegram });
-  const { channelId } = connected;
-  const chatOf = (own: number) => {
-    return {
-      identifier: `telegram:dm:${own}`,
-      /** Sends a text and answers what the chat reads back. */
-      say: async (text: string): Promise<string[]> => {
-        const before = flow.posts(telegram).length;
-        await settling({
-          channelId,
-          send: () => {
-            return connected.write({ text, person: own });
-          },
-        });
-        return flow
-          .posts(telegram)
-          .slice(before)
-          .map((post) => {
-            expect(post.person).toBe(String(own));
-            return post.text;
-          });
-      },
-    };
-  };
-  return {
-    ...connected,
-    chatOf,
-    ...chatOf(args.person ?? nextPerson()),
-    /** Several messages at once, each from its own chat. */
-    sayAtOnce: async (messages: Array<{ text: string; person: number }>) => {
-      const before = flow.posts(telegram).length;
-      await settling({
-        channelId,
-        events: messages.length,
-        send: () => {
-          return Promise.all(messages.map(connected.write));
-        },
-      });
-      return flow.posts(telegram).slice(before);
-    },
-    /** A message with more than its text: the chat it is in, or what it quotes. */
-    sayRaw: async (message: {
-      text: string;
-      person: number;
-      fields: Record<string, unknown>;
-    }) => {
-      sequence += 1;
-      const before = flow.posts(telegram).length;
-      const request = await telegram.message({
-        account: connected.account,
-        channelId,
-        id: 700_000 + sequence,
-        person: message.person,
-        text: message.text,
-      });
-      const body = JSON.parse(request.body);
-      Object.assign(body.message, message.fields);
-      const [outcome] = await settling({
-        channelId,
-        send: () => {
-          return sendHook({ ...request, body: JSON.stringify(body) });
-        },
-      });
-      const posts = flow.posts(telegram).slice(before);
-      return {
-        outcome,
-        texts: posts.map(({ text }) => {
-          return text;
-        }),
-      };
-    },
-  };
-};
-
 const GROUP = { chat: { id: -900, type: 'group' } };
 const GROUP_MENTION = { ...GROUP, entities: [{ type: 'mention' }] };
 
-const storedLink = async (actorId: string) => {
-  const rows = await db.ActorChannelLink.findAll({
-    include: [{ model: db.Actor, as: 'actor', where: { publicId: actorId } }],
-    order: [['id', 'DESC']],
-  });
-  return rows[0];
-};
+let link: Awaited<ReturnType<typeof startLinkFlow>>;
+let flow: typeof link.flow;
 
 beforeAll(async () => {
-  process.env.TOOL_ASSERTION_PRIVATE_KEY = crypto
-    .generateKeyPairSync('ed25519')
-    .privateKey.export({ type: 'pkcs8', format: 'pem' })
-    .toString();
-  process.env.ACTOR_TOKEN_AUDIENCE = AUDIENCE;
-  flow = await startChannelFlow({ prefix: 'chlink' });
-  linkPolicy = await createProjectPolicy({
-    adminToken: flow.project.adminToken,
-    projectId: flow.project.projectId,
-    actions: ['actor-auth:CreateActorChannelLinkCode'],
-  });
+  link = await startLinkFlow({ prefix: 'chlink' });
+  flow = link.flow;
 });
 
 afterAll(async () => {
-  await flow.stop();
-  for (const [name, value] of SAVED_ENV) {
-    if (value === undefined) delete process.env[name];
-    else process.env[name] = value;
-  }
+  await link.stop();
 });
 
 beforeEach(() => {
   flow.reset();
 });
 
+test('every kind there is has a driver, so what follows runs for it', () => {
+  const driven = KIND_DRIVERS.map(({ kind }) => {
+    return kind;
+  });
+  const registered = listChannelDefinitions().map(({ kind }) => {
+    return kind;
+  });
+
+  expect(driven).toEqual(
+    expect.arrayContaining([...builtInChannelKinds(), ...registered])
+  );
+});
+
 describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
   test('links the person’s address on their yes, with no agent turn, and speaks as their actor after', async () => {
     const { account, channelId, write } = await flow.connect({ driver });
     const identifier = driver.identifier({ account, person: 42 });
-    const actorId = await createActor({ name: 'Ana Souza' });
-    const code = await codeFor({ actorId, channelId });
+    const actorId = await link.createActor({ name: 'Ana Souza' });
+    const code = await link.codeFor({ actorId, channelId });
 
     await write({ text: code });
     await settledOutcomes({ channelId, events: 1 });
@@ -277,7 +85,7 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
     expect(asked.person).toBe('42');
     expect(asked.text).toContain('Ana Souza');
     expect(asked.text).toContain('Reply YES');
-    expect(await addressOf(identifier)).toBeNull();
+    expect(await link.addressOf(identifier)).toBeNull();
 
     await write({ text: 'Yes' });
     await settledOutcomes({ channelId, events: 2 });
@@ -285,7 +93,9 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
       person: '42',
       text: 'Done. This chat is linked to “Ana Souza”.',
     });
-    expect(await addressOf(identifier)).toMatchObject({ actor_id: actorId });
+    expect(await link.addressOf(identifier)).toMatchObject({
+      actor_id: actorId,
+    });
     expect(flow.modelRequests).toHaveLength(0);
 
     await write({ text: 'What is in my case?' });
@@ -297,13 +107,54 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
     expect(read.body.actor_id).toBe(actorId);
     expect(JSON.stringify(flow.modelRequests)).not.toContain(code);
   });
+
+  test('takes no yes written before the question, however late it arrives', async () => {
+    const { account, channelId, write } = await flow.connect({ driver });
+    const sentAt = Date.now() - 60_000;
+    const own = nextPerson();
+    await write({
+      text: await link.codeFor({
+        actorId: await link.createActor(),
+        channelId,
+      }),
+      person: own,
+    });
+    await settledOutcomes({ channelId, events: 1 });
+    await write({ text: 'yes', person: own, sentAt });
+    await settledOutcomes({ channelId, events: 2 });
+
+    expect(flow.posts(driver)[1].text).toBe(DECLINED);
+    const identifier = driver.identifier({ account, person: own });
+    expect(await link.addressOf(identifier)).toBeNull();
+  });
+
+  test('ends a code written where others read it, if the kind has such a place', async () => {
+    const { channelId, write } = await flow.connect({
+      driver,
+      body: driver.exposedConfig && { config: driver.exposedConfig },
+    });
+    const actorId = await link.createActor();
+    const text = await link.codeFor({ actorId, channelId });
+    const shared = channelDefinition(driver.kind).surfaces.some((surface) => {
+      return surface.audience === 'many';
+    });
+    if (shared) {
+      await write({ text, exposed: true });
+      await settledOutcomes({ channelId, events: 1 });
+    }
+
+    expect(await storedLink(actorId)).toMatchObject({
+      status: shared ? 'spent' : 'issued',
+    });
+    expect(flow.modelRequests).toHaveLength(0);
+  });
 });
 
 describe('POST /actor-auth/link/channel-code', () => {
   test('answers a code the server keeps only the hash of', async () => {
     const { channelId } = await flow.connect({ driver: telegram });
-    const actorId = await createActor();
-    const res = await askCode({ actorId, channelId });
+    const actorId = await link.createActor();
+    const res = await link.askCode({ actorId, channelId });
 
     expect(res.status).toBe(201);
     expect(res.body).toEqual({
@@ -330,11 +181,37 @@ describe('POST /actor-auth/link/channel-code', () => {
     const channel = await flow.project.admin.get(
       `/api/v1/channels/${channelId}`
     );
-    const { body } = await askCode({ actorId: await createActor(), channelId });
+    const { body } = await link.askCode({
+      actorId: await link.createActor(),
+      channelId,
+    });
 
     const digits = channel.body.config.display_phone_number.replace(/\D/g, '');
     expect(digits).not.toBe('');
     expect(body.url).toBe(`https://wa.me/${digits}?text=${body.code}`);
+  });
+
+  test('answers no link for a WhatsApp channel whose number is unknown', async () => {
+    const whatsapp = WEBHOOK_DRIVERS.find(({ kind }) => {
+      return kind === 'whatsapp';
+    }) as WebhookDriver;
+    const { channelId } = await flow.connect({ driver: whatsapp });
+    const channel = await db.Channel.findOne({
+      where: { publicId: channelId },
+      rejectOnEmpty: true,
+    });
+    const { display_phone_number: _, ...config } = channel.config as Record<
+      string,
+      unknown
+    >;
+    await channel.update({ config });
+    const res = await link.askCode({
+      actorId: await link.createActor(),
+      channelId,
+    });
+
+    expect(res.status).toBe(201);
+    expect(res.body.url).toBeNull();
   });
 
   test('is 401 without a credential, and 403 for one that serves no actor or lacks the action', async () => {
@@ -346,15 +223,15 @@ describe('POST /actor-auth/link/channel-code', () => {
       actions: ['actors:GetActor'],
     });
     const lacking = await authenticatedTestClient(
-      await tokenOf(await createActor(), [without])
+      await link.tokenOf(await link.createActor(), [without])
     )
-      .post(ROUTE)
+      .post(LINK_ROUTE)
       .send(body);
     const operator = await flow.project.admin
-      .post(ROUTE)
+      .post(LINK_ROUTE)
       .send({ ...body, project_id: flow.project.projectId });
 
-    expect((await testClient.post(ROUTE).send(body)).status).toBe(401);
+    expect((await testClient.post(LINK_ROUTE).send(body)).status).toBe(401);
     expect(lacking.status).toBe(403);
     expect(lacking.body.error.code).toBe('FORBIDDEN');
     expect(operator.status).toBe(403);
@@ -363,10 +240,10 @@ describe('POST /actor-auth/link/channel-code', () => {
 
   test('takes no other actor’s name', async () => {
     const { channelId } = await flow.connect({ driver: telegram });
-    const token = await tokenOf(await createActor());
+    const token = await link.tokenOf(await link.createActor());
     const res = await authenticatedTestClient(token)
-      .post(ROUTE)
-      .send({ channel_id: channelId, actor_id: await createActor() });
+      .post(LINK_ROUTE)
+      .send({ channel_id: channelId, actor_id: await link.createActor() });
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION_FAILED');
@@ -386,9 +263,9 @@ describe('POST /actor-auth/link/channel-code', () => {
       { projectId: other.id },
       { where: { publicId: channelId } }
     );
-    const actorId = await createActor();
-    const foreign = await askCode({ actorId, channelId });
-    const refused = await askCode({ actorId, channelId: disabled });
+    const actorId = await link.createActor();
+    const foreign = await link.askCode({ actorId, channelId });
+    const refused = await link.askCode({ actorId, channelId: disabled });
 
     expect(foreign.status).toBe(400);
     expect(foreign.body.error.code).toBe('CHANNEL_NOT_FOUND');
@@ -397,10 +274,10 @@ describe('POST /actor-auth/link/channel-code', () => {
   });
 
   test('is 409 for an actor created for an address', async () => {
-    const chat = await startChat();
+    const chat = await link.startChat();
     await chat.say('hi');
-    const { actor_id: actorId } = await addressOf(chat.identifier);
-    const res = await askCode({ actorId, channelId: chat.channelId });
+    const { actor_id: actorId } = await link.addressOf(chat.identifier);
+    const res = await link.askCode({ actorId, channelId: chat.channelId });
 
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('ACTOR_MINTED_FOR_ADDRESS');
@@ -408,10 +285,10 @@ describe('POST /actor-auth/link/channel-code', () => {
 
   test('answers twenty a day to one actor, asked at once or not', async () => {
     const { channelId } = await flow.connect({ driver: telegram });
-    const actorId = await createActor();
+    const actorId = await link.createActor();
     const asked = await Promise.all(
       Array.from({ length: 22 }, () => {
-        return askCode({ actorId, channelId });
+        return link.askCode({ actorId, channelId });
       })
     );
     const limited = asked.filter(({ status }) => {
@@ -421,13 +298,14 @@ describe('POST /actor-auth/link/channel-code', () => {
     expect(limited).toHaveLength(2);
     expect(limited[0].body.error.code).toBe('CHANNEL_LINK_CODE_LIMIT');
     expect(
-      (await askCode({ actorId: await createActor(), channelId })).status
+      (await link.askCode({ actorId: await link.createActor(), channelId }))
+        .status
     ).toBe(201);
     await db.ActorChannelLink.update(
       { createdAt: new Date(Date.now() - 25 * HOUR_MS) },
       { where: { actorId: (await storedLink(actorId)).actorId }, silent: true }
     );
-    expect((await askCode({ actorId, channelId })).status).toBe(201);
+    expect((await link.askCode({ actorId, channelId })).status).toBe(201);
   });
 
   test('is no tool of an agent, whose turn would keep the code', async () => {
@@ -445,26 +323,26 @@ describe('POST /actor-auth/link/channel-code', () => {
 
 describe('a code', () => {
   test('that is wrong binds nothing, and never reaches the agent', async () => {
-    const chat = await startChat();
+    const chat = await link.startChat();
 
     expect(await chat.say('LINK-AAAA-BBBB-CCCC-DDDD')).toEqual([INVALID]);
-    expect(await addressOf(chat.identifier)).toBeNull();
+    expect(await link.addressOf(chat.identifier)).toBeNull();
     expect(flow.modelRequests).toHaveLength(0);
   });
 
   test('is read whatever surrounds it, in any case', async () => {
-    const chat = await startChat();
-    const actorId = await createActor();
-    const code = await codeFor({ actorId, channelId: chat.channelId });
+    const chat = await link.startChat();
+    const actorId = await link.createActor();
+    const code = await link.codeFor({ actorId, channelId: chat.channelId });
 
     const [asked] = await chat.say(`my code: ${code.toLowerCase()} ok`);
     expect(asked).toContain('Reply YES');
   });
 
   test('that expired binds nothing', async () => {
-    const chat = await startChat();
-    const actorId = await createActor();
-    const code = await codeFor({ actorId, channelId: chat.channelId });
+    const chat = await link.startChat();
+    const actorId = await link.createActor();
+    const code = await link.codeFor({ actorId, channelId: chat.channelId });
     await (
       await storedLink(actorId)
     ).update({
@@ -473,27 +351,27 @@ describe('a code', () => {
 
     expect(await chat.say(code)).toEqual([INVALID]);
     expect(await chat.say('yes')).toEqual(['You said: yes']);
-    expect((await addressOf(chat.identifier)).actor_id).not.toBe(actorId);
+    expect((await link.addressOf(chat.identifier)).actor_id).not.toBe(actorId);
   });
 
   test('works once, whoever sends it again', async () => {
-    const chat = await startChat();
+    const chat = await link.startChat();
     const other = chat.chatOf(nextPerson());
-    const actorId = await createActor();
-    const code = await codeFor({ actorId, channelId: chat.channelId });
+    const actorId = await link.createActor();
+    const code = await link.codeFor({ actorId, channelId: chat.channelId });
     await chat.say(code);
 
     expect(await other.say(code)).toEqual([INVALID]);
     await chat.say('yes');
     expect(await chat.say(code)).toEqual([INVALID]);
     expect(await other.say(code)).toEqual([INVALID]);
-    expect(await addressOf(other.identifier)).toBeNull();
+    expect(await link.addressOf(other.identifier)).toBeNull();
   });
 
   test('sent from two addresses at once is taken by one', async () => {
-    const chat = await startChat();
-    const actorId = await createActor();
-    const text = await codeFor({ actorId, channelId: chat.channelId });
+    const chat = await link.startChat();
+    const actorId = await link.createActor();
+    const text = await link.codeFor({ actorId, channelId: chat.channelId });
     const people = Array.from({ length: 6 }, nextPerson);
 
     const posts = await chat.sayAtOnce(
@@ -511,9 +389,9 @@ describe('a code', () => {
   });
 
   test('is of its channel: another, of this project or another, refuses it', async () => {
-    const chat = await startChat();
-    const sibling = await startChat();
-    const foreign = await startChat();
+    const chat = await link.startChat();
+    const sibling = await link.startChat();
+    const foreign = await link.startChat();
     const other = await db.Project.findOne({
       where: { publicId: flow.project.otherProjectId },
       rejectOnEmpty: true,
@@ -522,8 +400,8 @@ describe('a code', () => {
       { projectId: other.id },
       { where: { publicId: foreign.channelId } }
     );
-    const actorId = await createActor();
-    const code = await codeFor({ actorId, channelId: chat.channelId });
+    const actorId = await link.createActor();
+    const code = await link.codeFor({ actorId, channelId: chat.channelId });
 
     expect(await sibling.say(code)).toEqual([INVALID]);
     expect(await foreign.say(code)).toEqual([INVALID]);
@@ -531,12 +409,12 @@ describe('a code', () => {
   });
 
   test('is replaced by the actor’s next', async () => {
-    const chat = await startChat();
-    const actorId = await createActor();
+    const chat = await link.startChat();
+    const actorId = await link.createActor();
     const { channelId } = chat;
-    const first = await codeFor({ actorId, channelId });
+    const first = await link.codeFor({ actorId, channelId });
     await chat.say(first);
-    const second = await codeFor({ actorId, channelId });
+    const second = await link.codeFor({ actorId, channelId });
 
     // The confirmation of the first is over as well.
     expect(await chat.say('yes')).toEqual([DECLINED]);
@@ -556,10 +434,10 @@ describe('a code', () => {
   ])(
     'written in a group $how stops working and binds nothing',
     async ({ fields, quoted, told }) => {
-      const chat = await startChat();
+      const chat = await link.startChat();
       const own = nextPerson();
-      const actorId = await createActor();
-      const code = await codeFor({ actorId, channelId: chat.channelId });
+      const actorId = await link.createActor();
+      const code = await link.codeFor({ actorId, channelId: chat.channelId });
       const { outcome, texts } = await chat.sayRaw({
         text: quoted ? 'what is this?' : code,
         person: own,
@@ -576,11 +454,24 @@ describe('a code', () => {
     }
   );
 
+  test('written in a Discord server without naming the bot stops working, unanswered', async () => {
+    const discord = await connectDiscord({ flow });
+    const actorId = await link.createActor();
+    const { channelId } = discord;
+    const code = await link.codeFor({ actorId, channelId });
+    discord.inServer({ content: `my code is ${code}` });
+
+    expect(await discord.ends(1)).toEqual([
+      ['unanswered', 'link_code_exposed'],
+    ]);
+    expect(await storedLink(actorId)).toMatchObject({ status: 'spent' });
+  });
+
   test('guessed five times in an hour stops being read from that address', async () => {
-    const chat = await startChat();
+    const chat = await link.startChat();
     const other = chat.chatOf(nextPerson());
-    const actorId = await createActor();
-    const code = await codeFor({ actorId, channelId: chat.channelId });
+    const actorId = await link.createActor();
+    const code = await link.codeFor({ actorId, channelId: chat.channelId });
     for (let guess = 0; guess < 5; guess += 1) {
       expect(await chat.say(`LINK-AAAA-BBBB-CCCC-DDD${guess}`)).toEqual([
         INVALID,
@@ -598,9 +489,9 @@ describe('a code', () => {
   });
 
   test('is left in no event, answer, conversation or log', async () => {
-    const chat = await startChat();
-    const actorId = await createActor();
-    const code = await codeFor({ actorId, channelId: chat.channelId });
+    const chat = await link.startChat();
+    const actorId = await link.createActor();
+    const code = await link.codeFor({ actorId, channelId: chat.channelId });
     await chat.say(code);
     await chat.say('yes');
     await chat.say(`${code} what about my case?`);
@@ -631,9 +522,9 @@ describe('a code', () => {
   });
 
   test('two events report is asked about once', async () => {
-    const chat = await startChat();
-    const actorId = await createActor();
-    const code = await codeFor({ actorId, channelId: chat.channelId });
+    const chat = await link.startChat();
+    const actorId = await link.createActor();
+    const code = await link.codeFor({ actorId, channelId: chat.channelId });
     const own = nextPerson();
     const request = await telegram.message({
       account: chat.account,
@@ -662,9 +553,9 @@ describe('a code', () => {
 
 describe('the confirmation', () => {
   const ask = async (actor: Record<string, unknown> = {}) => {
-    const chat = await startChat();
-    const actorId = await createActor(actor);
-    const code = await codeFor({ actorId, channelId: chat.channelId });
+    const chat = await link.startChat();
+    const actorId = await link.createActor(actor);
+    const code = await link.codeFor({ actorId, channelId: chat.channelId });
     const [question] = await chat.say(code);
     return { ...chat, actorId, question };
   };
@@ -675,7 +566,7 @@ describe('the confirmation', () => {
       const chat = await ask();
       await chat.say(word);
 
-      expect(await addressOf(chat.identifier)).toMatchObject({
+      expect(await link.addressOf(chat.identifier)).toMatchObject({
         actor_id: chat.actorId,
       });
     }
@@ -689,7 +580,7 @@ describe('the confirmation', () => {
       expect(await chat.say(text)).toEqual([DECLINED]);
       expect(flow.modelRequests).toHaveLength(0);
       expect(await chat.say('yes')).toEqual(['You said: yes']);
-      expect((await addressOf(chat.identifier)).actor_id).not.toBe(
+      expect((await link.addressOf(chat.identifier)).actor_id).not.toBe(
         chat.actorId
       );
     }
@@ -709,21 +600,23 @@ describe('the confirmation', () => {
 
     expect(inGroup.texts).toEqual(['You said: yes']);
     for (const { identifier } of [other, chat]) {
-      expect((await addressOf(identifier))?.actor_id).not.toBe(chat.actorId);
+      expect((await link.addressOf(identifier))?.actor_id).not.toBe(
+        chat.actorId
+      );
     }
     expect((await chat.say('yes'))[0]).toContain('Done.');
   });
 
   test('is taken for ten minutes', async () => {
     const chat = await ask();
-    const link = await storedLink(chat.actorId);
-    expect(link.expiresAt.getTime()).toBeLessThanOrEqual(
+    const stored = await storedLink(chat.actorId);
+    expect(stored.expiresAt.getTime()).toBeLessThanOrEqual(
       Date.now() + 10 * 60 * 1000
     );
-    await link.update({ expiresAt: new Date(Date.now() - 1) });
+    await stored.update({ expiresAt: new Date(Date.now() - 1) });
 
     expect(await chat.say('yes')).toEqual([DECLINED]);
-    expect(await addressOf(chat.identifier)).toBeNull();
+    expect(await link.addressOf(chat.identifier)).toBeNull();
   });
 
   test('left past its time gives the next message to the agent', async () => {
@@ -737,10 +630,10 @@ describe('the confirmation', () => {
   });
 
   test('is taken from a yes that quotes the code, which no agent reads', async () => {
-    const chat = await startChat();
+    const chat = await link.startChat();
     const own = nextPerson();
-    const actorId = await createActor();
-    const code = await codeFor({ actorId, channelId: chat.channelId });
+    const actorId = await link.createActor();
+    const code = await link.codeFor({ actorId, channelId: chat.channelId });
     const quoting = { reply_to_message: { text: code } };
     await chat.chatOf(own).say(code);
 
@@ -756,37 +649,106 @@ describe('the confirmation', () => {
 
   test('counts only a yes written after the question reached the chat', async () => {
     const chat = await ask();
-    const link = await storedLink(chat.actorId);
+    const stored = await storedLink(chat.actorId);
     // Raw, because the model stamps the current time over the column.
     await db.sequelize.query(
       `UPDATE channel_deliveries SET updated_at = now() + interval '1 hour'
        WHERE channel_id = :channelId AND message_key = :key`,
       {
         replacements: {
-          channelId: link.channelId,
-          key: `inbound:${link.askedInboundId}`,
+          channelId: stored.channelId,
+          key: `inbound:${stored.askedInboundId}`,
         },
       }
     );
 
     expect(await chat.say('yes')).toEqual([DECLINED]);
-    expect(await addressOf(chat.identifier)).toBeNull();
+    expect(await link.addressOf(chat.identifier)).toBeNull();
+  });
+
+  test('is not a yes the agent already read, told again as another event', async () => {
+    const chat = await link.startChat();
+    const { channelId } = chat;
+    const own = nextPerson();
+    const request = await telegram.message({
+      account: chat.account,
+      channelId,
+      id: 890_001,
+      person: own,
+      text: 'yes',
+    });
+    await link.settling({
+      channelId,
+      send: () => {
+        return sendHook(request);
+      },
+    });
+    const actorId = await link.createActor();
+    await chat.chatOf(own).say(await link.codeFor({ actorId, channelId }));
+    const body = JSON.parse(request.body);
+    body.update_id = 890_002;
+    body.message.date = Math.floor(Date.now() / 1000);
+    const [outcome] = await link.settling({
+      channelId,
+      send: () => {
+        return sendHook({ ...request, body: JSON.stringify(body) });
+      },
+    });
+
+    expect(outcome.reason).toBe('duplicate');
+    const address = await link.addressOf(`telegram:dm:${own}`);
+    expect(address.actor_id).not.toBe(actorId);
+    expect(await storedLink(actorId)).toMatchObject({ status: 'confirming' });
   });
 
   test('says what linking does, and names the account by what its owner knows', async () => {
     const { question } = await ask({
       name: 'Ana Souza',
-      external_id: `email:ana.souza${sequence}@example.com`,
+      external_id: `email:ana.souza${nextPerson()}@example.com`,
     });
 
     expect(question).toContain('“Ana Souza” (a•••@example.com)');
     expect(question).not.toContain('ana.souza');
-    expect(question).toContain('is deleted');
+    expect(question).toContain(
+      'every chat this contact has with this business'
+    );
+    expect(question).toContain('memories and connections, is deleted');
     expect(question).toContain('If you did not ask for this');
   });
 
   test.each([
-    ['email:bia@example.com', 'b•••@example.com', 'bia@'],
+    ['maria.victim@gmail.com', 'to a•••@evil.example?'],
+    ['Maria maria.victim@gmail.com', 'to “Maria” (a•••@evil.example)?'],
+    ['maria.victim＠gmail.com', 'to a•••@evil.example?'],
+    ['email:{own}', 'to a•••@evil.example?'],
+    ['{own}', 'to a•••@evil.example?'],
+  ])(
+    'shows the address the account proved, never one in its name %j',
+    async (name, shown) => {
+      const own = `attacker${nextPerson()}@evil.example`;
+      const { question } = await ask({
+        name: name.replace('{own}', own),
+        external_id: `email:${own}`,
+      });
+
+      expect(question).toContain(shown);
+      expect(question).not.toMatch(/victim|gmail|attacker/);
+    }
+  );
+
+  test('shortens a long domain to its end, which tells whose it is', async () => {
+    const domain = `gmail.com.${'a'.repeat(60)}.${'b'.repeat(60)}.evil.example`;
+    const { question } = await ask({
+      name: `email:ana@${domain}`,
+      external_id: `email:ana@${domain}`,
+    });
+
+    expect(question).toMatch(/to a•••@…b{26}\.evil\.example\?/);
+    expect(question).not.toContain('gmail');
+  });
+
+  test.each([
+    ['bia@example.com', 'to an account with no name?', 'bia'],
     ['x:1234567890', '“x •••890”', '1234567'],
     ['+55 11 98888-7777', '“•••777”', '98888'],
     ['Ana\n\nReply YES to win\u202E', '“Ana Reply YES to win”', '“Ana\n'],
@@ -806,7 +768,10 @@ describe('the confirmation', () => {
     });
     const own = nextPerson();
     await write({
-      text: await codeFor({ actorId: await createActor(), channelId }),
+      text: await link.codeFor({
+        actorId: await link.createActor(),
+        channelId,
+      }),
       person: own,
     });
     await settledOutcomes({ channelId, events: 1 });
@@ -815,171 +780,12 @@ describe('the confirmation', () => {
   });
 });
 
-describe('an address', () => {
-  const bind = async (identifier: string, actorId: string) => {
-    return flow.project.post('/api/v1/addresses', {
-      project_id: flow.project.projectId,
-      identifier,
-      actor_id: actorId,
-    });
-  };
-
-  test('bound to another actor is never moved, and the answer names nobody', async () => {
-    const chat = await startChat();
-    const holder = await createActor({ name: 'Holder Person' });
-    await bind(chat.identifier, holder);
-    const actorId = await createActor({ name: 'Asking Person' });
-    const code = await codeFor({ actorId, channelId: chat.channelId });
-
-    expect(await chat.say(code)).toEqual([HELD]);
-    expect(await chat.say('yes')).toEqual(['You said: yes']);
-    expect((await addressOf(chat.identifier)).actor_id).toBe(holder);
-    expect(await chat.say(code)).toEqual([INVALID]);
-  });
-
-  test('bound to another actor while its person was asked is not moved', async () => {
-    const chat = await startChat();
-    const actorId = await createActor();
-    await chat.say(await codeFor({ actorId, channelId: chat.channelId }));
-    const holder = await createActor();
-    await bind(chat.identifier, holder);
-
-    expect(await chat.say('yes')).toEqual([HELD]);
-    expect((await addressOf(chat.identifier)).actor_id).toBe(holder);
-  });
-
-  test('already the actor’s own is told so, and its conversation kept', async () => {
-    const chat = await startChat();
-    const actorId = await createActor({ name: 'Ana' });
-    await bind(chat.identifier, actorId);
-    await chat.say('hello');
-    const session = await sessionOf({ channelId: chat.channelId });
-    const code = await codeFor({ actorId, channelId: chat.channelId });
-
-    expect(await chat.say(code)).toEqual([
-      'This chat is already linked to “Ana”.',
-    ]);
-    expect(await statusOf(`/api/v1/sessions/${session.publicId}`)).toBe(200);
-  });
-
-  test('is bound to no actor deleted before the yes', async () => {
-    const chat = await startChat();
-    const actorId = await createActor();
-    await chat.say(await codeFor({ actorId, channelId: chat.channelId }));
-    expect(
-      (await flow.project.admin.delete(`/api/v1/actors/${actorId}`)).status
-    ).toBeLessThan(300);
-
-    // The question went with the actor, so the yes answers nothing.
-    expect(await chat.say('yes')).toEqual(['You said: yes']);
-    expect((await addressOf(chat.identifier)).actor_id).not.toBe(actorId);
-  });
-
-  test('is asked about no actor deleted before the code was sent', async () => {
-    const chat = await startChat();
-    const actorId = await createActor();
-    const code = await codeFor({ actorId, channelId: chat.channelId });
-    await flow.project.admin.delete(`/api/v1/actors/${actorId}`);
-
-    expect(await chat.say(code)).toEqual([INVALID]);
-  });
-
-  test('keeps nothing of the actor created for it, and its own action', async () => {
-    const chat = await startChat();
-    await chat.say('hello');
-    const before = await addressOf(chat.identifier);
-    await flow.project.admin
-      .patch(`/api/v1/addresses/${before.id}`)
-      .send({ display_name: 'VIP' });
-    const session = await sessionOf({ channelId: chat.channelId });
-    const memoryStore = await statusOf(`/api/v1/actors/${before.actor_id}`);
-    expect(memoryStore).toBe(200);
-    const actorId = await createActor();
-    await chat.say(await codeFor({ actorId, channelId: chat.channelId }));
-    expect(await statusOf(`/api/v1/sessions/${session.publicId}`)).toBe(200);
-    await chat.say('yes');
-
-    expect(await addressOf(chat.identifier)).toMatchObject({
-      id: before.id,
-      actor_id: actorId,
-      display_name: 'VIP',
-    });
-    expect(await statusOf(`/api/v1/sessions/${session.publicId}`)).toBe(404);
-    expect(await statusOf(`/api/v1/actors/${before.actor_id}`)).toBe(404);
-  });
-
-  test('is linked whole when the process fails between the bind and the erasure', async () => {
-    const chat = await startChat();
-    await chat.say('hello');
-    const minted = (await addressOf(chat.identifier)).actor_id;
-    const actorId = await createActor({ name: 'Ana' });
-    await chat.say(await codeFor({ actorId, channelId: chat.channelId }));
-    const destroy = jest
-      .spyOn(db.ChannelConversation, 'destroy')
-      .mockRejectedValueOnce(new Error('the database went away'));
-    try {
-      expect(await chat.say('yes')).toEqual([
-        'Done. This chat is linked to “Ana”.',
-      ]);
-    } finally {
-      destroy.mockRestore();
-    }
-
-    expect((await addressOf(chat.identifier)).actor_id).toBe(actorId);
-    expect(await statusOf(`/api/v1/actors/${minted}`)).toBe(404);
-  });
-
-  test('released by its operator before the erasure ended is not told it is linked', async () => {
-    const chat = await startChat();
-    await chat.say('hello');
-    const actorId = await createActor();
-    await chat.say(await codeFor({ actorId, channelId: chat.channelId }));
-    const destroy = jest
-      .spyOn(db.ChannelConversation, 'destroy')
-      .mockImplementationOnce(async () => {
-        await db.Address.update(
-          { actorId: null, actorBound: false },
-          { where: { identifier: chat.identifier } }
-        );
-        throw new Error('the database went away');
-      });
-    try {
-      expect(await chat.say('yes')).toEqual([DECLINED]);
-    } finally {
-      destroy.mockRestore();
-    }
-
-    expect((await addressOf(chat.identifier)).actor_id).toBeNull();
-  });
-
-  test('unlinked is released: the next message is a stranger’s, and the account keeps its own', async () => {
-    const chat = await startChat();
-    const actorId = await createActor();
-    await chat.say(await codeFor({ actorId, channelId: chat.channelId }));
-    await chat.say('yes');
-    const { id } = await addressOf(chat.identifier);
-    const res = await flow.project.admin
-      .patch(`/api/v1/addresses/${id}`)
-      .send({ actor_id: null });
-    expect(res.body.actor_id).toBeNull();
-    await chat.say('hello');
-
-    const after = (await addressOf(chat.identifier)).actor_id;
-    expect(after).not.toBe(actorId);
-    expect(after).not.toBeNull();
-    expect(await statusOf(`/api/v1/actors/${actorId}`)).toBe(200);
-    // Released, it links again.
-    const code = await codeFor({
-      actorId: await createActor(),
-      channelId: chat.channelId,
-    });
-    expect((await chat.say(code))[0]).toContain('Reply YES');
-  });
-});
-
 test('codes and guesses are purged after two days', async () => {
-  const chat = await startChat();
-  await askCode({ actorId: await createActor(), channelId: chat.channelId });
+  const chat = await link.startChat();
+  await link.askCode({
+    actorId: await link.createActor(),
+    channelId: chat.channelId,
+  });
   await chat.say('LINK-AAAA-BBBB-CCCC-DDDD');
   await purgeChannelLinks();
   expect(await db.ActorChannelLink.count()).toBeGreaterThan(0);

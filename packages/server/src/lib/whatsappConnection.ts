@@ -340,6 +340,7 @@ export const whatsappConnection = (
     teardown: ({ channel }) => {
       return release({ kind, channel });
     },
+    reaches: null,
     toWire: (config) => {
       return {
         phone_number_id: config.phone_number_id ?? null,

@@ -63,6 +63,11 @@ export type InboundMessage = {
   /** `null` in a surface that opens its thread when it answers. */
   thread: string | null;
   messageId: string;
+  /**
+   * When the person wrote it, in epoch milliseconds, by the provider's clock;
+   * `null` only where the provider tells no time.
+   */
+  sentAt: number | null;
   author: { id: string; displayName: string | null };
   addressedToBot: boolean;
   text: string;
@@ -147,6 +152,10 @@ export type SocketSession = {
  * How a kind's messages arrive. A webhook's `receive` only verifies and names
  * its events: it calls no provider and reads no message, so the event is
  * stored before it is acknowledged.
+ *
+ * A kind that drops a person's message unstored, or `parse`s one to `null`,
+ * first asks `endsLinkCode` (`channelLinkCode.ts`) of one others can read, and
+ * passes that on: linking runs on what reaches the shared flow alone.
  */
 export type ChannelTransport =
   | {
@@ -300,7 +309,10 @@ export type ChannelDefinition = {
   /** What its actions read under `config.<kind>`. */
   configKeys: readonly ChannelConfigKey[];
   transports: readonly [ChannelTransport, ...ChannelTransport[]];
-  /** Reads a stored event; run by a worker, it may call the provider. */
+  /**
+   * Reads a stored event; run by a worker, it may call the provider. A message
+   * that names nobody is `addressedToBot: false`; `null` is no message at all.
+   */
   parse: (args: {
     channel: ConnectedChannel;
     raw: object;
@@ -319,12 +331,15 @@ export type ChannelDefinition = {
   }) => MessageHandling;
   /**
    * A link that opens the person's own conversation with the channel, `text`
-   * written and not sent; `null` where the config names no account to open.
+   * written and not sent, or `null` where the config names no account to open;
+   * `null` for a provider that has no such link.
    */
-  composeUrl?: (args: {
-    config: Record<string, unknown>;
-    text: string;
-  }) => string | null;
+  composeUrl:
+    | ((args: {
+        config: Record<string, unknown>;
+        text: string;
+      }) => string | null)
+    | null;
   connection: {
     /**
      * Validates the body and acquires the credential. It may run inside a
@@ -359,10 +374,12 @@ export type ChannelDefinition = {
     teardown: (args: { channel: ConnectedChannel }) => Promise<void>;
     /** The part of `config` a response shows. */
     toWire: (config: Record<string, unknown>) => Record<string, unknown>;
-    /** Whether the channel's own settings deliver a surface; absent, all are. */
-    reaches?: (args: {
-      config: Record<string, unknown>;
-      surface: string;
-    }) => boolean;
+    /** Whether the channel's own settings deliver a surface; `null` where all are. */
+    reaches:
+      | ((args: {
+          config: Record<string, unknown>;
+          surface: string;
+        }) => boolean)
+      | null;
   };
 };

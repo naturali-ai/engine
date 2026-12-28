@@ -132,23 +132,23 @@ A signed-in person links the chat they write from, so their [playbook](./playboo
 
 1. The app calls [`POST /api/v1/actor-auth/link/channel-code`](/docs/api/actor-auth/create-actor-channel-link-code) for the actor the request serves, as the other [link routes](#linking-an-address) do, and shows `url` or `code`. The body names no actor: a person asks only for themselves.
 2. The person sends the code to the channel in a direct message.
-3. The chat answers with the account's name and part of its email, says what linking does and asks for a yes. Nothing is bound yet.
+3. The chat answers with the account's name in quotes and part of an email it proved, says what linking does and asks for a yes. Nothing is bound yet. An email written in the name is left out.
 4. Only `yes`, `sim`, `sí` or `si`, as the next message of the same address and within 10 minutes, binds the [address](./addresses.md#the-actor-an-address-speaks-as) to the actor.
 
 The app reads the outcome in [`GET /api/v1/addresses?actor_id=`](/docs/api/addresses/list-addresses). To unlink, [`PATCH /api/v1/addresses/{address_id}`](/docs/api/addresses/update-address) with `actor_id: null`: the chat's conversations are erased, the account keeps its cases, and the next message is a new contact's.
 
-Linking a chat erases what it said before, as changing `actor_id` does: its conversations and the actor created for it, with that actor's cases and memories. Cases started in the chat before linking are not carried over.
+An address is the project's, so linking it covers the person's chats on every channel that names them the same. It erases what they held before, as changing `actor_id` does: the conversations and the actor created for the address, with that actor's cases, memories and connections. Cases started before linking are not carried over. An erasure that fails is tried again until it ends, whatever happens to the channel or the account meanwhile.
 
 No agent reads a code, the question or its answer, and no event, session or delivery stores a code. It works the same on every channel kind, in the language of the [action](./channels.md#actions) that answers the channel (English, Portuguese or Spanish).
 
 | What is sent | What happens |
 | --- | --- |
 | A code that is wrong, used, expired, replaced by the actor's next one or of another channel | The same answer for all; nothing is bound. After five in an hour, the address's codes are not read for the rest of the hour |
-| A code in a group or thread others read | The code stops working. Nothing is bound |
+| A code in a group, server or thread others read | The code stops working, where the channel receives the message: a Discord channel reads a server only with `mention_threads` on. Nothing is bound |
 | A code from an address bound to another actor | Refused, naming nobody. It is moved only once it is unlinked |
 | A code from an address bound to the same actor | The chat says it is already linked |
 | Anything but a yes after the question | Nothing is bound, and a later yes binds nothing |
-| A yes from another address, in a group or written before the question arrived | Nothing is bound |
+| A yes from another address, in a group, written before the question arrived or told twice by the provider | Nothing is bound |
 | A yes after the actor was deleted | Nothing is bound |
 
 | Refusal of the route | When |

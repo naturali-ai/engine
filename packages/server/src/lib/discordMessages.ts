@@ -4,6 +4,7 @@ import type {
   InboundMessage,
   RawInbound,
 } from './channelDefinition';
+import { endsLinkCode } from './channelLinkCode';
 import { botTokenOf, modesOf } from './discordConnection';
 import {
   botRoleIn,
@@ -105,7 +106,7 @@ export const discordEventOf = async (args: {
       raw: { ...raw, ...(parent && { parent_id: parent }) },
     };
   }
-  return mayNameBot({ message, botUserId })
+  return mayNameBot({ message, botUserId }) || endsLinkCode(contentOf(message))
     ? { dedupeKey: id, orderKey: id, raw: { ...raw, parent_id: null } }
     : null;
 };
@@ -218,6 +219,7 @@ type Written = {
   token: string;
   message: Record<string, unknown>;
   messageId: string;
+  sentAt: number | null;
   channelId: string;
   author: InboundMessage['author'];
 };
@@ -237,6 +239,7 @@ const directMessage = (
     place: author.id,
     thread: null,
     messageId: args.messageId,
+    sentAt: args.sentAt,
     author,
     addressedToBot: true,
     text: withNames({ content: contentOf(message), message }),
@@ -256,6 +259,11 @@ const roleNamed = async (
   return roleId !== null && roles.includes(roleId) ? roleId : null;
 };
 
+const sentAtOf = (message: unknown): number | null => {
+  const at = Date.parse(textAt({ value: message, key: 'timestamp' }) ?? '');
+  return Number.isNaN(at) ? null : at;
+};
+
 const serverMessage = async (
   args: Written & {
     guildId: string;
@@ -269,7 +277,13 @@ const serverMessage = async (
   const addressedToBot =
     roleId !== null || mentionsUser({ message, userId: botUserId });
   // Outside a thread there is no dialogue to follow without a mention.
-  if (!addressedToBot && parentId === null) return null;
+  if (
+    !addressedToBot &&
+    parentId === null &&
+    !endsLinkCode(contentOf(message))
+  ) {
+    return null;
+  }
   const media = mediaOf(message);
   const text = withNames({
     content: withoutMention({
@@ -285,6 +299,7 @@ const serverMessage = async (
     place: parentId ?? channelId,
     thread: parentId === null ? null : channelId,
     messageId: args.messageId,
+    sentAt: args.sentAt,
     author: args.author,
     addressedToBot,
     text,
@@ -324,6 +339,7 @@ export const parseDiscordMessage = async (args: {
     token,
     message,
     messageId,
+    sentAt: sentAtOf(message),
     channelId,
     author: { id: authorId, displayName: displayNameOf(message) },
   };
