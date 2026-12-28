@@ -1,5 +1,6 @@
 import { DomainError } from 'src/errors';
 import { resolveVertexSettings } from 'src/lib/agentModel';
+import * as boundReasoningModule from 'src/lib/boundReasoning';
 import { egressGuardedFetch } from 'src/lib/egressFetch';
 import { resolveBedrockCredentials } from 'src/lib/linkedProviderSecret';
 
@@ -7,12 +8,17 @@ import { buildUnaliasedModel } from '../../fixtures/unaliasedModel';
 
 const TENANT_PROJECT = 'proj_tenant';
 
-// The returned model exposes enough (`modelId`, `config.provider`, `config.url`)
+// The built model hides the vendor client it wraps; the first wrap is given it.
+const firstWrap = jest.spyOn(boundReasoningModule, 'replayingReasoning');
+
+// The vendor client exposes enough (`modelId`, `config.provider`, `config.url`)
 // to assert the wiring landed, rather than only that `buildModel` didn't throw.
 
-const asConfigured = (model: unknown) => {
+const asConfigured = (built: { modelId: string } | string) => {
+  const client = firstWrap.mock.lastCall?.[0].model;
+  expect(built).toMatchObject({ modelId: client?.modelId });
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return model as any;
+  return client as any;
 };
 
 // A GCP service-account key file, pasted verbatim as the secret value. The

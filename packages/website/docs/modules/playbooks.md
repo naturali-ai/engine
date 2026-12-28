@@ -366,7 +366,7 @@ Without `wait` the request answers `201` with the execution `queued`, and a work
 
 ### Waiting on the cascade
 
-[`POST /api/v1/playbook-cases/{case_id}/inputs`](/docs/api/playbooks/write-playbook-case-inputs) and [`POST /api/v1/playbook-cases/{case_id}/upgrade`](/docs/api/playbooks/upgrade-playbook-case) answer once the write is done; the executions it queues run in the background, and the case reads `automation_status: running` until they settle. With `wait: true` the answer waits until every execution the write queued, and every one those queue in turn, has settled or parked on a task or run, and returns the case as it then stands. A paused case answers at once. The wait is bounded at 15 minutes; a case still running then answers as it stands. See [Sync and Async](../advanced/sync-and-async.md).
+[`POST /api/v1/playbook-cases/{case_id}/inputs`](/docs/api/playbooks/write-playbook-case-inputs) and [`POST /api/v1/playbook-cases/{case_id}/upgrade`](/docs/api/playbooks/upgrade-playbook-case) answer once the write is done; the executions it queues run in the background, and the case reads `automation_status: running` until they settle. With `wait: true` the answer waits until every execution the write queued, and every one those queue in turn, has settled or parked on a task or run and the [decisions](#decision-nodes) they lead to are open, and returns the case as it then stands. A paused case answers at once. The wait is bounded at 15 minutes; a case still running then answers as it stands. See [Sync and Async](../advanced/sync-and-async.md).
 
 ### Pausing a case
 

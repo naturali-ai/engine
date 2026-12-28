@@ -51,6 +51,24 @@ const CACHE_BREAKPOINT: SystemModelMessage['providerOptions'] = {
   bedrock: { cachePoint: { type: 'default' } },
 };
 
+const BREAKPOINT_OPTIONS = ['cacheControl', 'cachePoint'];
+
+/** Whether a vendor option, by name, is a cache breakpoint. */
+export const isCacheBreakpoint = (option: string): boolean => {
+  return BREAKPOINT_OPTIONS.includes(option);
+};
+
+/** Whether any message of a prompt carries the breakpoint. */
+export const hasCacheBreakpoint = (
+  prompt: ReadonlyArray<{ providerOptions?: Record<string, unknown> }>
+): boolean => {
+  return prompt.some((message) => {
+    return Object.values(message.providerOptions ?? {}).some((options) => {
+      return Object.keys(options ?? {}).some(isCacheBreakpoint);
+    });
+  });
+};
+
 /** Reads an agent's stored `prompt_caching` (`enabledConfig.ts`). */
 export const readPromptCachingConfig = (
   value: unknown
@@ -113,6 +131,16 @@ const mergeBreakpoint = (
   return merged;
 };
 
+type MarkedMessage = { providerOptions?: ProviderOptions };
+
+/** The message as the end of a prefix to cache. */
+export const withBreakpoint = <T extends MarkedMessage>(message: T): T => {
+  return {
+    ...message,
+    providerOptions: mergeBreakpoint(message.providerOptions),
+  };
+};
+
 /**
  * Marks the last message of a step, for the AI SDK's `prepareStep`. Undefined
  * when caching is off.
@@ -137,10 +165,7 @@ export const buildStepCacheBreakpoint = (
     const last = unmarked.at(-1);
     if (!last) return unmarked;
 
-    const marked = {
-      ...last,
-      providerOptions: mergeBreakpoint(last.providerOptions),
-    } as ModelMessage;
+    const marked = withBreakpoint(last);
     originals.set(marked, last);
     return [...unmarked.slice(0, -1), marked];
   };

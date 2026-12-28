@@ -26,11 +26,13 @@ import {
   assertAmbientCredentialsAllowed,
   usesAnthropicTenantEndpoint,
 } from './ambientCredentials';
+import { replaysReasoning } from './anthropicConversation';
 import {
   ANTHROPIC_API_URL,
   requireAnthropicFederationSettings,
   withAnthropicFederatedToken,
 } from './anthropicFederation';
+import { notingReasoningPrompt, replayingReasoning } from './boundReasoning';
 import { egressGuardedFetch } from './egressFetch';
 import {
   askingForForcedTool,
@@ -338,11 +340,33 @@ const forcedToolRefusal = (args: {
     : null;
 };
 
+/**
+ * What a call sends of the turns before it, decided nearest the vendor: only
+ * here is the model known, and only here is the prompt the one it reads.
+ */
+const servingFromCache = (args: {
+  model: LanguageModel;
+  provider: AiProviderSlug;
+  vendorModel: string;
+}): LanguageModel => {
+  const { model, provider, vendorModel } = args;
+  /* istanbul ignore next -- every builder returns a model object. */
+  if (typeof model === 'string') return model;
+  const binds = replaysReasoning({ provider, vendorModel });
+  return wrapLanguageModel({
+    model,
+    middleware: [
+      replayingReasoning({ binds, model }),
+      ...(binds ? [notingReasoningPrompt({ model })] : []),
+    ],
+  });
+};
+
 const buildVendorModel = (args: {
   endpoint: ModelEndpoint;
   vendorModel: string;
 }): LanguageModel => {
-  const { endpoint } = args;
+  const { endpoint, vendorModel } = args;
   const builder = PROVIDER_BUILDERS[endpoint.provider];
   if (!builder) {
     throw new Error(`Unsupported AI provider: ${endpoint.provider}`);
@@ -356,7 +380,11 @@ const buildVendorModel = (args: {
     config: endpoint.config,
   });
   return askingForForcedTool({
-    model,
+    model: servingFromCache({
+      model,
+      provider: endpoint.provider,
+      vendorModel,
+    }),
     refusal: forcedToolRefusal({
       provider: endpoint.provider,
       vendorModel: args.vendorModel,

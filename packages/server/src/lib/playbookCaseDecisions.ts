@@ -89,19 +89,17 @@ const keyStands = async (args: {
   return found !== null;
 };
 
-/**
- * Brings the case's decisions in line with its decision nodes, under the
- * case's lock: cancels each pending decision whose node no longer awaits one
- * on the inputs it froze, and opens one for each node awaiting one. Answers
- * the ids it moved, to announce once the transaction commits.
- */
-export const reconcileDecisionNodes = async (args: {
+type CaseDecisionNodes = {
   row: CaseRef;
   definition: PlaybookDefinition;
   views: Map<string, PlaybookNodeView>;
   transaction: Transaction;
-}): Promise<number[]> => {
-  const { row, transaction } = args;
+};
+
+/** The key of the decision each node awaiting one is to have, by node id. */
+const wantedDecisions = (
+  args: Omit<CaseDecisionNodes, 'transaction'>
+): Map<string, string> => {
   const wanted = new Map<string, string>();
   for (const node of args.definition.nodes) {
     const view = args.views.get(node.id);
@@ -109,12 +107,47 @@ export const reconcileDecisionNodes = async (args: {
     wanted.set(
       node.id,
       playbookDecisionKey({
-        casePublicId: row.publicId,
+        casePublicId: args.row.publicId,
         node: node.id,
         basis: view.basis,
       })
     );
   }
+  return wanted;
+};
+
+/**
+ * Whether every node awaiting a decision has had one opened on its inputs. A
+ * cancelled one counts: nothing opens another until the case advances.
+ */
+export const decisionsOpened = async (
+  args: CaseDecisionNodes
+): Promise<boolean> => {
+  const keys = [...wantedDecisions(args).values()];
+  if (keys.length === 0) return true;
+  const opened = await db.Decision.findAll({
+    where: { projectId: args.row.projectId, dedupKey: keys },
+    attributes: ['dedupKey'],
+    transaction: args.transaction,
+  });
+  return keys.every((key) => {
+    return opened.some((decision) => {
+      return decision.dedupKey === key;
+    });
+  });
+};
+
+/**
+ * Brings the case's decisions in line with its decision nodes, under the
+ * case's lock: cancels each pending decision whose node no longer awaits one
+ * on the inputs it froze, and opens one for each node awaiting one. Answers
+ * the ids it moved, to announce once the transaction commits.
+ */
+export const reconcileDecisionNodes = async (
+  args: CaseDecisionNodes
+): Promise<number[]> => {
+  const { row, transaction } = args;
+  const wanted = wantedDecisions(args);
 
   const pending = await pendingOf({ casePublicId: row.publicId, transaction });
   const stale = pending.filter((decision) => {

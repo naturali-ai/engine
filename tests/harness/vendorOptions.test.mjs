@@ -41,9 +41,12 @@ describe('vendor options', () => {
 
   test('providerOptions is named only where a model call is built', () => {
     assert.deepEqual(filesMatching(/\bproviderOptions\b/), [
+      // The prompt a call sends, nearest the vendor.
+      'lib/boundReasoning.ts',
       // The system message's cache breakpoint, lifted into `instructions`.
       'lib/modelMessages.ts',
       // Cache breakpoints, placed on the call's messages.
+      'lib/preferredPrompt.ts',
       'lib/promptCaching.ts',
       'lib/vendorOptions.ts',
     ]);

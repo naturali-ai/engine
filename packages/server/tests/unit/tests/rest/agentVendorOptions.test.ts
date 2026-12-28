@@ -7,8 +7,9 @@ import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 
 /**
  * Vendor options (`providerOptions`) ride the AI SDK messages a turn stores:
- * here an Anthropic reasoning signature, which the stub binds to the system
- * prompt it was issued under and refuses under any other, as the vendor does.
+ * here an Anthropic reasoning signature, which the stub binds to the model,
+ * tools, system prompt and messages it was issued under and refuses under any
+ * other, as the vendor does.
  * No response, trace or stored message a caller reads carries them.
  */
 describe('Agent vendor options', () => {
@@ -17,6 +18,8 @@ describe('Agent vendor options', () => {
   let token: string;
   let projectId: string;
   let agentId: string;
+  let toolId: string;
+  let refuseFinishedThinking = false;
 
   type Block = Record<string, unknown>;
   type WireMessage = { role: string; content: Block[] | string };
@@ -25,21 +28,56 @@ describe('Agent vendor options', () => {
     return (JSON.stringify(body.messages).match(/"tool_result"/g) ?? []).length;
   };
 
-  const signaturesSent = (body: Record<string, unknown>): string[] => {
-    return (body.messages as WireMessage[]).flatMap((message) => {
+  const thinkingSent = (body: Record<string, unknown>) => {
+    return (body.messages as WireMessage[]).flatMap((message, index) => {
       return Array.isArray(message.content)
         ? message.content.flatMap((block) => {
-            return block.type === 'thinking' ? [String(block.signature)] : [];
+            return block.type === 'thinking'
+              ? [{ signature: String(block.signature), index }]
+              : [];
           })
         : [];
     });
   };
 
-  const systemDigest = (body: Record<string, unknown>): string => {
+  const signaturesSent = (body: Record<string, unknown>): string[] => {
+    return thinkingSent(body).map(({ signature }) => {
+      return signature;
+    });
+  };
+
+  const unmarked = (value: unknown): unknown => {
+    return JSON.parse(JSON.stringify(value), (key, inner) => {
+      return key === 'cache_control' ? undefined : inner;
+    });
+  };
+
+  /** What a signature binds: all that precedes message `end`, but thinking. */
+  const boundDigest = (body: Record<string, unknown>, end?: number): string => {
+    const messages = (body.messages as WireMessage[])
+      .slice(0, end)
+      .map((message) => {
+        return Array.isArray(message.content)
+          ? message.content.filter((block) => {
+              return block.type !== 'thinking';
+            })
+          : message.content;
+      });
     return createHash('sha256')
-      .update(JSON.stringify(body.system ?? null))
+      .update(
+        JSON.stringify(
+          unmarked([body.model, body.tools, body.system, messages])
+        )
+      )
       .digest('hex')
       .slice(0, 12);
+  };
+
+  /** Where the turn being taken starts: the last message a person wrote. */
+  const turnStart = (body: Record<string, unknown>): number => {
+    return (body.messages as WireMessage[]).findLastIndex((message) => {
+      return JSON.stringify(message.content).includes('[participant]');
+    });
   };
 
   /** One tool call, then a text answer; every answer opens with signed thinking. */
@@ -52,8 +90,11 @@ describe('Agent vendor options', () => {
       req.on('end', () => {
         const body = JSON.parse(raw);
         requestBodies.push(body);
-        const foreign = signaturesSent(body).some((signature) => {
-          return !signature.endsWith(`|${systemDigest(body)}`);
+        const foreign = thinkingSent(body).some(({ signature, index }) => {
+          return (
+            !signature.endsWith(`|${boundDigest(body, index)}`) ||
+            (refuseFinishedThinking && index < turnStart(body))
+          );
         });
         if (foreign) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -77,7 +118,7 @@ describe('Agent vendor options', () => {
         const thinking = {
           type: 'thinking',
           thinking: 'considering',
-          signature: `sig_${requestBodies.length}|${systemDigest(body)}`,
+          signature: `sig_${requestBodies.length}|${boundDigest(body)}`,
         };
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(
@@ -172,6 +213,8 @@ describe('Agent vendor options', () => {
         execute: { url: 'http://127.0.0.1:1/unused', method: 'POST' },
       });
 
+    toolId = toolRes.body.id;
+
     const agentRes = await authenticatedTestClient(token)
       .post('/api/v1/agents')
       .send({
@@ -181,7 +224,7 @@ describe('Agent vendor options', () => {
         name: 'Vendor Options Agent',
         instructions: 'Be terse.',
         prompt_caching: { enabled: true },
-        tool_bindings: [{ tool_id: toolRes.body.id }],
+        tool_bindings: [{ tool_id: toolId }],
         max_steps: 5,
       });
     expect(agentRes.status).toBe(201);
@@ -189,6 +232,7 @@ describe('Agent vendor options', () => {
   });
 
   beforeEach(() => {
+    refuseFinishedThinking = false;
     requestBodies = [];
   });
 
@@ -272,15 +316,20 @@ describe('Agent vendor options', () => {
       return res;
     };
 
-    const setInstructions = async (instructions: string) => {
+    const patchAgent = async (body: Record<string, unknown>) => {
       const res = await authenticatedTestClient(token)
         .patch(`/api/v1/agents/${agentId}`)
-        .send({ instructions });
+        .send(body);
       expect(res.status).toBe(200);
     };
 
     afterEach(async () => {
-      await setInstructions('Be terse.');
+      await patchAgent({
+        instructions: 'Be terse.',
+        model: 'claude-haiku-4-5',
+        prompt_caching: { enabled: true },
+        tool_bindings: [{ tool_id: toolId }],
+      });
     });
 
     test('a turn sends its own step reasoning back within its tool loop', async () => {
@@ -289,28 +338,77 @@ describe('Agent vendor options', () => {
 
       expect(requestBodies).toHaveLength(2);
       expect(signaturesSent(requestBodies[1])).toEqual([
-        `sig_1|${systemDigest(requestBodies[0])}`,
+        `sig_1|${boundDigest(requestBodies[0])}`,
       ]);
     });
 
-    test('a later turn replays no stored reasoning', async () => {
+    test('a later turn sends the turn before it as it was cached', async () => {
       const sessionId = await createSession();
       const first = await turn(sessionId);
-      requestBodies = [];
+      const cached = requestBodies[1];
 
       const second = await turn(sessionId);
+      const replayed = requestBodies[2];
 
-      expect(signaturesSent(requestBodies[0])).toEqual([]);
+      expect(replayed.system).toEqual(cached.system);
+      expect(replayed.tools).toEqual(cached.tools);
+      const cachedMessages = cached.messages as WireMessage[];
+      expect(cachedMessages).toHaveLength(3);
+      expect(
+        unmarked((replayed.messages as WireMessage[]).slice(0, 3))
+      ).toEqual(unmarked(cachedMessages));
+      expect(signaturesSent(replayed)).toHaveLength(2);
       expectNoVendorOptions(first.body);
       expectNoVendorOptions(second.body);
+
+      const transcript = await authenticatedTestClient(token).get(
+        `/api/v1/generations/${second.body.generation_id}/transcript`
+      );
+      expect(transcript.status).toBe(200);
+      expectNoVendorOptions(transcript.body);
+      expect(JSON.stringify(transcript.body)).not.toContain('issued_under');
     });
 
-    test('a session keeps answering after its agent instructions change', async () => {
+    test('an agent that does not cache replays no finished reasoning', async () => {
+      await patchAgent({ prompt_caching: null });
       const sessionId = await createSession();
       await turn(sessionId);
-      await setInstructions('Be terse and polite.');
+      await turn(sessionId);
+
+      expect(signaturesSent(requestBodies[2])).toEqual([]);
+    });
+
+    test.each([
+      ['instructions', { instructions: 'Be terse and polite.' }],
+      ['model', { model: 'claude-sonnet-4-5' }],
+      ['tools', { tool_bindings: [] }],
+      ['caching', { prompt_caching: null }],
+    ])(
+      'a session keeps answering after its agent %s change',
+      async (_field, change) => {
+        const sessionId = await createSession();
+        await turn(sessionId);
+        requestBodies = [];
+        await patchAgent(change);
+
+        await turn(sessionId);
+
+        // One call, so the stale reasoning never left.
+        expect(signaturesSent(requestBodies[0])).toEqual([]);
+        await turn(sessionId);
+      }
+    );
+
+    test('a turn answers when the vendor refuses the reasoning it replays', async () => {
+      const sessionId = await createSession();
+      await turn(sessionId);
+      requestBodies = [];
+      refuseFinishedThinking = true;
 
       await turn(sessionId);
+
+      expect(signaturesSent(requestBodies[0])).toHaveLength(2);
+      expect(signaturesSent(requestBodies[1])).toEqual([]);
     });
 
     test('a fork keeps answering after its agent instructions change', async () => {
@@ -320,7 +418,7 @@ describe('Agent vendor options', () => {
         .post(`/api/v1/sessions/${parentId}/fork`)
         .send({ fork_at_position: 1 });
       expect(fork.status).toBe(201);
-      await setInstructions('Be terse and polite.');
+      await patchAgent({ instructions: 'Be terse and polite.' });
 
       await turn(fork.body.id);
     });

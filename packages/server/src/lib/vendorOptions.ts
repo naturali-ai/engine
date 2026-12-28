@@ -23,6 +23,20 @@ declare const publicShape: unique symbol;
  */
 export type PublicMessages = unknown[] & { readonly [publicShape]: true };
 
+/**
+ * The `providerOptions` key the engine keeps its own notes under. A vendor
+ * reads only its own key; nothing under this one changes what is sent.
+ */
+export const ENGINE_OPTIONS = 'naturali_engine';
+
+/** What the engine notes on a message or part, for the call that sends it. */
+export type EngineNote = {
+  /** The digest of what a model read before it wrote this reasoning. */
+  issued_under?: string;
+  /** Reasoning of a finished turn, rather than of the turn being taken. */
+  finished?: boolean;
+};
+
 type Lifted = { value: unknown; options?: Record<string, unknown> };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => {
@@ -35,6 +49,13 @@ const lift = (value: unknown): Lifted => {
   return isRecord(providerOptions)
     ? { value: rest, options: providerOptions }
     : { value: rest };
+};
+
+export const readEngineNote = (
+  providerOptions: Record<string, unknown> | undefined
+): EngineNote => {
+  const note = providerOptions?.[ENGINE_OPTIONS];
+  return isRecord(note) ? note : {};
 };
 
 export const splitVendorOptions = (args: {
@@ -154,35 +175,85 @@ const withoutUnansweredCalls = (
   return content.length === 0 ? [] : [{ ...raw, content }];
 };
 
+const isIssued = (part: unknown, options: unknown): boolean => {
+  if (!isReasoningPart(part)) return true;
+  return (
+    isRecord(options) && readEngineNote(options).issued_under !== undefined
+  );
+};
+
+/** The message as content alone: no reasoning, and nothing paired with it. */
+const withoutReasoning = (
+  raw: Record<string, unknown> & { content: unknown[] }
+): unknown[] => {
+  const content = raw.content.filter((part) => {
+    return !isReasoningPart(part);
+  });
+  return content.length === 0 ? [] : [{ ...raw, content }];
+};
+
+const asFinished = (part: unknown): unknown => {
+  if (!isReasoningPart(part) || !isRecord(part)) return part;
+  const options = isRecord(part.providerOptions) ? part.providerOptions : {};
+  return {
+    ...part,
+    providerOptions: {
+      ...options,
+      [ENGINE_OPTIONS]: { ...readEngineNote(options), finished: true },
+    },
+  };
+};
+
 /**
- * The messages a model call is built from a stored, finished turn:
- * `vendorOptions` back in place, except on a message that carried reasoning.
- * A vendor binds reasoning, and the item ids paired with it, to the prompt it
- * was issued under, which an agent edit changes; no vendor needs a finished
- * turn's reasoning, so that message replays as its content alone. A tool call
- * with no result is dropped ({@link isUnansweredCall}).
+ * `offered` leaves a finished turn's reasoning to the model call, which decides
+ * (`boundReasoning.ts`); `omitted` is for a reader that calls no model.
+ */
+export type FinishedReasoning = 'offered' | 'omitted';
+
+/**
+ * A stored, finished turn as model input, `vendorOptions` back in place. A
+ * message whose reasoning is not offered, or names no prompt it was issued
+ * under, is its content alone; {@link isUnansweredCall} calls are dropped.
  */
 export const replayStoredTurn = (args: {
   messages: readonly unknown[];
   vendorOptions: VendorOptions;
+  reasoning: FinishedReasoning;
 }): unknown[] => {
   const answered = answeredToolCallIds(args.messages);
   return args.messages.flatMap((raw, message) => {
+    const own = args.vendorOptions.filter((entry) => {
+      return entry.message === message;
+    });
     if (
       isRecord(raw) &&
       Array.isArray(raw.content) &&
       raw.content.some(isReasoningPart)
     ) {
-      const content = raw.content.filter((part: unknown) => {
-        return !isReasoningPart(part);
-      });
-      return content.length === 0
-        ? []
-        : withoutUnansweredCalls({ ...raw, content }, answered);
+      const content: unknown[] = raw.content;
+      const offered =
+        args.reasoning === 'offered' &&
+        content.every((part, index) => {
+          return isIssued(
+            part,
+            own.find((entry) => {
+              return entry.part === index;
+            })?.options
+          );
+        });
+      if (!offered) {
+        return withoutReasoning({ ...raw, content }).flatMap((plain) => {
+          return withoutUnansweredCalls(plain, answered);
+        });
+      }
+      const joined = joinMessage({ raw, own });
+      return withoutUnansweredCalls(
+        isRecord(joined) && Array.isArray(joined.content)
+          ? { ...joined, content: joined.content.map(asFinished) }
+          : joined,
+        answered
+      );
     }
-    const own = args.vendorOptions.filter((entry) => {
-      return entry.message === message;
-    });
     // Joined before filtering: a vendor option names its part by index.
     return withoutUnansweredCalls(
       own.length === 0 ? raw : joinMessage({ raw, own }),
