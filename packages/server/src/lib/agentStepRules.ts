@@ -234,7 +234,7 @@ export const buildPrepareStep = (args: {
   /**
    * The agent's `prompt_caching`, as stored. Decides whether a forced tool may
    * trim the tool block, and whether each step's last message is marked; the
-   * system mark is `withPromptCacheBreakpoint`'s, placed once for the turn.
+   * system marks are `withPromptCacheBreakpoint`'s, placed once for the turn.
    */
   promptCaching?: unknown;
   /**

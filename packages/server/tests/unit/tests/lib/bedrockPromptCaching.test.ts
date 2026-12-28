@@ -37,6 +37,7 @@ const sentBody = async (model: string): Promise<string> => {
 
   const marked = withPromptCacheBreakpoint({
     promptCaching: ENABLED,
+    leadsWithInstructions: true,
     messages: [
       { role: 'system' as const, content: 'Be terse.' },
       { role: 'user' as const, content: 'hi' },

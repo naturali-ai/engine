@@ -106,18 +106,17 @@ export const composeTurnMessages = (args: {
     instructions: args.typedAgent.instructions,
     clock: args.clock,
   });
+  const leading = withCitationInstruction({
+    instructions,
+    citesSources: args.citesSources,
+  });
   const allMessages = withPromptCacheBreakpoint({
     promptCaching: args.typedAgent.promptCaching,
-    // The note goes in before the breakpoint is placed: the mark belongs at the
-    // end of the system block, and the note is part of it.
+    leadsWithInstructions: Boolean(leading),
+    // The note goes in before the marks are placed: one belongs at the end of
+    // the system block, and the note is part of it.
     messages: withUnavailableToolsNote({
-      messages: buildAllMessages(
-        withCitationInstruction({
-          instructions,
-          citesSources: args.citesSources,
-        }),
-        [...args.context, ...args.input]
-      ),
+      messages: buildAllMessages(leading, [...args.context, ...args.input]),
       unavailableTools: args.unavailableTools,
       connectionNotice: args.connectionNotice,
     }),

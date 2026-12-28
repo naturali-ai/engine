@@ -69,10 +69,20 @@ describe('withPromptCacheBreakpoint', () => {
     { role: 'user', content: 'hi' },
   ];
 
+  const mark = (
+    args: Partial<Parameters<typeof withPromptCacheBreakpoint>[0]> & {
+      messages: Array<{ role: string; content: unknown }>;
+    }
+  ) => {
+    return withPromptCacheBreakpoint({
+      promptCaching: enabled,
+      leadsWithInstructions: true,
+      ...args,
+    });
+  };
+
   test('marks the system message when caching is enabled', () => {
-    expect(
-      withPromptCacheBreakpoint({ promptCaching: enabled, messages })
-    ).toEqual([
+    expect(mark({ messages })).toEqual([
       { role: 'system', content: 'Be terse.', providerOptions: BREAKPOINT },
       { role: 'user', content: 'hi' },
     ]);
@@ -82,33 +92,38 @@ describe('withPromptCacheBreakpoint', () => {
     ['no config', null],
     ['an explicitly disabled config', { enabled: false }],
   ])('%s leaves the history untouched', (_label, promptCaching) => {
-    expect(withPromptCacheBreakpoint({ promptCaching, messages })).toBe(
-      messages
-    );
+    expect(mark({ promptCaching, messages })).toBe(messages);
   });
 
   test('never mutates the history it was handed', () => {
-    withPromptCacheBreakpoint({ promptCaching: enabled, messages });
+    mark({ messages });
 
     expect(messages[0]).toEqual({ role: 'system', content: 'Be terse.' });
   });
 
-  // The prefix is tools → system → messages, so the mark has to sit on the LAST
-  // system block for the tool definitions before it to fall inside the cached
-  // prefix. On an earlier one it would cache the tools and nothing else.
-  test('marks the last system message, not the first', () => {
+  const threeSystem = [
+    { role: 'system', content: 'first' },
+    { role: 'system', content: 'second' },
+    { role: 'system', content: 'third' },
+    { role: 'user', content: 'hi' },
+  ];
+
+  test('marks the end of the instructions and the end of the system block', () => {
+    expect(mark({ messages: threeSystem })).toEqual([
+      { role: 'system', content: 'first', providerOptions: BREAKPOINT },
+      { role: 'system', content: 'second' },
+      { role: 'system', content: 'third', providerOptions: BREAKPOINT },
+      { role: 'user', content: 'hi' },
+    ]);
+  });
+
+  test('without instructions, marks only the end of the system block', () => {
     expect(
-      withPromptCacheBreakpoint({
-        promptCaching: enabled,
-        messages: [
-          { role: 'system', content: 'first' },
-          { role: 'system', content: 'second' },
-          { role: 'user', content: 'hi' },
-        ],
-      })
+      mark({ messages: threeSystem, leadsWithInstructions: false })
     ).toEqual([
       { role: 'system', content: 'first' },
-      { role: 'system', content: 'second', providerOptions: BREAKPOINT },
+      { role: 'system', content: 'second' },
+      { role: 'system', content: 'third', providerOptions: BREAKPOINT },
       { role: 'user', content: 'hi' },
     ]);
   });
@@ -116,21 +131,18 @@ describe('withPromptCacheBreakpoint', () => {
   test('an agent with no instructions has no block to mark', () => {
     const noSystem = [{ role: 'user', content: 'hi' }];
 
-    expect(
-      withPromptCacheBreakpoint({ promptCaching: enabled, messages: noSystem })
-    ).toBe(noSystem);
+    expect(mark({ messages: noSystem, leadsWithInstructions: false })).toBe(
+      noSystem
+    );
   });
 
   // A paused turn replays its persisted messages through the same assembly, so
   // re-marking must not compound into a second breakpoint.
   test('re-marking an already marked history is a no-op', () => {
-    const once = withPromptCacheBreakpoint({
-      promptCaching: enabled,
+    const once = mark({
       messages,
     });
 
-    expect(
-      withPromptCacheBreakpoint({ promptCaching: enabled, messages: once })
-    ).toEqual(once);
+    expect(mark({ messages: once })).toEqual(once);
   });
 });

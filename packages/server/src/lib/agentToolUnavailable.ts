@@ -103,9 +103,8 @@ const isSystem = (message: { role: string }): boolean => {
 
 /**
  * Inserts the note at the end of the leading system block, so it is read as
- * instruction rather than as conversation, and so the prompt-cache breakpoint —
- * which marks the last system message — still lands at the end of the static
- * prefix.
+ * instruction rather than as conversation, and after the instructions, whose
+ * prompt-cache mark it leaves in place.
  *
  * A note already present is left alone: a generation that pauses and resumes
  * re-resolves its surface against the history it already carries, and the same

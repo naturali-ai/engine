@@ -577,11 +577,12 @@ curl -X PATCH https://api.example.com/api/v1/agents/agent_xyz \
 </TabItem>
 </Tabs>
 
-Two breakpoints are marked on every request — the request is ordered tools → system → messages, and each mark caches everything up to it:
+Up to three breakpoints are marked on every request — the request is ordered tools → system → messages, and each mark caches everything up to it:
 
 | Mark                         | Covers                                         | Read back by                                                         |
 | ---------------------------- | ---------------------------------------------- | -------------------------------------------------------------------- |
-| The last system block        | tool definitions and instructions              | every step and turn, while they are unchanged                        |
+| The end of the instructions  | tool definitions and instructions              | every step and turn, while they are unchanged                        |
+| The last system block        | all of the above, plus the system text the turn adds: its [playbook cases](./playbooks.md), the unavailable-tools note, a conversation's persona | every step, and the next turn while that text is unchanged |
 | The last message of the step | all of the above, plus the conversation so far | the next step, and the next turn of the session within the cache TTL |
 
 Each step reads the previous step's whole prefix at the cache-read rate and writes only what it appended. The message mark moves every step and is never stored: a turn that pauses for a client tool or an approval (see [Generation Loop](#generation-loop)) persists its messages unmarked, and the resumed step marks its own last message.
@@ -590,7 +591,8 @@ Consequences worth knowing before turning it on:
 
 - **It is off by default, per agent.** A cache write costs more than an uncached token, so an agent whose prefix is never re-read pays for the privilege. It pays off where the prefix is large and repeatedly re-sent — a multi-step tool-using agent, a long-running session — and not on one-shot calls with short instructions.
 - **Below the model's minimum, nothing is cached.** A provider caches a prefix only from a minimum length per breakpoint (for Anthropic, 1,024–4,096 tokens depending on the model; Claude Haiku 4.5 needs 4,096) and reports nothing when a prefix falls short. Short instructions and a few tools often miss it alone; the message mark reaches it once the conversation and tool results grow.
-- **An agent with no `instructions` has no system mark.** Its message mark still caches the tool definitions with the conversation.
+- **System text that changes between turns re-buys the conversation, not the instructions.** The turn's system text precedes the conversation, so when a playbook case changes, the next turn reads the tools and the instructions from cache and writes the rest again.
+- **A turn with no system text has no system mark.** Its message mark still caches the tool definitions with the conversation.
 - **Who honors it.** Anthropic, and the Bedrock models that cache (Claude 3.5 Haiku, Claude 3.7 Sonnet, the Claude 4 family and later, Amazon Nova), cache by explicit breakpoint and act on the mark. Providers that cache automatically (OpenAI) and providers that do not cache at all are unaffected — the mark travels as provider-specific metadata each one either reads or ignores, so a `model_route` that fails over between them needs no per-provider configuration. Bedrock refuses a mark on a model that does not cache, so naturali engine sends none to any other Bedrock model; one addressed by an application inference-profile ARN names no model and is sent none either.
 - **What you get back.** Cache reads are metered as `cached_tokens` and cache writes as `cache_write_tokens` — separate components, because they are separately priced. See [Usage — Token Components](./usage.md#token-components).
 - **Price the write.** Every step writes what it appended, so writes are routine. A `cache_write_tokens` component with no price row of its own bills at the `input_tokens` rate, which understates a provider that charges a premium for writes; add the row before enabling caching on a priced deployment. See [Usage — Pricing](./usage.md#pricing).

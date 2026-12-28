@@ -2,6 +2,8 @@ import type { Server, ServerResponse } from 'node:http';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
+import { testGrant } from '../../fixtures/bootstrap';
+import { createPlaybookCase } from '../../fixtures/playbookCase';
 import { pollFor } from '../../fixtures/poll';
 import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 
@@ -18,6 +20,7 @@ import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 describe('Agent prompt caching', () => {
   let stubServer: Server;
   let requestBodies: Array<Record<string, unknown>>;
+  let adminToken: string;
   let userToken: string;
   let projectId: string;
   let aiProviderId: string;
@@ -121,7 +124,7 @@ describe('Agent prompt caching', () => {
     await testClient
       .post('/api/v1/users/bootstrap')
       .send({ username: 'promptcacheadmin', password: 'supersecret' });
-    const adminToken = await loginAs('promptcacheadmin', 'supersecret');
+    adminToken = await loginAs('promptcacheadmin', 'supersecret');
 
     const userRes = await authenticatedTestClient(adminToken)
       .post('/api/v1/users')
@@ -304,6 +307,139 @@ describe('Agent prompt caching', () => {
           ],
         },
       ]);
+    });
+  });
+
+  describe('across turns whose system text changes', () => {
+    const INSTRUCTIONS = 'Work the case with the person.';
+
+    const create = async (path: string, body: Record<string, unknown>) => {
+      const res = await authenticatedTestClient(adminToken)
+        .post(path)
+        .send({ project_id: projectId, ...body });
+      expect(res.status).toBe(201);
+      return res.body.id as string;
+    };
+
+    const collectNode = (id: string) => {
+      return {
+        id,
+        title: id,
+        kind: 'collect',
+        instructions: `Ask for the ${id}.`,
+        inputs: [
+          {
+            name: id,
+            schema: { type: 'string' },
+            required: true,
+            source: 'manual',
+          },
+        ],
+      };
+    };
+
+    const takeTurn = async (args: { sessionId: string; message: string }) => {
+      const message = await authenticatedTestClient(adminToken)
+        .post(`/api/v1/sessions/${args.sessionId}/messages`)
+        .send({ message: args.message });
+      expect(message.status).toBe(201);
+      const generated = await authenticatedTestClient(adminToken)
+        .post(`/api/v1/sessions/${args.sessionId}/generate?wait=true`)
+        .send({});
+      expect(generated.status).toBe(200);
+      expect(generated.body.status).toBe('completed');
+      return requestBodies.at(-1) ?? {};
+    };
+
+    /** The text of each system block, and whether it carries a mark. */
+    const systemMarks = (body: Record<string, unknown>) => {
+      return (body.system as Array<Record<string, unknown>>).map((block) => {
+        return {
+          text: String(block.text),
+          marked: block.cache_control !== undefined,
+        };
+      });
+    };
+
+    const markCount = (body: Record<string, unknown>): number => {
+      return (JSON.stringify(body).match(/"cache_control"/g) ?? []).length;
+    };
+
+    test('a changed case leaves the instructions a marked prefix of their own', async () => {
+      const actorId = await create('/api/v1/actors', { name: 'Person' });
+      const playbookId = await create('/api/v1/playbooks', {
+        policy_ids: await testGrant({ token: adminToken }),
+        name: 'cached-case',
+        definition: {
+          nodes: [
+            collectNode('regime'),
+            { ...collectNode('margin'), final: true },
+          ],
+        },
+      });
+      const toolId = await create('/api/v1/tools', {
+        name: 'cached_cases',
+        type: 'builtin',
+        actions: ['get-playbook-case-missing'],
+      });
+      const agentId = await create('/api/v1/agents', {
+        ai_provider_id: aiProviderId,
+        model: 'claude-haiku-4-5',
+        name: 'Cached Case Agent',
+        instructions: INSTRUCTIONS,
+        tool_bindings: [{ tool_id: toolId }],
+        prompt_caching: { enabled: true },
+      });
+      const caseRes = await createPlaybookCase({
+        client: authenticatedTestClient(adminToken),
+        playbookId,
+        body: { subject: 'client', actor_id: actorId },
+      });
+      expect(caseRes.status).toBe(201);
+      const caseId = caseRes.body.id as string;
+      const session = await authenticatedTestClient(adminToken)
+        .post('/api/v1/sessions')
+        .send({ agent_id: agentId, actor_id: actorId });
+      expect(session.status).toBe(201);
+      const sessionId = session.body.id as string;
+
+      const first = await takeTurn({
+        sessionId,
+        message: `Continue case ${caseId}.`,
+      });
+      const written = await authenticatedTestClient(adminToken)
+        .post(`/api/v1/playbook-cases/${caseId}/inputs`)
+        .send({
+          inputs: [
+            {
+              node_id: 'regime',
+              name: 'regime',
+              value: 'simples',
+              expected_revision: null,
+            },
+          ],
+        });
+      expect(written.status).toBe(200);
+      const second = await takeTurn({ sessionId, message: 'And now?' });
+
+      const [firstMarks, secondMarks] = [first, second].map(systemMarks);
+      const [firstCases, secondCases] = [firstMarks, secondMarks].map(
+        (marks) => {
+          return marks.find(({ text }) => {
+            return text.includes('<playbook_cases>');
+          })?.text;
+        }
+      );
+      expect(firstCases).toBeDefined();
+      expect(secondCases).toBeDefined();
+      expect(secondCases).not.toBe(firstCases);
+      expect(second.tools).toEqual(first.tools);
+      for (const marks of [firstMarks, secondMarks]) {
+        expect(marks[0]).toEqual({ text: INSTRUCTIONS, marked: true });
+        expect(marks.at(-1)?.marked).toBe(true);
+      }
+      // The provider refuses a request with more than four marks.
+      expect(markCount(second)).toBe(3);
     });
   });
 
