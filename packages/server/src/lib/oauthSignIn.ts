@@ -5,12 +5,11 @@ import createDebug from 'debug';
 import { db } from 'src/db';
 
 import { DomainError } from '../errors';
-import { findActorHolding, findOrCreateActor } from './actorCreation';
+import { resolveSignInActor } from './actorCreation';
 import { actors } from './actors';
 import type { Transaction } from './dbTransaction';
 import {
   mapOauthSignInProfile,
-  type OauthSignInProfile,
   readOauthIdentity,
 } from './oauthClientIdentity';
 import type { OauthClientRow } from './oauthClients';
@@ -72,6 +71,12 @@ const settleConnection = async (args: {
   actorRowId: number;
 }): Promise<OauthConnectionRow> => {
   return db.sequelize.transaction(async (transaction: Transaction) => {
+    // Serializes an actor's sign-ins, so two at once never both claim it.
+    await db.Actor.findByPk(args.actorRowId, {
+      lock: true,
+      transaction,
+      rejectOnEmpty: true,
+    });
     const earlier = (await db.OauthConnection.findOne({
       where: {
         oauthClientId: args.row.oauthClientId,
@@ -89,35 +94,8 @@ const settleConnection = async (args: {
 };
 
 /**
- * The actor holding the identity read; created when none does, unless the
- * sign-in was started with `create_actor: false`, which answers `null`.
- */
-const resolveSignInActor = async (args: {
-  row: OauthConnectionRow;
-  client: OauthClientRow;
-  read: { externalId: string; profile: OauthSignInProfile };
-}): Promise<{ actorId: string; created: boolean } | null> => {
-  const { row, read } = args;
-  if (row.signInCreatesActor) {
-    const found = await findOrCreateActor({
-      projectId: row.projectId,
-      externalId: read.externalId,
-      name: read.profile.name ?? read.profile.username ?? read.externalId,
-      source: { type: 'oauth_client', oauthClientId: args.client.publicId },
-    });
-    return { actorId: found.actor.id, created: found.created };
-  }
-  const actorId = await findActorHolding({
-    projectId: row.projectId,
-    identity: read.externalId,
-  });
-  log('resolveSignInActor: existing only, held=%s', actorId !== null);
-  return actorId === null ? null : { actorId, created: false };
-};
-
-/**
  * The callback of a sign-in: reads the person's account with the new access
- * token, finds or creates the actor `<provider>:<account id>`, connects it,
+ * token, resolves the actor it signs in as (`resolveSignInActor`), connects it,
  * and issues the single-use code the app trades for an actor token.
  */
 export const completeOauthSignIn = async (args: {
@@ -135,7 +113,16 @@ export const completeOauthSignIn = async (args: {
   });
   if ('failure' in read) return failSignIn({ ...args, ...read });
 
-  const found = await resolveSignInActor({ row, client, read });
+  const { externalId, verifiedEmail, profile } = read;
+  const found = await resolveSignInActor({
+    projectId: row.projectId,
+    identity: externalId,
+    verifiedEmail,
+    source: { type: 'oauth_client', oauthClientId: client.publicId },
+    newActor: row.signInCreatesActor
+      ? { name: profile.name ?? profile.username ?? externalId }
+      : null,
+  });
   if (!found) {
     return failSignIn({
       ...args,
@@ -163,7 +150,7 @@ export const completeOauthSignIn = async (args: {
     oauthConnectionId: target.id,
     actorId: actor.id,
     actorCreated: found.created,
-    profile: read.profile,
+    profile,
     expiresAt: new Date(args.now.getTime() + SIGN_IN_CODE_TTL_MS),
   });
   log(
