@@ -418,7 +418,8 @@ paths:
       summary: Delete a channel
       description: >-
         Disconnects the account and erases the channel's routes, conversations
-        and stored provider messages. Its addresses stay in the project.
+        and stored provider messages. Its addresses stay in the project. The
+        sessions of the conversations are deleted right after it answers.
       operationId: deleteChannel
       x-raises:
         - AGENT_NOT_FOUND
@@ -429,20 +430,14 @@ paths:
         - CHANNEL_POST_REJECTED
         - CHANNEL_PROVIDER_UNAVAILABLE
         - CHANNEL_PROVISIONING_FAILED
-        - FILE_HAS_DEPENDENTS
-        - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
         - INTERNAL_ERROR
-        - PLAYBOOK_CASE_HAS_DEPENDENTS
         - RESOURCE_NOT_FOUND
         - SECRET_NOT_DECRYPTABLE
-        - SECRET_NOT_FOUND
-        - TOOL_EGRESS_BLOCKED
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - UNKNOWN_CHANNEL_KIND
         - VALIDATION_FAILED
-        - VERSION_CONFLICT
       x-iam-action: channels:DeleteChannel
       x-iam-resource-type: channel
       parameters:

@@ -44,6 +44,14 @@ const event = (args: {
   ]).toString('base64');
 };
 
+/** The event with the time X puts on it, in epoch milliseconds. */
+export const writtenAt = (args: { event: string; sentAt: number }): string => {
+  return Buffer.concat([
+    binary(6, String(args.sentAt)),
+    Buffer.from(args.event, 'base64'),
+  ]).toString('base64');
+};
+
 /** The key-change event X delivers for a change `prepareConversationKeyChange` signed. */
 export const keyChangeEvent = (args: {
   action: ActionSignature;

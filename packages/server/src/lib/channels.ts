@@ -2,7 +2,6 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
-import { deleteActor } from './actorDeletion';
 import { projectSubject } from './callSubject';
 import {
   type ActionBody,
@@ -18,7 +17,7 @@ import type {
   ChannelConnectionFields,
   ChannelDefinition,
 } from './channelDefinition';
-import { eraseChannelConversations } from './channelErasure';
+import { detachChannel } from './channelErasure';
 import { predicatesOf } from './channelPredicates';
 import {
   channelIncludes,
@@ -405,16 +404,12 @@ export const deleteChannel = async (args: {
 }): Promise<void> => {
   log('deleteChannel: id=%s', args.id);
   const row = await channelRecords.getByPublicId(args);
-  // Nothing new arrives while its conversations are erased.
   await row.update({ active: false });
   await teardownQuietly(row);
-  const { mintedActors } = await eraseChannelConversations({
-    id: row.id as number,
-    publicId: row.publicId,
-    projectId: row.projectId,
+  await db.sequelize.transaction(async (transaction: Transaction) => {
+    await detachChannel({ channel: row, transaction });
+    await row.destroy({ transaction });
   });
-  await row.destroy();
-  for (const id of mintedActors) await deleteActor({ id });
 };
 
 /** Every kind this deployment connects, and what its routes and actions take. */

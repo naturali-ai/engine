@@ -26,7 +26,9 @@ export type InboundReason =
   | 'empty_message'
   | 'empty_answer'
   | 'no_reply'
-  | 'unreadable_media';
+  | 'unreadable_media'
+  /** A link code sent where others read it, in a message to nobody. */
+  | 'link_code_exposed';
 
 /** The one outcome an accepted event ends in. */
 export type InboundOutcome =
@@ -137,7 +139,7 @@ export const settleInbound = async (args: {
 export const settleWithAnswer = async (args: {
   ids: number[];
   outcome: InboundOutcome;
-  answer: Answer | null;
+  answer: Answer | null | ((transaction: Transaction) => Promise<Answer>);
   /** Another write that commits with them. */
   also?: (transaction: Transaction) => Promise<void>;
 }): Promise<boolean> => {
@@ -148,7 +150,11 @@ export const settleWithAnswer = async (args: {
       transaction,
     });
     if (settled === 0) return false;
-    if (args.answer) await writeAnswer({ answer: args.answer, transaction });
+    const answer =
+      typeof args.answer === 'function'
+        ? await args.answer(transaction)
+        : args.answer;
+    if (answer) await writeAnswer({ answer, transaction });
     await args.also?.(transaction);
     return true;
   });

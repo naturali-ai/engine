@@ -1,5 +1,6 @@
 import type { ChannelDefinition } from './channelDefinition';
 import { withFootnotes } from './channelFootnotes';
+import { textAt } from './providerPayload';
 import { whatsappConnection } from './whatsappConnection';
 import { downloadMedia, postMessage } from './whatsappMessaging';
 import { parseWhatsappMessage, whatsappWebhook } from './whatsappWebhook';
@@ -42,5 +43,11 @@ export const whatsappChannel: ChannelDefinition = {
   configKeys: [],
   transports: [whatsappWebhook],
   parse: parseWhatsappMessage,
+  composeUrl: ({ config, text }) => {
+    const shown = textAt({ value: config, key: 'display_phone_number' });
+    const digits = shown?.replace(/\D/g, '');
+    if (!digits) return null;
+    return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+  },
   connection: whatsappConnection('whatsapp'),
 };

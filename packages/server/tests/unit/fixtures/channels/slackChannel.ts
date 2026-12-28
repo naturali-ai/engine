@@ -15,6 +15,7 @@ import {
   type ProviderCall,
   recordAt,
   sameSecret,
+  secondsAt,
   textAt,
 } from './providerPayload';
 
@@ -86,6 +87,7 @@ const parse = ({ raw }: { raw: object }): InboundMessage | null => {
     place: `${team}:${surface === 'dm' ? user : provider}`,
     thread: textAt({ value: event, key: 'thread_ts' }),
     messageId: ts,
+    sentAt: secondsAt({ value: event, key: 'ts' }),
     author: { id: `${team}:${user}`, displayName: null },
     addressedToBot: true,
     text: textAt({ value: event, key: 'text' }) ?? '',
@@ -188,6 +190,7 @@ const connection = (call: ProviderCall): ChannelDefinition['connection'] => {
         payload: {},
       });
     },
+    reaches: null,
     toWire: ({ team_id, bot_user_id }) => {
       return { team_id, bot_user_id };
     },
@@ -269,6 +272,7 @@ export const slackChannel = (args: {
     ],
     transports: [webhook(signingSecret)],
     parse,
+    composeUrl: null,
     handle: ({ config }) => {
       const { reaction } = config;
       return typeof reaction === 'string'

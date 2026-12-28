@@ -35,5 +35,6 @@ export const discordChannel: ChannelDefinition = {
   transports: [{ type: 'socket', run: holdGateway }],
   parse: parseDiscordMessage,
   handle: handleDiscordMessage,
+  composeUrl: null,
   connection: discordConnection,
 };

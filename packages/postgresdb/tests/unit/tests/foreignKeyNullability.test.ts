@@ -24,6 +24,9 @@ jest.setTimeout(180_000);
  */
 const NOT_NULL_FOREIGN_KEYS = [
   'activity_entries.project_id',
+  'actor_channel_links.actor_id',
+  'actor_channel_links.channel_id',
+  'actor_channel_links.project_id',
   'actor_group_members.actor_group_id',
   'actor_group_members.actor_id',
   'actor_groups.project_id',
@@ -46,6 +49,7 @@ const NOT_NULL_FOREIGN_KEYS = [
   'channel_conversations.channel_id',
   'channel_deliveries.channel_id',
   'channel_inbound.channel_id',
+  'channel_link_guesses.channel_id',
   'channel_routes.channel_id',
   'channel_routes.project_id',
   'channels.project_id',

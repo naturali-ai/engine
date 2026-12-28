@@ -10,6 +10,7 @@ import {
   sendActorSignInCode,
   spendActorSignInCode,
 } from 'src/lib/actorSignInCodes';
+import { issueChannelLinkCode } from 'src/lib/channelLinks';
 import { principalFromAuthUser } from 'src/lib/principals';
 
 import { mintActorToken } from './actorTokenMint';
@@ -245,6 +246,29 @@ actorAuthRouter.post('/actor-auth/link/verify', async (ctx: Context) => {
   });
   ctx.status = linked.created ? 201 : 200;
   ctx.body = linked.identity;
+});
+
+/**
+ * @openapi
+ * /api/v1/actor-auth/link/channel-code:
+ *   post:
+ *     $ref: 'openapi/v1/actor-auth.yaml#/paths/~1api~1v1~1actor-auth~1link~1channel-code/post'
+ */
+actorAuthRouter.post('/actor-auth/link/channel-code', async (ctx: Context) => {
+  requireAuth(ctx);
+  const actorPublicId = requireServedActor(ctx);
+  const body = ctx.request.body as { project_id?: string; channel_id: string };
+  const { projectId } = await resolveLinkProject({
+    ctx,
+    projectPublicId: body.project_id,
+    action: 'actor-auth:CreateActorChannelLinkCode',
+  });
+  ctx.status = 201;
+  ctx.body = await issueChannelLinkCode({
+    projectId,
+    actorPublicId,
+    channelPublicId: body.channel_id,
+  });
 });
 
 export { actorAuthRouter };

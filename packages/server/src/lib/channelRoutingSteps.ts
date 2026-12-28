@@ -1,5 +1,7 @@
+import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
+import { db } from '../db';
 import { type InboundReason, settleInbound } from './channelAnswers';
 import type {
   ChannelDefinition,
@@ -44,6 +46,25 @@ export const messageColumns = (message: InboundMessage) => {
     messageId: message.messageId,
     messageKey: `${message.place}:${message.messageId}`,
   };
+};
+
+/** Whether another event reported the message and was already routed. */
+export const isReportedBefore = async (args: {
+  row: InboundRow;
+  message: InboundMessage;
+  transaction: Transaction;
+}): Promise<boolean> => {
+  const { message, row, transaction } = args;
+  const { messageKey } = messageColumns(message);
+  const reported = await db.ChannelInbound.count({
+    where: {
+      channelId: row.channelId,
+      messageKey,
+      id: { [Op.ne]: row.id as number },
+    },
+    transaction,
+  });
+  return reported > 0;
 };
 
 /**

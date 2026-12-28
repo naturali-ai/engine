@@ -244,7 +244,8 @@ paths:
       description: >-
         Changes the fields sent. Giving it another `actor_id` erases its
         conversations on every channel: what one person said is never carried
-        on as another.
+        on as another. No later message continues them once it answers; their
+        sessions are deleted right after.
       operationId: updateAddress
       x-raises:
         - ACTION_NOT_HELD
@@ -258,22 +259,16 @@ paths:
         - CHANNEL_POST_REJECTED
         - CHANNEL_PROVIDER_UNAVAILABLE
         - CHANNEL_PROVISIONING_FAILED
-        - FILE_HAS_DEPENDENTS
-        - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
         - INTERNAL_ERROR
-        - PLAYBOOK_CASE_HAS_DEPENDENTS
         - POLICY_GRANT_NOT_HELD
         - POLICY_NOT_FOUND
         - POLICY_OUTSIDE_PROJECT
         - RESOURCE_NOT_FOUND
-        - SECRET_NOT_FOUND
-        - TOOL_EGRESS_BLOCKED
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - UNKNOWN_CONFIG_KEY
         - VALIDATION_FAILED
-        - VERSION_CONFLICT
       x-iam-action: addresses:UpdateAddress
       x-iam-resource-type: address
       parameters:
@@ -342,24 +337,18 @@ paths:
       description: >-
         Deletes the address with its conversations on every channel, their
         sessions and the actors created for them. An actor of your own bound
-        to it stays.
+        to it stays. The sessions and actors are deleted right after
+        it answers.
       operationId: deleteAddress
       x-raises:
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
-        - FILE_HAS_DEPENDENTS
-        - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
         - INTERNAL_ERROR
-        - PLAYBOOK_CASE_HAS_DEPENDENTS
         - RESOURCE_NOT_FOUND
-        - SECRET_NOT_FOUND
-        - TOOL_EGRESS_BLOCKED
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
-        - VALIDATION_FAILED
-        - VERSION_CONFLICT
       x-iam-action: addresses:DeleteAddress
       x-iam-resource-type: address
       parameters:

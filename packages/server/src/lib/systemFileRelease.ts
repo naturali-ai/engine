@@ -34,6 +34,37 @@ const releaseDirectory = async (args: {
 };
 
 /**
+ * Deletes every turn document filed under a conversation that is gone, with no
+ * list of them: what the interrupted delete of one left behind.
+ */
+export const releaseConversationDirectory = async (args: {
+  projectId: number;
+  conversationPublicId: string;
+}): Promise<void> => {
+  const { conversationPublicId, projectId } = args;
+  log('releaseConversationDirectory: %s', conversationPublicId);
+  const directory = systemPath({
+    module: 'conversations',
+    leaf: conversationPublicId,
+  });
+  const documents = await db.Document.findAll({
+    attributes: ['publicId'],
+    include: [
+      {
+        model: db.File,
+        as: 'file',
+        attributes: [],
+        required: true,
+        where: { projectId, path: { [Op.like]: pathPrefixPattern(directory) } },
+      },
+    ],
+  });
+  for (const { publicId } of documents) {
+    await releaseTurnDocument({ id: publicId });
+  }
+};
+
+/**
  * How each owner's delete releases what its module wrote under `/.system/`.
  * A caller cannot delete those files itself, so a module without an entry
  * would leave them behind. Each release runs once the owner's rows are gone.

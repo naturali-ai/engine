@@ -24,6 +24,14 @@ export const holdInsert = async (args: { table: string; when: string }) => {
   );
 };
 
+/** Holds the transaction of a delete, once its rows are taken. */
+export const holdDelete = async (args: { table: string }) => {
+  await query(
+    `CREATE TRIGGER crash_hold AFTER DELETE ON "${args.table}"
+       FOR EACH ROW EXECUTE FUNCTION crash_hold()`
+  );
+};
+
 /** Kills the worker, and the connections it held. */
 export const kill = async (worker: ChildProcess): Promise<void> => {
   if (!(await killWorker(worker))) return;

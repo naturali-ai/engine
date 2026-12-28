@@ -941,10 +941,24 @@ export const ERROR_CODES = {
     description:
       'On a surface several people write in, a route chosen by who sends would move a conversation to another agent. `meta` carries the `surface` and the `action` and `agent_id` the conversation can also reach.',
   },
+  CHANNEL_NOT_FOUND: {
+    httpStatus: 400,
+    description: 'A `channel_id` names no channel of the project.',
+  },
+  CHANNEL_NOT_LINKABLE: {
+    httpStatus: 409,
+    description:
+      'The channel is not active, or takes no message a person writes to it alone, so nobody can send it a link code.',
+  },
+  CHANNEL_LINK_CODE_LIMIT: {
+    httpStatus: 429,
+    description:
+      'The actor asked for as many channel link codes as one may in a day. `meta.limit` names the value.',
+  },
   ACTOR_MINTED_FOR_ADDRESS: {
     httpStatus: 409,
     description:
-      'The actor was created for another address or channel conversation, which deletes it when it goes; an address binds only an actor of your own.',
+      'The actor was created for another address or channel conversation, which deletes it when it goes; an address binds only an actor of your own, and only one asks for a channel link code.',
   },
   INGESTION_RULE_GLOB_CONFLICT: {
     httpStatus: 409,

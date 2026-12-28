@@ -82,6 +82,7 @@ const socketKind = (): ChannelDefinition => {
         };
       },
       teardown: async () => {},
+      reaches: null,
       toWire: () => {
         return {};
       },

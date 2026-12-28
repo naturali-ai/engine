@@ -4,7 +4,8 @@ info:
   version: 1.0.0
   description: >-
     Signs a person in as an actor by a code emailed to them, and links an
-    address to an actor the same way. The server issues the code and hands
+    address to an actor the same way, or a channel address by a code sent
+    from it. The server issues an emailed code and hands
     it to the deployment's delivery URL, which sends the email; verifying a
     sign-in code returns an actor token, a link code an email identity of
     the actor. A static code lets one address sign in with a fixed code
@@ -521,6 +522,111 @@ paths:
           $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
         '503':
           $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/actor-auth/link/channel-code:
+    post:
+      tags:
+        - Actor Auth
+      summary: Create a channel link code
+      description: >-
+        Called for the actor the request serves (its actor access token, or a
+        project credential with an On-Behalf-Of assertion naming it): issues a
+        code that links an address of the channel, such as a WhatsApp number,
+        to that actor. The person sends the code to the channel in a direct
+        message, the chat names the account and asks for a yes, and only a yes
+        from the same address binds it, as `PATCH /api/v1/addresses/{address_id}`
+        does. No agent reads those messages. A code works once, for ten
+        minutes, on its channel; the actor's next code for the channel
+        replaces it. An address bound to another actor is never moved. An
+        actor gets twenty codes a day. `GET /api/v1/addresses?actor_id=` lists
+        what was linked.
+      operationId: createActorChannelLinkCode
+      x-raises:
+        - ACTOR_MINTED_FOR_ADDRESS
+        - API_KEY_PROJECT_SCOPE
+        - CHANNEL_CREDENTIALS_REJECTED
+        - CHANNEL_KEY_REGISTRATION_LIMITED
+        - CHANNEL_LINK_CODE_LIMIT
+        - CHANNEL_NOT_FOUND
+        - CHANNEL_NOT_LINKABLE
+        - CHANNEL_POST_REJECTED
+        - CHANNEL_PROVIDER_UNAVAILABLE
+        - CHANNEL_PROVISIONING_FAILED
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - SERVED_ACTOR_REQUIRED
+        - UNAUTHORIZED
+        - UNKNOWN_CHANNEL_KIND
+        - VALIDATION_FAILED
+      x-iam-action: actor-auth:CreateActorChannelLinkCode
+      x-iam-resource-type: actor_sign_in_code
+      x-naturali-engine-agent-exclude: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [channel_id]
+              properties:
+                project_id:
+                  x-naturali-engine-ref: projects
+                  type: string
+                  description: The actor's project; an actor token is pinned to it.
+                  example: proj_V1StGXR8Z5jdHi6B
+                channel_id:
+                  x-naturali-engine-ref: channels
+                  type: string
+                  description: The channel the person will write to.
+                  example: chan_V1StGXR8Z5jdHi6B
+      responses:
+        '201':
+          description: The code, answered only here
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActorChannelLinkCode'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          description: >-
+            `SERVED_ACTOR_REQUIRED` — the request serves no actor; or
+            `FORBIDDEN` / `API_KEY_PROJECT_SCOPE`
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          $ref: './errors.yaml#/components/responses/NotFound'
+        '409':
+          description: >-
+            `CHANNEL_NOT_LINKABLE` — the channel is not active or takes no
+            direct message; `ACTOR_MINTED_FOR_ADDRESS` — the actor was created
+            for an address, not signed in
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          description: >-
+            `CHANNEL_LINK_CODE_LIMIT` — the actor got its codes of the day
+            (`meta.limit`); or `QUOTA_EXCEEDED`
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
   /api/v1/actor-auth/static-codes:
     get:
       tags:
@@ -883,6 +989,32 @@ components:
         updated_at:
           type: string
           format: date-time
+    ActorChannelLinkCode:
+      type: object
+      required: [channel_id, code, url, expires_at]
+      properties:
+        channel_id:
+          x-naturali-engine-ref: channels
+          type: string
+          example: chan_V1StGXR8Z5jdHi6B
+        code:
+          type: string
+          description: >-
+            What the person sends to the channel. Stored only as a hash;
+            whoever sends it is asked to link to this actor, so show it to
+            the signed-in person alone.
+          example: LINK-7K2M-9QXD-4TBW-R3HN
+        url:
+          type: string
+          nullable: true
+          description: >-
+            Opens the person's chat with the channel, the code written and
+            not sent (WhatsApp); `null` for a kind with no such link.
+          example: https://wa.me/5511900000001?text=LINK-7K2M-9QXD-4TBW-R3HN
+        expires_at:
+          type: string
+          format: date-time
+          description: When the code stops working if nobody sent it.
     VerifiedActorSignInCode:
       allOf:
         - $ref: './actor-tokens.yaml#/components/schemas/IssuedActorToken'

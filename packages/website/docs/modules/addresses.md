@@ -41,11 +41,19 @@ An address belongs to the project, not to a channel. It names the [actor](./acto
 
 Bind an actor of your own to give the person the memories and identities it holds. An actor created for another address or conversation is `409 ACTOR_MINTED_FOR_ADDRESS`. Without one, an actor is created at the first message and deleted with the address.
 
-Changing `actor_id` erases what the address said as the previous actor: its conversations, their sessions and the messages stored from the provider.
+Changing `actor_id` erases what the address said as the previous actor: its conversations, their sessions and the messages stored from the provider. An actor created for the address is deleted with everything of it, its cases and memories included; an actor of your own keeps its own.
+
+A person signed in to your application binds their own address by [sending a code from it](./actor-auth.md#linking-a-channel-address). `actor_id: null` releases one.
 
 ### Deleting an address
 
 [`DELETE /addresses/{address_id}`](/docs/api/addresses/delete-address) deletes its conversations with their sessions, the messages stored from the provider and an actor created for it. An actor of your own stays. [Deleting an actor](./actors.md#deleting-an-actor) deletes its addresses.
+
+### When the data is deleted
+
+Changing `actor_id` or deleting an address answers once its conversations have ended: no later message continues one. The sessions, their turn documents and the actor created for the address are deleted right after the answer, by a queue that repeats a failed deletion until it ends, so a read in the first moments may still find one. [`GET /orchestrations/queue/stats`](/docs/api/orchestrations/get-queue-stats) shows what is left under `channel_erasures`.
+
+An actor that was given an address again before its deletion is kept.
 
 ## Examples
 

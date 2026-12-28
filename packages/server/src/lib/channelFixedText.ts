@@ -17,13 +17,14 @@ import type { Transaction } from './dbTransaction';
 /** Sends a fixed text, and records with it what `also` writes. */
 export const answerWithText = async (
   args: Routing & {
-    text: string;
+    /** Decided in the transaction that settles the message, or before it. */
+    text: string | ((transaction: Transaction) => Promise<string>);
     target: Answer['target'];
     address: AddressRow | null;
     also?: (transaction: Transaction) => Promise<void>;
   }
 ): Promise<void> => {
-  const { address, message, row } = args;
+  const { address, message, row, text } = args;
   await acceptOnce({
     row,
     message,
@@ -33,18 +34,24 @@ export const answerWithText = async (
       return settleWithAnswer({
         ids: [row.id as number],
         outcome: { status: 'answered' },
-        answer: {
-          key: `inbound:${row.id}`,
-          channelId: row.channelId,
-          addressId: (address?.id as number | undefined) ?? null,
-          channelConversationId: null,
-          surface: message.surface,
-          target: args.target,
-          answers: {
-            messageId: message.messageId,
-            authorId: message.author.id,
-          },
-          content: { type: 'text', text: args.text, citations: [] },
+        answer: async (transaction) => {
+          return {
+            key: `inbound:${row.id}`,
+            channelId: row.channelId,
+            addressId: (address?.id as number | undefined) ?? null,
+            channelConversationId: null,
+            surface: message.surface,
+            target: args.target,
+            answers: {
+              messageId: message.messageId,
+              authorId: message.author.id,
+            },
+            content: {
+              type: 'text',
+              text: typeof text === 'string' ? text : await text(transaction),
+              citations: [],
+            },
+          };
         },
         also: async (transaction) => {
           await db.ChannelInbound.update(messageColumns(message), {

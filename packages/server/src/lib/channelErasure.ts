@@ -1,85 +1,180 @@
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { removeSession } from './sessions';
+import { erasureQueue } from './channelQueueNames';
+import type { Transaction } from './dbTransaction';
+import { enqueue, kickQueue } from './queue';
 import { containment } from './structuredFilter';
-import { SYSTEM_FILE_RELEASES } from './systemFileRelease';
+import { engineSystemTags } from './systemTags';
 import type { SystemTags } from './tags';
 
 /**
- * Erasing what a channel or an address holds of a person: their conversations,
- * the sessions they opened, the stored provider events and the actors minted
- * for them.
+ * Takes a person's dialogue from a channel or an address. Its rows go in the
+ * caller's transaction, so no later message continues it, and an item of
+ * `channel_erasures` that commits with them deletes the sessions, the minted
+ * actors and the files (`channelEraser.ts`).
  */
 
 const log = createDebug('naturali-engine:channelErasure');
 
-export type ErasedConversations = {
-  conversations: number;
-  /** Public ids of the actors these conversations minted, left for the caller to delete. */
-  mintedActors: string[];
+/** What an item still has to delete, each by its public id. */
+export type ErasurePayload = {
+  project_id: number;
+  sessions: string[];
+  /** The conversations of `sessions`, for the documents filed under each. */
+  conversations: string[];
+  /** Minted for what is erased, each kept while an address speaks as it. */
+  actors: string[];
+  /** The deleted channel whose files go. */
+  channel: string | null;
 };
 
-const removeTaggedSessions = async (args: {
-  projectId: number;
-  tag: SystemTags;
+type AddressRow = InstanceType<(typeof db)['Address']>;
+type ChannelRow = InstanceType<(typeof db)['Channel']>;
+
+const enqueueErasure = async (args: {
+  payload: ErasurePayload;
+  transaction: Transaction;
 }): Promise<void> => {
-  const sessions = await db.Session.findAll({
-    where: {
-      projectId: args.projectId,
-      ...containment({ attribute: 'systemTags', bag: args.tag }),
-    },
+  const { payload, transaction } = args;
+  const { actors, channel, sessions } = payload;
+  if (sessions.length + actors.length === 0 && channel === null) return;
+  await enqueue({ queue: erasureQueue, payload, transaction });
+  transaction.afterCommit(() => {
+    kickQueue({ queue: erasureQueue });
   });
-  for (const session of sessions) await removeSession({ session });
 };
 
-const eraseWhere = async (args: {
-  projectId: number;
+/** The actors the conversations minted, once nothing else can add to them. */
+const takeConversations = async (args: {
   where: { channelId: number } | { addressId: number };
-  tag: SystemTags;
-}): Promise<ErasedConversations> => {
-  const conversations = await db.ChannelConversation.findAll({
-    where: args.where,
-    include: [{ model: db.Actor, as: 'actor', attributes: ['publicId'] }],
+  transaction: Transaction;
+}): Promise<{ count: number; actorDbIds: number[] }> => {
+  const { transaction, where } = args;
+  const rows = await db.ChannelConversation.findAll({
+    where,
+    attributes: ['id', 'actorId'],
+    transaction,
+    lock: true,
   });
-  // Inbound first: with no event left to handle, nothing opens a session
-  // between the sweep and the delete.
-  await db.ChannelInbound.destroy({ where: args.where });
-  await db.ChannelDelivery.destroy({ where: args.where });
-  await db.ChannelConversation.destroy({ where: args.where });
-  await removeTaggedSessions(args);
-  log('eraseWhere: tag=%o conversations=%d', args.tag, conversations.length);
+  await db.ChannelConversation.destroy({ where, transaction });
   return {
-    conversations: conversations.length,
-    mintedActors: conversations.flatMap(({ actor }) => {
-      return actor ? [actor.publicId] : [];
+    count: rows.length,
+    actorDbIds: rows.flatMap(({ actorId }) => {
+      return actorId === null ? [] : [actorId];
     }),
   };
 };
 
-export const eraseChannelConversations = async (channel: {
-  id?: number;
-  publicId: string;
+const detachWhere = async (args: {
   projectId: number;
-}): Promise<ErasedConversations> => {
-  const { projectId, publicId } = channel;
-  const erased = await eraseWhere({
-    projectId,
-    where: { channelId: channel.id as number },
-    tag: { channel: publicId },
+  where: { channelId: number } | { addressId: number };
+  tag: SystemTags;
+  /** Locks the channel or the address, so none of its dialogues begins. */
+  lockOwner: () => Promise<unknown>;
+  mintedActorDbId: number | null;
+  /** The actor being deleted, which takes its own sessions with it. */
+  deletingActorDbId: number | null;
+  channel: string | null;
+  transaction: Transaction;
+}): Promise<number> => {
+  const { deletingActorDbId, projectId, transaction, where } = args;
+  // The events first: a turn being settled holds its own while it waits for
+  // the owner's row, so the other order would deadlock.
+  await db.ChannelInbound.destroy({ where, transaction });
+  await args.lockOwner();
+  await db.ChannelDelivery.destroy({ where, transaction });
+  const { actorDbIds, count } = await takeConversations({ where, transaction });
+  // Read last: a session commits with its conversation's link to it.
+  const sessions = await db.Session.findAll({
+    where: {
+      projectId,
+      ...containment({ attribute: 'systemTags', bag: args.tag }),
+    },
+    attributes: ['publicId', 'actorId'],
+    include: [
+      { model: db.Conversation, as: 'conversation', attributes: ['publicId'] },
+    ],
+    transaction,
   });
-  await SYSTEM_FILE_RELEASES.channels({ projectId, channelPublicId: publicId });
-  return erased;
+  const erased = sessions.filter(({ actorId }) => {
+    return deletingActorDbId === null || actorId !== deletingActorDbId;
+  });
+  const minted = new Set([...actorDbIds, args.mintedActorDbId]);
+  const actors = await db.Actor.findAll({
+    where: {
+      id: [...minted].filter((id) => {
+        return id !== null && id !== deletingActorDbId;
+      }),
+    },
+    attributes: ['publicId'],
+    transaction,
+  });
+  await enqueueErasure({
+    payload: {
+      project_id: projectId,
+      sessions: erased.map(({ publicId }) => {
+        return publicId;
+      }),
+      conversations: erased.map(({ conversation }) => {
+        return conversation.publicId;
+      }),
+      actors: actors.map(({ publicId }) => {
+        return publicId;
+      }),
+      channel: args.channel,
+    },
+    transaction,
+  });
+  log('detachWhere: tag=%o conversations=%d', args.tag, count);
+  return count;
 };
 
-export const eraseAddressConversations = (address: {
-  id?: number;
-  publicId: string;
-  projectId: number;
-}): Promise<ErasedConversations> => {
-  return eraseWhere({
+/**
+ * Takes what an address said as its current actor, on every channel, and the
+ * actor if it was minted for it. In the transaction that gives the address
+ * another actor or deletes it. Answers how many conversations it had.
+ */
+export const detachAddress = async (args: {
+  /** As the transaction reads it, before it changes. */
+  address: AddressRow;
+  /** Set by the deletion of the address's actor. */
+  deletingActorDbId?: number;
+  transaction: Transaction;
+}): Promise<number> => {
+  const { address, transaction } = args;
+  const id = address.id as number;
+  return detachWhere({
     projectId: address.projectId,
-    where: { addressId: address.id as number },
-    tag: { address: address.publicId },
+    where: { addressId: id },
+    tag: engineSystemTags({ address: address.publicId }),
+    lockOwner: () => {
+      return db.Address.findByPk(id, { transaction, lock: true });
+    },
+    mintedActorDbId: address.actorBound ? null : address.actorId,
+    deletingActorDbId: args.deletingActorDbId ?? null,
+    channel: null,
+    transaction,
+  });
+};
+
+/** Takes every dialogue of a channel, in the transaction that deletes it. */
+export const detachChannel = async (args: {
+  channel: ChannelRow;
+  transaction: Transaction;
+}): Promise<void> => {
+  const { channel, transaction } = args;
+  const id = channel.id as number;
+  await detachWhere({
+    projectId: channel.projectId,
+    where: { channelId: id },
+    tag: engineSystemTags({ channel: channel.publicId }),
+    lockOwner: () => {
+      return db.Channel.findByPk(id, { transaction, lock: true });
+    },
+    mintedActorDbId: null,
+    deletingActorDbId: null,
+    channel: channel.publicId,
+    transaction,
   });
 };

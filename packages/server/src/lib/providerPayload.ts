@@ -21,6 +21,12 @@ export const textAt = (args: At): string | null => {
   return typeof found === 'string' ? found : null;
 };
 
+/** The epoch seconds under `key`, in milliseconds; `null` where there are none. */
+export const secondsAt = (args: At): number | null => {
+  const seconds = Number.parseFloat(textAt(args) ?? '');
+  return Number.isFinite(seconds) ? seconds * 1000 : null;
+};
+
 export const listAt = (args: At): unknown[] => {
   const found = at(args);
   return Array.isArray(found) ? found : [];

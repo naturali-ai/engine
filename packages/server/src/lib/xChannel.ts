@@ -180,6 +180,7 @@ const messageOf = (args: {
     place: person,
     thread: '',
     messageId: event.id,
+    sentAt: event.createdAtMsec ?? null,
     author: { id: person, displayName: null },
     addressedToBot: true,
     text,
@@ -234,6 +235,7 @@ export const xChannel: ChannelDefinition = {
   configKeys: [],
   transports: [{ type: 'webhook', url: 'channel', receive }],
   parse,
+  composeUrl: null,
   connection: {
     connect: connectX,
     update: updateX,
@@ -243,6 +245,7 @@ export const xChannel: ChannelDefinition = {
     teardown: (args) => {
       return teardownX({ ...args, kind: xChannel.kind });
     },
+    reaches: null,
     toWire: (config) => {
       return Object.fromEntries(
         X_CONFIG_SHOWN.map((name) => {

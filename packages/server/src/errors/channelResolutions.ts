@@ -31,6 +31,11 @@ export const CHANNEL_RESOLUTIONS: Record<string, string> = {
     'Change `surface` or `match`, or disable the route in `meta.channel_route_id` with {{PATCH /channel-routes/{channel_route_id}}}.',
   SENDER_ROUTE_AGENT_MISMATCH:
     'Answer the route with `message` or `silence`, or with the `meta.action` and `meta.agent_id` the conversation can also reach.',
+  CHANNEL_NOT_FOUND: 'Name a channel {{GET /channels}} lists for the project.',
+  CHANNEL_NOT_LINKABLE:
+    'Enable the channel and its direct messages with {{PATCH /channels/{channel_id}}}, or name another channel.',
+  CHANNEL_LINK_CODE_LIMIT:
+    'Use the latest code, or ask again once the oldest code of the last day ages out.',
   ACTOR_MINTED_FOR_ADDRESS:
     'Create an actor of your own with {{POST /actors}} and bind that one.',
 };

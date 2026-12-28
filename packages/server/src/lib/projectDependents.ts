@@ -112,6 +112,8 @@ export const PROJECT_CASCADE_ORDER = [
   'Generation',
   'Trace',
 
+  // Must precede Channel and Actor, which its FKs point at.
+  'ActorChannelLink',
   // Before Session, Actor and Agent, which their FKs point at; their inbound,
   // deliveries, conversations and connections cascade at the DB level.
   'ChannelRoute',

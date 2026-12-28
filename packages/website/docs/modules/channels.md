@@ -97,6 +97,8 @@ Work a stopped server left is taken over by another:
 | After the turn, before the send | One answer, the one the turn gave |
 | After the provider took the answer, before that was recorded | The answer, twice where the provider takes no idempotency key. Never none |
 
+A [link code](./actor-auth.md#linking-a-channel-address) and the answer to its question are taken before step 2: no route, address action or agent reads them.
+
 ### When no answer comes
 
 | Reason | What the contact reads | Event |
@@ -227,7 +229,7 @@ In the Meta app, set the webhook's callback URL to `https://<your deployment>/ho
 
 ### Deleting a channel
 
-[`DELETE /channels/{channel_id}`](/docs/api/channels/delete-channel) disconnects it at the provider and deletes its routes, its conversations with their sessions, the actors created for them and the messages stored from the provider. Addresses stay: they belong to the project.
+[`DELETE /channels/{channel_id}`](/docs/api/channels/delete-channel) disconnects it at the provider and deletes its routes, its conversations with their sessions, the actors created for them and the messages stored from the provider. Addresses stay: they belong to the project. The sessions and the actors are [deleted right after the answer](./addresses.md#when-the-data-is-deleted).
 
 ### Adding a kind
 
@@ -240,7 +242,7 @@ A kind is a `ChannelDefinition` (`packages/server/src/lib/channelDefinition.ts`)
 | `connection.provision` | Registers at the provider what needs the stored channel, such as a webhook of its own. It passes each id it is given to `saveConfig` before the next step, so `teardown`, which runs when a later one fails, takes it back |
 | `transports[].receive` | Verifies the request and names its events: `routingKey` (the account), `dedupeKey` (the event) and `orderKey`, the same for every event of one conversation. It calls no provider. Webhooks arrive at `/hooks/channels/{kind}`, or `/hooks/channels/{kind}/{channel_id}` for one URL per channel |
 | `transports[].run` | A socket, held by one process at a time: `onEvent` stores an event, and `saveResumeState` waits for every one before it. The signal's `reason` says whether to leave the session resumable (`handover`) or end it (`over`); a refusal it returns is the channel's `connection_error` |
-| `parse` | Reads a stored event, in a worker: it may decrypt or call the provider |
+| `parse` | Reads a stored event, in a worker: it may decrypt or call the provider. A message that names nobody is `addressedToBot: false`, not `null` |
 | `handle` | What its own `config` keys make of a message: ignore it, answer a text, or change what the agent reads, its tool context and how a `oneshot` replies. The tool context is stored in plain JSON until the turn settles, so it holds no credential |
 | `downloadMedia` | Reads one attachment, and stops at `maxBytes` by itself, before the bytes are in memory |
 | `surfaces[].conversation.start` | Opens a thread. It may run twice for one message, so it answers the thread already there where the provider can tell |
@@ -248,9 +250,20 @@ A kind is a `ChannelDefinition` (`packages/server/src/lib/channelDefinition.ts`)
 | `surfaces[].prepare` | The provider requests of one part, stored before the first is sent: a resend posts the same ones. `target.beside` says the answer is to one message and joins no dialogue |
 | `surfaces[].post` | Sends one request. It passes `idempotencyKey` on where the provider takes one, and throws `postRefused` (`channelPost.ts`) with the provider's status and `Retry-After` |
 
-Only the delivery worker calls `post` (`tests/harness/channelDelivery.test.mjs`). A connected kind needs a driver in `tests/unit/fixtures/channels/kindDrivers.ts`, and the crash tests then run for it.
+[Linking an address](./actor-auth.md#linking-a-channel-address) runs in the shared flow for every kind. The definition answers what it needs, and each answer is required:
 
-A stuck message shows in [`GET /orchestrations/queue/stats`](/docs/api/orchestrations/get-queue-stats): `queues` lists `channel_inbound`, `channel_turns` and `channel_deliveries` with their depth, the age of the oldest item and the failures.
+| Field | What linking does with it |
+| --- | --- |
+| `surfaces[].audience` | Takes a code where it is `one`, and ends one written where it is `many` |
+| `composeUrl` | A link that opens the person's chat with the code written and not sent; `null` where the provider has none |
+| `connection.reaches` | Refuses a code for a channel whose settings deliver no `one` surface; `null` where all are delivered |
+| `sentAt` of a message | Takes no yes written before the question was sent, though it arrives after. `null` where the provider tells no time: only the time of arrival counts then |
+
+Linking sees only what reaches the shared flow. A kind that drops messages unstored asks `endsLinkCode` (`channelLinkCode.ts`) of one others can read, and passes that on.
+
+Only the delivery worker calls `post` (`tests/harness/channelDelivery.test.mjs`). A connected kind needs a driver in `tests/unit/fixtures/channels/kindDrivers.ts`, and the crash and linking tests then run for it.
+
+A stuck message shows in [`GET /orchestrations/queue/stats`](/docs/api/orchestrations/get-queue-stats): `queues` lists `channel_inbound`, `channel_turns`, `channel_deliveries` and `channel_erasures` with their depth, the age of the oldest item and the failures.
 
 ## Configuration
 

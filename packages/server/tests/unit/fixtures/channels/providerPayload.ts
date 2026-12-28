@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 
-import { listAt, recordAt, textAt } from 'src/lib/providerPayload';
+import { listAt, recordAt, secondsAt, textAt } from 'src/lib/providerPayload';
 
-export { listAt, recordAt, textAt };
+export { listAt, recordAt, secondsAt, textAt };
 
 /** A provider's method called with a bot's own token. */
 export type ProviderCall = (args: {

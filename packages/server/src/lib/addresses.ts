@@ -1,9 +1,7 @@
-import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { DomainError } from '../errors';
-import { deleteActor } from './actorDeletion';
+import { bindableActor } from './addressActor';
 import { definitionOfIdentifier } from './addressIdentifiers';
 import {
   actionAgentInclude,
@@ -16,7 +14,8 @@ import {
   type NoAction,
   parseAction,
 } from './channelActions';
-import { eraseAddressConversations } from './channelErasure';
+import { detachAddress } from './channelErasure';
+import type { Transaction } from './dbTransaction';
 import { type Page, paginatedList } from './pagination';
 import { registerResourceFieldMap } from './policyCompiler';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
@@ -88,43 +87,6 @@ export type AddressBody = {
   /** The person's own actor; `null` returns the address to a minted one. */
   actorId?: string | null;
   action: Partial<ActionFields> | Partial<NoAction>;
-};
-
-/** The project's actor a caller may bind, which no address or conversation minted. */
-const bindableActor = async (args: {
-  projectId: number;
-  actorId: string;
-  addressDbId?: number;
-}): Promise<number> => {
-  const actor = await db.Actor.findOne({
-    where: { publicId: args.actorId, projectId: args.projectId },
-    attributes: ['id'],
-  });
-  if (!actor) {
-    throw new DomainError(
-      'ACTOR_NOT_FOUND',
-      `Actor '${args.actorId}' not found in this project.`
-    );
-  }
-  const actorDbId = actor.id as number;
-  const minted =
-    (await db.Address.count({
-      where: {
-        actorId: actorDbId,
-        actorBound: false,
-        ...(args.addressDbId !== undefined && {
-          id: { [Op.ne]: args.addressDbId },
-        }),
-      },
-    })) +
-    (await db.ChannelConversation.count({ where: { actorId: actorDbId } }));
-  if (minted > 0) {
-    throw new DomainError(
-      'ACTOR_MINTED_FOR_ADDRESS',
-      `Actor '${args.actorId}' was created for another address, which deletes it with its conversations.`
-    );
-  }
-  return actorDbId;
 };
 
 /** The actor columns a write leaves; `undefined` changes nothing. */
@@ -264,25 +226,17 @@ export const getAddress = async (args: {
   return mapAddress(await addressRecords.getByPublicId(args));
 };
 
-type ActorHolder = Pick<AddressRow, 'actorBound' | 'actor'>;
-
-/** The actor an address minted, which goes with its conversations. */
-const mintedActorOf = (row: ActorHolder): string[] => {
-  return row.actor && !row.actorBound ? [row.actor.publicId] : [];
-};
-
-const eraseConversations = async (args: {
+/** The address as nothing else changes it until the transaction ends. */
+const lockAddress = (args: {
   row: AddressRow;
-  minted: string[];
-}): Promise<void> => {
-  const { mintedActors } = await eraseAddressConversations({
-    id: args.row.id as number,
-    publicId: args.row.publicId,
-    projectId: args.row.projectId,
+  transaction: Transaction;
+}): Promise<AddressRow> => {
+  const { row, transaction } = args;
+  return db.Address.findByPk(row.id as number, {
+    transaction,
+    lock: transaction.LOCK.NO_KEY_UPDATE,
+    rejectOnEmpty: true,
   });
-  for (const id of new Set([...args.minted, ...mintedActors])) {
-    await deleteActor({ id });
-  }
 };
 
 /**
@@ -307,14 +261,22 @@ export const updateAddress = async (
     body: args.action,
     writer: args.writer,
   });
-  const replaced = actor.actorId !== undefined && actor.actorId !== row.actorId;
-  const minted = replaced ? mintedActorOf(row) : [];
-  await row.update({
-    ...actor,
-    ...action,
-    ...(args.displayName !== undefined && { displayName: args.displayName }),
+  await db.sequelize.transaction(async (transaction: Transaction) => {
+    const address = await lockAddress({ row, transaction });
+    if (actor.actorId !== undefined && actor.actorId !== address.actorId) {
+      await detachAddress({ address, transaction });
+    }
+    await address.update(
+      {
+        ...actor,
+        ...action,
+        ...(args.displayName !== undefined && {
+          displayName: args.displayName,
+        }),
+      },
+      { transaction }
+    );
   });
-  if (replaced) await eraseConversations({ row, minted });
   return mapAddress(await addressRecords.reload(row));
 };
 
@@ -324,9 +286,9 @@ export const deleteAddress = async (args: {
 }): Promise<void> => {
   log('deleteAddress: id=%s', args.id);
   const row = await addressRecords.getByPublicId(args);
-  const minted = mintedActorOf(row);
-  // Cleared first: deleting the minted actor deletes the addresses naming it.
-  await row.update({ actorId: null });
-  await eraseConversations({ row, minted });
-  await row.destroy();
+  await db.sequelize.transaction(async (transaction: Transaction) => {
+    const address = await lockAddress({ row, transaction });
+    await detachAddress({ address, transaction });
+    await address.destroy({ transaction });
+  });
 };
