@@ -250,15 +250,12 @@ describe('a record', () => {
 
   test('is erased now, unless it says when', async () => {
     const supervision = await append(await createSupervision());
-    const before = Date.now();
+    const [{ before }] = await run('SELECT clock_timestamp()::text AS before');
     await eraseRecords(supervision, RECORD);
-    const { contentRedactedAt } = await models.SupervisionRecord.findOne({
-      where: { supervisionId: supervision.id },
-      rejectOnEmpty: true,
-    });
-    const at = contentRedactedAt?.getTime() ?? 0;
-    expect(at).toBeGreaterThanOrEqual(before - 1000);
-    expect(at).toBeLessThanOrEqual(Date.now() + 1000);
+    const dated = await run(`SELECT generation FROM supervision_records
+       WHERE supervision_id = ${supervision.id} AND content_redacted_at
+             BETWEEN '${String(before)}' AND clock_timestamp()`);
+    expect(dated).toHaveLength(1);
   });
 
   test.each(
