@@ -217,7 +217,8 @@ describe('the clock, while what it wakes waits', () => {
     await db.sequelize.query(
       `SET LOCAL session_replication_role = replica;
        UPDATE supervision_kind_versions
-          SET content = replace(content::text, 'control/', 'control/9')::json
+          SET content = replace(content::text, 'control/', 'control/9')::json,
+              digest = reverse(digest)
         WHERE key = 'restock-next'`
     );
   };

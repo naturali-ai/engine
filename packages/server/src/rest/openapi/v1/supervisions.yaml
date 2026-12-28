@@ -264,8 +264,8 @@ paths:
         '409':
           description: >-
             An open supervision of the kind has the subject
-            (`SUPERVISION_SUBJECT_TAKEN`), or the kind has another evaluator
-            (`SUPERVISION_KIND_UNSUPPORTED`).
+            (`SUPERVISION_SUBJECT_TAKEN`), or the server's evaluator does not
+            admit the kind (`SUPERVISION_KIND_UNSUPPORTED`).
           content:
             application/json:
               schema:
@@ -503,8 +503,8 @@ paths:
             names another request (`SUPERVISION_EVENT_REUSED`), the supervision
             is closed (`SUPERVISION_CLOSED`) or cannot be while an action is
             open (`SUPERVISION_ACTION_OPEN`), the clock went back
-            (`SUPERVISION_CLOCK_REGRESSED`), or the kind has another evaluator
-            (`SUPERVISION_KIND_UNSUPPORTED`). Nothing is recorded.
+            (`SUPERVISION_CLOCK_REGRESSED`), or the server's evaluator does not
+            admit the kind (`SUPERVISION_KIND_UNSUPPORTED`). Nothing is recorded.
           content:
             application/json:
               schema:
@@ -583,8 +583,8 @@ paths:
             The supervision is closed (`SUPERVISION_CLOSED`), or cannot be
             while an action is open (`SUPERVISION_ACTION_OPEN`), the
             clock of the database is before the last decision
-            (`SUPERVISION_CLOCK_REGRESSED`), or the kind has another evaluator
-            (`SUPERVISION_KIND_UNSUPPORTED`).
+            (`SUPERVISION_CLOCK_REGRESSED`), or the server's evaluator does not
+            admit the kind (`SUPERVISION_KIND_UNSUPPORTED`).
           content:
             application/json:
               schema:
@@ -1014,12 +1014,12 @@ components:
           type: object
           additionalProperties: true
           description: >-
-            The kind, in the format `kind/4`, at most 256 KiB: its config, roles,
+            The kind, in the format `kind/1`, at most 256 KiB: its config, roles,
             events, inputs, memory and state machine. The example is cut short: a
-            kind also has `evaluator` (`control/4`), `config`, `roles`, `events`,
+            kind also has `evaluator` (`control/1`), `config`, `roles`, `events`,
             `statuses`, `reasons`, `inputs`, `memory` and `machine`.
           example:
-            format: kind/4
+            format: kind/1
             key: restock
             version: 1
     SupervisionKindSummary:

@@ -1227,7 +1227,7 @@ export const ERROR_CODES = {
   SUPERVISION_KIND_UNSUPPORTED: {
     httpStatus: 409,
     description:
-      'The `evaluator` of the kind is not the one this server decides by. Nothing was recorded.',
+      'The kind is not one that the `evaluator` this server decides by admits. Nothing was recorded.',
   },
   SUPERVISION_READERS_EXCEEDED: {
     httpStatus: 422,

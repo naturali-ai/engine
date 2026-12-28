@@ -1,10 +1,10 @@
 import type { JsonObject, JsonValue } from '../json';
 
 /** The rules that admit a kind and decide by it. */
-export const EVALUATOR = 'control/4';
+export const EVALUATOR = 'control/1';
 
 /** The shape of a kind. */
-export const FORMAT = 'kind/4';
+export const FORMAT = 'kind/1';
 
 export const PRINCIPAL_KINDS = ['agent', 'human', 'service'] as const;
 

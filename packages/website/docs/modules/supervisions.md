@@ -31,7 +31,7 @@ Use a supervision when a wrong or repeated action costs, and when it must be pos
 | `key` | string | The name of the kind, the same in all its versions |
 | `version` | integer | From the content, chosen by its author |
 | `digest` | string | SHA-256 of the content, which every record names |
-| `content` | object | The kind, in the format `kind/4`; absent from lists |
+| `content` | object | The kind, in the format `kind/1`; absent from lists |
 | `created_at` | string | When it was published |
 
 ### Supervision
@@ -77,7 +77,7 @@ Use a supervision when a wrong or repeated action costs, and when it must be pos
 
 A kind is long: start from a complete one in [`packages/control/conformance/kinds`](https://github.com/naturali-ai/engine/tree/main/packages/control/conformance/kinds). The examples below use `four-eyes.json`, published first. The rules of the format are in the [README of `packages/control`](https://github.com/naturali-ai/engine/blob/main/packages/control/README.md).
 
-The content names the `evaluator` it is decided by, and a server decides by one alone. Under a server of another, a kind already published creates no supervision, and those it has take no event and no preview, not even `close`: `409 SUPERVISION_KIND_UNSUPPORTED`. The clock leaves them as they are. They are still read, listed and exported, and stay open, so the subject is taken for that `key`: publish the kind under another `key`, by the evaluator of this server, and supervise the subject by it.
+The content names the `evaluator` it is decided by, and a server decides by one alone. Under a server of another, or of one that does not admit its content, a kind already published creates no supervision, and those it has take no event and no preview, not even `close`: `409 SUPERVISION_KIND_UNSUPPORTED`. The clock leaves them as they are. They are still read, listed and exported, and stay open, so the subject is taken for that `key`: publish the kind under another `key`, by the evaluator of this server, and supervise the subject by it.
 
 ### What a kind asks of its config
 

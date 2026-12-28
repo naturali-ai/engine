@@ -644,7 +644,7 @@ describe('validateKind', () => {
     'x',
     [],
     {},
-    { format: 'kind/1' },
+    { format: 'kind/2' },
     { x: 1 / 0 },
   ])('refuses %j without throwing', (value) => {
     expect(found(value)).not.toEqual([]);

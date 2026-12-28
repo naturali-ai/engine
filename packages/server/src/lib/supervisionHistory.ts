@@ -105,7 +105,7 @@ const creatorOf = ({ creator, creatorSalt }: SupervisionRow) => {
   };
 };
 
-/** In the format of its evaluator: one that names no creator says so. */
+/** In the format of its evaluator, whether or not these rules know it. */
 const headerOf = (supervision: SupervisionRow) => {
   const kind = supervision.kind.content as JsonObject | null;
   const evaluator = String(kind?.evaluator ?? '');
@@ -195,7 +195,7 @@ const headerIn = (supervision: SupervisionRow): AuditHeader | OpeningFault => {
   if (!known || !validateConfig({ kind: known, config }).memory) return 'kind';
   const opener = creatorOf(supervision);
   if (!opener?.creator.commitment) return 'chain';
-  return { ...headerOf(supervision), ...opener, format: 'supervision/4' };
+  return { ...headerOf(supervision), ...opener, format: 'supervision/1' };
 };
 
 /** What the row began with, which it keeps unless a record changes it. */

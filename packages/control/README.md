@@ -57,7 +57,7 @@ implementation to run.
 ## Kinds
 
 A kind is the rule of a supervision, as data: a state machine in the format
-`kind/4`. Each state declares its `meaning`, the evidence that ends it (`confirm`, a list of
+`kind/1`. Each state declares its `meaning`, the evidence that ends it (`confirm`, a list of
 rows), its deadline (`timeout`) and what every event decides (`on`, or `default`). `events`
 has what somebody sends. The core adds two, that no kind declares: `close`, which it decides
 itself, and `tick`, the clock, which every state decides.
@@ -219,14 +219,14 @@ what the config requires.
 `authorize({ kind, config, type, principal })` answers `allowed` or `forbidden`.
 Only a provisioner sends `close`, and nobody sends `tick`.
 
-The `evaluator` of a kind, `control/4`, names the rules that admit it as well as
+The `evaluator` of a kind, `control/1`, names the rules that admit it as well as
 those that decide, because an audit admits it again. From the first
 supervision decided under a version:
 
 - admission may accept more, and never less;
 - what a step answers for a kind it admits never changes: the decision, `wake_at`, each
   limit (streams, bytes of an action, items of a list) and each failure;
-- a format, `kind/4` or `supervision/4`, keeps its name only while what was written in it
+- a format, `kind/1` or `supervision/1`, keeps its name only while what was written in it
   still reads the same. A new optional field keeps it.
 
 Anything else takes a new version.
