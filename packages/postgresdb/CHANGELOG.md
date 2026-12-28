@@ -3,6 +3,23 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.223.0](https://github.com/naturali-ai/engine/compare/v0.222.0...v0.223.0) (2026-12-28)
+
+### ⚠ BREAKING CHANGES
+
+* **supervisions:** trace_content_retention_days also erases, for good, the content
+  of supervisions and observations older than the window, in a project that
+  already sets it. Clear it, or make a legal hold, to keep them.
+
+### Features
+
+* **supervisions:** age out supervisions and observations by the project's retention window ([#2998](https://github.com/naturali-ai/engine/issues/2998)) ([afd4328](https://github.com/naturali-ai/engine/commit/afd43280c06cdc228347b2ee80061123e88a0b3b))
+
+### Bug Fixes
+
+* **sessions:** a failed turn clears its pending reply, and the pending-reply index builds concurrently ([#3002](https://github.com/naturali-ai/engine/issues/3002)) ([4f4174a](https://github.com/naturali-ai/engine/commit/4f4174ac7cf037e732ae7ed5cfcc67c476af1d63))
+* **sessions:** the generation sweep stores a reply a dead process left pending ([#2997](https://github.com/naturali-ai/engine/issues/2997)) ([1dd14cb](https://github.com/naturali-ai/engine/commit/1dd14cb6f1fb620cffcd2846d62a6234e5ae25fc))
+
 ## [0.222.0](https://github.com/naturali-ai/engine/compare/v0.221.0...v0.222.0) (2026-12-28)
 
 ### ⚠ BREAKING CHANGES
