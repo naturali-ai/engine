@@ -7419,7 +7419,23 @@ if [ "$SUP_CLOSED" != "CLOSED" ]; then
   echo "ERROR: the supervision should close, got '$SUP_CLOSED'" >&2
   exit 1
 fi
-echo "Supervisions: event recorded once, stale refused, previewed, audited, stop released, closed, woken by the clock: OK"
+
+HOLD_ID=$($NATURALI_ENGINE_CLI create-legal-hold --project_id "$PROJECT_PUBLIC_ID" --reason smoke | jq -r '.id')
+if SUP_HELD=$($NATURALI_ENGINE_CLI purge-supervision-content --supervision_id "$SUP_ID" 2>&1) \
+  || ! printf '%s\n' "$SUP_HELD" | jq -e '.error.code == "LEGAL_HOLD_ACTIVE"' >/dev/null 2>&1; then
+  echo "ERROR: a legal hold should refuse the purge" >&2
+  printf '%s\n' "$SUP_HELD" >&2
+  exit 1
+fi
+$NATURALI_ENGINE_CLI release-legal-hold --hold_id "$HOLD_ID" > /dev/null
+SUP_WOULD=$($NATURALI_ENGINE_CLI preview-supervision-purge --project_id "$PROJECT_PUBLIC_ID" --subject smoke | jq -r '"\(.supervisions) \(.legal_hold)"')
+SUP_PURGED=$($NATURALI_ENGINE_CLI create-supervision-purge --project_id "$PROJECT_PUBLIC_ID" --subject smoke | jq -r '.supervisions')
+SUP_LEFT=$($NATURALI_ENGINE_CLI audit-supervision --supervision_id "$SUP_ID" | jq -r '"\(.diverged) \(.unverifiable | length)"')
+if [ "$SUP_WOULD $SUP_PURGED $SUP_LEFT" != "1 false 1 null 4" ]; then
+  echo "ERROR: preview, purge and audit should be '1 false 1 null 4', got '$SUP_WOULD $SUP_PURGED $SUP_LEFT'" >&2
+  exit 1
+fi
+echo "Supervisions: event recorded once, stale refused, previewed, audited, stop released, closed, held, purged, woken by the clock: OK"
 
 echo "--- The loop of a store in Git, and of a shop, closes outside the server ---"
 SERVER_URL="$SERVER_URL" node /app/tests/supervision-rehearsal/main.mjs

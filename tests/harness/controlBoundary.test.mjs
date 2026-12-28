@@ -283,7 +283,7 @@ describe('control hosts', () => {
 const serverDir = path.join(packagesDir, 'server/src');
 
 const SUPERVISION =
-  /^(?:lib|rest\/v1)\/(?:supervision|observation|actionStop)\w*$/;
+  /^(?:lib|rest\/v1)\/(?:supervision|observation|actionStop|legalHold)\w*$/;
 
 /**
  * What they take besides each other, by what for. A supervision only decides, so
@@ -320,6 +320,7 @@ const PLUMBING = new Set([
   // Who asks, and what they reach.
   'Context',
   'lib/identifiedPrincipal',
+  'lib/principals',
   'lib/projectScope',
   'lib/srnNames',
   'rest/v1/helpers',

@@ -23,6 +23,7 @@ export const EVENT_READ_ACTIONS: Readonly<
   file: 'files:GetFile',
   generation: 'generations:GetGeneration',
   guardrail: 'guardrails:GetGuardrail',
+  legal_hold: 'supervisions:GetLegalHold',
   memory: 'memories:GetMemory',
   observation: 'observations:GetObservation',
   supervision: 'supervisions:GetSupervision',

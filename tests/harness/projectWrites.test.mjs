@@ -11,7 +11,7 @@ const libDir = fileURLToPath(
 );
 
 /** The modules whose locks a stop, a decision or an observation waits for. */
-const WRITERS = /^(?:supervision|observation|actionStop)\w*\.ts$/;
+const WRITERS = /^(?:supervision|observation|actionStop|legalHold)\w*\.ts$/;
 
 /** Opens a transaction that nothing ends when its client goes silent. */
 const OPENS = /\.\s*transaction\s*(?:<[^()]*>)?\s*\(/;

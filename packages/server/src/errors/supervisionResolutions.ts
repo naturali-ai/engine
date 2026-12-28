@@ -18,8 +18,12 @@ export const SUPERVISION_RESOLUTIONS: Record<string, string> = {
     'Publish the kind under another `key`, by the `evaluator` of this server, with {{POST /supervision-kinds}}, and supervise the subject by it.',
   SUPERVISION_READERS_EXCEEDED:
     'Close supervisions that no longer matter, or observe a narrower `subject`.',
+  LEGAL_HOLD_ACTIVE:
+    'Find the active ones with {{GET /legal-holds}}. Once the duty to keep ends, a person releases each with {{POST /legal-holds/{hold_id}/release}}.',
+  SUPERVISION_OPEN:
+    'Close each supervision `meta.supervision_ids` names with {{POST /supervisions/{supervision_id}/events}} and erase again.',
   SUPERVISION_ROLE_FORBIDDEN:
-    'Read the config with {{GET /supervisions/{supervision_id}}} and ask whoever holds the role to send it. To release a stop, sign in as a person.',
+    'Read the config with {{GET /supervisions/{supervision_id}}} and ask whoever holds the role to send it. To release a stop or a legal hold, sign in as a person.',
   SUPERVISION_ROLE_OVERLAP:
     'Bind each of the roles to a principal of another person, agent or service. Two keys of one user, or of one service, are the same one.',
   SUPERVISION_STALE:

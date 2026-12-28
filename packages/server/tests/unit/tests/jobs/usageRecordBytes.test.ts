@@ -203,6 +203,14 @@ const KEPT_ROWS: Record<
       createdAt: new Date(),
     });
   },
+  legal_holds: async (project, note) => {
+    return db.LegalHold.create({
+      projectId: project.projectId,
+      reason: note,
+      createdBy: {},
+      createdAt: new Date(),
+    });
+  },
 };
 
 type MeteredComponents = Record<string, { quantity: number; unit: string }>;

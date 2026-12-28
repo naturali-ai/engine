@@ -57,6 +57,10 @@ Use a supervision when a wrong or repeated action costs, and when it must be pos
 | `created_at` | string | When it was created |
 | `last_evaluated_at` | string | When it last decided |
 | `closed_at` | string \| null | When it was closed |
+| `content_redacted_at` | string \| null | When its content was [erased](#erasing-content); `null` while it is here |
+| `content_redacted_by_principal_type`, `content_redacted_by_principal_id`, `content_redacted_by_acts_for` | string \| null, string \| null, object \| null | The [principal](./audit-log.md#principals) that erased it, and whom it [acts for](./audit-log.md#acting-for-a-principal) |
+
+`subject`, `config`, `state` and `memory` are `null` once erased.
 
 ### Action Stop
 
@@ -67,6 +71,17 @@ Use a supervision when a wrong or repeated action costs, and when it must be pos
 | `project_id` | string | The project whose actions it stops |
 | `reason` | string | Why, up to 1024 characters. A null character or half of a surrogate pair is `400 VALIDATION_FAILED` |
 | `created_by`, `created_at` | object, string | [Who](#who-is-who) stopped, and when |
+| `released_by`, `released_at` | object \| null, string \| null | The person who released it, and when |
+
+### Legal Hold
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | string | Public identifier prefixed with `leg_hd_` |
+| `srn` | string | `srn:project/<project>/legal_hold/<id>` |
+| `project_id` | string | The project whose supervisions and observations it keeps |
+| `reason` | string | Why, up to 1024 characters. A null character or half of a surrogate pair is `400 VALIDATION_FAILED` |
+| `created_by`, `created_at` | object, string | [Who](#who-is-who) made it, and when |
 | `released_by`, `released_at` | object \| null, string \| null | The person who released it, and when |
 
 ## Key Concepts
@@ -406,13 +421,32 @@ Several stops may be active, and one is enough to hold. Anyone with the permissi
 
 An error or a lost answer does not say that nothing was stopped: send the stop again. An `Idempotency-Key` header (or `idempotency_key` in the body) makes that safe: the same key and the same `reason`, sent by the same credential, answer the stop already made (`200`), even one released since, and make no other. So look at `released_at`: to stop again, use a new key. The key belongs to the caller's `identity`, so two people may stop under the same one; with another `reason`, or through another of their credentials, it is `409 IDEMPOTENCY_KEY_REUSED`. See [Idempotency](../advanced/idempotency.md).
 
+### Erasing content
+
+[`DELETE /api/v1/supervisions/{supervision_id}/content`](/docs/api/supervisions/purge-supervision-content) erases for good what a closed supervision keeps in clear: its subject, config, creator and memory, and of each record the event's `id` and input, who sent it, the action and the memory. The supervision and its records stay, with `content_redacted_at`, and with the salted digests that prove what was decided. Doing it again changes nothing. While the supervision is open it is `409 SUPERVISION_OPEN`: [close](#closing) it first. One of a kind that this version cannot decide is erased while open, and ends there. The [observations](./observations.md) it read are resources of their own, and stay.
+
+[`POST /api/v1/supervision-purges`](/docs/api/supervisions/create-supervision-purge) erases what the project keeps about a `subject`, all or nothing: every supervision of it, every other one that reads it, since its memory may have what was observed, and every observation of it. It is refused while one of those supervisions is open, and `meta.supervision_ids` names them. [`POST /api/v1/supervision-purges/preview`](/docs/api/supervisions/preview-supervision-purge) counts what the same request would erase, and says what would refuse it.
+
+What is erased is out of the database: no event, delivery or firing carries it. It is still in what left the database or never was in these resources:
+
+- the files somebody [exported](#reading-and-proving-the-history), and the backups of the database
+- the [traces](./traces.md) of the agents that read or sent it, which have a [purge](./traces.md#content-purge) of their own
+- the [audit log](./audit-log.md)
+- the `reason` of a stop or of a hold, the text of a kind, and an observation of another subject whose value names this one
+
+### Keeping content under a legal hold
+
+[`POST /api/v1/legal-holds`](/docs/api/supervisions/create-legal-hold) keeps what the supervisions and observations of the project have. While a hold is active, erasing any of it and [deleting the project](./projects.md#deletion), with `force=true` too, are `409 LEGAL_HOLD_ACTIVE`. Once the hold is answered, an erasure either ended before it or is refused. It does not reach the traces of agents, which go by their own purge and retention.
+
+Each request makes another hold, and one active is enough: after a lost answer, list the holds and release the one too many. Anyone with the permission makes one; only a principal of `kind` `human` [releases](/docs/api/supervisions/release-legal-hold) it (`403 SUPERVISION_ROLE_FORBIDDEN`).
+
 ### Reading and proving the history
 
 [`GET /api/v1/supervisions/{supervision_id}/records`](/docs/api/supervisions/list-supervision-records) returns the records in the order they were decided. `after` skips up to a `generation`, so a reader goes on from the last one it has.
 
-[`GET /api/v1/supervisions/{supervision_id}/audit`](/docs/api/supervisions/audit-supervision) takes every decision again, from the recorded evidence and by the same rule. `verified` is `true` when all gave the same; `diverged` names the first record that does not hold, or has the `reason` `supervision` when every decision holds and the supervision is not what its records add up to: its state, its `next_wake_at` or another field was changed by something other than an event. An `at` of `0` is the opening: its config gives who created it no role to. With the `reason` `kind` nothing was checked: this version refuses the kind or its config, which alone does not mean that anything was changed. The audit proves that the rule gives these decisions for this evidence, not that the evidence is true. Nor does it know of records that were removed from the end together with the supervision's own state: keep the `head` somewhere else, or the `digest` of each `supervisions.decided`, and compare. It reads the whole history in one request: export a long one.
+[`GET /api/v1/supervisions/{supervision_id}/audit`](/docs/api/supervisions/audit-supervision) takes every decision again, from the recorded evidence and by the same rule. `verified` is `true` when all gave the same; `diverged` names the first record that does not hold, or has the `reason` `supervision` when every decision holds and the supervision is not what its records add up to: its state, its `next_wake_at` or another field was changed by something other than an event. An `at` of `0` is the opening: its config gives who created it no role to, or the supervision names another creator than the one it was opened by. Of a supervision whose content was [erased](#erasing-content), `unverifiable` names each generation, `0` for the opening: the chain of digests is checked, the decisions cannot be taken again, and `verified` is `false` with `diverged` `null`. With the `reason` `kind` nothing was checked: this version refuses the kind or its config, which alone does not mean that anything was changed. The audit proves that the rule gives these decisions for this evidence, not that the evidence is true. Nor does it know of records that were removed from the end together with the supervision's own state: keep the `head` somewhere else, or the `digest` of each `supervisions.decided`, and compare. It reads the whole history in one request: export a long one.
 
-[`GET /api/v1/supervisions/{supervision_id}/export`](/docs/api/supervisions/export-supervision) streams all that an audit needs, as NDJSON: a header, then one record a line. The header has the `config` and its `config_salt`, and the `config_commitment` that they must give, a salted digest that every record repeats. Whoever keeps the file proves the decisions later without this server, with the audit in `packages/control` of the engine's repository, in a version that accepts the kind and its config.
+[`GET /api/v1/supervisions/{supervision_id}/export`](/docs/api/supervisions/export-supervision) streams all that an audit needs, as NDJSON: a header, then one record a line. Erased content is not in it. The header has the `config` and its `config_salt`, and the `config_commitment` that they must give, a salted digest that every record repeats. Whoever keeps the file proves the decisions later without this server, with the audit in `packages/control` of the engine's repository, in a version that accepts the kind and its config.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -459,11 +493,15 @@ With `after`, the export has the header of now and only the records that came la
 
 `supervisions.decided` fires for every record. Its `data` is a notice: `id`, `project_id`, `generation`, `digest` and `status`, never the input or the action. It may arrive late or twice, so it is never an order: [the action to be done](#doing-the-action) is in the supervision.
 
-`action_stops.created` fires when a stop is made, and `action_stops.released` when it is released, each once: a retry that answers a stop already made, or already released, fires none. Their `data` is the [stop](#action-stop). Each is stored with what it announces, and a stop holds before its event arrives. To know whether actions may go on, list the stops and read the project: another stop, or a pause, may still hold.
+`action_stops.created` fires when a stop is made, and `action_stops.released` when it is released, each once: a retry that answers a stop already made, or already released, fires none. Their `data` is a notice: `id`, `project_id`, `created_at` and `released_at`, never the reason or who. Read the [stop](#action-stop) for those. Each is stored with what it announces, and a stop holds before its event arrives. To know whether actions may go on, list the stops and read the project: another stop, or a pause, may still hold.
+
+`supervisions.content_purged` fires once for each supervision whose content is erased, with the `data` of `supervisions.decided` for its last record.
+
+`legal_holds.created` and `legal_holds.released` fire when a hold is made and when it is released, each once, with the same notice as a stop's.
 
 ### Deleting
 
-There is no route that deletes a supervision, a record, a kind or a stop. Deleting the project removes them only with `force=true`.
+There is no route that deletes a supervision, a record, a kind, a stop or a legal hold. Deleting the project removes them only with `force=true`, and not while a [legal hold](#keeping-content-under-a-legal-hold) is active. To erase the content alone, see [Erasing content](#erasing-content).
 
 ## Configuration
 
@@ -488,6 +526,7 @@ Each process that looks prints one line a minute to standard output, or one a lo
 
 ## Access Rules
 
-- A supervision, a kind and a stop are `srn:project/<project>/supervision/<id>`, `…/supervision_kind/<id>` and `…/action_stop/<id>`.
+- A supervision, a kind, a stop and a legal hold are `srn:project/<project>/supervision/<id>`, `…/supervision_kind/<id>`, `…/action_stop/<id>` and `…/legal_hold/<id>`.
+- A purge of a subject takes its own permission, `supervisions:CreateSupervisionPurge`, checked on the project: it reaches supervisions and observations that the caller may not read.
 - Whoever may read a supervision reads its config, its memory and its pending or suspended action.
 - Whoever may list its records reads what was sent, by whom, every action, and the memory after each. Whoever may export it reads, besides, its config and kind, every observation it had to choose from, even withdrawn, with the value and who made it, and the salts, with which a guessed value can be checked against a digest.

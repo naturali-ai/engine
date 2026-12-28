@@ -37,7 +37,11 @@ type RecordRow = InstanceType<(typeof db)['SupervisionRecord']>;
 /** Each may name hundreds of observations, and all of a batch are in memory. */
 const BATCH_SIZE = 10;
 
-export const mapRecord = (row: RecordRow) => {
+export const mapRecord = (args: {
+  row: RecordRow;
+  redactedAt: Date | null;
+}) => {
+  const { row, redactedAt } = args;
   return {
     generation: row.generation,
     event: {
@@ -46,8 +50,9 @@ export const mapRecord = (row: RecordRow) => {
       principal: row.principal as Sender,
     },
     action: row.action as JsonObject | null,
-    memory: row.memory as Memory,
+    memory: row.memory as Memory | null,
     record: row.record as SupervisionRecord,
+    content_redacted_at: redactedAt,
   };
 };
 
@@ -69,9 +74,23 @@ export const listRecords = async (args: {
     order: [['generation', 'ASC']],
     tiebreak: [],
     query: ({ where, limit: rows, order }) => {
-      return db.SupervisionRecord.findAll({ where, order, limit: rows });
+      return db.SupervisionRecord.findAll({
+        where,
+        include: [
+          {
+            model: db.Supervision,
+            as: 'supervision',
+            attributes: ['contentRedactedAt'],
+          },
+        ],
+        order,
+        limit: rows,
+      });
     },
-    map: mapRecord,
+    map: (row: RecordRow) => {
+      const { contentRedactedAt } = row.supervision;
+      return mapRecord({ row, redactedAt: contentRedactedAt });
+    },
   });
 };
 
@@ -81,9 +100,7 @@ const isAltered = (error: unknown): boolean => {
 };
 
 /** Empty for who no genesis commits to: an audit finds that it is not theirs. */
-const creatorCommitment = (
-  args: Parameters<typeof commitPrincipal>[0]
-): string => {
+const committed = (args: Parameters<typeof commitPrincipal>[0]): string => {
   try {
     return commitPrincipal(args);
   } catch (error) {
@@ -92,16 +109,33 @@ const creatorCommitment = (
   }
 };
 
-/** Who opened it, as its genesis commits to them. */
-const creatorOf = ({ creator, creatorSalt }: SupervisionRow) => {
+/** What the genesis commits to of who opened it, which outlives who it was. */
+export const creatorCommitmentOf = (
+  supervision: Pick<
+    SupervisionRow,
+    'creator' | 'creatorSalt' | 'creatorCommitment'
+  >
+): AuditHeader['creator'] | null => {
+  const { creator, creatorSalt, creatorCommitment } = supervision;
+  if (creatorCommitment) return creatorCommitment as AuditHeader['creator'];
+  // expand-contract: 2026-12-28-supervision-content-erasable
   if (!creator || !creatorSalt) return null;
   const principal = creator as Sender;
   const salt = Buffer.from(creatorSalt, 'hex');
-  const commitment = creatorCommitment({ principal, salt });
+  return { kind: principal.kind, commitment: committed({ principal, salt }) };
+};
+
+/** Who opened it, as its genesis commits to them. */
+const creatorOf = (supervision: SupervisionRow) => {
+  const creator = creatorCommitmentOf(supervision);
+  if (!creator) return null;
+  if (supervision.contentRedactedAt) {
+    return { creator, content: {}, salts: {} };
+  }
   return {
-    creator: { kind: principal.kind, commitment },
-    content: { creator: principal },
-    salts: { creator: creatorSalt },
+    creator,
+    content: { creator: supervision.creator as Sender },
+    salts: { creator: supervision.creatorSalt ?? '' },
   };
 };
 
@@ -114,8 +148,10 @@ const headerOf = (supervision: SupervisionRow) => {
     supervision_id: supervision.publicId,
     created_at: supervision.createdAt.toISOString(),
     kind,
-    config: supervision.config as JsonObject,
-    config_salt: supervision.configSalt,
+    ...(!supervision.contentRedactedAt && {
+      config: supervision.config as JsonObject,
+      config_salt: supervision.configSalt ?? undefined,
+    }),
     config_commitment: supervision.configDigest,
     ...creatorOf(supervision),
     head: supervision.head,
@@ -144,16 +180,22 @@ const entriesOf = async (rows: RecordRow[]): Promise<AuditEntry[]> => {
   const ids = [...new Set(rows.flatMap(namedBy))];
   const stored = await observationsForAudit({ ids });
   return rows.map((row) => {
-    const { event, action, memory, record } = mapRecord(row);
-    const { id: event_id, input, principal } = event;
-    return {
-      record,
-      content: { event_id, input, principal, action, memory },
-      salts: row.salts,
+    const { salts } = row;
+    const entry = {
+      record: row.record as SupervisionRecord,
       observations: namedBy(row).flatMap((id) => {
         return stored.get(id) ?? [];
       }),
     };
+    if (!salts) return { ...entry, content: {}, salts: {} };
+    const content = {
+      event_id: row.eventId,
+      input: row.input as JsonValue,
+      principal: row.principal as Sender,
+      action: row.action as JsonObject | null,
+      memory: row.memory as Memory,
+    };
+    return { ...entry, content, salts };
   });
 };
 
@@ -182,35 +224,60 @@ const readEntries = async function* (args: {
 
 type OpeningFault = 'chain' | 'kind';
 
+/** Whether these rules open the config, once it is the one committed to. */
+const configFault = (args: {
+  supervision: SupervisionRow;
+  kind: Kind;
+}): OpeningFault | null => {
+  const { configSalt, configDigest } = args.supervision;
+  const config = args.supervision.config as JsonValue;
+  const salt = Buffer.from(configSalt ?? '', 'hex');
+  if (commit({ value: config, salt }) !== configDigest) return 'chain';
+  return validateConfig({ kind: args.kind, config }).memory ? null : 'kind';
+};
+
 const headerIn = (supervision: SupervisionRow): AuditHeader | OpeningFault => {
-  const { kind, configSalt, configDigest } = supervision;
-  const config = supervision.config as JsonValue;
-  const salt = Buffer.from(configSalt, 'hex');
-  if (
-    digest(kind.content as JsonValue) !== kind.digest ||
-    commit({ value: config, salt }) !== configDigest
-  ) {
-    return 'chain';
-  }
-  const { kind: known } = validateKind(kind.content as JsonValue);
-  if (!known || !validateConfig({ kind: known, config }).memory) return 'kind';
+  const { kind: version, contentRedactedAt } = supervision;
+  const content = version.content as JsonValue;
+  if (digest(content) !== version.digest) return 'chain';
+  const { kind } = validateKind(content);
+  if (!kind) return 'kind';
+  const fault = contentRedactedAt ? null : configFault({ supervision, kind });
+  if (fault) return fault;
   const opener = creatorOf(supervision);
   if (!opener?.creator.commitment) return 'chain';
   return { ...headerOf(supervision), ...opener, format: 'supervision/1' };
 };
 
+/**
+ * Of an erased one, whose config is not there to open again: the first record,
+ * which the audit found to follow from the header.
+ */
+const givenErased = async (
+  supervision: SupervisionRow
+): Promise<JsonObject> => {
+  const { id: supervisionId, kind, head } = supervision;
+  const first = await db.SupervisionRecord.findOne({
+    where: { supervisionId, generation: 1 },
+  });
+  const { key } = kind.content as Kind;
+  const { prev } = (first?.record ?? { prev: head }) as { prev: string };
+  return { kind_key: key, head: prev };
+};
+
 /** What the row began with, which it keeps unless a record changes it. */
-const givenOf = (
+const givenOf = async (
   supervision: SupervisionRow,
   { creator }: AuditHeader
-): JsonObject => {
+): Promise<JsonObject> => {
+  if (supervision.contentRedactedAt) return givenErased(supervision);
   const kind = supervision.kind.content as Kind;
   const config = supervision.config as JsonObject;
   const { supervision: opened } = openSupervision({
     supervision_id: supervision.publicId,
     kind,
     config,
-    config_salt: Buffer.from(supervision.configSalt, 'hex'),
+    config_salt: Buffer.from(supervision.configSalt ?? '', 'hex'),
     creator,
     created_at: supervision.createdAt.toISOString(),
   });
@@ -236,7 +303,7 @@ const isItsRecords = async (
     {
       replacements: {
         id: supervision.id,
-        given: JSON.stringify(givenOf(supervision, header)),
+        given: JSON.stringify(await givenOf(supervision, header)),
       },
     }
   );

@@ -86,7 +86,12 @@ const emitStopEvent = async (args: {
     projectPublicId: row.project.publicId,
     resourceType: 'action_stop',
     resourceId: id,
-    data: mapStop(row),
+    data: {
+      id,
+      project_id: row.project.publicId,
+      created_at: row.createdAt,
+      released_at: row.releasedAt,
+    },
   });
 };
 
@@ -123,13 +128,13 @@ type Stop = ProjectRef & {
   idempotencyKey: string | undefined;
 };
 
-/** Stored altered, a retry would not find its own reason. */
-const assertReason = (reason: string): void => {
+/** Stored altered, it would not be the reason that was given. */
+export const assertReason = (reason: string): void => {
   try {
     canonicalJson(reason);
   } catch (error) {
     if (!(error instanceof CanonicalJsonError)) throw error;
-    const message = `The stop is refused: ${error.message}.`;
+    const message = `The reason is refused: ${error.message}.`;
     throw new DomainError('VALIDATION_FAILED', message, { field: 'reason' });
   }
 };
@@ -189,18 +194,22 @@ export const stopActions = async (
   return { stop: await getActionStop({ id }), created };
 };
 
+/** Who releases: to stop or to hold is for anyone the policies let. */
+export const assertPerson = (args: { sender: Sender; what: string }): void => {
+  if (args.sender.kind === 'human') return;
+  throw new DomainError(
+    'SUPERVISION_ROLE_FORBIDDEN',
+    `Only a person signed in as themselves releases a ${args.what}.`
+  );
+};
+
 /** Once: a stop already released stays as its first release left it. */
 export const releaseStop = async (args: {
   id: string;
   sender: Sender;
 }): Promise<MappedStop> => {
   const { id, sender } = args;
-  if (sender.kind !== 'human') {
-    throw new DomainError(
-      'SUPERVISION_ROLE_FORBIDDEN',
-      'Only a person signed in as themselves releases a stop.'
-    );
-  }
+  assertPerson({ sender, what: 'stop' });
   log('releaseStop: id=%s', id);
   const { projectId, project } = await loadStop({ id });
   await writeInProject({

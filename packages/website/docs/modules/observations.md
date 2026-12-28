@@ -38,6 +38,10 @@ Use observations when a later decision must be able to show what was known at th
 | `withdrawn_by` | string \| null | The observation that took this one back |
 | `observer` | object | `{ type, id, kind, identity }`; see [Who observed](#who-observed) |
 | `value_commitment` | string | A salted SHA-256 of what the observation says and its place in the stream |
+| `content_redacted_at` | string \| null | When its content was [erased](#deleting); `null` while it is here |
+| `content_redacted_by_principal_type`, `content_redacted_by_principal_id`, `content_redacted_by_acts_for` | string \| null, string \| null, object \| null | The [principal](./audit-log.md#principals) that erased it, and whom it [acts for](./audit-log.md#acting-for-a-principal) |
+
+`subject`, `revision`, `value`, `causation` and `observer` are `null` once erased.
 
 ## Key Concepts
 
@@ -128,7 +132,7 @@ An `Idempotency-Key` header (or `idempotency_key` in the body) makes a retry saf
 
 ### Deleting
 
-There is no route that edits or deletes an observation. Deleting the project removes its observations only with `force=true`; while it is being deleted, recording one is `404 RESOURCE_NOT_FOUND`.
+There is no route that edits or deletes an observation. [`POST /api/v1/supervision-purges`](/docs/api/supervisions/create-supervision-purge) [erases](./supervisions.md#erasing-content) the content of every observation of a subject: each stays, with its place in the stream and its digests, and no `subject` finds it. The next reading of that subject begins a new stream, and one sent again with the key of an erased one is recorded as new. Deleting the project removes its observations only with `force=true`, and not under a [legal hold](./supervisions.md#keeping-content-under-a-legal-hold); while it is being deleted, recording one is `404 RESOURCE_NOT_FOUND`.
 
 ## Access Rules
 

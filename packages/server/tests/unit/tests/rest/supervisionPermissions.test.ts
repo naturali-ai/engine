@@ -11,6 +11,8 @@ import { decodeJwtClaims } from '../../fixtures/jwtClaims';
 import { conformanceKind, restockConfig } from '../../fixtures/supervisions';
 import { authenticatedTestClient } from '../../testClient';
 
+type Method = 'delete' | 'get' | 'post';
+
 const EVENT = { type: 'settle', input: { outcome: 'cancelled', note: 'x' } };
 
 describe('the permissions of supervisions and observations', () => {
@@ -35,10 +37,6 @@ describe('the permissions of supervisions and observations', () => {
     return authenticatedTestClient(token).post(`/api/v1${route}`).send(body);
   };
 
-  const get = (route: string, query: object, token: string) => {
-    return authenticatedTestClient(token).get(`/api/v1${route}`).query(query);
-  };
-
   const idOf = async (route: string, body: object): Promise<string> => {
     const { status, body: made } = await post(route, body);
     expect({ status, error: made.error }).toEqual({ status: 201 });
@@ -54,7 +52,11 @@ describe('the permissions of supervisions and observations', () => {
       };
       return Object.entries(paths).flatMap(([route, methods]) => {
         return Object.entries(methods).map(([method, operation]) => {
-          return { route, method, action: operation['x-iam-action'] };
+          return {
+            route,
+            method: method as Method,
+            action: operation['x-iam-action'],
+          };
         });
       });
     });
@@ -78,6 +80,7 @@ describe('the permissions of supervisions and observations', () => {
       config: restockConfig({ subject: 'store', person: admin }),
     };
     const stop = { ...scope, reason: 'x' };
+    const purge = { ...scope, subject: 'store' };
     const observation = {
       ...scope,
       subject: 'store',
@@ -89,12 +92,16 @@ describe('the permissions of supervisions and observations', () => {
       kind_id: await idOf('/supervision-kinds', kind),
       supervision_id: await idOf('/supervisions', supervision),
       stop_id: await idOf('/action-stops', stop),
+      hold_id: await idOf('/legal-holds', stop),
       observation_id: await idOf('/observations', observation),
     };
     const bodies: Record<string, object> = {
       PublishSupervisionKind: kind,
       CreateSupervision: supervision,
       CreateActionStop: stop,
+      CreateLegalHold: stop,
+      CreateSupervisionPurge: purge,
+      PreviewSupervisionPurge: purge,
       CreateObservation: observation,
       SubmitSupervisionEvent: {
         event: { id: 'e', ...EVENT },
@@ -111,9 +118,10 @@ describe('the permissions of supervisions and observations', () => {
         });
       const query = route.includes('{') ? {} : scope;
       const sent = bodies[action.split(':')[1]] ?? {};
-      const { status, body } = await (method === 'get'
-        ? get(url, query, by)
-        : post(url, sent, by));
+      const client = authenticatedTestClient(by);
+      const { status, body } = await (method === 'post'
+        ? post(url, sent, by)
+        : client[method](`/api/v1${url}`).query(query));
       return body.error?.code ?? status;
     };
     const answers: Record<string, unknown> = {};

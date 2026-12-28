@@ -138,6 +138,10 @@ describe('Observations', () => {
         ...body,
         id: expect.stringMatching(/^obs_/),
         srn: `srn:project/${projectId}/observation/${observation.id}`,
+        content_redacted_at: null,
+        content_redacted_by_principal_type: null,
+        content_redacted_by_principal_id: null,
+        content_redacted_by_acts_for: null,
         project_id: projectId,
         stream_id: expect.stringMatching(/^obs_str_/),
         stream_seq: 1,
@@ -165,18 +169,22 @@ describe('Observations', () => {
         withdrawn_by: _withdrawn,
         observer,
         value_commitment,
+        content_redacted_at: _erased,
+        content_redacted_by_principal_type: _type,
+        content_redacted_by_principal_id: _id,
+        content_redacted_by_acts_for: _actsFor,
         ...body
       } = observation;
       expect(
         commitObservation({
           body: { observation_id, ...body },
-          salt: Buffer.from(row.valueSalt, 'hex'),
+          salt: Buffer.from(String(row.valueSalt), 'hex'),
         })
       ).toBe(value_commitment);
       expect(
         commitPrincipal({
           principal: observer as Observation['observer'],
-          salt: Buffer.from(row.observerSalt, 'hex'),
+          salt: Buffer.from(String(row.observerSalt), 'hex'),
         })
       ).toBe(row.observerCommitment);
     });

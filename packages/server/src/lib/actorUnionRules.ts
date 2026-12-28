@@ -142,6 +142,8 @@ export const INDIRECT_ACTOR_REFERENCES = {
   'DocumentVersion.config': { does: 'kept', why: HISTORY },
   'ActionStop.createdBy': { does: 'kept', why: HISTORY },
   'ActionStop.releasedBy': { does: 'kept', why: HISTORY },
+  'LegalHold.createdBy': { does: 'kept', why: HISTORY },
+  'LegalHold.releasedBy': { does: 'kept', why: HISTORY },
   'Observation.observerId': { does: 'kept', why: HISTORY },
   '*.detail': { does: 'kept', why: HISTORY },
   'PrincipalRevocation.principalId': {
