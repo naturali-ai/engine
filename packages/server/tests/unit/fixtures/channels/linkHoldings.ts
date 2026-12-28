@@ -1,6 +1,6 @@
 import { testGrant } from '../bootstrap';
 import { createPlaybookCase } from '../playbookCase';
-import type { startLinkFlow } from './linkFlow';
+import { nextPerson, type startLinkFlow } from './linkFlow';
 
 /** What an actor holds when its chat is linked, and whose it is after. */
 
@@ -10,7 +10,7 @@ const createPlaybook = async (link: LinkFlow): Promise<string> => {
   const { adminToken, post, projectId } = link.flow.project;
   return post('/api/v1/playbooks', {
     project_id: projectId,
-    name: 'link-cases',
+    name: `link-cases-${nextPerson()}`,
     policy_ids: await testGrant({ token: adminToken }),
     definition: {
       nodes: [
@@ -38,7 +38,7 @@ export const startHoldings = async (link: LinkFlow) => {
   const playbookId = await createPlaybook(link);
   const storeId = await post('/api/v1/memory-stores', {
     project_id: projectId,
-    name: 'link-memories',
+    name: `link-memories-${nextPerson()}`,
   });
   let sequence = 0;
 

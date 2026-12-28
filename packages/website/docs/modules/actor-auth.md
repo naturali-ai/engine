@@ -72,13 +72,14 @@ Redeem returns no token:
 
 ### Delivery
 
-The server `POST`s `{ "email", "code", "purpose", "project_id", "expires_at" }` to `NATURALI_ENGINE_ACTOR_SIGN_IN_CODE_DELIVERY_URL`, signed with `NATURALI_ENGINE_ACTOR_SIGN_IN_CODE_DELIVERY_SECRET` in the signature header formation handlers verify (`X-Naturali-Engine-Signature` by default, `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">`). The receiver sends the email. Any `2xx` is delivered; there is no retry.
+The server `POST`s `{ "email", "code", "purpose", "project_id", "expires_at" }` to `NATURALI_ENGINE_ACTOR_SIGN_IN_CODE_DELIVERY_URL`, signed with `NATURALI_ENGINE_ACTOR_SIGN_IN_CODE_DELIVERY_SECRET` in the signature header formation handlers verify (`X-Naturali-Engine-Signature` by default, `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">`). The receiver sends the email. Any `2xx` is delivered; a code is not retried.
 
 - Send answers `204` whether or not the receiver accepted it. A failed delivery is recorded on the request as `ACTOR_SIGN_IN_CODE_DELIVERY_FAILED` and logged, without the code.
 - With no delivery URL set, send is `503 ACTOR_SIGN_IN_CODE_DELIVERY_NOT_CONFIGURED`.
 - `purpose` is `sign_in` or `link`, so the receiver can word the email for each.
 - A new code replaces the address's previous one of the same purpose.
 - The code appears in no response, log, event, webhook or audit entry.
+- The same URL receives [the notice of a linked chat](#the-email-a-linked-chat-sends), which has no `code`: read `purpose` first.
 
 ### Limits
 
@@ -130,14 +131,71 @@ A link code never signs in, and a sign-in code never links. An OAuth provider ac
 
 A signed-in person links the chat they write from, so their [playbook](./playbooks.md) cases, memories and sessions are the same there and in the app. Whoever holds the chat proves it, and nobody else can bind it.
 
-1. The app calls [`POST /api/v1/actor-auth/link/channel-code`](/docs/api/actor-auth/create-actor-channel-link-code) for the actor the request serves, as the other [link routes](#linking-an-address) do, and shows `url` or `code`. The body names no actor: a person asks only for themselves.
+1. The app calls [`POST /api/v1/actor-auth/link/channel-code`](/docs/api/actor-auth/create-actor-channel-link-code) for the actor the request serves, as the other [link routes](#linking-an-address) do, and shows `url` or `code`. The body names no actor: a person asks only for themselves. `bring_cases` carries what the person chose for [what the chat holds](#what-happens-to-what-the-chat-holds).
 2. The person sends the code to the channel in a direct message.
-3. The chat answers with the account's name in quotes and part of an email it proved, says what linking does and asks for a yes. Nothing is bound yet. An email written in the name is left out.
+3. The chat answers with the account's name in quotes and part of an email it proved, says what linking does, to the chat's cases included, and asks for a yes. Nothing is bound yet. An email written in the name is left out.
 4. Only `yes`, `sim`, `sí` or `si`, as the next message of the same address and within 10 minutes, binds the [address](./addresses.md#the-actor-an-address-speaks-as) to the actor.
 
 The app reads the outcome in [`GET /api/v1/addresses?actor_id=`](/docs/api/addresses/list-addresses). To unlink, [`PATCH /api/v1/addresses/{address_id}`](/docs/api/addresses/update-address) with `actor_id: null`: the chat's conversations are erased, the account keeps its cases, and the next message is a new contact's.
 
-An address is the project's, so linking it covers the person's chats on every channel that names them the same. It erases what they held before, as changing `actor_id` does: the conversations and the actor created for the address, with that actor's cases, memories and connections. Cases started before linking are not carried over. The yes binds the address and ends those conversations at once: no later message continues one. Their data is [deleted right after](./addresses.md#when-the-data-is-deleted), whatever happens to the channel or the account meanwhile.
+An address is the project's, so linking it covers the person's chats on every channel that names them the same.
+
+#### What happens to what the chat holds
+
+Ask the person in your application, before you ask for the code, whether to bring the chat's cases, and send the answer as `bring_cases`:
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine create-actor-channel-link-code \
+  --channel-id channel_ABC \
+  --language pt-BR \
+  --bring-cases true
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+import { NaturaliEngineClient } from '@naturali/engine-sdk';
+const naturaliEngine = new NaturaliEngineClient({
+  baseUrl: 'https://api.example.com',
+  token: '<actor token>',
+});
+
+const { data, error } = await naturaliEngine.actorAuth.createActorChannelLinkCode({
+  body: { channel_id: 'channel_ABC', language: 'pt-BR', bring_cases: true },
+});
+if (error) throw new Error(JSON.stringify(error));
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -X POST https://api.example.com/api/v1/actor-auth/link/channel-code \
+  -H "Authorization: Bearer <actor token>" \
+  -H "Content-Type: application/json" \
+  -d '{ "channel_id": "channel_ABC", "language": "pt-BR", "bring_cases": true }'
+```
+
+</TabItem>
+</Tabs>
+
+| Held by the actor created for the address | `bring_cases: true`, the default | `bring_cases: false` |
+| --- | --- | --- |
+| Playbook cases and memories | Move to the account, which cannot be undone | Erased |
+| Conversations, sessions and OAuth connections | Erased | Erased |
+| The actor | [Joined](./actors.md#joined-actors) into the account: its id answers the account | Erased |
+
+The chat asks once, and its question says which of the two a yes does. With neither a case nor a memory it speaks only of the conversations. A yes does everything at once or nothing:
+
+- A case begun after the question follows the choice. When it is the chat's first, and the question spoke of none, the yes links nothing and the chat asks again, saying what becomes of it.
+- When the cases cannot be moved, such as while a [policy](./policies.md) names the chat's actor, nothing is linked, moved or erased, and the chat says so.
+- An actor of your own that the address speaks as keeps everything: only what was created for the address moves or is erased.
+
+The yes ends the conversations: no later message continues one. What is erased is [deleted right after](./addresses.md#when-the-data-is-deleted), whatever happens to the channel or the account meanwhile.
 
 No agent reads a code, the question or its answer, and no event, session or delivery stores a code. It works the same on every channel kind.
 
@@ -152,6 +210,8 @@ The app states the language the person reads it in as `language`, a tag such as 
 | Anything but a yes after the question | Nothing is bound, and a later yes binds nothing |
 | A yes from another address, in a group, written before the question arrived or told twice by the provider | Nothing is bound |
 | A yes after the actor was deleted | Nothing is bound |
+| A yes when the cases to bring cannot be moved | Nothing is bound, moved or erased, and the code is spent |
+| A yes when the chat got its first case or memory after the question | Nothing is bound yet: the chat asks again, for another 10 minutes |
 
 | Refusal of the route | When |
 | --- | --- |
@@ -161,6 +221,26 @@ The app states the language the person reads it in as `language`, a tag such as 
 | `429 CHANNEL_LINK_CODE_LIMIT` | The actor got twenty codes in the last day (`meta.limit`) |
 
 Show a code only to the person signed in: whoever sends it from their own chat, and says yes, reaches that account.
+
+#### The email a linked chat sends
+
+Each link emails the account's owner, so a link they did not make does not go unseen. The server `POST`s to the [delivery URL](#delivery), signed the same way, and the receiver mails `subject` and `text` as they are:
+
+| Field        | Type           | Description                                                                                  |
+| ------------ | -------------- | -------------------------------------------------------------------------------------------- |
+| `email`      | string         | The first address the account proved, its oldest `email:` [identity](./actors.md)            |
+| `purpose`    | string         | `channel_linked`                                                                             |
+| `project_id` | string         | The project                                                                                  |
+| `language`   | string \| null | The language the chat was answered in; `subject` and `text` are in English, Portuguese or Spanish |
+| `subject`    | string         | Names the channel and the project                                                            |
+| `text`       | string         | Plain text, its paragraphs split by a blank line: what was linked, what it opens and how to undo it |
+| `channel`    | string         | The channel's `kind`                                                                         |
+| `contact`    | string         | The contact, masked, such as `•••7777`                                                       |
+| `linked_at`  | string         | When the chat was linked                                                                     |
+
+It holds no code and no name the contact chose. The text sends the owner to your application to unlink, so list the account's [addresses](./addresses.md) there and let the person release one.
+
+The notice is queued with the link and sent after it: the link neither waits for it nor is undone by it. A `2xx` ends it; anything else is retried with the same body for about three hours, so a receiver that mails and then fails to answer may get it again. It is not sent to an account that proved no email, which links as usual, nor where no delivery URL is set.
 
 ### Static codes
 
@@ -186,7 +266,7 @@ Static codes are authorized on `srn:project/<project_id>/actor_auth_static_code/
 
 | Environment Variable                                      | Required     | Description                                                                                             |
 | --------------------------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------- |
-| `NATURALI_ENGINE_ACTOR_SIGN_IN_CODE_DELIVERY_URL`         | No           | The `http(s)` URL codes are `POST`ed to. Unset, send is `503` except for an address with a static code. |
+| `NATURALI_ENGINE_ACTOR_SIGN_IN_CODE_DELIVERY_URL`         | No           | The `http(s)` URL codes and notices of linked chats are `POST`ed to. Unset, send is `503` except for an address with a static code, and no notice is sent. |
 | `NATURALI_ENGINE_ACTOR_SIGN_IN_CODE_DELIVERY_SECRET`      | With the URL | The secret deliveries are signed with. A URL without it stops the server at boot.                       |
 | `NATURALI_ENGINE_ACTOR_SIGN_IN_CODES_PER_PROJECT_PER_DAY` | No           | Codes one project may ask for in 24 hours (default `1000`); a positive integer.                         |
 

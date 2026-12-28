@@ -10,6 +10,7 @@ import type {
 } from './channelDefinition';
 import { postRefused } from './channelPost';
 import { loggableError } from './loggableError';
+import { lastCharacters } from './maskedContact';
 import { recordAt, textAt } from './providerPayload';
 import { stableDigest } from './stableDigest';
 import { X_CONFIG_SHOWN, xCredential } from './xAccount';
@@ -236,6 +237,7 @@ export const xChannel: ChannelDefinition = {
   transports: [{ type: 'webhook', url: 'channel', receive }],
   parse,
   composeUrl: null,
+  maskContact: lastCharacters,
   connection: {
     connect: connectX,
     update: updateX,

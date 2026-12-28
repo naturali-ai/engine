@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   ACTOR_UNION_RULES,
   INDIRECT_ACTOR_REFERENCES,
+  QUEUED_ACTOR_REFERENCES,
 } from '../../packages/server/src/lib/actorUnionRules.ts';
 import { registeredColumns } from './actorReferences.test.mjs';
 import { stripComments } from './sourceText.mjs';
@@ -120,6 +121,100 @@ const answerOf = (place) => {
     none
   );
 };
+
+/** Every `.ts` file of `lib`, comments dropped, by its path there. */
+const libSources = Object.fromEntries(
+  fs
+    .readdirSync(libDir, { recursive: true })
+    .filter((file) => {
+      return file.endsWith('.ts');
+    })
+    .map((file) => {
+      return [
+        file,
+        stripComments(fs.readFileSync(path.join(libDir, file), 'utf-8')),
+      ];
+    })
+);
+
+/** Each queue `source` declares, and the constant it is declared as. */
+export const declaredQueues = (source) => {
+  return [
+    ...source.matchAll(
+      /(?:const (\w+) = |return )\{(?:(?!\bconst \w+ = )[\s\S])*?\} satisfies Queue\b|const (\w+): Queue = \{[\s\S]*?\n\s*\}/g
+    ),
+  ].map(([declaration, satisfied, typed]) => {
+    const named = /\bname: (?:'([^']+)'|`(\w+)\$\{[^`]*`|(\w+))/.exec(
+      declaration
+    );
+    assert.ok(named, `a queue whose name is not read: ${declaration}`);
+    const [, literal, prefix, constant] = named;
+    const name =
+      literal ??
+      (prefix
+        ? `${prefix}*`
+        : new RegExp(`const ${constant} = '([^']+)'`).exec(source)?.[1]);
+    assert.ok(name, `a queue whose name is not read: ${declaration}`);
+    return { name, constant: satisfied ?? typed ?? null };
+  });
+};
+
+const queues = Object.values(libSources).flatMap(declaredQueues);
+
+/** The queues a file fills whose code speaks of an actor. */
+const filledBesideAnActor = (source) => {
+  if (!/\bactor/i.test(source.replace(/^import[\s\S]*?;$/gm, ''))) return [];
+  return [...source.matchAll(/\benqueue(?:Many)?\(\{\s*queue: (\w+)/g)].flatMap(
+    ([, constant]) => {
+      return queues.filter((queue) => {
+        return queue.constant === constant;
+      });
+    }
+  );
+};
+
+describe('what a union does to what each queue holds', () => {
+  test('is stated for every queue, and for none that is gone', () => {
+    assert.ok(queues.length > 20);
+    assert.deepEqual(
+      Object.keys(QUEUED_ACTOR_REFERENCES).sort(),
+      queues
+        .map(({ name }) => {
+          return name;
+        })
+        .sort(),
+      'State its rule in lib/actorUnionRules.ts.'
+    );
+  });
+
+  test('is not “none” where the code that fills it speaks of an actor', () => {
+    assert.deepEqual(
+      Object.values(libSources)
+        .flatMap(filledBesideAnActor)
+        .map(({ name }) => {
+          return name;
+        })
+        .filter((name) => {
+          return QUEUED_ACTOR_REFERENCES[name]?.does === 'none';
+        }),
+      []
+    );
+  });
+
+  test('a new queue is found, however its name is written', () => {
+    const found = declaredQueues(`
+      const NAME = 'widget_notices';
+      export const widgetNotices = { name: NAME, attempts: 1 } satisfies Queue;
+      export const widgets: Queue = {
+        name: 'widgets',
+      };
+    `);
+    assert.deepEqual(found, [
+      { name: 'widget_notices', constant: 'widgetNotices' },
+      { name: 'widgets', constant: 'widgets' },
+    ]);
+  });
+});
 
 describe('what a union does to each column that names an actor', () => {
   test('is stated for every reference, in both shapes', () => {

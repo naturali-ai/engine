@@ -7,9 +7,15 @@ import {
 } from './channelDeliveries';
 import { handleErasure } from './channelEraser';
 import {
+  handleLinkNotice,
+  handleLinkNoticeFailed,
+  linkNoticeRetryDelayMs,
+} from './channelLinkNotice';
+import {
   deliveryQueue,
   erasureQueue,
   inboundQueue,
+  linkNoticeQueue,
   turnQueue,
 } from './channelQueueNames';
 import {
@@ -59,6 +65,13 @@ registerQueue({
   queue: erasureQueue,
   handle: handleErasure,
   retryDelayMs: doublingRetryDelayMs,
+  worker,
+});
+registerQueue({
+  queue: linkNoticeQueue,
+  handle: handleLinkNotice,
+  onFailed: handleLinkNoticeFailed,
+  retryDelayMs: linkNoticeRetryDelayMs,
   worker,
 });
 onTurnStoring(deliverStoredTurn);

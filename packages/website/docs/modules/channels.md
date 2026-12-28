@@ -250,12 +250,13 @@ A kind is a `ChannelDefinition` (`packages/server/src/lib/channelDefinition.ts`)
 | `surfaces[].prepare` | The provider requests of one part, stored before the first is sent: a resend posts the same ones. `target.beside` says the answer is to one message and joins no dialogue |
 | `surfaces[].post` | Sends one request. It passes `idempotencyKey` on where the provider takes one, and throws `postRefused` (`channelPost.ts`) with the provider's status and `Retry-After` |
 
-[Linking an address](./actor-auth.md#linking-a-channel-address) runs in the shared flow for every kind. The definition answers what it needs, and each answer is required:
+[Linking an address](./actor-auth.md#linking-a-channel-address) runs in the shared flow for every kind, [what becomes of the chat's cases](./actor-auth.md#what-happens-to-what-the-chat-holds) included. The definition answers what it needs, and each answer is required:
 
 | Field | What linking does with it |
 | --- | --- |
 | `surfaces[].audience` | Takes a code where it is `one`, and ends one written where it is `many` |
 | `composeUrl` | A link that opens the person's chat with the code written and not sent; `null` where the provider has none |
+| `title`, `maskContact` | Names the channel and the contact in [the email to the account's owner](./actor-auth.md#the-email-a-linked-chat-sends), never the whole contact |
 | `connection.reaches` | Refuses a code for a channel whose settings deliver no `one` surface; `null` where all are delivered |
 | `sentAt` of a message | Takes no yes written before the question was sent, though it arrives after. `null` where the provider tells no time: only the time of arrival counts then |
 
@@ -263,7 +264,7 @@ Linking sees only what reaches the shared flow. A kind that drops messages unsto
 
 Only the delivery worker calls `post` (`tests/harness/channelDelivery.test.mjs`). A connected kind needs a driver in `tests/unit/fixtures/channels/kindDrivers.ts`, and the crash and linking tests then run for it.
 
-A stuck message shows in [`GET /orchestrations/queue/stats`](/docs/api/orchestrations/get-queue-stats): `queues` lists `channel_inbound`, `channel_turns`, `channel_deliveries` and `channel_erasures` with their depth, the age of the oldest item and the failures.
+A stuck message shows in [`GET /orchestrations/queue/stats`](/docs/api/orchestrations/get-queue-stats): `queues` lists `channel_inbound`, `channel_turns`, `channel_deliveries`, `channel_erasures` and `channel_link_notices` with their depth, the age of the oldest item and the failures.
 
 ## Configuration
 

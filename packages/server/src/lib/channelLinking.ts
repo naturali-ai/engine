@@ -13,6 +13,7 @@ import {
 } from './channelLinkBinding';
 import { isYes, linkCodeIn } from './channelLinkCode';
 import { accountLine, linkLine, questionLine } from './channelLinkLines';
+import { queueLinkNotice } from './channelLinkNotice';
 import {
   burnLinkCode,
   type ChannelLinkRow,
@@ -217,8 +218,8 @@ const refuse = async (args: Linking): Promise<void> => {
 type Agreed = Linking & { link: ChannelLinkRow; address: AddressRow };
 
 /**
- * The answer, the binding, what becomes of the chat's cases and the end of the
- * question, which commit together.
+ * The answer, the binding, what becomes of the chat's cases, its notice and the
+ * end of the question, which commit together.
  */
 const linkAddress = async (
   args: Agreed & { transaction: Transaction }
@@ -231,10 +232,9 @@ const linkAddress = async (
     const line = outcome === 'held' ? 'held' : 'declined';
     return linkLine({ line, language });
   }
-  const account = await accountLabelOf({
-    actorDbId: link.actorId,
-    transaction,
-  });
+  const actorDbId = link.actorId;
+  await queueLinkNotice({ ...args, actorDbId, transaction });
+  const account = await accountLabelOf({ actorDbId, transaction });
   return accountLine({ line: 'linked', account, language });
 };
 

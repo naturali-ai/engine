@@ -20,6 +20,23 @@ type Delivery = {
   };
 };
 
+/** What the delivery URL receives when a chat is linked to an account. */
+export type LinkNotice = {
+  email: string;
+  purpose: 'channel_linked';
+  project_id: string;
+  language: string | null;
+  subject: string;
+  text: string;
+  channel: string;
+  contact: string;
+  linked_at: string;
+};
+
+const isLinkNotice = (body: object): body is LinkNotice => {
+  return 'purpose' in body && body.purpose === 'channel_linked';
+};
+
 /** Whether `signature` signs `raw` with the deployment's delivery secret. */
 export const verifyDelivery = (args: {
   raw: string;
@@ -35,8 +52,8 @@ export const verifyDelivery = (args: {
 };
 
 /**
- * The operator's delivery endpoint: records each signed POST of a sign-in
- * code and answers `state.status`.
+ * The operator's delivery endpoint: records each signed POST and answers
+ * `state.status`.
  */
 export const startCodeReceiver = async () => {
   const state = { status: 200, deliveries: [] as Delivery[] };
@@ -68,6 +85,13 @@ export const startCodeReceiver = async () => {
     lastFor: (email: string): Delivery | undefined => {
       return state.deliveries.findLast((delivery) => {
         return delivery.body.email === email;
+      });
+    },
+    /** The notices of a linked chat, in the order they came. */
+    notices: (): Array<{ signed: boolean; body: LinkNotice }> => {
+      return state.deliveries.flatMap(({ raw, signed }) => {
+        const body: object = JSON.parse(raw);
+        return isLinkNotice(body) ? [{ signed, body }] : [];
       });
     },
     close: () => {

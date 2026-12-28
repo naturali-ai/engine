@@ -48,7 +48,7 @@ Register `redirect_uri` with the provider. A client created without one, or writ
 
 ### Identity
 
-A client with `identity` can sign a person in ([OAuth connections › Sign-in](./oauth-connections.md#sign-in)): after the code exchange, the server reads `userinfo_url` with the new access token and signs the person in as the actor whose `external_id` is `<provider>:<account id>`.
+A client with `identity` can sign a person in ([OAuth connections › Sign-in](./oauth-connections.md#sign-in)): after the code exchange, the server reads `userinfo_url` with the new access token and signs the person in as the actor holding the [identity](./actors.md#identities) `<provider>:<account id>`.
 
 | Field                 | Required | Description                                                                        |
 | --------------------- | -------- | ---------------------------------------------------------------------------------- |
@@ -60,6 +60,7 @@ A client with `identity` can sign a person in ([OAuth connections › Sign-in](.
 | `email_path`          | No       | Dot path to the email address                                                      |
 | `email_verified_path` | No       | Dot path to a boolean stating whether the provider verified the email address      |
 | `avatar_url_path`     | No       | Dot path to the picture URL                                                        |
+| `link_verified_email` | No       | Whether a sign-in [links the verified email](#linking-the-verified-email); absent is `false` |
 
 A path is JSON keys joined by `.`; an invalid field is `400 VALIDATION_FAILED` with `meta.field` naming it (`identity.id_path`). Two common providers:
 
@@ -80,12 +81,28 @@ A path is JSON keys joined by `.`; an invalid field is `400 VALIDATION_FAILED` w
     "name_path": "name",
     "email_path": "email",
     "email_verified_path": "email_verified",
-    "avatar_url_path": "picture"
+    "avatar_url_path": "picture",
+    "link_verified_email": true
   }
 }
 ```
 
 The client's `scopes` must let the access token read `userinfo_url` (X: `users.read`; Google: `openid`, plus `profile` and `email` for those fields). Clients that share a `provider` sign a person in as the same actor; changing a client's `provider` signs the same people in as other actors.
+
+### Linking the verified email
+
+With `link_verified_email: true`, a sign-in whose provider answers `true` at `email_verified_path` also resolves through `email:<address>`, the identity a [code sign-in](./actor-auth.md#verifying-a-code) uses, trimmed and lowercased:
+
+| `<provider>:<account id>` held by | `email:<address>` held by | Signed in as                                                      |
+| --------------------------------- | ------------------------- | ----------------------------------------------------------------- |
+| No actor                          | An actor                  | That actor, which gets the provider identity                      |
+| An actor                          | No actor                  | That actor, which gets the email                                  |
+| No actor                          | No actor                  | A new actor with both, unless the sign-in has `create_actor: false` |
+| An actor                          | Another actor             | The provider identity's actor; the email stays where it is        |
+
+So a person added by email and then signing in with the provider is one actor, in either order. An email absent, malformed or not verified changes nothing. A [connection with `link: true`](./oauth-connections.md#linking-an-identity) links the provider identity only.
+
+It needs `email_path` and `email_verified_path`, else `400 VALIDATION_FAILED` naming `identity.link_verified_email`. Set it only for a provider whose verification you trust: whoever it says owns an address signs in as the actor holding it.
 
 ### In a formation
 
