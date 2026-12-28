@@ -464,7 +464,8 @@ describe('an observation past the window', () => {
       expect(await get(`/observations/${each.id}`)).toMatchObject(KEPT);
     }
     await level(subject, 2);
-    await sweepUpTo(await moment());
+    // The withdrawal is in a later batch than what it withdrew.
+    await sweepUpTo(await moment(), 1);
     for (const each of [first, gone]) {
       expect(await get(`/observations/${each.id}`)).toMatchObject(BY_SWEEP);
     }
