@@ -57,6 +57,21 @@
       "description": "Export the records of a supervision, with the observations they read"
     },
     {
+      "operationId": "purgeSupervisionContent",
+      "action": "supervisions:PurgeSupervisionContent",
+      "description": "Erase the content of a closed supervision and of its records"
+    },
+    {
+      "operationId": "createSupervisionPurge",
+      "action": "supervisions:CreateSupervisionPurge",
+      "description": "Erase what the supervisions of the project keep about a subject"
+    },
+    {
+      "operationId": "previewSupervisionPurge",
+      "action": "supervisions:PreviewSupervisionPurge",
+      "description": "Count what a purge of a subject would erase, and see what refuses it"
+    },
+    {
       "operationId": "createActionStop",
       "action": "supervisions:CreateActionStop",
       "description": "Stop every new action of the project's supervisions"
@@ -75,6 +90,26 @@
       "operationId": "releaseActionStop",
       "action": "supervisions:ReleaseActionStop",
       "description": "Release a stop, which only a person may"
+    },
+    {
+      "operationId": "createLegalHold",
+      "action": "supervisions:CreateLegalHold",
+      "description": "Keep what the project's supervisions hold from being erased"
+    },
+    {
+      "operationId": "listLegalHolds",
+      "action": "supervisions:ListLegalHolds",
+      "description": "List the legal holds of the project"
+    },
+    {
+      "operationId": "getLegalHold",
+      "action": "supervisions:GetLegalHold",
+      "description": "Get a legal hold by ID"
+    },
+    {
+      "operationId": "releaseLegalHold",
+      "action": "supervisions:ReleaseLegalHold",
+      "description": "Release a legal hold, which only a person may"
     }
   ]
 }

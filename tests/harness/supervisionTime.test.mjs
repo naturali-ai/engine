@@ -15,7 +15,7 @@ const PROCESS_TIME = /\bnew Date\(\s*\)|\bDate\.now\(/;
 /** Two servers have two clocks, and what they record is compared. */
 test('what is observed, decided or stopped takes the time of the database', () => {
   const files = fs.readdirSync(lib).filter((file) => {
-    return /^(supervision|observation|actionStop|databaseTime).*\.ts$/.test(
+    return /^(supervision|observation|actionStop|legalHold|databaseTime).*\.ts$/.test(
       file
     );
   });

@@ -18,6 +18,7 @@ import {
   deleteProjectWithNonDependents,
   forceDeleteProjectWithDependents,
 } from './projectDependents';
+import { assertNoLegalHold } from './projectHold';
 import { carryDeletedProjectRuns } from './quotaRunCount';
 import { projectSrn, resourceSrn } from './srnNames';
 import type { TaskRetrievalMode } from './taskSearchIndex';
@@ -424,6 +425,7 @@ export const deleteProject = async (args: {
     );
   };
 
+  await assertNoLegalHold({ projectId });
   if (!args.force) await assertNoDependents();
 
   await carryDeletedProjectRuns({ projectId });
@@ -435,6 +437,7 @@ export const deleteProject = async (args: {
       await deleteProjectWithNonDependents({ project, projectId });
     } catch (error) {
       // The database refuses one written since the count.
+      await assertNoLegalHold({ projectId });
       await assertNoDependents();
       throw error;
     }

@@ -5,6 +5,7 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { notFound } from '../errors';
 import { type Page, paginatedList } from './pagination';
+import { servedPrincipal } from './principals';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
 import { rowSrn } from './srnNames';
 import { IS_DUE } from './supervisionDue';
@@ -89,7 +90,7 @@ const actionOf = (row: SupervisionRow) => {
 
 const mapSupervision = (row: SupervisionRow) => {
   const { kind } = row;
-  const { state, open_action } = row.memory as Memory;
+  const memory = row.memory as Memory | null;
   return {
     id: row.publicId,
     srn: rowSrn({ type: 'supervision', row }),
@@ -100,21 +101,27 @@ const mapSupervision = (row: SupervisionRow) => {
       version: kind.version,
       digest: kind.digest,
     },
-    subject: row.subject,
+    subject: row.contentRedactedAt ? null : row.subject,
     config: row.config,
     generation: row.generation,
-    state,
+    state: memory?.state ?? null,
     status: row.status,
-    open_action: open_action === 0 ? null : open_action,
+    open_action: memory?.open_action || null,
     ...actionOf(row),
     needs_person: row.get('needsPerson') as NeedsPerson | null,
-    memory: row.memory,
+    memory,
     head: row.head,
     // No one wakes a closed one, whatever deadline it had.
     next_wake_at: row.closedAt ? null : row.nextWakeAt,
     created_at: row.createdAt,
     last_evaluated_at: row.lastEvaluatedAt,
     closed_at: row.closedAt,
+    content_redacted_at: row.contentRedactedAt,
+    ...servedPrincipal({
+      row,
+      prefix: 'contentRedactedBy',
+      wire: 'content_redacted_by_',
+    }),
   };
 };
 

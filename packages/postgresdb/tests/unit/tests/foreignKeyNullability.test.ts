@@ -102,6 +102,7 @@ const NOT_NULL_FOREIGN_KEYS = [
   'supervision_records.supervision_id',
   'supervision_records.project_id',
   'action_stops.project_id',
+  'legal_holds.project_id',
   'supervision_watches.supervision_id',
   'supervision_watches.project_id',
   'supervisions.kind_version_id',

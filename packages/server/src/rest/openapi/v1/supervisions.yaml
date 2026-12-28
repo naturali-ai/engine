@@ -763,6 +763,194 @@ paths:
           $ref: './errors.yaml#/components/responses/InternalError'
         '503':
           $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/supervisions/{supervision_id}/content:
+    delete:
+      tags:
+        - Supervisions
+      summary: Erase the content of a supervision
+      description: >-
+        Erases what a closed supervision keeps in clear, for good: its subject,
+        config, creator and memory, what each event sent and who sent it, and
+        each action and memory of its records. The supervision and its records
+        stay, with `content_redacted_at`, and each `record` whole, so an audit
+        still follows the chain: it has salted digests of what was erased, and
+        the decision, its state and its times in clear. One of a kind this server cannot decide is
+        erased while open, and ends there. The observations it read stay: a
+        purge of the subject erases them. Erasing again changes nothing. The
+        first emits `supervisions.content_purged`.
+      operationId: purgeSupervisionContent
+      x-raises:
+        - FORBIDDEN
+        - INTERNAL_ERROR
+        - LEGAL_HOLD_ACTIVE
+        - RESOURCE_NOT_FOUND
+        - SUPERVISION_OPEN
+        - UNAUTHORIZED
+      x-iam-action: supervisions:PurgeSupervisionContent
+      x-iam-resource-type: supervision
+      parameters:
+        - name: supervision_id
+          in: path
+          required: true
+          description: Supervision ID
+          schema:
+            type: string
+            example: sup_V1StGXR8Z5jdHi6B
+      responses:
+        '200':
+          description: The supervision, without its content
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Supervision'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './errors.yaml#/components/responses/NotFound'
+        '409':
+          description: >-
+            A supervision it would erase is open (`SUPERVISION_OPEN`), or the
+            project is under a legal hold (`LEGAL_HOLD_ACTIVE`). Nothing is
+            erased.
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/supervision-purges:
+    post:
+      tags:
+        - Supervisions
+      summary: Erase what is kept about a subject
+      description: >-
+        Erases, all or nothing, the content of every supervision of the subject
+        and of every other one that reads it, as erasing each does, and every
+        observation of the subject: its value, revision, causation and observer.
+        The rows stay, with `content_redacted_at` and each `record` whole. It
+        is refused while one of those supervisions is open. An observation of
+        the subject recorded later begins a new stream. Each supervision erased
+        emits `supervisions.content_purged`.
+      operationId: createSupervisionPurge
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - INTERNAL_ERROR
+        - LEGAL_HOLD_ACTIVE
+        - RESOURCE_NOT_FOUND
+        - SUPERVISION_OPEN
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: supervisions:CreateSupervisionPurge
+      x-iam-resource-type: supervision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupervisionPurgeRequest'
+      responses:
+        '200':
+          description: What was erased
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupervisionPurge'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '404':
+          description: >-
+            The project is being deleted (`RESOURCE_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: >-
+            A supervision it would erase is open (`SUPERVISION_OPEN`), or the
+            project is under a legal hold (`LEGAL_HOLD_ACTIVE`). Nothing is
+            erased.
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/supervision-purges/preview:
+    post:
+      tags:
+        - Supervisions
+      summary: Preview a purge
+      description: >-
+        Counts what the same purge would erase now, and says what would refuse
+        it. Nothing is erased.
+      operationId: previewSupervisionPurge
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: supervisions:PreviewSupervisionPurge
+      x-iam-resource-type: supervision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupervisionPurgeRequest'
+      responses:
+        '200':
+          description: What it would erase
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupervisionPurgePreview'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
   /api/v1/action-stops:
     post:
       tags:
@@ -994,6 +1182,217 @@ paths:
           $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
         '503':
           $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/legal-holds:
+    post:
+      tags:
+        - Supervisions
+      summary: Hold what is kept
+      description: >-
+        Keeps what the project's supervisions and observations hold from being
+        erased, and the project from being deleted, until a person releases it.
+        Each request makes a hold of its own, and one active is enough. It does
+        not reach what else the project keeps, such as the traces of its agents.
+        A hold made emits `legal_holds.created`.
+      operationId: createLegalHold
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - INTERNAL_ERROR
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: supervisions:CreateLegalHold
+      x-iam-resource-type: legal_hold
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateLegalHoldRequest'
+      responses:
+        '201':
+          description: The hold
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalHold'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '404':
+          description: >-
+            The project is being deleted (`RESOURCE_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+    get:
+      tags:
+        - Supervisions
+      summary: List legal holds
+      description: >-
+        Returns the holds, released ones included, the last made first.
+      operationId: listLegalHolds
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - INVALID_CURSOR
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: supervisions:ListLegalHolds
+      x-iam-resource-type: legal_hold
+      parameters:
+        - name: project_id
+          in: query
+          description: Project ID (required if not using project key auth)
+          schema:
+            type: string
+            example: proj_V1StGXR8Z5jdHi6B
+        - $ref: './pagination.yaml#/components/parameters/Limit'
+        - $ref: './pagination.yaml#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: The holds
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './pagination.yaml#/components/schemas/Page'
+                  - properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/LegalHold'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/legal-holds/{hold_id}:
+    get:
+      tags:
+        - Supervisions
+      summary: Get a legal hold
+      description: >-
+        Returns a legal hold, and who released it.
+      operationId: getLegalHold
+      x-raises:
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+      x-iam-action: supervisions:GetLegalHold
+      x-iam-resource-type: legal_hold
+      parameters:
+        - name: hold_id
+          in: path
+          required: true
+          description: Hold ID
+          schema:
+            type: string
+            example: leg_hd_V1StGXR8Z5jdHi6B
+      responses:
+        '200':
+          description: The hold
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalHold'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './errors.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/legal-holds/{hold_id}/release:
+    post:
+      tags:
+        - Supervisions
+      summary: Release a legal hold
+      description: >-
+        Releases one hold; content may be erased, and the project deleted, once
+        none is active. Only a person may. A hold already released is answered
+        as its first release left it. The first release emits
+        `legal_holds.released`.
+      operationId: releaseLegalHold
+      x-raises:
+        - FORBIDDEN
+        - INTERNAL_ERROR
+        - RESOURCE_NOT_FOUND
+        - SUPERVISION_ROLE_FORBIDDEN
+        - UNAUTHORIZED
+      x-iam-action: supervisions:ReleaseLegalHold
+      x-iam-resource-type: legal_hold
+      parameters:
+        - name: hold_id
+          in: path
+          required: true
+          description: Hold ID
+          schema:
+            type: string
+            example: leg_hd_V1StGXR8Z5jdHi6B
+      responses:
+        '200':
+          description: The released hold
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalHold'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          description: >-
+            The caller lacks the permission (`FORBIDDEN`) or is no person
+            (`SUPERVISION_ROLE_FORBIDDEN`).
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          $ref: './errors.yaml#/components/responses/NotFound'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
 components:
   securitySchemes:
     bearerAuth:
@@ -1118,6 +1517,10 @@ components:
         - created_at
         - last_evaluated_at
         - closed_at
+        - content_redacted_at
+        - content_redacted_by_principal_type
+        - content_redacted_by_principal_id
+        - content_redacted_by_acts_for
       properties:
         id:
           type: string
@@ -1147,18 +1550,25 @@ components:
               example: sha256:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
         subject:
           type: string
+          nullable: true
+          description: Null once its content is erased.
           example: sku:cafe-500g
         config:
           type: object
+          nullable: true
           additionalProperties: true
-          description: The config it was created with.
+          description: >-
+            The config it was created with, or null once its content is erased.
         generation:
           type: integer
           description: How many decisions it recorded.
           example: 7
         state:
           type: string
-          description: Where it is in the state machine of its kind.
+          nullable: true
+          description: >-
+            Where it is in the state machine of its kind, or null once its
+            content is erased.
           example: watching
         status:
           type: string
@@ -1246,8 +1656,11 @@ components:
               format: date-time
         memory:
           type: object
+          nullable: true
           additionalProperties: true
-          description: What the kind remembers from one decision to the next.
+          description: >-
+            What the kind remembers from one decision to the next, or null once
+            its content is erased.
         head:
           type: string
           description: The digest of the last record, which the next one follows.
@@ -1269,6 +1682,26 @@ components:
           type: string
           format: date-time
           nullable: true
+        content_redacted_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When its content was erased, or null while it is here.
+        content_redacted_by_principal_type:
+          nullable: true
+          allOf:
+            - $ref: './principals.yaml#/components/schemas/PrincipalType'
+          description: What kind of principal erased the content.
+        content_redacted_by_principal_id:
+          type: string
+          nullable: true
+          description: The public id of that principal.
+          example: user_V1StGXR8Z5jdHi6B
+        content_redacted_by_acts_for:
+          nullable: true
+          description: Whom `content_redacted_by_principal_*` acted for.
+          allOf:
+            - $ref: './principals.yaml#/components/schemas/ActsFor'
     SubmitSupervisionEventRequest:
       type: object
       additionalProperties: false
@@ -1478,8 +1911,8 @@ components:
         unverifiable:
           type: array
           description: >-
-            The generations whose content was erased: their digests hold, and
-            their decisions cannot be taken again.
+            The generations whose content was erased, with `0` for the opening:
+            their digests hold, and their decisions cannot be taken again.
           items:
             type: integer
         generation:
@@ -1657,23 +2090,29 @@ components:
         id:
           type: string
           nullable: true
-          description: Null for what the clock decided.
+          description: >-
+            Null for what the clock decided, and once the content is erased.
           example: count-2026-12-24
         input:
           type: object
           nullable: true
           additionalProperties: true
         principal:
-          $ref: '#/components/schemas/SupervisionSender'
+          nullable: true
+          description: Who sent it, or null once the content is erased.
+          allOf:
+            - $ref: '#/components/schemas/SupervisionSender'
     RecordedDecision:
       type: object
-      description: A record, and the content it commits to.
+      description: >-
+        A record, and the content it commits to, which is null once erased.
       required:
         - generation
         - event
         - action
         - memory
         - record
+        - content_redacted_at
       properties:
         generation:
           type: integer
@@ -1689,10 +2128,16 @@ components:
             quantity: 12
         memory:
           type: object
+          nullable: true
           additionalProperties: true
           description: The memory after the decision.
         record:
           $ref: '#/components/schemas/SupervisionRecord'
+        content_redacted_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the content was erased, or null while it is here.
     SupervisionEventResult:
       type: object
       required: [record, replayed]
@@ -1767,3 +2212,122 @@ components:
           format: date-time
           nullable: true
           description: When it was released, or null while it is active.
+    CreateLegalHoldRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        project_id:
+          x-naturali-engine-ref: projects
+          type: string
+          description: Project ID (required if not using project key auth)
+          example: proj_V1StGXR8Z5jdHi6B
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          description: Why, for whoever decides to release it.
+          example: Lawsuit over the March shipments
+    LegalHold:
+      type: object
+      required:
+        - id
+        - srn
+        - project_id
+        - reason
+        - created_by
+        - created_at
+        - released_by
+        - released_at
+      properties:
+        id:
+          type: string
+          example: leg_hd_V1StGXR8Z5jdHi6B
+        srn:
+          $ref: './srn.yaml#/components/schemas/ResourceSrn'
+        project_id:
+          x-naturali-engine-ref: projects
+          type: string
+          example: proj_V1StGXR8Z5jdHi6B
+        reason:
+          type: string
+          example: Lawsuit over the March shipments
+        created_by:
+          $ref: '#/components/schemas/SupervisionSender'
+        created_at:
+          type: string
+          format: date-time
+        released_by:
+          nullable: true
+          description: The person who released it, or null while it is active.
+          allOf:
+            - $ref: '#/components/schemas/SupervisionSender'
+        released_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When it was released, or null while it is active.
+    SupervisionPurgeRequest:
+      type: object
+      additionalProperties: false
+      required: [subject]
+      properties:
+        project_id:
+          x-naturali-engine-ref: projects
+          type: string
+          description: Project ID (required if not using project key auth)
+          example: proj_V1StGXR8Z5jdHi6B
+        subject:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: The subject, as the supervisions and observations have it.
+          example: sku:cafe-500g
+    SupervisionPurge:
+      type: object
+      required: [project_id, supervisions, observations]
+      properties:
+        project_id:
+          x-naturali-engine-ref: projects
+          type: string
+          example: proj_V1StGXR8Z5jdHi6B
+        supervisions:
+          type: integer
+          description: How many supervisions, of the subject or reading it.
+          example: 2
+        observations:
+          type: integer
+          description: How many observations of the subject.
+          example: 340
+    SupervisionPurgePreview:
+      type: object
+      required:
+        - project_id
+        - supervisions
+        - observations
+        - open_supervisions
+        - legal_hold
+      properties:
+        project_id:
+          x-naturali-engine-ref: projects
+          type: string
+          example: proj_V1StGXR8Z5jdHi6B
+        supervisions:
+          type: integer
+          description: How many supervisions, of the subject or reading it.
+          example: 2
+        observations:
+          type: integer
+          description: How many observations of the subject.
+          example: 340
+        open_supervisions:
+          type: array
+          description: >-
+            Up to 100 supervisions that refuse the purge while they are open.
+          items:
+            type: string
+            example: sup_V1StGXR8Z5jdHi6B
+        legal_hold:
+          type: boolean
+          description: Whether a legal hold of the project refuses the purge.
+          example: false

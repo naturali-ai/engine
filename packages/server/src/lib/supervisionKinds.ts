@@ -53,18 +53,20 @@ export const kindNotFound = (id: string) => {
 /** By digest, those the rules here admit: a published version never changes. */
 const admitted = new Set<string>();
 
+export const isDecidable = (row: KindRow): boolean => {
+  if (admitted.has(row.digest)) return true;
+  if (!validateKind(row.content as JsonObject).kind) return false;
+  admitted.add(row.digest);
+  return true;
+};
+
 /** The kind to decide by. Another version of the server decides the rest. */
 export const decidableKind = (row: KindRow): Kind => {
-  if (!admitted.has(row.digest)) {
-    if (!validateKind(row.content as JsonObject).kind) {
-      throw new DomainError(
-        'SUPERVISION_KIND_UNSUPPORTED',
-        `This server decides by '${EVALUATOR}', which does not admit the kind '${row.key}@${row.version}'.`
-      );
-    }
-    admitted.add(row.digest);
-  }
-  return row.content as Kind;
+  if (isDecidable(row)) return row.content as Kind;
+  throw new DomainError(
+    'SUPERVISION_KIND_UNSUPPORTED',
+    `This server decides by '${EVALUATOR}', which does not admit the kind '${row.key}@${row.version}'.`
+  );
 };
 
 export const getSupervisionKind = async (args: {

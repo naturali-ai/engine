@@ -61,6 +61,7 @@ const RESOURCE_OPERATIONS = {
   supervision: ['getSupervision', 'listSupervisions'],
   supervision_kind: ['getSupervisionKind', 'listSupervisionKinds'],
   action_stop: ['getActionStop', 'listActionStops'],
+  legal_hold: ['getLegalHold', 'listLegalHolds'],
   model_route: ['getModelRoute', 'listModelRoutes'],
   actor_auth_static_code: ['getStaticCode', 'listStaticCodes'],
   oauth_client: ['getOauthClient', 'listOauthClients'],

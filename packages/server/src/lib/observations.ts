@@ -11,6 +11,7 @@ import {
   type Page,
   paginatedList,
 } from './pagination';
+import { servedPrincipal } from './principals';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
 import { rowSrn } from './srnNames';
 import { timeRangeWhere } from './timeRange';
@@ -50,13 +51,14 @@ const buildIncludes = (
 };
 
 export const mapObservation = (row: ObservationRow) => {
+  const isErased = row.contentRedactedAt !== null;
   return {
     id: row.publicId,
     srn: rowSrn({ type: 'observation', row }),
     project_id: row.project.publicId,
     stream_id: row.stream.publicId,
     stream_seq: row.streamSeq,
-    subject: row.stream.subject,
+    subject: isErased ? null : row.stream.subject,
     name: row.stream.name,
     revision: row.revision,
     value: row.value,
@@ -66,13 +68,21 @@ export const mapObservation = (row: ObservationRow) => {
     causation: row.causation,
     withdraws: row.withdraws?.publicId ?? null,
     withdrawn_by: row.withdrawnBy?.publicId ?? null,
-    observer: {
-      type: row.observerType,
-      id: row.observerId,
-      kind: row.observerKind,
-      identity: row.observerIdentity,
-    },
+    observer: isErased
+      ? null
+      : {
+          type: row.observerType,
+          id: row.observerId,
+          kind: row.observerKind,
+          identity: row.observerIdentity,
+        },
     value_commitment: row.valueCommitment,
+    content_redacted_at: row.contentRedactedAt,
+    ...servedPrincipal({
+      row,
+      prefix: 'contentRedactedBy',
+      wire: 'content_redacted_by_',
+    }),
   };
 };
 
@@ -98,7 +108,7 @@ export const getObservation = async (args: {
   return mapObservation(row);
 };
 
-/** Those of the ids, each with what its digests commit to. */
+/** Those of the ids, each with what its digests commit to, unless erased. */
 export const observationsForAudit = async (args: {
   ids: string[];
 }): Promise<Map<string, StoredObservation>> => {
@@ -110,6 +120,9 @@ export const observationsForAudit = async (args: {
     rows.map((row) => {
       const reading = mapObservation(row);
       const { id: observation_id, stream_id, stream_seq, withdraws } = reading;
+      if (reading.content_redacted_at) {
+        return [observation_id, { observation_id }];
+      }
       const { subject, name, revision, causation } = reading;
       const body = {
         observation_id,

@@ -362,6 +362,10 @@ components:
         - withdrawn_by
         - observer
         - value_commitment
+        - content_redacted_at
+        - content_redacted_by_principal_type
+        - content_redacted_by_principal_id
+        - content_redacted_by_acts_for
       properties:
         id:
           type: string
@@ -382,6 +386,8 @@ components:
           example: 7
         subject:
           type: string
+          nullable: true
+          description: Null once its content is erased.
           example: sku:cafe-500g
         name:
           type: string
@@ -422,10 +428,33 @@ components:
           description: The observation that took this one back, if any.
           example: obs_V1StGXR8Z5jdHi6B
         observer:
-          $ref: './principals.yaml#/components/schemas/IdentifiedPrincipal'
+          nullable: true
+          description: Who observed, or null once its content is erased.
+          allOf:
+            - $ref: './principals.yaml#/components/schemas/IdentifiedPrincipal'
         value_commitment:
           type: string
           description: >-
             A salted SHA-256 of what the observation says and its place in the
             stream, which proves it was not changed.
           example: sha256s:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
+        content_redacted_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When its content was erased, or null while it is here.
+        content_redacted_by_principal_type:
+          nullable: true
+          allOf:
+            - $ref: './principals.yaml#/components/schemas/PrincipalType'
+          description: What kind of principal erased the content.
+        content_redacted_by_principal_id:
+          type: string
+          nullable: true
+          description: The public id of that principal.
+          example: user_V1StGXR8Z5jdHi6B
+        content_redacted_by_acts_for:
+          nullable: true
+          description: Whom `content_redacted_by_principal_*` acted for.
+          allOf:
+            - $ref: './principals.yaml#/components/schemas/ActsFor'

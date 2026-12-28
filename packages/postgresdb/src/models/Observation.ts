@@ -107,12 +107,12 @@ export class Observation extends Model {
   @Column({ type: DataType.TEXT, allowNull: true })
   declare revision: string | null;
 
-  /** `null` is a confirmed absence. */
+  /** `null` is a confirmed absence, or a value erased: `contentRedactedAt`. */
   @Column({ type: DataType.JSON, allowNull: true })
   declare value: unknown;
 
-  @Column({ type: DataType.STRING(32), allowNull: false })
-  declare valueSalt: string;
+  @Column({ type: DataType.STRING(32), allowNull: true })
+  declare valueSalt: string | null;
 
   @Column({ type: DataType.STRING(80), allowNull: false })
   declare valueCommitment: string;
@@ -154,22 +154,22 @@ export class Observation extends Model {
   declare withdrawnBy: Observation | null;
 
   /** The kind of credential, as a principal has it: `user`, `api_key`. */
-  @Column({ type: DataType.TEXT, allowNull: false })
-  declare observerType: string;
+  @Column({ type: DataType.TEXT, allowNull: true })
+  declare observerType: string | null;
 
-  @Column({ type: DataType.TEXT, allowNull: false })
-  declare observerId: string;
+  @Column({ type: DataType.TEXT, allowNull: true })
+  declare observerId: string | null;
 
   /** What is behind the credential: `human`, `agent` or `service`. */
   @Column({ type: DataType.STRING(16), allowNull: false })
   declare observerKind: string;
 
   /** Who that is, whichever credential they used. */
-  @Column({ type: DataType.TEXT, allowNull: false })
-  declare observerIdentity: string;
+  @Column({ type: DataType.TEXT, allowNull: true })
+  declare observerIdentity: string | null;
 
-  @Column({ type: DataType.STRING(32), allowNull: false })
-  declare observerSalt: string;
+  @Column({ type: DataType.STRING(32), allowNull: true })
+  declare observerSalt: string | null;
 
   @Column({ type: DataType.STRING(80), allowNull: false })
   declare observerCommitment: string;
@@ -179,4 +179,21 @@ export class Observation extends Model {
 
   @Column({ type: DataType.STRING(80), allowNull: false })
   declare requestDigest: string;
+
+  /** Set once the content of the row is erased. */
+  @Column({ type: DataType.DATE, allowNull: true })
+  declare contentRedactedAt: Date | null;
+
+  @Column({ type: DataType.STRING, allowNull: true })
+  declare contentRedactedByPrincipalType: string | null;
+
+  @Column({ type: DataType.STRING, allowNull: true })
+  declare contentRedactedByPrincipalId: string | null;
+
+  /** Whom that principal acted for: an IAM token's or `On-Behalf-Of` principal. */
+  @Column({ type: DataType.STRING(255), allowNull: true })
+  declare contentRedactedByActsForType: string | null;
+
+  @Column({ type: DataType.STRING(255), allowNull: true })
+  declare contentRedactedByActsForId: string | null;
 }

@@ -27,9 +27,9 @@
 export const NATURALI_ENGINE_EVENTS = {
   action_stop: {
     'action_stops.created':
-      'Every action of a project was stopped. It holds already: an action already decided is not to be done, even once the stop is released.',
+      'Every action of a project was stopped. The payload carries only ids and times: read the stop for who made it and why. It holds already: an action already decided is not to be done, even once the stop is released.',
     'action_stops.released':
-      'A person released a stop: the payload is the stop, `released_by` and `released_at` included. Actions resume once no other stop is active and the project is not paused.',
+      'A person released a stop. The payload carries only ids and times: read the stop for who. Actions resume once no other stop is active and the project is not paused.',
   },
   agent: {
     'agents.created': 'An agent was created.',
@@ -125,7 +125,15 @@ export const NATURALI_ENGINE_EVENTS = {
     'observations.recorded':
       'An observation was recorded, a withdrawal included. The payload carries only ids and digests: read the observation for its value.',
   },
+  legal_hold: {
+    'legal_holds.created':
+      'What the supervisions of a project keep was put under a legal hold. The payload carries only ids and times: read the hold for who made it and why.',
+    'legal_holds.released':
+      'A person released a legal hold. The payload carries only ids and times: read the hold for who.',
+  },
   supervision: {
+    'supervisions.content_purged':
+      'The content of a supervision and of its records was erased. The payload is that of `supervisions.decided`, for its last decision.',
     'supervisions.decided':
       'A supervision recorded a decision. The payload carries only ids, the digest and the `status`: a notice, never an order. Read the supervision before acting on it.',
   },

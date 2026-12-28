@@ -73,6 +73,40 @@ export const lockActions = async (args: {
   });
 };
 
+/** Whoever holds a project and whoever erases what it keeps go one at a time. */
+export const lockHolds = async (args: {
+  projectId: number;
+  transaction: Transaction;
+}): Promise<void> => {
+  const { projectId, transaction } = args;
+  await lockForTransaction({
+    sequelize: db.sequelize,
+    transaction,
+    namespace: 'legalHold',
+    id: projectId,
+  });
+};
+
+/** One active is enough to keep the content of the project, and itself. */
+export const isUnderLegalHold = async (args: {
+  projectId: number;
+  transaction?: Transaction;
+}): Promise<boolean> => {
+  const { projectId, transaction } = args;
+  const where = { projectId, releasedAt: null };
+  return (await db.LegalHold.count({ where, transaction })) > 0;
+};
+
+export const assertNoLegalHold = async (
+  args: Parameters<typeof isUnderLegalHold>[0]
+): Promise<void> => {
+  if (!(await isUnderLegalHold(args))) return;
+  throw new DomainError(
+    'LEGAL_HOLD_ACTIVE',
+    'The project is under a legal hold, which keeps what it has.'
+  );
+};
+
 /**
  * For whoever stopped or paused a project, once that is committed: every
  * decision that did not see it has ended when this answers.

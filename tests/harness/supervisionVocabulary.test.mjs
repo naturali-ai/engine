@@ -146,7 +146,7 @@ const comparedIn = (sql) => {
 test('the database folds by the words of the core', () => {
   const compared = comparedIn(
     fs.readFileSync(
-      path.join(packagesDir, 'postgresdb/src/rowInvariants.ts'),
+      path.join(packagesDir, 'postgresdb/src/supervisionFold.ts'),
       'utf-8'
     )
   );

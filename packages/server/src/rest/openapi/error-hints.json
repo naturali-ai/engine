@@ -913,6 +913,20 @@
       "hint": "Read the reversal named in `meta.reversal_id`; a transfer is reversed once.",
       "routes": []
     },
+    "LEGAL_HOLD_ACTIVE": {
+      "http_status": 409,
+      "hint": "Find the active ones with GET /api/v1/legal-holds. Once the duty to keep ends, a person releases each with POST /api/v1/legal-holds/{hold_id}/release.",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/legal-holds"
+        },
+        {
+          "method": "POST",
+          "path": "/legal-holds/{hold_id}/release"
+        }
+      ]
+    },
     "LITERAL_CREDENTIAL": {
       "http_status": 400,
       "hint": "Create the value with `POST /api/v1/secrets` and write `{{secret:<secret_id>}}` where the literal was (for example `Authorization: Bearer {{secret:sec_...}}`); `meta.paths` names every field to change.",
@@ -1775,6 +1789,16 @@
         }
       ]
     },
+    "SUPERVISION_OPEN": {
+      "http_status": 409,
+      "hint": "Close each supervision `meta.supervision_ids` names with POST /api/v1/supervisions/{supervision_id}/events and erase again.",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/supervisions/{supervision_id}/events"
+        }
+      ]
+    },
     "SUPERVISION_READERS_EXCEEDED": {
       "http_status": 422,
       "hint": "Close supervisions that no longer matter, or observe a narrower `subject`.",
@@ -1782,7 +1806,7 @@
     },
     "SUPERVISION_ROLE_FORBIDDEN": {
       "http_status": 403,
-      "hint": "Read the config with GET /api/v1/supervisions/{supervision_id} and ask whoever holds the role to send it. To release a stop, sign in as a person.",
+      "hint": "Read the config with GET /api/v1/supervisions/{supervision_id} and ask whoever holds the role to send it. To release a stop or a legal hold, sign in as a person.",
       "routes": [
         {
           "method": "GET",

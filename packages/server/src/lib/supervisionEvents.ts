@@ -65,12 +65,13 @@ const busy = (): DomainError => {
 /** Whether the record is of this very request, by the salts it was made with. */
 const isOf = (args: {
   row: InstanceType<(typeof db)['SupervisionRecord']>;
+  salts: Record<string, string>;
   event: Submission['event'];
 }): boolean => {
-  const { row, event } = args;
+  const { row, salts, event } = args;
   const { event: recorded, principal } = row.record as SupervisionRecord;
   const saltOf = (name: keyof Salts) => {
-    return Buffer.from(row.salts[name], 'hex');
+    return Buffer.from(salts[name], 'hex');
   };
   const sent = commit({ value: event.input, salt: saltOf('input') });
   const sender = commitPrincipal({
@@ -95,14 +96,14 @@ const replayOf = async (
     where: { supervisionId: supervision.id, eventId: event.id },
     transaction,
   });
-  if (!row) return null;
-  if (!isOf({ row, event })) {
+  if (!row?.salts) return null;
+  if (!isOf({ row, salts: row.salts, event })) {
     throw new DomainError(
       'SUPERVISION_EVENT_REUSED',
       `The event '${event.id}' is already recorded from a different request.`
     );
   }
-  return { record: mapRecord(row), replayed: true };
+  return { record: mapRecord({ row, redactedAt: null }), replayed: true };
 };
 
 /** The supervision as its last record left it, held until the end. */
@@ -201,7 +202,7 @@ const write = async (
       status: record.decision.status,
     },
   });
-  return { record: mapRecord(row), replayed: false };
+  return { record: mapRecord({ row, redactedAt: null }), replayed: false };
 };
 
 /** One turn on the supervision: nobody else decides it until the end. */

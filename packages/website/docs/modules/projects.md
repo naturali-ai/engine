@@ -384,6 +384,8 @@ Deleting a project with any dependent resource returns `409 Conflict`, code `PRO
 
 `?force=true` deletes all dependents in one transaction, including billing/usage history and the stored bytes of [files](./files.md).
 
+A project under a [legal hold](./supervisions.md#keeping-content-under-a-legal-hold) is not deleted, with `force=true` too: `409 LEGAL_HOLD_ACTIVE`.
+
 The [audit log](./audit-log.md) is the exception: entries outlive the project with `project_id` cleared.
 
 A deleted formation and a usage event with no `cost_usd` (or a zero one) are not dependents: a delete without `force` removes them with the project.
