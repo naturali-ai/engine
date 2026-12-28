@@ -304,15 +304,16 @@ describe('the format of a kind', () => {
   });
 
   test.each([
-    ['control/2', 'supervision/2'],
-    ['control/9', 'supervision/9'],
+    ['older', { evaluator: 'control/2' }, 'supervision/2'],
+    ['newer', { evaluator: 'control/9' }, 'supervision/9'],
+    ['misnamed', { statuses: {} }, 'supervision/1'],
   ])(
-    '%s decides nothing here, and stays due for who knows it',
-    async (evaluator, format) => {
+    'one %s decides nothing here, and stays due for who knows it',
+    async (name, change, format) => {
       const content = conformanceKind('restock');
-      const key = `restock-${evaluator.at(-1)}`;
+      const key = `restock-${name}`;
       Object.assign(content, { key });
-      const other = { ...content, evaluator };
+      const other = { ...content, ...change };
       await post('/supervision-kinds', { project_id: projectId, content });
       const { body: made } = await create(key);
       await db.sequelize.transaction(async (transaction) => {
