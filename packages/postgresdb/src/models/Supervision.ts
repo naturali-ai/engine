@@ -173,7 +173,7 @@ export class Supervision extends Model {
   @Column({ type: DataType.DATE, allowNull: true })
   declare actionUntil: Date | null;
 
-  /** The record that called a person, until another answers it. */
+  /** The record that led to the state that calls a person, while in it. */
   @Column({ type: DataType.INTEGER, allowNull: true })
   declare reviewGeneration: number | null;
 
@@ -185,7 +185,7 @@ export class Supervision extends Model {
   @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })
   declare held: boolean;
 
-  /** Starts as `createdAt`, or as `null` for a kind without a clock. */
+  /** Starts as `createdAt`. */
   @Column({ type: DataType.DATE, allowNull: true })
   declare nextWakeAt: Date | null;
 

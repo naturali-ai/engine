@@ -1014,12 +1014,12 @@ components:
           type: object
           additionalProperties: true
           description: >-
-            The kind, in the format `kind/3`, at most 256 KiB: its config, roles,
+            The kind, in the format `kind/4`, at most 256 KiB: its config, roles,
             events, inputs, memory and state machine. The example is cut short: a
-            kind also has `evaluator` (`control/3`), `config`, `roles`, `events`,
+            kind also has `evaluator` (`control/4`), `config`, `roles`, `events`,
             `statuses`, `reasons`, `inputs`, `memory` and `machine`.
           example:
-            format: kind/3
+            format: kind/4
             key: restock
             version: 1
     SupervisionKindSummary:
@@ -1231,8 +1231,8 @@ components:
           type: object
           nullable: true
           description: >-
-            Why it waits for a person, or null: a review that no later decision
-            ended, data that keeps the clock from deciding, or a stop or a pause
+            Why it waits for a person, or null: it is in a state that calls one,
+            data that keeps the clock from deciding, or a stop or a pause
             of the project that holds what the clock would do.
           required: [reason, since]
           properties:
@@ -1501,10 +1501,10 @@ components:
     SupervisionMeaning:
       type: string
       description: >-
-        What the kind says its status means: it `calls` a person, `answers`, or
-        `waits` and changes no call.
-      enum: [answers, calls, waits]
-      example: answers
+        What the kind says of the state it is in: it `rests`, it `waits` for
+        evidence or an answer, or it `calls` a person for as long as it lasts.
+      enum: [calls, rests, waits]
+      example: rests
     SupervisionEffect:
       type: string
       description: >-

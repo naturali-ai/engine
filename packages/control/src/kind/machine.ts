@@ -1,5 +1,5 @@
 import type { JsonValue } from '../json';
-import type { Confirm, Effect, Handler, Kind, Meaning, Row } from './types';
+import type { Confirm, Effect, Handler, Kind, Row } from './types';
 
 /** `undefined` for a name the map only inherits. */
 export const own = <T>(
@@ -7,6 +7,14 @@ export const own = <T>(
   key: string
 ): T | undefined => {
   return map && Object.hasOwn(map, key) ? map[key] : undefined;
+};
+
+/** The event the host sends when a supervision is due. No kind declares it. */
+export const CLOCK = 'tick';
+
+/** Every event a state handles. */
+export const eventsOf = (kind: Kind): string[] => {
+  return [CLOCK, ...Object.keys(kind.events)];
 };
 
 type PlacedHandler = { at: string; event: string; handler: Handler };
@@ -79,12 +87,8 @@ export const effectOf = (row: Row): Effect => {
   return row.settle ? 'settles' : 'keeps';
 };
 
-/** What the core itself decides. Neither a stop nor a failure answers a call. */
-export const CORE_STATUSES = {
-  CLOSED: 'answers',
-  CONTROL_INVALID: 'waits',
-  HELD: 'waits',
-} satisfies Record<string, Meaning>;
+/** What the core itself decides, so no kind declares it. */
+export const CORE_STATUSES = ['CLOSED', 'CONTROL_INVALID', 'HELD'] as const;
 
 /** What the core itself writes as a reason, so no kind declares it. */
 export const CORE_REASONS = [
@@ -100,10 +104,9 @@ export const CORE_REASONS = [
 export type CoreReason = (typeof CORE_REASONS)[number];
 
 /** How a decision of the core itself is named, linked to the lists above. */
-export type Ruling = { status: keyof typeof CORE_STATUSES; reason: CoreReason };
-
-export const statusesOf = (kind: Kind): Record<string, Meaning> => {
-  return { ...kind.statuses, ...CORE_STATUSES };
+export type Ruling = {
+  status: (typeof CORE_STATUSES)[number];
+  reason: CoreReason;
 };
 
 /** The handler of an event in a state: its own, or else the default one. */

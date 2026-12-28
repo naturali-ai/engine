@@ -1,7 +1,14 @@
 import { readsRoot } from '../expr/reads';
 import { isJsonObject } from '../json';
 import { compileSchema } from '../schema';
-import { effectOf, expressionsIn, handlerIn, own } from './machine';
+import {
+  CLOCK,
+  effectOf,
+  eventsOf,
+  expressionsIn,
+  handlerIn,
+  own,
+} from './machine';
 import type { KindProblem } from './problem';
 import { takesOnlyPeople } from './roles';
 import type { Effect, Exit, Kind, Outcome } from './types';
@@ -20,7 +27,8 @@ type Step = {
   assured: boolean;
   /** Taken with nobody sending it: by evidence, the deadline or the clock. */
   isUnasked: boolean;
-  waits: boolean;
+  /** Taken by the clock for want of evidence. */
+  isBlind?: boolean;
 };
 
 /** The steps of each state. */
@@ -86,6 +94,7 @@ const handlerSteps = (args: {
   const placed = handlerIn(args);
   if (!placed) return [];
   const { at, handler } = placed;
+  const isBlind = event === CLOCK;
   const assured = human.has(event) && !readsEvidence({ kind, state, event });
   const step = (place: string, outcome: Outcome, effect: Effect): Step => {
     return {
@@ -96,13 +105,12 @@ const handlerSteps = (args: {
       effect,
       isStill: outcome.to === state && !!kind.machine.states[state].timeout,
       assured,
-      isUnasked: kind.events[event].class === 'clock',
-      waits: kind.statuses[outcome.status] === 'waits',
+      isUnasked: event === CLOCK,
     };
   };
   return [
     ...(handler.on_missing
-      ? [step('on_missing', handler.on_missing, 'keeps')]
+      ? [{ ...step('on_missing', handler.on_missing, 'keeps'), isBlind }]
       : []),
     ...handler.rows.map((row, index) => {
       return step(`rows/${index}`, row, effectOf(row));
@@ -120,7 +128,7 @@ const stepsOf = (args: {
   const at = `/machine/states/${state}`;
   const exit = (
     place: string,
-    { to, status }: Exit,
+    { to }: Exit,
     effect: 'confirms' | 'keeps'
   ): Step => {
     return {
@@ -132,7 +140,6 @@ const stepsOf = (args: {
       // A deadline comes whatever the evidence says.
       assured: effect === 'keeps',
       isUnasked: true,
-      waits: kind.statuses[status] === 'waits',
     };
   };
   return [
@@ -140,7 +147,7 @@ const stepsOf = (args: {
       return exit(`confirm/${index}`, row, 'confirms');
     }),
     ...(timeout ? [exit('timeout', timeout, 'keeps')] : []),
-    ...Object.keys(kind.events).flatMap((event) => {
+    ...eventsOf(kind).flatMap((event) => {
       return handlerSteps({ kind, human, state, event });
     }),
   ];
@@ -182,24 +189,37 @@ const settleable = (steps: Step[]): Set<string> => {
 };
 
 /**
- * The states whose wait ends: nothing goes on waiting unasked, or a person ends
- * it. Each move starts the deadline again, so a circle of waits ends nowhere.
+ * The states that keep nobody waiting for ever: they rest with their evidence,
+ * or a person or the deadline ends them. Each move starts the deadline again, so
+ * a circle of waits ends nowhere.
  */
 const endingWaits = (kind: Kind, steps: Steps): Set<string> => {
   const ending = new Set<string>();
-  const endsBy = ({ from, to, waits }: Step): boolean => {
-    return waits ? ending.has(to) : to !== from;
+  const { states } = kind.machine;
+  const endsBy = ({ from, to }: Step): boolean => {
+    return to !== from && (states[to].meaning !== 'waits' || ending.has(to));
   };
   const isEnding = (state: string, taken: Step[]): boolean => {
-    const { timeout } = kind.machine.states[state];
-    const goesOn = taken.some((step) => {
-      const isTimed = step.to === state && timeout;
-      return step.isUnasked && step.waits && !isTimed && !endsBy(step);
+    const { meaning, timeout } = states[state];
+    const isLeftBlind = taken.some(({ isBlind, to }) => {
+      return isBlind && to === state;
     });
+    if (meaning === 'rests' && !isLeftBlind) return true;
     const isEndedByPerson = taken.some((step) => {
       return step.assured && !step.isUnasked && endsBy(step);
     });
-    return !goesOn || isEndedByPerson;
+    // The clock never stays, and where it leads somebody else ends the wait.
+    const isLeftAtOnce = taken.every(({ isUnasked, to }) => {
+      return !isUnasked || ending.has(to);
+    });
+    const isEndedByTime = taken.every((step) => {
+      return !step.isUnasked || step.to === state || endsBy(step);
+    });
+    return (
+      isEndedByPerson ||
+      isLeftAtOnce ||
+      (timeout !== undefined && isEndedByTime)
+    );
   };
   for (let size = -1; size !== ending.size;) {
     size = ending.size;

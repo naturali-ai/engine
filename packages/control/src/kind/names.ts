@@ -1,9 +1,11 @@
 import { propertiesOf } from '../schema';
 import { CLOSE } from './authorize';
 import {
+  CLOCK,
   confirmsOf,
   CORE_REASONS,
   CORE_STATUSES,
+  eventsOf,
   handlerIn,
   handlersOf,
 } from './machine';
@@ -93,7 +95,7 @@ const outcomeProblems = (kind: Kind): KindProblem[] => {
       names: outcomes.map(({ at, outcome }) => {
         return { at: `${at}/status`, name: outcome.status };
       }),
-      declared: Object.keys(kind.statuses),
+      declared: kind.statuses,
       what: 'status',
     }),
     ...undeclared({
@@ -144,15 +146,17 @@ const referenceProblems = (kind: Kind): KindProblem[] => {
   const roles = Object.entries(kind.roles);
   return [
     ...undeclared({
-      names: [
-        ...roles.flatMap(([name, role]) => {
-          return itemsOf(`/roles/${name}/events`, role.events);
-        }),
-        ...handlersOf(kind).map(({ at, event }) => {
-          return { at, name: event };
-        }),
-      ],
+      names: roles.flatMap(([name, role]) => {
+        return itemsOf(`/roles/${name}/events`, role.events);
+      }),
       declared: Object.keys(kind.events),
+      what: 'event',
+    }),
+    ...undeclared({
+      names: handlersOf(kind).map(({ at, event }) => {
+        return { at, name: event };
+      }),
+      declared: eventsOf(kind),
       what: 'event',
     }),
     ...undeclared({
@@ -171,10 +175,13 @@ const referenceProblems = (kind: Kind): KindProblem[] => {
       declared: Object.keys(kind.roles),
       what: 'role',
     }),
-    ...reserved({ names: keysOf('/events', kind.events), taken: [CLOSE] }),
     ...reserved({
-      names: keysOf('/statuses', kind.statuses),
-      taken: Object.keys(CORE_STATUSES),
+      names: keysOf('/events', kind.events),
+      taken: [CLOSE, CLOCK],
+    }),
+    ...reserved({
+      names: itemsOf('/statuses', kind.statuses),
+      taken: [...CORE_STATUSES],
     }),
     ...reserved({
       names: keysOf('/reasons', kind.reasons),
@@ -208,7 +215,7 @@ const repeatedIds = (kind: Kind): KindProblem[] => {
   };
   const decisions = Object.entries(kind.machine.states).flatMap(
     ([state, { confirm }]) => {
-      return Object.keys(kind.events).flatMap((event) => {
+      return eventsOf(kind).flatMap((event) => {
         const placed = handlerIn({ kind, state, event });
         return repeated([
           ...idsAt(`/machine/states/${state}/confirm`, confirm),

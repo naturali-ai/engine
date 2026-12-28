@@ -138,25 +138,6 @@ describe('when the supervision wakes', () => {
     ).toBeNull();
   });
 
-  test('never, with no clock', () => {
-    const row = { id: 'a', when: true, status: 'OK', reason: 'resolved' };
-    const kind = accepted(
-      change({
-        kind: 'restock',
-        set: {
-          '/inputs': [],
-          '/events': { resolve: { class: 'actor' } },
-          '/roles/reviewer/events': ['resolve'],
-          '/machine/states': { normal: { on: { resolve: { rows: [row] } } } },
-        },
-        remove: ['/machine/default'],
-      })
-    );
-    const supervision = start({ kind, config: RESTOCK_CONFIG });
-    const event = sent('resolve', null, 'r');
-    expect(wakeOf({ kind, supervision, now: at(1), event })).toBeNull();
-  });
-
   test('when a comparison with the time may change its answer', () => {
     const later: JsonValue = { time_add: [{ var: 'memory.entered_at' }, 100] };
     const guarded: JsonValue = {

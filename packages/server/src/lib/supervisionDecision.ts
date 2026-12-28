@@ -162,7 +162,7 @@ export const decide = async (args: {
 }): Promise<{ result: StepResult; salts: Salts }> => {
   const { event, current, stop, now, transaction } = args;
   const { id: supervisionId, projectId } = current;
-  const kind = args.supervision.kind.content as Kind;
+  const kind = decidableKind(args.supervision.kind);
   const supervision = await stateOf(args);
   const { candidates, seen } = await readInputs({
     supervisionId,

@@ -1,5 +1,5 @@
 import { isJsonObject, type JsonObject } from '../json';
-import { own } from './machine';
+import { CLOCK } from './machine';
 import { hasRole, type Principal } from './roles';
 import { type Kind, PRINCIPAL_KINDS } from './types';
 
@@ -38,6 +38,5 @@ export const authorize = (args: Sending): 'allowed' | 'forbidden' => {
 
 /** Whether a decision may come of it: of the clock, or of who has the role. */
 export const isEntitled = (args: Sending): boolean => {
-  const isClock = own(args.kind.events, args.type)?.class === 'clock';
-  return isClock || authorize(args) === 'allowed';
+  return args.type === CLOCK || authorize(args) === 'allowed';
 };

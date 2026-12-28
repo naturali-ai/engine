@@ -18,6 +18,7 @@ import {
   FROZEN,
   IDLE,
   later,
+  MEANINGS,
   type Row,
   START,
 } from './supervisionHistory';
@@ -63,15 +64,12 @@ const openSupervision = async (row: object = {}) => {
 
 const EVALUATOR = 'control/9';
 
-const createKind = async (args: {
-  version: number;
-  sender: 'actor' | 'clock';
-}): Promise<number> => {
+const createKind = async (): Promise<number> => {
   const kind = await models.SupervisionKindVersion.create({
     projectId,
     key: 'restock',
-    version: args.version,
-    content: { evaluator: EVALUATOR, events: { any: { class: args.sender } } },
+    version: 1,
+    content: { evaluator: EVALUATOR },
     digest: 'kind',
     createdAt: START,
   });
@@ -225,7 +223,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   projectId = await createProject();
-  kindVersionId = await createKind({ version: 1, sender: 'clock' });
+  kindVersionId = await createKind();
 });
 
 afterAll(async () => {
@@ -832,7 +830,8 @@ const foldedOf = (supervision: Supervision): object => {
 /**
  * An audit folds the stored records again and refuses a row that holds another
  * answer. So if this fails, add the migration that folds every stored
- * supervision again, and freeze the new answer in the same change.
+ * supervision again, and freeze the new answer in the same change. A new
+ * evaluator needs none: an audit ends at the kind that another decides.
  */
 describe('a changed fold needs a migration that folds the stored rows', () => {
   test('that hold what each record decided', async () => {
@@ -843,7 +842,10 @@ describe('a changed fold needs a migration that folds the stored rows', () => {
       const generation = index + 1;
       const last = expected[index];
       const { at = later(generation), memory = last.memory } = record;
-      await append(supervision, { ...record, memory });
+      const { state: from } = last.memory;
+      const { state: to } = memory as typeof IDLE;
+      const decided = { from, to, meaning: MEANINGS[to] };
+      await append(supervision, { ...record, ...decided, memory });
       rows.push(foldedOf(supervision));
       expected.push({
         ...last,
@@ -855,16 +857,6 @@ describe('a changed fold needs a migration that folds the stored rows', () => {
     }
 
     expect(rows).toEqual(expected);
-  });
-
-  test('that rest without a clock', async () => {
-    kindVersionId = await createKind({ version: 2, sender: 'actor' });
-    const supervision = await openSupervision({ memory: IDLE });
-
-    expect(foldedOf(await supervision.reload())).toEqual({
-      ...AT_REST,
-      nextWakeAt: null,
-    });
   });
 });
 
@@ -887,14 +879,6 @@ describe('what wakes a supervision', () => {
       seenByClock: { stream: 1 },
       seenCount: 1,
     });
-  });
-
-  test('nothing does where the kind has no clock', async () => {
-    kindVersionId = await createKind({ version: 2, sender: 'actor' });
-    const supervision = await openSupervision();
-    expect(supervision.nextWakeAt).toBeNull();
-    await append(supervision, { ...actor, wakeAt: null });
-    expect(supervision.nextWakeAt).toBeNull();
   });
 
   test('an actor brings it forward and never puts it off', async () => {
@@ -980,20 +964,20 @@ describe('a person is needed', () => {
     return supervision;
   };
 
-  test('from a call on, whatever only waits and by whatever name', async () => {
+  test('since the state was entered, whatever is decided in it', async () => {
     const supervision = await review();
-    for (const status of ['REVIEW', 'HELD', 'CONTROL_INVALID']) {
-      await append(supervision, { status, memory: inReview });
+    for (const status of ['LOOK', 'OK', 'HELD', 'CONTROL_INVALID']) {
+      await append(supervision, { ...asked, status });
       expect(supervision.reviewGeneration).toBe(1);
     }
-    await append(supervision, asked);
-    expect(supervision.reviewGeneration).toBe(5);
+    await append(supervision, { ...asked, from: 'review', to: 'expired' });
+    expect(supervision.reviewGeneration).toBe(6);
   });
 
   test.each<[string, Row]>([
-    ['it is answered', { meaning: 'answers', memory: inReview }],
+    ['it rests', { meaning: 'rests', from: 'review' }],
     ['it waits somewhere else', { from: 'review', to: 'judging' }],
-    ['it is closed', { meaning: 'answers', memory: inReview, type: 'close' }],
+    ['it is closed', { ...asked, type: 'close' }],
   ])('until %s', async (_, row) => {
     const supervision = await append(await review(), { ...actor, ...row });
 

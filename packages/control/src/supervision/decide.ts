@@ -6,7 +6,7 @@ import {
   type JsonValue,
   measureJson,
 } from '../json';
-import { effectOf, handlerIn, type Ruling } from '../kind/machine';
+import { CLOCK, effectOf, handlerIn, type Ruling } from '../kind/machine';
 import type { Confirm, Effect, Kind, Outcome, Row, State } from '../kind/types';
 import { compileSchema } from '../schema';
 import { addSeconds } from '../time';
@@ -180,8 +180,8 @@ const proofOf = (args: {
   isDue: boolean;
 }): Confirm | undefined => {
   const { deciding, state, isDue } = args;
-  const { kind, type, scope } = deciding;
-  if (!isDue && kind.events[type].class !== 'clock') return undefined;
+  const { type, scope } = deciding;
+  if (!isDue && type !== CLOCK) return undefined;
   try {
     return firstTrue(state.confirm, scope);
   } catch (error) {

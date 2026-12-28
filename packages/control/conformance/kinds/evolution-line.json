@@ -1,8 +1,8 @@
 {
-  "format": "kind/3",
+  "format": "kind/4",
   "key": "evolution-line",
   "version": 1,
-  "evaluator": "control/3",
+  "evaluator": "control/4",
   "config": {
     "type": "object",
     "additionalProperties": false,
@@ -102,11 +102,7 @@
     }
   },
   "events": {
-    "tick": {
-      "class": "clock"
-    },
     "check": {
-      "class": "actor",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -120,7 +116,6 @@
       }
     },
     "resolve": {
-      "class": "actor",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -136,7 +131,6 @@
       }
     },
     "settle": {
-      "class": "actor",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -152,14 +146,7 @@
       }
     }
   },
-  "statuses": {
-    "OK": "answers",
-    "WAIT": "waits",
-    "READY": "answers",
-    "REPAIR": "answers",
-    "REDUCE": "answers",
-    "REVIEW": "calls"
-  },
+  "statuses": ["OK", "WAIT", "READY", "REPAIR", "REDUCE", "REVIEW"],
   "reasons": {
     "idle": "No change is being judged",
     "judging": "The change waits for its evidence",
@@ -315,6 +302,7 @@
     "initial": "idle",
     "states": {
       "idle": {
+        "meaning": "rests",
         "on": {
           "check": {
             "rows": [
@@ -346,6 +334,7 @@
         }
       },
       "late": {
+        "meaning": "calls",
         "on": {
           "tick": {
             "needs": [],
@@ -403,6 +392,7 @@
         }
       },
       "judging": {
+        "meaning": "waits",
         "timeout": {
           "after": {
             "var": "config.evidence_within"
@@ -911,6 +901,7 @@
         }
       },
       "returned": {
+        "meaning": "rests",
         "on": {
           "tick": {
             "needs": [],
@@ -943,6 +934,7 @@
         }
       },
       "integrating": {
+        "meaning": "waits",
         "confirm": [
           {
             "id": "integrated",
@@ -1039,6 +1031,7 @@
         }
       },
       "integrated": {
+        "meaning": "rests",
         "on": {
           "tick": {
             "needs": [],
@@ -1067,6 +1060,7 @@
         }
       },
       "review_integration": {
+        "meaning": "calls",
         "confirm": [
           {
             "id": "integrated",
@@ -1194,6 +1188,7 @@
         }
       },
       "review": {
+        "meaning": "calls",
         "on": {
           "tick": {
             "needs": [],

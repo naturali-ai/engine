@@ -8,7 +8,7 @@ import {
 } from '../json';
 import { CLOSE, isEntitled } from '../kind/authorize';
 import { validateConfig } from '../kind/config';
-import { own, statusesOf } from '../kind/machine';
+import { CLOCK, own } from '../kind/machine';
 import { EVALUATOR, type Kind } from '../kind/types';
 import { validateKind } from '../kind/validate';
 import { compileSchema, type Mismatch } from '../schema';
@@ -132,7 +132,7 @@ export const eventProblems = (args: {
     const message = `the id of an event is text of 1 to ${MAX_ID_LENGTH} characters`;
     return [{ at: '', message }];
   }
-  if (!event && type !== CLOSE) {
+  if (!event && type !== CLOSE && type !== CLOCK) {
     return [{ at: '', message: `the kind declares no event "${type}"` }];
   }
   if (event?.input) return inputProblems(event.input, input);
@@ -262,7 +262,7 @@ export const step = (args: StepArgs): StepResult => {
   const inputs = resolveInputs(args);
   const { decision, wake_at } = evaluateEvent({ ...args, inputs });
   const { action, memory, ...decided } = decision;
-  const meaning = statusesOf(kind)[decided.status];
+  const meaning = kind.machine.states[memory.state].meaning;
   const { config } = supervision;
   const action_until = action && dueAt({ kind, config, memory });
   const record = writeRecord({

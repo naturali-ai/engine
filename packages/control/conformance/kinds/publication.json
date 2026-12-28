@@ -1,8 +1,8 @@
 {
-  "format": "kind/3",
+  "format": "kind/4",
   "key": "publication",
   "version": 1,
-  "evaluator": "control/3",
+  "evaluator": "control/4",
   "config": {
     "type": "object",
     "additionalProperties": false,
@@ -74,11 +74,7 @@
     }
   },
   "events": {
-    "tick": {
-      "class": "clock"
-    },
     "resolve": {
-      "class": "actor",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -91,7 +87,6 @@
       }
     },
     "settle": {
-      "class": "actor",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -107,12 +102,7 @@
       }
     }
   },
-  "statuses": {
-    "OK": "answers",
-    "WAIT": "waits",
-    "ACT": "answers",
-    "REVIEW": "calls"
-  },
+  "statuses": ["OK", "WAIT", "ACT", "REVIEW"],
   "reasons": {
     "published": "It went out",
     "suspended": "The campaign is suspended",
@@ -225,6 +215,7 @@
     "initial": "watching",
     "states": {
       "watching": {
+        "meaning": "rests",
         "on": {
           "tick": {
             "needs": ["terms", "standing", "channel"],
@@ -679,6 +670,7 @@
         }
       },
       "blind": {
+        "meaning": "waits",
         "timeout": {
           "after": {
             "var": "config.max_silence"
@@ -707,6 +699,7 @@
         }
       },
       "producing": {
+        "meaning": "waits",
         "confirm": [
           {
             "id": "produced",
@@ -824,6 +817,7 @@
         }
       },
       "approving": {
+        "meaning": "waits",
         "confirm": [
           {
             "id": "approved",
@@ -941,6 +935,7 @@
         }
       },
       "publishing": {
+        "meaning": "waits",
         "confirm": [
           {
             "id": "posted",
@@ -1007,6 +1002,7 @@
         }
       },
       "review_action": {
+        "meaning": "calls",
         "confirm": [
           {
             "id": "produced",
@@ -1225,6 +1221,7 @@
         }
       },
       "review": {
+        "meaning": "calls",
         "on": {
           "tick": {
             "needs": [],

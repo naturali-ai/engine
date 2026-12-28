@@ -195,7 +195,7 @@ const headerIn = (supervision: SupervisionRow): AuditHeader | OpeningFault => {
   if (!known || !validateConfig({ kind: known, config }).memory) return 'kind';
   const opener = creatorOf(supervision);
   if (!opener?.creator.commitment) return 'chain';
-  return { ...headerOf(supervision), ...opener, format: 'supervision/3' };
+  return { ...headerOf(supervision), ...opener, format: 'supervision/4' };
 };
 
 /** What the row began with, which it keeps unless a record changes it. */

@@ -1,8 +1,8 @@
 {
-  "format": "kind/3",
+  "format": "kind/4",
   "key": "four-eyes",
   "version": 1,
-  "evaluator": "control/3",
+  "evaluator": "control/4",
   "config": {
     "type": "object",
     "additionalProperties": false,
@@ -62,11 +62,7 @@
     }
   },
   "events": {
-    "tick": {
-      "class": "clock"
-    },
     "propose": {
-      "class": "actor",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -80,7 +76,6 @@
       }
     },
     "approve": {
-      "class": "actor",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -94,7 +89,6 @@
       }
     },
     "settle": {
-      "class": "actor",
       "input": {
         "type": "object",
         "additionalProperties": false,
@@ -107,12 +101,7 @@
       }
     }
   },
-  "statuses": {
-    "OK": "answers",
-    "ACT": "answers",
-    "WAIT": "waits",
-    "REVIEW": "calls"
-  },
+  "statuses": ["OK", "ACT", "WAIT", "REVIEW"],
   "reasons": {
     "idle": "No open proposal",
     "proposed": "The proposal was recorded",
@@ -181,6 +170,7 @@
     "initial": "idle",
     "states": {
       "idle": {
+        "meaning": "rests",
         "on": {
           "propose": {
             "rows": [
@@ -216,6 +206,7 @@
         }
       },
       "proposed": {
+        "meaning": "waits",
         "timeout": {
           "after": {
             "var": "config.ttl"
@@ -336,6 +327,7 @@
         }
       },
       "expired": {
+        "meaning": "calls",
         "on": {
           "propose": {
             "rows": [
@@ -382,6 +374,7 @@
         }
       },
       "executing": {
+        "meaning": "waits",
         "confirm": [
           {
             "id": "executed",
@@ -425,6 +418,7 @@
         }
       },
       "review": {
+        "meaning": "calls",
         "confirm": [
           {
             "id": "executed",
