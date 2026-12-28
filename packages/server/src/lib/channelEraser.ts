@@ -1,0 +1,77 @@
+import createDebug from 'debug';
+
+import { db } from '../db';
+import { deleteActor } from './actorDeletion';
+import type { ErasurePayload } from './channelErasure';
+import type { QueueItem } from './queue';
+import { removeSession } from './sessions';
+import {
+  releaseConversationDirectory,
+  SYSTEM_FILE_RELEASES,
+} from './systemFileRelease';
+
+/**
+ * Deletes what `channelErasure.ts` detached, naming each thing: what is said
+ * since is in none of them. Run again, it goes on with what is left.
+ */
+
+const log = createDebug('naturali-engine:channelErasure');
+
+const idsOf = (value: unknown): string[] => {
+  if (Array.isArray(value)) return value.map(String);
+  throw new Error('an erasure names no list of what it erases');
+};
+
+const payloadOf = (item: QueueItem): ErasurePayload => {
+  const { actors, channel, conversations, project_id, sessions } = item.payload;
+  return {
+    project_id: Number(project_id),
+    sessions: idsOf(sessions),
+    conversations: idsOf(conversations),
+    actors: idsOf(actors),
+    channel: typeof channel === 'string' ? channel : null,
+  };
+};
+
+const eraseSession = async (args: {
+  projectId: number;
+  publicId: string;
+}): Promise<void> => {
+  const session = await db.Session.findOne({ where: args });
+  if (session) await removeSession({ session });
+};
+
+/** The minted actor, unless an address was given it as its own since. */
+const eraseActor = async (args: {
+  projectId: number;
+  publicId: string;
+}): Promise<void> => {
+  const actor = await db.Actor.findOne({ where: args, attributes: ['id'] });
+  if (!actor) return;
+  const speaking = await db.Address.count({
+    where: { actorId: actor.id as number },
+  });
+  if (speaking > 0) return;
+  await deleteActor({ id: args.publicId });
+};
+
+export const handleErasure = async (args: {
+  item: QueueItem;
+}): Promise<void> => {
+  const payload = payloadOf(args.item);
+  const { actors, channel, conversations, sessions } = payload;
+  const projectId = payload.project_id;
+  log(
+    'handleErasure: sessions=%d actors=%d channel=%s',
+    sessions.length,
+    actors.length,
+    channel
+  );
+  for (const publicId of sessions) await eraseSession({ projectId, publicId });
+  for (const conversationPublicId of conversations) {
+    await releaseConversationDirectory({ projectId, conversationPublicId });
+  }
+  for (const publicId of actors) await eraseActor({ projectId, publicId });
+  if (channel === null) return;
+  await SYSTEM_FILE_RELEASES.channels({ projectId, channelPublicId: channel });
+};

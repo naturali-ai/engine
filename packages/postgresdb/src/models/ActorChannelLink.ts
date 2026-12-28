@@ -13,8 +13,7 @@ import { Project } from './Project';
 
 /**
  * An actor's request to be linked to an address of a channel: a code by its
- * SHA-256, then the address that sent it, until that address confirms. It
- * outlives its actor and its channel, for what it has left to erase.
+ * SHA-256, then the address that sent it, until that address confirms.
  */
 @Table({
   tableName: 'actor_channel_links',
@@ -31,11 +30,6 @@ import { Project } from './Project';
     {
       name: 'actor_channel_links_channel_id_identifier_idx',
       fields: ['channel_id', 'identifier'],
-    },
-    {
-      name: 'actor_channel_links_binding_idx',
-      fields: ['project_id', 'identifier'],
-      where: { status: 'binding' },
     },
   ],
   updatedAt: false,
@@ -58,37 +52,36 @@ export class ActorChannelLink extends Model {
   @ForeignKey(() => {
     return Channel;
   })
-  @Column({ type: DataType.INTEGER, allowNull: true })
-  declare channelId: number | null;
+  @Column({ type: DataType.INTEGER, allowNull: false })
+  declare channelId: number;
 
   @BelongsTo(
     () => {
       return Channel;
     },
-    { onDelete: 'SET NULL' }
+    { onDelete: 'CASCADE' }
   )
-  declare channel: Channel | null;
+  declare channel: Channel;
 
   @ForeignKey(() => {
     return Actor;
   })
-  @Column({ type: DataType.INTEGER, allowNull: true })
-  declare actorId: number | null;
+  @Column({ type: DataType.INTEGER, allowNull: false })
+  declare actorId: number;
 
   @BelongsTo(
     () => {
       return Actor;
     },
-    { onDelete: 'SET NULL' }
+    { onDelete: 'CASCADE' }
   )
-  declare actor: Actor | null;
+  declare actor: Actor;
 
   @Column({ type: DataType.STRING(64), allowNull: false })
   declare codeHash: string;
 
   /**
    * `issued` until an address sends the code, `confirming` until it answers,
-   * `binding` once it said yes, until what it held is erased and it is told so,
    * then `spent`.
    */
   @Column({
@@ -96,7 +89,7 @@ export class ActorChannelLink extends Model {
     allowNull: false,
     defaultValue: 'issued',
   })
-  declare status: 'issued' | 'confirming' | 'binding' | 'spent';
+  declare status: 'issued' | 'confirming' | 'spent';
 
   /** The address that sent the code; `null` until one does. */
   @Column({ type: DataType.STRING, allowNull: true })
@@ -105,22 +98,6 @@ export class ActorChannelLink extends Model {
   /** The event the question answers: a yes counts once its delivery was sent. */
   @Column({ type: DataType.INTEGER, allowNull: true })
   declare askedInboundId: number | null;
-
-  /** The event of the yes, which ends the link when it settles. */
-  @Column({ type: DataType.INTEGER, allowNull: true })
-  declare confirmedInboundId: number | null;
-
-  /** Whether the address spoke as another, whose conversations are left to erase. */
-  @Column({
-    type: DataType.BOOLEAN,
-    allowNull: false,
-    defaultValue: false,
-  })
-  declare erases: boolean;
-
-  /** The actor minted for the address, left to delete. */
-  @Column({ type: DataType.STRING(32), allowNull: true })
-  declare mintedActorPublicId: string | null;
 
   /** Of the code, then of the confirmation. */
   @Column({ type: DataType.DATE, allowNull: false })

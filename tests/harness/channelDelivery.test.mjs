@@ -96,6 +96,17 @@ describe('channel delivery', () => {
     }
   });
 
+  test('a dialogue is taken only with the erasure of what it held', () => {
+    assert.deepEqual(
+      filesMatching({
+        sources,
+        pattern: /\bChannelConversation\s*\.\s*destroy\(/,
+      }),
+      // An actor's deletion takes the sessions of the dialogues it was minted for.
+      ['lib/actorDeletion.ts', 'lib/channelErasure.ts']
+    );
+  });
+
   test('a post outside the worker is caught, called or taken out', () => {
     const holds = "import type { ChannelSurface } from './channelDefinition';";
     assert.deepEqual(

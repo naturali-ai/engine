@@ -2,7 +2,6 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { finishAbandonedLinks } from './channelLinkErasure';
 import { purgeChannelLinks } from './channelLinks';
 import { createScheduler } from './scheduler';
 
@@ -38,13 +37,4 @@ const scheduler = createScheduler({
   sweeps: [purgeSettledChannelRecords, purgeChannelLinks],
 });
 
-/** Its own tick: what a person was told is erased does not wait a day. */
-const linkScheduler = createScheduler({
-  log,
-  defaultIntervalMs: 5 * 60 * 1000,
-  disabledEnvVar: 'CHANNEL_WORKER_DISABLED',
-  sweeps: [finishAbandonedLinks],
-});
-
 export const startChannelRetentionScheduler = scheduler.start;
-export const startChannelLinkScheduler = linkScheduler.start;

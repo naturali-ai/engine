@@ -35,3 +35,11 @@ export const deliveryQueue = {
   onInterrupted: 'repeat',
   leaseTtlMs,
 } satisfies Queue;
+
+/** Deletes what a channel or an address held of a person, until it is gone. */
+export const erasureQueue = {
+  name: 'channel_erasures',
+  attempts: 'unlimited',
+  onInterrupted: 'repeat',
+  leaseTtlMs,
+} satisfies Queue;

@@ -1,11 +1,7 @@
 import createDebug from 'debug';
 
 import { db } from '../db';
-import {
-  bindableActor,
-  eraseConversations,
-  mintedActorOf,
-} from './addressActor';
+import { bindableActor } from './addressActor';
 import { definitionOfIdentifier } from './addressIdentifiers';
 import {
   actionAgentInclude,
@@ -18,6 +14,8 @@ import {
   type NoAction,
   parseAction,
 } from './channelActions';
+import { detachAddress } from './channelErasure';
+import type { Transaction } from './dbTransaction';
 import { type Page, paginatedList } from './pagination';
 import { registerResourceFieldMap } from './policyCompiler';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
@@ -228,6 +226,19 @@ export const getAddress = async (args: {
   return mapAddress(await addressRecords.getByPublicId(args));
 };
 
+/** The address as nothing else changes it until the transaction ends. */
+const lockAddress = (args: {
+  row: AddressRow;
+  transaction: Transaction;
+}): Promise<AddressRow> => {
+  const { row, transaction } = args;
+  return db.Address.findByPk(row.id as number, {
+    transaction,
+    lock: transaction.LOCK.NO_KEY_UPDATE,
+    rejectOnEmpty: true,
+  });
+};
+
 /**
  * Giving the address another actor erases its conversations: what one person
  * said is never carried on as another.
@@ -250,14 +261,22 @@ export const updateAddress = async (
     body: args.action,
     writer: args.writer,
   });
-  const replaced = actor.actorId !== undefined && actor.actorId !== row.actorId;
-  const minted = replaced ? mintedActorOf(row) : [];
-  await row.update({
-    ...actor,
-    ...action,
-    ...(args.displayName !== undefined && { displayName: args.displayName }),
+  await db.sequelize.transaction(async (transaction: Transaction) => {
+    const address = await lockAddress({ row, transaction });
+    if (actor.actorId !== undefined && actor.actorId !== address.actorId) {
+      await detachAddress({ address, transaction });
+    }
+    await address.update(
+      {
+        ...actor,
+        ...action,
+        ...(args.displayName !== undefined && {
+          displayName: args.displayName,
+        }),
+      },
+      { transaction }
+    );
   });
-  if (replaced) await eraseConversations({ row, minted });
   return mapAddress(await addressRecords.reload(row));
 };
 
@@ -267,9 +286,9 @@ export const deleteAddress = async (args: {
 }): Promise<void> => {
   log('deleteAddress: id=%s', args.id);
   const row = await addressRecords.getByPublicId(args);
-  const minted = mintedActorOf(row);
-  // Cleared first: deleting the minted actor deletes the addresses naming it.
-  await row.update({ actorId: null });
-  await eraseConversations({ row, minted });
-  await row.destroy();
+  await db.sequelize.transaction(async (transaction: Transaction) => {
+    const address = await lockAddress({ row, transaction });
+    await detachAddress({ address, transaction });
+    await address.destroy({ transaction });
+  });
 };

@@ -4,9 +4,10 @@ import createDebug from 'debug';
 import { db } from '../db';
 import type { ACTOR_REFERENCES } from './actorReferences';
 import { actors } from './actors';
-import { eraseAddressConversations } from './channelErasure';
+import { detachAddress } from './channelErasure';
 import { deleteConversation } from './conversations';
 import { destroyConversationMessage } from './conversationTurnDocuments';
+import type { Transaction } from './dbTransaction';
 import { deleteMemory } from './memories';
 import { deleteOauthConnection } from './oauthConnections';
 import { deletePlaybookCase } from './playbookCases';
@@ -57,36 +58,39 @@ const casesInDeletionOrder = async (args: { actorDbId: number }) => {
 
 /**
  * Deletes the addresses the actor speaks as, with their conversations on every
- * channel, and those it was minted for. `mintedActors` are the other people's
- * those conversations minted.
+ * channel, and those it was minted for. What other people of those
+ * conversations left is erased after them (`channelEraser.ts`).
  */
 const eraseChannelData = async (args: { actorDbId: number }) => {
-  const addresses = await db.Address.findAll({
-    where: { actorId: args.actorDbId },
+  const { actorDbId } = args;
+  const rows = await db.Address.findAll({
+    where: { actorId: actorDbId },
+    attributes: ['id'],
   });
-  let erased = 0;
-  const mintedActors = new Set<string>();
-  for (const address of addresses) {
-    const { conversations, mintedActors: minted } =
-      await eraseAddressConversations({
-        id: address.id as number,
-        publicId: address.publicId,
-        projectId: address.projectId,
+  let addresses = 0;
+  let conversations = 0;
+  for (const row of rows) {
+    await db.sequelize.transaction(async (transaction: Transaction) => {
+      const address = await db.Address.findOne({
+        where: { id: row.id as number, actorId: actorDbId },
+        transaction,
+        lock: transaction.LOCK.NO_KEY_UPDATE,
       });
-    erased += conversations;
-    await address.destroy();
-    for (const id of minted) mintedActors.add(id);
+      // Another actor's since, or deleted.
+      if (!address) return;
+      conversations += await detachAddress({
+        address,
+        deletingActorDbId: actorDbId,
+        transaction,
+      });
+      await address.destroy({ transaction });
+      addresses += 1;
+    });
   }
   const own = await db.ChannelConversation.destroy({
-    where: { actorId: args.actorDbId },
+    where: { actorId: actorDbId },
   });
-  return {
-    mintedActors,
-    removed: {
-      addresses: addresses.length,
-      channel_conversations: erased + own,
-    },
-  };
+  return { addresses, channel_conversations: conversations + own };
 };
 
 export const deleteActor = async (args: {
@@ -97,8 +101,6 @@ export const deleteActor = async (args: {
   const actorDbId = actor.id as number;
 
   const channelData = await eraseChannelData({ actorDbId });
-  channelData.mintedActors.delete(args.id);
-  for (const id of channelData.mintedActors) await deleteActor({ id });
 
   const cases = await casesInDeletionOrder({ actorDbId });
   for (const id of cases) await deletePlaybookCase({ id });
@@ -157,7 +159,7 @@ export const deleteActor = async (args: {
     oauth_connections: connections.length,
     actor_tokens: actorTokens,
     identities,
-    ...channelData.removed,
+    ...channelData,
   };
   log('deleteActor: id=%s removed=%o', args.id, removed);
   return { id: args.id, removed };

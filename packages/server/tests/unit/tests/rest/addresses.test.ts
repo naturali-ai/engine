@@ -1,10 +1,18 @@
 import { db } from 'src/db';
+import { startQueueWorker, stopQueueWorker } from 'src/lib/queues';
+import { SYSTEM_FILE_RELEASES } from 'src/lib/systemFileRelease';
 
 import { createScopedPrincipal } from '../../fixtures/bootstrap';
 import {
   connectFixtureKinds,
   setupChannelProject,
 } from '../../fixtures/channels/connectedKinds';
+import {
+  documentsOf,
+  erasuresDone,
+  holdErasures,
+  openConversation as storeConversation,
+} from '../../fixtures/channels/erasures';
 import { authenticatedTestClient, testClient } from '../../testClient';
 
 const ADDRESSES = '/api/v1/addresses';
@@ -41,51 +49,15 @@ describe('Addresses API', () => {
     return actor.id as number;
   };
 
-  /**
-   * An open conversation as a message leaves one: a session that carries its
-   * channel and address, and the provider's event and answer it stored.
-   */
-  const openConversation = async (args: {
+  const openConversation = (args: {
     channelId: string;
     addressId: string;
-    /** The actor minted for it; none when the address has one of its own. */
     mintedActorId?: string;
   }) => {
-    const channel = await db.Channel.findOne({
-      where: { publicId: args.channelId },
-      rejectOnEmpty: true,
-    });
-    const address = await db.Address.findOne({
-      where: { publicId: args.addressId },
-      rejectOnEmpty: true,
-    });
-    const sessionId = await project.post('/api/v1/sessions', {
-      agent_id: agentId,
-    });
-    await db.Session.update(
-      { systemTags: { channel: args.channelId, address: args.addressId } },
-      { where: { publicId: sessionId } }
-    );
-    const common = {
-      channelId: channel.id,
-      addressId: address.id,
-    };
     sequence += 1;
-    await db.ChannelConversation.create({
-      ...common,
-      agentPublicId: agentId,
-      actorId:
-        args.mintedActorId === undefined
-          ? null
-          : await dbIdOf({ publicId: args.mintedActorId }),
-    });
-    await db.ChannelInbound.create({
-      ...common,
-      dedupeKey: String(sequence),
-      raw: { text: 'what the person wrote' },
-      status: 'completed',
-    });
-    return sessionId;
+    const { post } = project;
+    const dedupeKey = String(sequence);
+    return storeConversation({ ...args, post, agentId, dedupeKey });
   };
 
   const storedOf = async (addressId: string): Promise<number> => {
@@ -117,9 +89,13 @@ describe('Addresses API', () => {
       ],
     });
     agentId = await project.createActingAgent();
+    process.env.CHANNEL_WORKER_INTERVAL_MS = '25';
+    startQueueWorker();
   });
 
-  afterAll(() => {
+  afterAll(async () => {
+    await stopQueueWorker({ timeoutMs: 1000 });
+    delete process.env.CHANNEL_WORKER_INTERVAL_MS;
     kinds.disconnect();
   });
 
@@ -271,6 +247,7 @@ describe('Addresses API', () => {
 
       expect(res.status).toBe(200);
       expect(await storedOf(body.id)).toBe(0);
+      await erasuresDone();
       expect(await statusOf(`/api/v1/sessions/${sessionId}`)).toBe(404);
       expect(await statusOf(`/api/v1/actors/${minted}`)).toBe(404);
       expect(await statusOf(`/api/v1/actors/${first}`)).toBe(200);
@@ -359,6 +336,7 @@ describe('Addresses API', () => {
 
       expect(res.status).toBe(204);
       expect(await storedOf(held.addressId)).toBe(0);
+      await erasuresDone();
       expect(await statusOf(`${ADDRESSES}/${held.addressId}`)).toBe(404);
       expect(await statusOf(`/api/v1/sessions/${held.sessionId}`)).toBe(404);
       expect(await statusOf(`/api/v1/actors/${held.actorId}`)).toBe(404);
@@ -373,6 +351,7 @@ describe('Addresses API', () => {
 
       expect(res.status).toBe(204);
       expect(await storedOf(held.addressId)).toBe(0);
+      await erasuresDone();
       expect(await statusOf(`/api/v1/sessions/${held.sessionId}`)).toBe(404);
       expect(await statusOf(`/api/v1/actors/${held.actorId}`)).toBe(404);
       expect(await statusOf(`${ADDRESSES}/${held.addressId}`)).toBe(200);
@@ -388,7 +367,111 @@ describe('Addresses API', () => {
         channel_conversations: 1,
       });
       expect(await storedOf(held.addressId)).toBe(0);
+      await erasuresDone();
       expect(await statusOf(`${ADDRESSES}/${held.addressId}`)).toBe(404);
+      expect(await statusOf(`/api/v1/sessions/${held.sessionId}`)).toBe(404);
+    });
+
+    /** Each call that erases, over a conversation whose actor was minted. */
+    const ERASURES = [
+      {
+        call: 'giving the address another actor',
+        run: async (held: { addressId: string }) => {
+          return project.admin
+            .patch(`${ADDRESSES}/${held.addressId}`)
+            .send({ actor_id: await createActor() });
+        },
+      },
+      {
+        call: 'deleting the address',
+        run: (held: { addressId: string }) => {
+          return project.admin.delete(`${ADDRESSES}/${held.addressId}`);
+        },
+      },
+      {
+        call: 'deleting the channel',
+        run: (held: { channelId: string }) => {
+          return project.admin.delete(`/api/v1/channels/${held.channelId}`);
+        },
+      },
+      {
+        call: 'deleting the address’s own actor',
+        run: async (held: { addressId: string }) => {
+          const ownId = await createActor();
+          await db.Address.update(
+            { actorId: await dbIdOf({ publicId: ownId }), actorBound: true },
+            { where: { publicId: held.addressId } }
+          );
+          return project.admin.delete(`/api/v1/actors/${ownId}`);
+        },
+      },
+    ];
+
+    test.each(ERASURES)(
+      '$call is finished though the process dies as it answers',
+      async ({ run }) => {
+        const held = await conversation({ bound: false });
+        const documents = await documentsOf(held.sessionId);
+        const release = await holdErasures();
+        try {
+          expect((await run(held)).status).toBeLessThan(300);
+          // Nothing of it is read or carried on meanwhile.
+          expect(await storedOf(held.addressId)).toBe(0);
+        } finally {
+          await release();
+        }
+        await erasuresDone();
+
+        expect(await statusOf(`/api/v1/sessions/${held.sessionId}`)).toBe(404);
+        expect(await statusOf(`/api/v1/actors/${held.actorId}`)).toBe(404);
+        expect(await documents()).toBe(0);
+      }
+    );
+
+    test.each(ERASURES)(
+      '$call is finished though the erasure fails halfway',
+      async ({ run }) => {
+        const held = await conversation({ bound: false });
+        const documents = await documentsOf(held.sessionId);
+        expect(await documents()).toBeGreaterThan(0);
+        const release = jest
+          .spyOn(SYSTEM_FILE_RELEASES, 'conversations')
+          .mockRejectedValueOnce(new Error('the process died'));
+        try {
+          expect((await run(held)).status).toBeLessThan(300);
+          await erasuresDone();
+        } finally {
+          release.mockRestore();
+        }
+
+        expect(await statusOf(`/api/v1/sessions/${held.sessionId}`)).toBe(404);
+        expect(await statusOf(`/api/v1/actors/${held.actorId}`)).toBe(404);
+        expect(await documents()).toBe(0);
+      }
+    );
+
+    test('a change that fails is no change, and is made when asked again', async () => {
+      const held = await conversation({ bound: false });
+      const actorId = await createActor();
+      const change = () => {
+        return project.admin
+          .patch(`${ADDRESSES}/${held.addressId}`)
+          .send({ actor_id: actorId });
+      };
+      const destroy = jest
+        .spyOn(db.ChannelConversation, 'destroy')
+        .mockRejectedValueOnce(new Error('the database went away'));
+      try {
+        expect((await change()).status).toBe(500);
+      } finally {
+        destroy.mockRestore();
+      }
+      const kept = await project.admin.get(`${ADDRESSES}/${held.addressId}`);
+      expect(kept.body.actor_id).toBeNull();
+      expect(await statusOf(`/api/v1/sessions/${held.sessionId}`)).toBe(200);
+
+      expect((await change()).body.actor_id).toBe(actorId);
+      await erasuresDone();
       expect(await statusOf(`/api/v1/sessions/${held.sessionId}`)).toBe(404);
     });
   });

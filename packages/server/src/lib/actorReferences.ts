@@ -33,11 +33,7 @@ export const ACTOR_REFERENCES = {
   'ActorToken.actorId': { fate: 'cascades', reported: 'actor_tokens' },
   'ActorIdentity.actorId': { fate: 'cascades', reported: 'identities' },
   'OauthSignInCode.actorId': { fate: 'cascades' },
-  'ActorChannelLink.actorId': { fate: 'cleared' },
-  'ActorChannelLink.mintedActorPublicId': {
-    fate: 'kept',
-    why: 'names the actor a link is deleting, and is cleared once it did',
-  },
+  'ActorChannelLink.actorId': { fate: 'cascades' },
   'ActorGroupMember.actorId': { fate: 'cascades' },
   'ActorGroupMember.actorPublicId': { fate: 'cascades' },
   'Document.pendingActorId': { fate: 'cleared' },

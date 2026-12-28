@@ -237,10 +237,13 @@ export const ensureSession = async (args: {
       address: conversation.address.publicId,
     }),
     onCreated: async ({ sessionDbId, transaction }) => {
-      await db.ChannelConversation.update(
+      const [linked] = await db.ChannelConversation.update(
         { sessionId: sessionDbId },
         { where: { id: conversation.id as number }, transaction }
       );
+      if (linked === 0) {
+        throw new Error('the conversation was erased as its session opened');
+      }
     },
   });
   log('ensureSession: opened session=%s', session.id);

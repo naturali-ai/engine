@@ -137,7 +137,7 @@ A signed-in person links the chat they write from, so their [playbook](./playboo
 
 The app reads the outcome in [`GET /api/v1/addresses?actor_id=`](/docs/api/addresses/list-addresses). To unlink, [`PATCH /api/v1/addresses/{address_id}`](/docs/api/addresses/update-address) with `actor_id: null`: the chat's conversations are erased, the account keeps its cases, and the next message is a new contact's.
 
-An address is the project's, so linking it covers the person's chats on every channel that names them the same. It erases what they held before, as changing `actor_id` does: the conversations and the actor created for the address, with that actor's cases, memories and connections. Cases started before linking are not carried over. An erasure that fails is tried again until it ends, whatever happens to the channel or the account meanwhile.
+An address is the project's, so linking it covers the person's chats on every channel that names them the same. It erases what they held before, as changing `actor_id` does: the conversations and the actor created for the address, with that actor's cases, memories and connections. Cases started before linking are not carried over. The yes binds the address and ends those conversations at once: no later message continues one. Their data is [deleted right after](./addresses.md#when-the-data-is-deleted), whatever happens to the channel or the account meanwhile.
 
 No agent reads a code, the question or its answer, and no event, session or delivery stores a code. It works the same on every channel kind, in the language of the [action](./channels.md#actions) that answers the channel (English, Portuguese or Spanish).
 

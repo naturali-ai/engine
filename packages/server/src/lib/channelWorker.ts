@@ -5,7 +5,13 @@ import {
   handleDelivery,
   handleDeliveryFailed,
 } from './channelDeliveries';
-import { deliveryQueue, inboundQueue, turnQueue } from './channelQueueNames';
+import { handleErasure } from './channelEraser';
+import {
+  deliveryQueue,
+  erasureQueue,
+  inboundQueue,
+  turnQueue,
+} from './channelQueueNames';
 import {
   handleInbound,
   handleInboundFailed,
@@ -14,7 +20,7 @@ import {
 import { deliverStoredTurn } from './channelTurnAnswer';
 import { handleTurn, handleTurnFailed, turnRetryDelayMs } from './channelTurns';
 import { onTurnStoring } from './generatedTurnHook';
-import { registerQueue } from './queue';
+import { doublingRetryDelayMs, registerQueue } from './queue';
 
 /** Items one drain claims; a contact waits on each, so none waits long. */
 const BATCH = 20;
@@ -47,6 +53,12 @@ registerQueue({
   handle: handleDelivery,
   onFailed: handleDeliveryFailed,
   retryDelayMs: deliveryRetryDelayMs,
+  worker,
+});
+registerQueue({
+  queue: erasureQueue,
+  handle: handleErasure,
+  retryDelayMs: doublingRetryDelayMs,
   worker,
 });
 onTurnStoring(deliverStoredTurn);

@@ -229,7 +229,7 @@ In the Meta app, set the webhook's callback URL to `https://<your deployment>/ho
 
 ### Deleting a channel
 
-[`DELETE /channels/{channel_id}`](/docs/api/channels/delete-channel) disconnects it at the provider and deletes its routes, its conversations with their sessions, the actors created for them and the messages stored from the provider. Addresses stay: they belong to the project.
+[`DELETE /channels/{channel_id}`](/docs/api/channels/delete-channel) disconnects it at the provider and deletes its routes, its conversations with their sessions, the actors created for them and the messages stored from the provider. Addresses stay: they belong to the project. The sessions and the actors are [deleted right after the answer](./addresses.md#when-the-data-is-deleted).
 
 ### Adding a kind
 
@@ -263,7 +263,7 @@ Linking sees only what reaches the shared flow. A kind that drops messages unsto
 
 Only the delivery worker calls `post` (`tests/harness/channelDelivery.test.mjs`). A connected kind needs a driver in `tests/unit/fixtures/channels/kindDrivers.ts`, and the crash and linking tests then run for it.
 
-A stuck message shows in [`GET /orchestrations/queue/stats`](/docs/api/orchestrations/get-queue-stats): `queues` lists `channel_inbound`, `channel_turns` and `channel_deliveries` with their depth, the age of the oldest item and the failures.
+A stuck message shows in [`GET /orchestrations/queue/stats`](/docs/api/orchestrations/get-queue-stats): `queues` lists `channel_inbound`, `channel_turns`, `channel_deliveries` and `channel_erasures` with their depth, the age of the oldest item and the failures.
 
 ## Configuration
 

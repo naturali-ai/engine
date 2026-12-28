@@ -8,10 +8,7 @@ import { initializeDatabase, logDatabaseConnectionError } from './db';
 import { startAuditRetentionScheduler } from './lib/auditScheduler';
 import { stopOnSignal } from './lib/backgroundStop';
 import { loadBootConfigOrExit } from './lib/bootConfig';
-import {
-  startChannelLinkScheduler,
-  startChannelRetentionScheduler,
-} from './lib/channelRetention';
+import { startChannelRetentionScheduler } from './lib/channelRetention';
 import { startChannelSocketWorker } from './lib/channelSocketWorker';
 import { startContentRetentionScheduler } from './lib/contentRetentionScheduler';
 import { startDecisionsScheduler } from './lib/decisionsScheduler';
@@ -94,8 +91,6 @@ const startServer = async () => {
     // Deletes the keys of channel events and the outcomes of answers settled
     // over 30 days ago.
     startChannelRetentionScheduler();
-    // Finishes the erasure an abandoned channel link left.
-    startChannelLinkScheduler();
     // Deletes files past their `expires_at`; reads already treat them as gone.
     startFileExpiryScheduler();
     // Start the daily storage-metering snapshot (one `storage` usage event per

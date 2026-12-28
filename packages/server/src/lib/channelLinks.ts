@@ -13,16 +13,6 @@ const log = createDebug('naturali-engine:channel-links');
 
 export type ChannelLinkRow = InstanceType<(typeof db)['ActorChannelLink']>;
 
-/** A link whose actor was not deleted. */
-export type OwnedLinkRow = ChannelLinkRow & { actorId: number };
-
-const owned = (link: ChannelLinkRow | null): OwnedLinkRow | null => {
-  const isOwned = (row: ChannelLinkRow): row is OwnedLinkRow => {
-    return row.actorId !== null;
-  };
-  return link !== null && isOwned(link) ? link : null;
-};
-
 /** How long a code may be sent, and then how long its question may be answered. */
 export const LINK_TTL_MS = 10 * 60 * 1000;
 
@@ -145,7 +135,7 @@ export const claimLinkCode = async (args: {
   code: string;
   askedInboundId: number;
   transaction: Transaction;
-}): Promise<OwnedLinkRow | null> => {
+}): Promise<ChannelLinkRow | null> => {
   const { projectId, transaction } = args;
   const codeHash = hashLinkCode({ projectId, code: args.code });
   const now = Date.now();
@@ -162,16 +152,13 @@ export const claimLinkCode = async (args: {
         channelId: args.channelDbId,
         codeHash,
         status: 'issued',
-        actorId: { [Op.ne]: null },
         expiresAt: { [Op.gt]: new Date(now) },
       },
       transaction,
     }
   );
   if (claimed === 0) return null;
-  return owned(
-    await db.ActorChannelLink.findOne({ where: { codeHash }, transaction })
-  );
+  return db.ActorChannelLink.findOne({ where: { codeHash }, transaction });
 };
 
 /** Ends a code others may have read, whichever channel of the project it is for. */
@@ -187,32 +174,15 @@ export const burnLinkCode = async (args: {
 };
 
 /** The question an address was last asked on a channel and has not answered. */
-export const openQuestionOf = async (args: {
+export const openQuestionOf = (args: {
   channelDbId: number;
-  identifier: string;
-}): Promise<OwnedLinkRow | null> => {
-  return owned(
-    await db.ActorChannelLink.findOne({
-      where: {
-        channelId: args.channelDbId,
-        identifier: args.identifier,
-        status: 'confirming',
-      },
-      order: [['id', 'DESC']],
-    })
-  );
-};
-
-/** The link an address said yes to, on any channel, that is not finished. */
-export const bindingLinkOf = (args: {
-  projectId: number;
   identifier: string;
 }): Promise<ChannelLinkRow | null> => {
   return db.ActorChannelLink.findOne({
     where: {
-      projectId: args.projectId,
+      channelId: args.channelDbId,
       identifier: args.identifier,
-      status: 'binding',
+      status: 'confirming',
     },
     order: [['id', 'DESC']],
   });
@@ -253,14 +223,14 @@ export const guessedTooOften = async (args: {
   return guesses >= GUESSES_PER_HOUR;
 };
 
-/** Deletes what no limit counts, nobody can answer and has nothing to erase. */
+/** Deletes what no limit counts and nobody can answer. */
 export const purgeChannelLinks = async (args?: {
   now?: Date;
 }): Promise<number> => {
   const now = args?.now ?? new Date();
   const before = { [Op.lt]: new Date(now.getTime() - KEPT_MS) };
   const links = await db.ActorChannelLink.destroy({
-    where: { createdAt: before, status: { [Op.ne]: 'binding' } },
+    where: { createdAt: before },
   });
   const guesses = await db.ChannelLinkGuess.destroy({
     where: { guessedAt: before },

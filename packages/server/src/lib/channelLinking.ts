@@ -1,22 +1,19 @@
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { mintedActorOf } from './addressActor';
-import { findAddress } from './channelConversations';
+import { ensureAddress } from './channelConversations';
+import { detachAddress } from './channelErasure';
 import { answerWithText } from './channelFixedText';
 import { accountLabelOf } from './channelLinkAccount';
 import { isYes, linkCodeIn } from './channelLinkCode';
-import { eraseHeld } from './channelLinkErasure';
 import { accountLine, linkLine } from './channelLinkLines';
 import {
-  bindingLinkOf,
   burnLinkCode,
   type ChannelLinkRow,
   claimLinkCode,
   closeQuestions,
   guessedTooOften,
   openQuestionOf,
-  type OwnedLinkRow,
 } from './channelLinks';
 import { resolveChannelAction } from './channelResolver';
 import {
@@ -170,118 +167,80 @@ const answersTheQuestion = async (args: {
 };
 
 /**
- * Gives the address the link's actor. The link stays `binding`, with what is
- * left to erase of an address that spoke as another, until the chat is told.
- */
-const writeBinding = async (
-  args: Routing & {
-    link: OwnedLinkRow;
-    bound: AddressRow | null;
-    transaction: Transaction;
-  }
-): Promise<void> => {
-  const { bound, identifier, link, message, row, transaction } = args;
-  const { kind, projectId } = row.channel;
-  const { actorId } = link;
-  const erases = bound !== null && bound.actorId !== actorId;
-  const [minted] = erases
-    ? mintedActorOf({
-        actor: await bound.$get('actor', { transaction }),
-        actorBound: bound.actorBound,
-      })
-    : [];
-  const columns = { actorId, actorBound: true };
-  if (bound) await bound.update(columns, { transaction });
-  else {
-    const { displayName } = message.author;
-    await db.Address.create(
-      { projectId, identifier, kind, displayName, ...columns },
-      { transaction }
-    );
-  }
-  await link.update(
-    {
-      status: 'binding',
-      confirmedInboundId: row.id as number,
-      erases,
-      mintedActorPublicId: minted ?? null,
-    },
-    { transaction }
-  );
-};
-
-/**
- * Binds the address, unless the actor, the link or the address moved on, or
- * the yes is a message already handled, told again as another event.
+ * Gives the address the link's actor, with nothing of what it said before,
+ * unless the actor, the link or the address moved on, or the yes is a message
+ * already handled, told again as another event.
  */
 const bindAddress = async (
-  args: Routing & { link: OwnedLinkRow; transaction: Transaction }
+  args: Routing & {
+    link: ChannelLinkRow;
+    address: AddressRow;
+    transaction: Transaction;
+  }
 ): Promise<'linked' | 'held' | 'gone'> => {
-  const { identifier, link, row, transaction } = args;
+  const { link, transaction } = args;
+  const { KEY_SHARE, NO_KEY_UPDATE } = transaction.LOCK;
   const actor = await db.Actor.findByPk(link.actorId, {
     transaction,
-    lock: true,
+    lock: KEY_SHARE,
   });
   if (!actor) return 'gone';
   await link.reload({ transaction, lock: true });
   if (link.status !== 'confirming' || isOver(link)) return 'gone';
   if (await isReportedBefore(args)) return 'gone';
-  const bound = await db.Address.findOne({
-    where: { projectId: row.channel.projectId, identifier },
+  const address = await db.Address.findByPk(args.address.id as number, {
     transaction,
-    lock: true,
+    lock: NO_KEY_UPDATE,
+    rejectOnEmpty: true,
   });
-  if (heldByAnother({ address: bound, actorDbId: link.actorId })) return 'held';
-  await writeBinding({ ...args, bound });
+  const { actorId } = link;
+  if (heldByAnother({ address, actorDbId: actorId })) return 'held';
+  if (address.actorId !== actorId)
+    await detachAddress({ address, transaction });
+  await address.update({ actorId, actorBound: true }, { transaction });
+  log('bindAddress: link=%d address=%s', link.id, address.publicId);
   return 'linked';
 };
 
-/**
- * Erases what the address held before its link and says it is linked. A crash
- * leaves the link `binding`, and the yes, or the chat's next message, comes
- * back here.
- */
-const finishLink = async (
-  args: Linking & { link: ChannelLinkRow }
-): Promise<void> => {
-  const { identifier, language, link, row } = args;
-  const { projectId } = row.channel;
-  const linked = await eraseHeld(link);
-  return say({
-    ...args,
-    address: await findAddress({ projectId, identifier }),
-    text: async (transaction) => {
-      const actorDbId = link.actorId;
-      await link.update({ status: 'spent' }, { transaction });
-      if (!linked || actorDbId === null) {
-        return linkLine({ line: 'declined', language });
-      }
-      const account = await accountLabelOf({ actorDbId, transaction });
-      return accountLine({ line: 'linked', account, language });
-    },
-  });
-};
-
-const confirm = async (
-  args: Linking & { link: OwnedLinkRow }
-): Promise<void> => {
-  const { language, link, message, row } = args;
-  const { sentAt } = message;
-  const outcome =
-    isYes(message.text) && (await answersTheQuestion({ link, row, sentAt }))
-      ? await db.sequelize.transaction((transaction: Transaction) => {
-          return bindAddress({ ...args, transaction });
-        })
-      : 'gone';
-  if (outcome === 'linked') return finishLink(args);
+const decline = async (args: Linking): Promise<void> => {
   return say({
     ...args,
     text: async (transaction) => {
       await closeQuestions({ ...placeOfLink(args), transaction });
-      return linkLine({
-        line: outcome === 'held' ? 'held' : 'declined',
-        language,
-      });
+      return linkLine({ line: 'declined', language: args.language });
+    },
+  });
+};
+
+/** The answer, the binding and the end of the question commit together. */
+const confirm = async (
+  args: Linking & { link: ChannelLinkRow }
+): Promise<void> => {
+  const { identifier, language, link, message, row } = args;
+  const { sentAt } = message;
+  const agrees =
+    isYes(message.text) &&
+    !isOver(link) &&
+    (await answersTheQuestion({ link, row, sentAt }));
+  if (!agrees) return decline(args);
+  const address = await ensureAddress({
+    channel: row.channel,
+    identifier,
+    displayName: message.author.displayName,
+  });
+  return say({
+    ...args,
+    address,
+    text: async (transaction) => {
+      const outcome = await bindAddress({ ...args, address, transaction });
+      await closeQuestions({ ...placeOfLink(args), transaction });
+      if (outcome !== 'linked') {
+        const line = outcome === 'held' ? 'held' : 'declined';
+        return linkLine({ line, language });
+      }
+      const actorDbId = link.actorId;
+      const account = await accountLabelOf({ actorDbId, transaction });
+      return accountLine({ line: 'linked', account, language });
     },
   });
 };
@@ -291,24 +250,6 @@ const withoutQuotedCode = (routing: Routing): Routing => {
   const { message } = routing;
   if (linkCodeIn(message.quotedText) === null) return routing;
   return { ...routing, message: { ...message, quotedText: null } };
-};
-
-/**
- * Finishes a link the address said yes to. On its own channel the chat is told
- * so, and `null` is resolved; on another the message goes on, once nothing of
- * the conversation before the link is left to carry on.
- */
-const finishBinding = async (routing: Routing): Promise<Routing | null> => {
-  const { identifier, row } = routing;
-  const { projectId } = row.channel;
-  const link = await bindingLinkOf({ projectId, identifier });
-  if (!link) return routing;
-  if (link.channelId === row.channelId) {
-    await finishLink({ ...(await withLanguage(routing)), link });
-    return null;
-  }
-  await eraseHeld(link);
-  return { ...routing, address: await findAddress({ projectId, identifier }) };
 };
 
 /** Takes what one address writes: a code, or the answer to its question. */
@@ -350,6 +291,5 @@ export const takeLinkMessage = async (
     await refuseExposed({ ...routing, code });
     return null;
   }
-  const current = await finishBinding(routing);
-  return current && takeFromOne(current);
+  return takeFromOne(routing);
 };
