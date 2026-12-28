@@ -129,11 +129,18 @@ describe('Concurrent writes to one conversation', () => {
       ).toBe(201);
       // Only a writer outside the conversation's lock can take a position
       // first, so the insert is pointed at a held one to reach the backstop.
-      const create = db.ConversationMessage.create.bind(db.ConversationMessage);
+      const bulkCreate = db.ConversationMessage.bulkCreate.bind(
+        db.ConversationMessage
+      );
       const spy = jest
-        .spyOn(db.ConversationMessage, 'create')
-        .mockImplementationOnce((values, options) => {
-          return create({ ...values, position: 0 }, options);
+        .spyOn(db.ConversationMessage, 'bulkCreate')
+        .mockImplementationOnce((records, options) => {
+          return bulkCreate(
+            records.map((values) => {
+              return { ...values, position: 0 };
+            }),
+            options
+          );
         });
 
       try {

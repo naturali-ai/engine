@@ -17,7 +17,8 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
-import { contentColumns } from './conversationMessageWrites';
+import { contentColumns, writeMessageRows } from './conversationMessageWrites';
+import { type Transaction } from './dbTransaction';
 import { provenanceColumns, storedProvenance } from './generationProvenance';
 import { paginatedList } from './pagination';
 import { agentReferences } from './resourceReferences';
@@ -132,18 +133,17 @@ const loadForkedMessages = async (args: {
  * `documentId` is carried over verbatim — that reference *is* the feature.
  * `idempotencyKey` is not: the key belongs to the request that wrote the
  * original message, and copying it would make a later, unrelated write in the
- * fork dedupe against a message the caller never sent there.
+ * fork dedupe against a message the caller never sent there. A message whose
+ * document was deleted since it was read is omitted, as its delete took it
+ * from the parent too.
  */
 const copyMessagesIntoFork = async (args: {
   messages: InstanceType<(typeof db)['ConversationMessage']>[];
   conversationId: number;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  transaction: any;
+  transaction: Transaction;
 }) => {
-  if (args.messages.length === 0) return;
-
-  await db.ConversationMessage.bulkCreate(
-    args.messages.map((message) => {
+  return writeMessageRows({
+    rows: args.messages.map((message) => {
       return {
         conversationId: args.conversationId,
         documentId: message.documentId,
@@ -156,8 +156,9 @@ const copyMessagesIntoFork = async (args: {
         idempotencyKey: null,
       };
     }),
-    { transaction: args.transaction }
-  );
+    transaction: args.transaction,
+    documentGone: 'omit',
+  });
 };
 
 /** The fork's read shape. */
@@ -256,7 +257,7 @@ export const forkSession = async (args: {
       transaction: t,
     });
 
-    await copyMessagesIntoFork({
+    const copied = await copyMessagesIntoFork({
       messages,
       conversationId: created.conversationId,
       transaction: t,
@@ -268,12 +269,12 @@ export const forkSession = async (args: {
       transaction: t,
     });
 
-    return created;
+    return { created, messageCount: copied.length };
   });
 
   return presentFork({
-    fork,
-    messageCount: messages.length,
+    fork: fork.created,
+    messageCount: fork.messageCount,
   });
 };
 

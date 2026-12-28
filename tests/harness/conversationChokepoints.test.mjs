@@ -31,20 +31,26 @@ const filesMatching = (pattern) => {
 /**
  * Where a message lands in a conversation is answered once per question:
  * `insertMessage` takes a position under the conversation's lock, so writes
- * never race on one, and `storeResumedConversationTurn` places a turn resumed
+ * never race on one, `writeMessageRows` holds the documents a row names
+ * against a delete, and `storeResumedConversationTurn` places a turn resumed
  * through tool outputs, whichever route resumed it.
  */
 describe('conversation chokepoints', () => {
-  test('a message row is written only by insertMessage', () => {
-    assert.deepEqual(
-      filesMatching(/ConversationMessage\.(create|bulkCreate|upsert)\(/),
-      [
-        'lib/conversationMessageWrites.ts',
-        // A fork copies positions verbatim into a conversation its own
-        // transaction creates, which no other writer can see until it commits.
-        'lib/sessionFork.ts',
-      ]
-    );
+  test('a message row is written only by writeMessageRows, which holds the documents it names', () => {
+    const insert =
+      /ConversationMessage\.(create|bulkCreate|upsert|insertOrUpdate)\(|INSERT\s+INTO\s+"?conversation_messages\b/gi;
+    assert.deepEqual(filesMatching(new RegExp(insert.source, 'i')), [
+      'lib/conversationMessageWrites.ts',
+    ]);
+
+    const source = code(path.join(srcDir, 'lib/conversationMessageWrites.ts'));
+    const helper = source.match(
+      /export const writeMessageRows = [\s\S]*?\n};\n/
+    )?.[0];
+    assert.ok(helper, 'writeMessageRows is defined');
+    assert.match(helper, /lock: args\.transaction\.LOCK\.KEY_SHARE/);
+    assert.equal(source.match(insert)?.length, 1);
+    assert.equal(helper.match(insert)?.length, 1);
   });
 
   test('a conversation or its messages are deleted only through conversationTurnDocuments', () => {
