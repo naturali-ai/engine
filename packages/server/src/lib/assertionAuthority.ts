@@ -3,6 +3,7 @@ import zlib from 'node:zlib';
 
 import createDebug from 'debug';
 
+import type { ActorGroupContext } from './actorGroupCaps';
 import { type DeniedPrincipal, isDeniedPrincipal } from './authorizationDenial';
 import type { PolicyDocumentSets } from './iam';
 import { isPlainObject } from './plainObject';
@@ -19,8 +20,8 @@ export type AssertionCap = { by: DeniedPrincipal; sets: PolicyDocumentSets };
 /**
  * The authority of the work a tool assertion was sent for: the caps a
  * callback presenting it is held to, the opaque principal it acts for and
- * when the credential naming it was issued (epoch ms), and the
- * `tool_context` layer it pins. Sealed with a key only this deployment
+ * when the credential naming it was issued (epoch ms), the actor group it acts
+ * in, and the `tool_context` layer it pins. Sealed with a key only this deployment
  * derives; of it, only a tool server that opts in reads `principal`, as
  * `acts_for` (`toolAssertion.ts`).
  */
@@ -29,6 +30,7 @@ export type AssertionAuthority = {
   principal?: { type: string; id: string };
   principalIssuedAt?: number;
   toolContext?: Record<string, string>;
+  actorGroup?: ActorGroupContext;
 };
 
 const log = createDebug('naturali-engine:assertionAuthority');
@@ -63,6 +65,14 @@ const isPrincipal = (value: unknown): value is { type: string; id: string } => {
   );
 };
 
+const isActorGroup = (value: unknown): value is ActorGroupContext => {
+  return (
+    isPlainObject(value) &&
+    typeof value.group === 'string' &&
+    typeof value.actor === 'string'
+  );
+};
+
 const isCaps = (value: unknown): value is AssertionCap[] => {
   return (
     Array.isArray(value) &&
@@ -94,20 +104,43 @@ const decrypt = (sealed: string): unknown => {
   }
 };
 
+type Opened<K extends keyof AssertionAuthority> = Pick<
+  AssertionAuthority,
+  K
+> | null;
+
+/** Whom the work acts for; null when it does not read. */
+const readPrincipal = (
+  opened: Record<string, unknown>
+): Opened<'principal' | 'principalIssuedAt'> => {
+  const { principal, principalIssuedAt } = opened;
+  if (principal === undefined) return {};
+  if (!isPrincipal(principal)) return null;
+  return {
+    principal,
+    ...(typeof principalIssuedAt === 'number' ? { principalIssuedAt } : {}),
+  };
+};
+
+/** The group the work acts in; null when it does not read. */
+const readActorGroup = (
+  opened: Record<string, unknown>
+): Opened<'actorGroup'> => {
+  const { actorGroup } = opened;
+  if (actorGroup === undefined) return {};
+  return isActorGroup(actorGroup) ? { actorGroup } : null;
+};
+
 const readOpened = (opened: unknown): AssertionAuthority | null => {
   if (!isPlainObject(opened) || !isCaps(opened.caps)) return null;
-  if (opened.principal !== undefined && !isPrincipal(opened.principal)) {
-    return null;
-  }
+  const principal = readPrincipal(opened);
+  const actorGroup = readActorGroup(opened);
   const layer = readToolContextLayer(opened.toolContext);
-  if (layer === null) return null;
-  const { principalIssuedAt } = opened;
+  if (!principal || !actorGroup || layer === null) return null;
   return {
     caps: opened.caps,
-    ...(opened.principal ? { principal: opened.principal } : {}),
-    ...(opened.principal && typeof principalIssuedAt === 'number'
-      ? { principalIssuedAt }
-      : {}),
+    ...principal,
+    ...actorGroup,
     ...(layer ? { toolContext: layer } : {}),
   };
 };

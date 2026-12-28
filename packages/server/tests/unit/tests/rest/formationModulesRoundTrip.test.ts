@@ -435,6 +435,19 @@ const CASES: RoundTripCase[] = [
     },
   },
   {
+    name: 'actor group',
+    type: 'actor_group',
+    route: 'actor-groups',
+    build: () => {
+      return {
+        create: { name: 'Group A', policy_ids: [fx.converterPolicy] },
+        expectRead: { name: 'Group A', policy_ids: [fx.converterPolicy] },
+        update: { name: 'Group B' },
+        expectAfterUpdate: { name: 'Group B', policy_ids: [] },
+      };
+    },
+  },
+  {
     name: 'tool',
     type: 'tool',
     route: 'tools',

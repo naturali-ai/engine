@@ -72,6 +72,7 @@ export const WRITER_RULE_CARRIERS = {
     policiesRequired:
       'policy_ids must name at least one policy: the grant every request of the actor token acts under.',
   },
+  actorGroups: { policies: 'actorGroups' },
   apiKeys: { policies: 'apiKeys' },
   users: { policies: 'users' },
   organizations: { policies: 'organizations', groupNamesItsProjects: true },

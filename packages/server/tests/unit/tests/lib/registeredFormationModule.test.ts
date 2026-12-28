@@ -56,6 +56,12 @@ beforeAll(async () => {
     getLabeledPolicies: async () => {
       return [];
     },
+    terms: {
+      pinned: null,
+      grant: { holder: 'user', user: setup.userId },
+      caps: [],
+      principal: { type: 'user', id: setup.userId },
+    },
     keyPolicyBoundary: undefined,
     narrowed: false,
     unrestricted: false,

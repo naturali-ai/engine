@@ -1,0 +1,196 @@
+import { Op } from '@ttoss/postgresdb';
+import createDebug from 'debug';
+
+import { db } from '../db';
+import { DomainError } from '../errors';
+import type { Transaction } from './dbTransaction';
+import { paginatedList } from './pagination';
+import { projectScopeWhere } from './projectScope';
+import { makeResourceAccessor } from './resourceAccessor';
+import { rowSrn } from './srnNames';
+import { assertWriterHolds, type Writer } from './writerRule';
+
+const log = createDebug('naturali-engine:actorGroups');
+
+export type ActorGroupRow = InstanceType<typeof db.ActorGroup> & {
+  project: InstanceType<typeof db.Project>;
+};
+
+const groupIncludes = () => {
+  return [{ model: db.Project, as: 'project' }];
+};
+
+export const actorGroups = makeResourceAccessor<ActorGroupRow>({
+  model: () => {
+    return db.ActorGroup;
+  },
+  includes: groupIncludes,
+  label: 'Actor group',
+});
+
+const mapActorGroup = (row: ActorGroupRow) => {
+  return {
+    id: row.publicId,
+    srn: rowSrn({ type: 'actor_group', row }),
+    project_id: row.project.publicId,
+    name: row.name,
+    policy_ids: row.policyIds,
+    created_at: row.createdAt,
+    updated_at: row.updatedAt,
+  };
+};
+
+export type MappedActorGroup = ReturnType<typeof mapActorGroup>;
+
+const readName = (name: unknown): string => {
+  if (typeof name !== 'string' || !name.trim()) {
+    throw new DomainError('VALIDATION_FAILED', 'name must not be empty.', {
+      field: 'name',
+    });
+  }
+  return name;
+};
+
+/** The policies the group carries after the write, which its writer holds. */
+const heldPolicyIds = async (args: {
+  writer: Writer;
+  projectId: number;
+  policyIds?: string[] | null;
+}): Promise<string[]> => {
+  const policies = await assertWriterHolds({
+    carrier: 'actorGroups',
+    writer: args.writer,
+    projectId: args.projectId,
+    carried: { policyIds: args.policyIds },
+  });
+  return policies.map((policy) => {
+    return policy.publicId;
+  });
+};
+
+/** `founder` is the actor the group starts with, as its admin. */
+export const createActorGroup = async (args: {
+  projectId: number;
+  name: unknown;
+  policyIds?: string[] | null;
+  founder: string | null;
+  writer: Writer;
+}): Promise<MappedActorGroup> => {
+  log('createActorGroup: projectId=%d', args.projectId);
+  const name = readName(args.name);
+  const policyIds = await heldPolicyIds(args);
+  const founder = args.founder
+    ? await db.Actor.findOne({
+        where: { publicId: args.founder, projectId: args.projectId },
+        attributes: ['id', 'publicId'],
+        rejectOnEmpty: true,
+      })
+    : null;
+  const row = await db.sequelize.transaction(
+    async (transaction: Transaction) => {
+      const created = await db.ActorGroup.create(
+        { projectId: args.projectId, name, policyIds },
+        { transaction }
+      );
+      if (founder) {
+        await db.ActorGroupMember.create(
+          {
+            actorGroupId: created.id,
+            actorId: founder.id,
+            actorPublicId: founder.publicId,
+            role: 'admin',
+          },
+          { transaction }
+        );
+      }
+      return created;
+    }
+  );
+  log('createActorGroup: created id=%s', row.publicId);
+  return mapActorGroup(await actorGroups.reload(row));
+};
+
+export const getActorGroup = async (args: {
+  id: string;
+  projectIds?: number[];
+}): Promise<MappedActorGroup> => {
+  return mapActorGroup(await actorGroups.getByPublicId(args));
+};
+
+/** The groups in scope, or those `actorId` is a member of. */
+export const listActorGroups = async (args: {
+  projectIds?: number[];
+  actorId?: string;
+  limit?: number;
+  cursor?: string;
+}) => {
+  const memberships = args.actorId
+    ? await db.ActorGroupMember.findAll({
+        where: { actorPublicId: args.actorId },
+        attributes: ['actorGroupId'],
+      })
+    : null;
+  return paginatedList({
+    limit: args.limit,
+    cursor: args.cursor,
+    filters: { projectIds: args.projectIds, actorId: args.actorId },
+    where: {
+      ...projectScopeWhere({ projectIds: args.projectIds }),
+      ...(memberships
+        ? {
+            id: {
+              [Op.in]: memberships.map((membership) => {
+                return membership.actorGroupId;
+              }),
+            },
+          }
+        : {}),
+    },
+    order: [['createdAt', 'ASC']],
+    model: db.ActorGroup,
+    query: ({ where, limit, order }) => {
+      return db.ActorGroup.findAll({
+        where,
+        include: groupIncludes(),
+        order,
+        limit,
+      }) as Promise<ActorGroupRow[]>;
+    },
+    map: mapActorGroup,
+  });
+};
+
+/** `policyIds` null clears them; absent leaves them. */
+export const updateActorGroup = async (args: {
+  id: string;
+  projectIds?: number[];
+  name?: unknown;
+  policyIds?: string[] | null;
+  writer: Writer;
+}): Promise<MappedActorGroup> => {
+  log('updateActorGroup: id=%s', args.id);
+  const row = await actorGroups.getByPublicId(args);
+  await row.update({
+    ...(args.name === undefined ? {} : { name: readName(args.name) }),
+    ...(args.policyIds === undefined
+      ? {}
+      : {
+          policyIds: await heldPolicyIds({
+            writer: args.writer,
+            projectId: row.projectId,
+            policyIds: args.policyIds,
+          }),
+        }),
+  });
+  return mapActorGroup(await actorGroups.reload(row));
+};
+
+/** Work naming the group is refused from then on: nobody is its member. */
+export const deleteActorGroup = async (args: {
+  id: string;
+  projectIds?: number[];
+}): Promise<void> => {
+  log('deleteActorGroup: id=%s', args.id);
+  const row = await actorGroups.getByPublicId(args);
+  await row.destroy();
+};

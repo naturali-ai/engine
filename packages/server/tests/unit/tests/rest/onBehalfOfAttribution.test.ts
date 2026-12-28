@@ -123,6 +123,46 @@ describe('On-Behalf-Of denial attribution', () => {
     }
   });
 
+  test("a callback of a turn in an actor group is held to the group's policies", async () => {
+    const create = async (path: string, body: object): Promise<string> => {
+      const res = await turn.api().post(`/api/v1/${path}`).send(body);
+      expect(res.status).toBe(201);
+      return res.body.id;
+    };
+    const { projectId } = turn;
+    const actor = await create('actors', { project_id: projectId, name: 'a' });
+    const group = await create('actor-groups', {
+      project_id: projectId,
+      name: 'capped',
+      policy_ids: [
+        await turn.createPolicy({ statement: [ALLOW_ALL, DENY_READ] }),
+      ],
+    });
+    const member = `/api/v1/actor-groups/${group}/members/${actor}`;
+    await turn.api().put(member).send({ role: 'member' });
+    const session = await create('sessions', {
+      agent_id: await turn.createAgent({
+        tool_bindings: [{ tool_id: toolId }],
+      }),
+      actor_id: actor,
+      actor_group_id: group,
+    });
+    await create(`sessions/${session}/messages`, {
+      message: proposeCalls([{ name: 'echo', args: {} }]).content,
+    });
+    const answered = await turn
+      .api()
+      .post(`/api/v1/sessions/${session}/generate?wait=true`);
+    expect(answered.status).toBe(200);
+
+    const refused = await readDocument(lastAssertion());
+    expect(refused.status).toBe(403);
+    expect(refused.body.error.meta.denied_by).toEqual({
+      type: 'actor_group',
+      id: group,
+    });
+  });
+
   test("a denial by the agent's policy_ids names the agent", async () => {
     const { agentId, assertion } = await callbackOf({
       policy_ids: [

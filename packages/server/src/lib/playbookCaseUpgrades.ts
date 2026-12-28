@@ -6,6 +6,7 @@ import type { Transaction } from './dbTransaction';
 import type { OnBehalfOf } from './onBehalfOf';
 import { paginatedList } from './pagination';
 import { advancePlaybookCase } from './playbookCascade';
+import type { CanAnswerDecision } from './playbookCaseDecisions';
 import { conformsToInputSchema } from './playbookCaseState';
 import {
   caseSnapshot,
@@ -230,6 +231,7 @@ export const upgradePlaybookCase = async (args: {
   upstreams?: unknown;
   /** Whether the caller may read a case it binds as an upstream. */
   canReadCase: (casePublicId: string) => Promise<boolean>;
+  canAnswerDecision: CanAnswerDecision;
   createdBy: RequestPrincipal | null;
   onBehalfOf: OnBehalfOf | null;
   runWorkPublicId?: string;
@@ -257,7 +259,12 @@ export const upgradePlaybookCase = async (args: {
   });
 
   if (upgraded) await advancePlaybookCase({ caseDbId: row.id as number });
-  return answerPlaybookCase({ row, wait: args.wait === true, changes: null });
+  return answerPlaybookCase({
+    row,
+    wait: args.wait === true,
+    canAnswerDecision: args.canAnswerDecision,
+    changes: null,
+  });
 };
 
 export const listPlaybookCaseUpgrades = async (args: {

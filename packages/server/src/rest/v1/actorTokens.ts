@@ -52,6 +52,7 @@ actorTokensRouter.post('/actor-tokens', async (ctx: Context) => {
     actor_id?: unknown;
     audience?: unknown;
     policy_ids?: string[];
+    actor_group_id?: string | null;
   };
   if (typeof body.actor_id !== 'string' || !body.actor_id) {
     throw new DomainError('VALIDATION_FAILED', 'actor_id is required.', {
@@ -64,6 +65,7 @@ actorTokensRouter.post('/actor-tokens', async (ctx: Context) => {
     actorId: body.actor_id,
     audience: body.audience,
     policyIds: body.policy_ids,
+    actorGroupId: body.actor_group_id ?? null,
     beforeIssue: null,
   });
 });

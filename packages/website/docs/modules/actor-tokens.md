@@ -24,6 +24,7 @@ Creating an actor token returns an access token, signed by the project's [actor 
 | `actor_id`          | string         | The actor it is for (`actor_` prefix)                                 |
 | `audience`          | string         | The `aud` of every access token, at most 512 characters               |
 | `policy_ids`        | string[]       | The [policies](./policies.md) every access token acts under; required |
+| `actor_group_id`    | string \| null | The [actor group](./actor-groups.md) every access token acts in       |
 | `expires_at`        | string         | When the current refresh token, and with it the actor token, expires  |
 | `last_refreshed_at` | string \| null | When it was last refreshed                                            |
 | `created_at`        | string         | ISO 8601 creation timestamp                                           |
@@ -48,6 +49,10 @@ Whoever creates an actor token names its grant in `policy_ids`: policies of the 
 - **Capped by the project.** The project's [`actor_policy_ids`](./projects.md#project-actor-cap), when set, narrows every actor token of the project; absent or empty, it narrows nothing.
 - **Refusals name the actor**: `meta.denied_by` is `{ "type": "actor", "id": "actor_…" }`.
 - **Deleting a policy revokes** every actor token naming it.
+
+### Acting in a group
+
+`actor_group_id` names the [actor group](./actor-groups.md) every request the access tokens make acts in: the group's policies [cap it](./actor-groups.md#the-groups-cap) on top of the token grant. The actor must be a member, else `403 ACTOR_GROUP_MEMBERSHIP_REQUIRED`. A refresh keeps the group; to act in another one, or in none, create another actor token.
 
 ### Calling the API as the actor
 

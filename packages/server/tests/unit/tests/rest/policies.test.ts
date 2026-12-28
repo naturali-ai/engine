@@ -593,6 +593,8 @@ describe('Policies', () => {
         api_key_sample: [],
         users: 0,
         user_sample: [],
+        actor_groups: 0,
+        actor_group_sample: [],
         organizations: 0,
         organization_sample: [],
         evals: 0,

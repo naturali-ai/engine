@@ -81,6 +81,16 @@ const MODULES = [
   },
   {
     owns: (route) => {
+      return (
+        / \/actor-groups(\/|$)/.test(route) && route !== 'POST /actor-groups'
+      );
+    },
+    create: null,
+    list: ['GET /actor-groups'],
+    item: /\bgroupAccess\(/,
+  },
+  {
+    owns: (route) => {
       return route === 'POST /knowledge/search';
     },
     create: null,
@@ -170,6 +180,12 @@ describe('served actor confinement', () => {
         `${name} does not refuse an item outside the served actor`
       );
     }
+  });
+
+  test('the actor-group gate reads the served actor and its membership', () => {
+    const gate = definition('actorGroups.ts', 'groupAccess');
+    assert.match(gate, /\bservedActor\(ctx\)/);
+    assert.match(gate, /\bfindActorGroupMembership\(/);
   });
 
   test('each listing narrows through servedListActor', () => {

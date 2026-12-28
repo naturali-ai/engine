@@ -152,11 +152,11 @@ export const mintActorAccessToken = (args: {
 const liveActorToken = async (args: {
   sid: unknown;
   actorId: string;
-}): Promise<string | null> => {
+}): Promise<{ id: string; actorGroupId: string | null } | null> => {
   if (typeof args.sid !== 'string' || !args.sid) return null;
   const row = await db.ActorToken.findOne({
     where: { publicId: args.sid },
-    attributes: ['id'],
+    attributes: ['id', 'actorGroupPublicId'],
     include: [
       {
         model: db.Actor,
@@ -167,7 +167,9 @@ const liveActorToken = async (args: {
       },
     ],
   });
-  return row ? args.sid : null;
+  return row
+    ? { id: args.sid, actorGroupId: row.actorGroupPublicId ?? null }
+    : null;
 };
 
 /**
@@ -181,6 +183,8 @@ export const verifyActorAccessToken = async (args: {
 }): Promise<{
   actorId: string;
   actorTokenId: string;
+  /** The group the actor token acts in, when it names one. */
+  actorGroupId: string | null;
   projectPublicId: string;
 } | null> => {
   const actorId = unverifiedSubject(args.token);
@@ -194,8 +198,13 @@ export const verifyActorAccessToken = async (args: {
     audience: actorTokenAudience(),
   });
   if (claims?.typ !== 'actor') return null;
-  const actorTokenId = await liveActorToken({ sid: claims.sid, actorId });
-  if (!actorTokenId) return null;
+  const actorToken = await liveActorToken({ sid: claims.sid, actorId });
+  if (!actorToken) return null;
   log('verifyActorAccessToken: actor=%s', actorId);
-  return { actorId, actorTokenId, projectPublicId };
+  return {
+    actorId,
+    actorTokenId: actorToken.id,
+    actorGroupId: actorToken.actorGroupId,
+    projectPublicId,
+  };
 };

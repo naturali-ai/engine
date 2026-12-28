@@ -119,6 +119,13 @@ export class Session extends Model {
   declare actor: Actor | null;
 
   /**
+   * The group its turns act in, by public id with no foreign key: once the
+   * group is gone its turns are refused.
+   */
+  @Column({ type: DataType.STRING(32), allowNull: true })
+  declare actorGroupPublicId: string | null;
+
+  /**
    * The session this one was forked from, when it was created by
    * `POST /sessions/{id}/fork`.
    *

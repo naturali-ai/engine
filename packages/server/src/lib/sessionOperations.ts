@@ -1,6 +1,7 @@
 import type { AuthUser } from '../Context';
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
+import { withActorGroup } from './actorGroupContext';
 import {
   type CreateGenerationArgs,
   submitToolOutputs,
@@ -288,10 +289,16 @@ const appendSessionMessage = async (args: SessionMessageArgs) => {
     caller: args.authUser,
   });
 
+  const actorId = author ?? session.actor?.publicId ?? null;
   const { resolvedContent, userMsg } = await addResolvedSessionUserMessage({
     conversationId: conversation.publicId,
     projectId: conversation.projectId,
-    actorId: author ?? session.actor?.publicId ?? null,
+    actorId,
+    authority: await withActorGroup({
+      authority: args.authority,
+      sessionGroup: session.actorGroupPublicId ?? null,
+      actor: actorId,
+    }),
     message: args.message,
     documentId: args.documentId,
     fileIds: args.fileIds,

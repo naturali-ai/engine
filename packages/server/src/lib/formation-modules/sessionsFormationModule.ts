@@ -1,5 +1,5 @@
 import { db } from '../../db';
-import { notFound } from '../../errors';
+import { DomainError, notFound } from '../../errors';
 import { assertEnumField } from '../enumField';
 import { lookupAgentInternalId } from '../formationLookups';
 import {
@@ -29,6 +29,24 @@ const getSessionAgentInternalId = async (
     throw notFound({ noun: 'Session', id: sessionPublicId });
   }
   return session.agentId;
+};
+
+/** The group caps the session's turns, so a changed one is never ignored. */
+const assertSameActorGroup = async (args: {
+  sessionId: string;
+  declared: string | null;
+}): Promise<void> => {
+  const session = await db.Session.findOne({
+    where: { publicId: args.sessionId },
+    attributes: ['actorGroupPublicId'],
+  });
+  const stored = session?.actorGroupPublicId ?? null;
+  if (args.declared === stored) return;
+  throw new DomainError(
+    'VALIDATION_FAILED',
+    `actor_group_id is immutable: session '${args.sessionId}' acts in ${stored ?? 'no actor group'}.`,
+    { field: 'actor_group_id' }
+  );
 };
 
 /** A template declares the whole session, so an undeclared window is null. */
@@ -90,6 +108,7 @@ export const sessionsFormationModule = defineFormationModule({
       agentId,
       name: toNullableString(properties.name),
       actorId: toNullableString(properties.actor_id),
+      actorGroupId: toNullableString(properties.actor_group_id),
       autoGenerate:
         typeof properties.auto_generate === 'boolean'
           ? properties.auto_generate
@@ -105,6 +124,10 @@ export const sessionsFormationModule = defineFormationModule({
 
   update: async ({ properties, physicalResourceId }) => {
     const agentId = await getSessionAgentInternalId(physicalResourceId);
+    await assertSameActorGroup({
+      sessionId: physicalResourceId,
+      declared: toNullableString(properties.actor_group_id) ?? null,
+    });
 
     await updateSession({
       agentId,

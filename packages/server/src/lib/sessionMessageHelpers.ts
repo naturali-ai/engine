@@ -9,7 +9,6 @@ import { countOf } from './generationProvenance';
 import { resolveMessageContent } from './messageContent';
 import { principalFromAuthUser, type RequestPrincipal } from './principals';
 import type { WorkAuthority } from './workAuthority';
-import { captureAuthority } from './workAuthority';
 
 /** A session turn is text, files, both, or one document: never document and more. */
 export const assertSessionMessageInput = (args: {
@@ -46,13 +45,15 @@ export const addResolvedSessionUserMessage = async (args: {
   message?: string;
   documentId?: string;
   fileIds?: string[];
+  /** What the message names is read under, in the session's actor group. */
+  authority: WorkAuthority | null;
   authUser?: AuthUser;
   idempotencyKey?: string;
   idempotencyDigest?: string;
 }) => {
   const resolvedContent = await resolveMessageContent({
     turnProjectId: args.projectId,
-    authority: captureAuthority({ authUser: args.authUser }),
+    authority: args.authority,
     content: args.documentId
       ? { type: 'document', document_id: args.documentId }
       : (args.message ?? ''),
@@ -77,7 +78,7 @@ export const addResolvedSessionUserMessage = async (args: {
         files: args.fileIds?.length
           ? {
               ids: args.fileIds,
-              authority: captureAuthority({ authUser: args.authUser }),
+              authority: args.authority,
               authUser: args.authUser,
             }
           : undefined,

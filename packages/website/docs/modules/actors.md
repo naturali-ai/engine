@@ -83,6 +83,10 @@ An actor has sign-in identities, `<provider>:<id>` strings (`email:ada@example.c
 
 [Deleting the actor](#deleting-an-actor) deletes its identities.
 
+### Groups
+
+An [actor group](./actor-groups.md) holds actors who act together under shared policies, each an `admin` or a `member`; an actor may be in any number of them.
+
 ### Agent and Chat Linking
 
 An Actor links to an Agent or a Chat, not both; the link selects the AI backend for generate calls for the actor.

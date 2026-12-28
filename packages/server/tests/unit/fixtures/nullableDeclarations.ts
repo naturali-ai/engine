@@ -432,6 +432,11 @@ export const DECLARATIONS: Record<string, Declaration[]> = {
       };
     },
   ],
+  actor_group: [
+    (fx) => {
+      return { name: 'Nullable Group', policy_ids: [fx.converterPolicy] };
+    },
+  ],
   actor_spend_binding: [
     (fx) => {
       return {

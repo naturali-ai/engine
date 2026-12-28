@@ -21,7 +21,11 @@ import { EVAL_USAGE_SOURCE } from './evaluationRunExecution';
 import { SCORER_USAGE_SOURCE } from './evaluationToolScorer';
 import { isFileClaimRefusal } from './fileLifetime';
 import type { GenerationConversation } from './generationAttribution';
-import { withOriginSession, withServedActor } from './generationAttribution';
+import {
+  withOriginSession,
+  withServedActor,
+  withTurnActorGroup,
+} from './generationAttribution';
 import { type ChainLineage, resolveChainOrRefuse } from './generationChain';
 import { runRecordedTurn } from './generationDispatch';
 import {
@@ -290,7 +294,9 @@ const prepareGeneration = async (
   request: CreateGenerationArgs,
   { background }: { background: boolean } = { background: false }
 ): Promise<GenerationPrep> => {
-  const args = withOriginSession(withServedActor(request));
+  const args = await withTurnActorGroup(
+    withOriginSession(withServedActor(request))
+  );
   // Rejects a key that could not become a header before any provider call or
   // metering happens, covering every path but the session's own write-time check.
   assertValidToolContext(args.toolContext);

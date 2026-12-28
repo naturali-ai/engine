@@ -1,4 +1,5 @@
 import type { AuthUser } from '../Context';
+import { actorGroupCap } from '../lib/actorGroupCaps';
 import { issuingKeyProject, requestOnBehalfOf } from '../lib/onBehalfOf';
 import { callbackToolContextLayer } from '../lib/toolContextLayer';
 import type { Authority } from './authority';
@@ -13,7 +14,7 @@ export type ResolvedCredential = {
  * an IAM token held to its bound), pinned to the key's project and capped by
  * the authority of the work that call was sent for, which the assertion
  * carries sealed: a tool server calling back acts no further than that work,
- * and carries the `tool_context` layer that work pins.
+ * in that work's actor group, and carries the `tool_context` layer it pins.
  */
 export const withOnBehalfOf = (args: {
   headers: Record<string, string | string[] | undefined>;
@@ -26,7 +27,7 @@ export const withOnBehalfOf = (args: {
     keyProjectPublicId: projectPublicId,
   });
   if (!asserted || !projectPublicId) return args.resolved;
-  const { principal, principalIssuedAt, caps, toolContext } =
+  const { principal, principalIssuedAt, caps, toolContext, actorGroup } =
     asserted.authority;
   // `actsForOf` prefers the token's principal: its issue time goes with it.
   const assertsActsFor = principal && !authUser.iamToken?.principal;
@@ -54,6 +55,7 @@ export const withOnBehalfOf = (args: {
               by,
             };
           }),
+          ...(actorGroup ? [actorGroupCap(actorGroup)] : []),
         ],
       },
     },

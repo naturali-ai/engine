@@ -643,6 +643,8 @@ paths:
       operationId: createDecision
       x-raises:
         - ACTION_NOT_HELD
+        - ACTOR_GROUP_MEMBERSHIP_REQUIRED
+        - ACTOR_GROUP_MISMATCH
         - ACTOR_ISSUER_NOT_CONFIGURED
         - ACTOR_NOT_FOUND
         - ACTOR_SPEND_UNPAYABLE
@@ -813,6 +815,8 @@ paths:
       operationId: createInlineDecision
       x-raises:
         - ACTION_NOT_HELD
+        - ACTOR_GROUP_MEMBERSHIP_REQUIRED
+        - ACTOR_GROUP_MISMATCH
         - ACTOR_ISSUER_NOT_CONFIGURED
         - ACTOR_NOT_FOUND
         - ACTOR_SPEND_UNPAYABLE

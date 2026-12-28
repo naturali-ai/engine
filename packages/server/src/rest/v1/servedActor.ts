@@ -1,5 +1,6 @@
 import type { Context } from 'src/Context';
 import { DomainError } from 'src/errors';
+import { actorGroupOf } from 'src/lib/actorGroupCaps';
 
 /**
  * The end user a request serves: a session turn's builtin call, an
@@ -10,6 +11,11 @@ import { DomainError } from 'src/errors';
  */
 export const servedActor = (ctx: Context): string | null => {
   return ctx.authUser?.actor ?? null;
+};
+
+/** The actor group the request acts in, from its credential or its work. */
+export const servedActorGroup = (ctx: Context): string | null => {
+  return actorGroupOf(ctx.authUser?.terms.caps)?.group ?? null;
 };
 
 const actorMismatch = (actor: string): DomainError => {

@@ -1,4 +1,5 @@
 import { DomainError } from '../errors';
+import type { PendingCaseDecision } from './playbookCaseDecisions';
 import type { PlaybookDefinition, PlaybookNode } from './playbookDefinition';
 import { endNodes, nodesByKey } from './playbookGraph';
 import type { PlaybookNodeRun } from './playbookNodeRuns';
@@ -91,7 +92,7 @@ const selectedOutput = (args: {
 export const mapPlaybookCaseNodes = (
   args: PlaybookCaseNodesRead & {
     runs: Map<string, PlaybookNodeRun>;
-    decisions: Map<string, string>;
+    decisionOf: (node: string) => PendingCaseDecision;
     selection?: PlaybookCaseSelection;
   }
 ) => {
@@ -111,7 +112,7 @@ export const mapPlaybookCaseNodes = (
         missing: view.missing,
         blocked_by: view.blockedBy,
         run: args.runs.get(node.id) ?? null,
-        decision_id: args.decisions.get(node.id) ?? null,
+        ...args.decisionOf(node.id),
         ...(selection
           ? {
               inputs: selectedInputs({ node, view, selection }),

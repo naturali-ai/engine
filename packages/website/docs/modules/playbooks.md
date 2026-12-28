@@ -85,7 +85,7 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 | `automation_status`  | string         | `paused` while a [pause](#pausing-a-case) of the case or of its [project](./projects.md) stands, else `running` while an execution is queued or runs its executor, else `waiting` while every execution in flight waits on a task or run it started, else `idle` |
 | `pause_requested_at` | string \| null | When the case was paused                                                                                                                                                                                                                                         |
 | `upgrade_error`      | object \| null | Why the playbook's `auto_upgrade` left the case on its version, `{ code, message, meta? }`; null once the case moves to another version. See [Upgrading automatically](#upgrading-automatically)                                                                 |
-| `nodes`              | array          | On a single-case read: every node's `id`, `state`, `missing`, `blocked_by`, `run`, `decision_id` (a `decision` node's pending decision, else null), `inputs` and `output`; [part of them](#answering-part-of-a-case) when the caller asks for it                 |
+| `nodes`              | array          | On a single-case read: every node's `id`, `state`, `missing`, `blocked_by`, `run`, `decision_id` (a `decision` node's pending decision, else null), `decision_answerable` ([whether the caller may answer it](#decision-nodes), else null), `inputs` and `output`; [part of them](#answering-part-of-a-case) when the caller asks for it |
 | `next`               | object         | What the case needs next; only on a create or a write with [`view: changes`](#answering-part-of-a-case)                                                                                                                                                          |
 
 ### Entry
@@ -244,7 +244,7 @@ A create changes no node, so its `nodes` say where the case stands: its final no
 | Field          | Description                                                                                                                             |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `inputs`       | The [missing inputs](#what-a-node-still-needs) before the final nodes, each once, wave by wave up to the first wave with a required one |
-| `decisions`    | The [decision nodes](#decision-nodes) waiting on a person, each `{ node_id, decision_id }`                                              |
+| `decisions`    | The [decision nodes](#decision-nodes) waiting on a person, each `{ node_id, decision_id, decision_answerable }`                         |
 | `instructions` | The [instructions](#instructions) of the nodes `inputs` are on. A create adds the playbook's own, which a write leaves out              |
 
 With `wait: true` too, a node the write made run is in `nodes` as it settled, `failed` included; without it, as it was queued. `view: changes` also takes `playbooks:GetPlaybookCaseMissing`: without it the call is refused with `403`, and nothing is created or written. A write checks it on the case; a create on the playbook's cases (`…/playbook/<playbook_id>/playbook_case`), and on the case itself when it returns an existing one. A `node_id` the case's version does not declare, an `input` none of those nodes declares, or `input` without `node_id` is `400 VALIDATION_FAILED`.
@@ -476,8 +476,9 @@ A `decision` node never runs. Once every required input is set and current, the 
 
 - **Changed inputs cancel.** A change to any input while the decision is `pending` settles it `cancelled` (`decisions.cancelled`; an answer to it is `409 DECISION_NOT_PENDING`) and opens a decision on the new inputs. A required input left unset cancels it and opens none. An answer always confirms exactly the inputs it was asked about.
 - **After an answer.** A confirmed node whose inputs change is `stale`, holds everything reading it, and opens a new decision. A rejected one opens a new decision only when its inputs change.
+- **Whether you may answer.** Every answer carrying `decision_id` carries `decision_answerable` beside it: `true` when the caller may answer that decision, `false` when its policies refuse it or it is the case's own work, null when none is pending. An agent reads it before asking a person for an approval it is to record. The answer itself is checked again when it is sent.
 - **Expiry.** A decision past the node's `expires_in` is `expired`; the node waits, opening a new decision when its inputs change.
-- **Who answers.** Answering takes `deciders:AnswerDecision` on the decision, which a policy grants for playbook nodes alone with `deciders:SourceType` `playbook_case` ([Who may answer an approval](./deciders.md#who-may-answer-an-approval)). An agent's in-process tool call never answers one, and the case's own work is refused as every write into the case is ([below](#writes-from-a-cases-own-work)). Deleting the case cancels its pending decisions.
+- **Who answers.** Answering takes `deciders:AnswerDecision` on the decision, which a policy grants for playbook nodes alone with `deciders:SourceType` `playbook_case` ([Who may answer an approval](./deciders.md#who-may-answer-an-approval)). An agent's `builtin` call answers one when the policies it runs under grant it; the case's own work never does ([below](#writes-from-a-cases-own-work)). Deleting the case cancels its pending decisions.
 
 ### Writes from a case's own work
 
@@ -979,6 +980,7 @@ Add `view: changes` to answer only what the write changed and what the case need
       "blocked_by": [],
       "run": null,
       "decision_id": null,
+      "decision_answerable": null,
       "inputs": [{ "name": "amount", "revision": 1 }],
       "output": null
     },
@@ -989,6 +991,7 @@ Add `view: changes` to answer only what the write changed and what the case need
       "blocked_by": ["revenue"],
       "run": null,
       "decision_id": null,
+      "decision_answerable": null,
       "inputs": [
         {
           "name": "revenue",
@@ -1037,7 +1040,7 @@ curl "https://api.example.com/api/v1/playbook-cases/pbk_case_…?node_id=revenue
 
 ### Approve a decision node
 
-Read the node's `decision_id` on the case, then answer it ([Decision nodes](#decision-nodes)):
+Read the node's `decision_id` on the case, and `decision_answerable` for whether you may answer it, then answer it ([Decision nodes](#decision-nodes)):
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>

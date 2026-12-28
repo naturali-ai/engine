@@ -1,4 +1,5 @@
 import type { Context } from '../Context';
+import { actorGroupBound } from '../lib/actorGroupContext';
 import type { DeniedPrincipal } from '../lib/authorizationDenial';
 import { findRequestProject } from '../lib/requestRows';
 import { RESOURCE_GRANT_READINGS } from '../lib/resourceGrantCarriers';
@@ -320,6 +321,15 @@ const projectActorsCap = async (
   };
 };
 
+/** The policies of the actor group the call acts in, for its member. */
+const groupCap = async (args: CapArgs<'actor_group'>): Promise<Cap> => {
+  return {
+    principal: { type: 'actor_group', id: args.cap.group },
+    kind: 'other',
+    bound: await actorGroupBound(args.cap),
+  };
+};
+
 const scopeCap = (args: CapArgs<'scope'>): Cap => {
   const { terms } = args;
   const credential = denied(terms.principal);
@@ -347,6 +357,8 @@ const capOf = (args: CapArgs<AuthorityCap['kind']>): Promise<Cap> | Cap => {
       return projectAgentsCap({ ...args, cap });
     case 'project_actors':
       return projectActorsCap({ ...args, cap });
+    case 'actor_group':
+      return groupCap({ ...args, cap });
     case 'bound':
       return principalBoundCap({ principal: cap.by, bound: cap.bound });
   }

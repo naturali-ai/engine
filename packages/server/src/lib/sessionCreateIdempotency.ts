@@ -15,6 +15,11 @@ export type SessionCreateIdempotency = {
   digest: string;
 };
 
+/** Stated only when a group is, so a create without one keeps its digest. */
+const groupField = (actorGroupId: string | null | undefined) => {
+  return actorGroupId ? { actorGroupId } : {};
+};
+
 /**
  * Every field that shapes the session a create writes, each at the value the
  * create stores when it is left out, so a repeat that states a default still
@@ -25,6 +30,7 @@ export const createSessionRequestDigest = (args: {
   name?: string | null;
   tags?: Record<string, string>;
   actorId?: string | null;
+  actorGroupId?: string | null;
   autoGenerate?: boolean;
   toolContext?: Record<string, string> | null;
   inactivityTtlSeconds?: number;
@@ -37,6 +43,7 @@ export const createSessionRequestDigest = (args: {
     name: args.name ?? null,
     tags: args.tags ?? {},
     actorId: args.actorId ?? null,
+    ...groupField(args.actorGroupId),
     autoGenerate: args.autoGenerate ?? false,
     toolContext: args.toolContext ?? null,
     inactivityTtlSeconds: args.inactivityTtlSeconds ?? 0,

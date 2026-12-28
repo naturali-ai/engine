@@ -38,6 +38,8 @@ export const ACTOR_REFERENCES = {
     fate: 'kept',
     why: 'names the actor a link is deleting, and is cleared once it did',
   },
+  'ActorGroupMember.actorId': { fate: 'cascades' },
+  'ActorGroupMember.actorPublicId': { fate: 'cascades' },
   'Document.pendingActorId': { fate: 'cleared' },
   'Generation.startedByActorId': { fate: 'cleared' },
   'UsageEvent.actorId': { fate: 'cleared' },

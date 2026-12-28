@@ -56,6 +56,17 @@ describe('effective authority chokepoint', () => {
     ]);
   });
 
+  // `wouldAllow` is not audited, metered or admitted: a gate asks `isAllowed`.
+  test('only an answer about a caller asks without being observed', () => {
+    assert.deepEqual(filesMatching(/\.wouldAllow\b/), [
+      'rest/v1/resourceAccess.ts',
+    ]);
+    assert.deepEqual(filesMatching(/\.wouldAuthorize\b/), [
+      'rest/v1/decisionAccess.ts',
+      'rest/v1/decisionServedActor.ts',
+    ]);
+  });
+
   test('only the chokepoint builds a project resolver', () => {
     assert.deepEqual(filesMatching(/\bresolveReachableProjectIds\(/), [
       CHOKEPOINT,

@@ -3,6 +3,7 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { resolveOwnerActorDbId } from './actorOwnership';
 import { advancePlaybookCase } from './playbookCascade';
+import type { CanAnswerDecision } from './playbookCaseDecisions';
 import { type PlaybookCaseView, standingCaseNodes } from './playbookCaseNodes';
 import {
   findOrInsertReusableCase,
@@ -88,6 +89,7 @@ export const createPlaybookCase = async (args: {
   upstreams?: unknown;
   /** Whether the caller may read a case it binds as an upstream. */
   canReadCase: (casePublicId: string) => Promise<boolean>;
+  canAnswerDecision: CanAnswerDecision;
   /** Return the actor's case on this subject instead, when one exists. */
   reuseExisting: unknown;
   view: PlaybookCaseView;
@@ -144,6 +146,7 @@ export const createPlaybookCase = async (args: {
     playbookCase: await answerPlaybookCase({
       row,
       wait: false,
+      canAnswerDecision: args.canAnswerDecision,
       changes:
         args.view === 'changes'
           ? { select: standingCaseNodes, opening: true }
