@@ -31,9 +31,9 @@ const LINES = {
     es: 'No se vinculó nada. Para vincular este chat, pide un código nuevo en la app.',
   },
   refused: {
-    en: 'The cases of this chat could not be moved, so nothing changed. Ask the app for a new code.',
-    pt: 'Não foi possível levar os casos desta conversa, então nada mudou. Peça outro código no app.',
-    es: 'No se pudieron llevar los casos de este chat, así que nada cambió. Pide otro código en la app.',
+    en: 'This chat could not be linked with its cases, so nothing changed. In the app, try again or turn off the option to bring the cases.',
+    pt: 'Não foi possível vincular esta conversa levando os casos dela, então nada mudou. No app, tente de novo ou desmarque a opção de trazer os casos.',
+    es: 'No se pudo vincular este chat llevando sus casos, así que nada cambió. En la app, inténtalo de nuevo o desmarca la opción de traer los casos.',
   },
 } as const satisfies Record<string, Line>;
 

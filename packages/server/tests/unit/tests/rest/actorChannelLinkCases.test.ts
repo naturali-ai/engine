@@ -25,7 +25,7 @@ const SAYS_NOTHING =
 const DISCONNECTS =
   'What was said in the chats so far is deleted. The accounts of other services you connected here are disconnected.';
 const REFUSED =
-  'The cases of this chat could not be moved, so nothing changed. Ask the app for a new code.';
+  'This chat could not be linked with its cases, so nothing changed. In the app, try again or turn off the option to bring the cases.';
 const DONE = 'Done. This chat is linked to “Ana”.';
 
 const CHOICES = [

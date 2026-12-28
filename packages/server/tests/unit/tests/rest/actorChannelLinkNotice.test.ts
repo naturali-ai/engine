@@ -268,7 +268,7 @@ describe('the notice', () => {
     });
     await chat.say(await link.codeFor({ actorId, channelId: chat.channelId }));
 
-    expect((await chat.say('yes'))[0]).toContain('could not be moved');
+    expect((await chat.say('yes'))[0]).toContain('could not be linked');
     expect(await queued()).toEqual([]);
     expect(receiver.notices()).toEqual([]);
   });

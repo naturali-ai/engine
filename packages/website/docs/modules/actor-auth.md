@@ -192,7 +192,7 @@ curl -X POST https://api.example.com/api/v1/actor-auth/link/channel-code \
 The chat asks once, and its question says which of the two a yes does. With neither a case nor a memory it speaks only of the conversations, and with an OAuth connection it adds that the connected accounts are disconnected. A yes does everything at once or nothing:
 
 - A case begun after the question follows the choice. When the question spoke of no case or no connection and the chat has one by then, the yes links nothing and the chat asks again, saying what becomes of it.
-- When the cases cannot be moved, such as while a [policy](./policies.md) names the chat's actor, nothing is linked, moved or erased, and the chat says so.
+- When the cases cannot be moved, such as while a [policy](./policies.md) names the chat's actor, nothing is linked, moved or erased. The chat says so, and that the person may try again or choose in your application not to bring them.
 - An actor of your own that the address speaks as keeps everything: only what was created for the address moves or is erased.
 
 The yes ends the conversations: no later message continues one. What is erased is [deleted right after](./addresses.md#when-the-data-is-deleted), whatever happens to the channel or the account meanwhile.
