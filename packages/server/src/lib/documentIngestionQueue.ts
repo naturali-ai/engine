@@ -1,4 +1,5 @@
 import { readWorkAuthority } from './actorAuthority';
+import { currentActorId } from './actorResolution';
 import type { ChunkStrategy } from './chunking';
 import type { Transaction } from './dbTransaction';
 import type { IngestionAttempt } from './documentIngestionAttempt';
@@ -61,6 +62,7 @@ const isChunkStrategy = (value: unknown): value is ChunkStrategy => {
 
 const parseInput = async (value: unknown): Promise<IngestionInput | null> => {
   if (!isPlainObject(value) || !isString(value.docPath)) return null;
+  const { actorId } = value;
   return {
     docPath: value.docPath,
     chunkStrategy: optional(value.chunkStrategy, isChunkStrategy),
@@ -68,7 +70,7 @@ const parseInput = async (value: unknown): Promise<IngestionInput | null> => {
     chunkOverlap: optional(value.chunkOverlap, isNumber),
     endUser: {
       sessionId: optional(value.sessionId, isString),
-      actorId: optional(value.actorId, isString),
+      actorId: isString(actorId) ? await currentActorId(actorId) : undefined,
     },
     authority: await readWorkAuthority(openValue(value.authority)),
   };

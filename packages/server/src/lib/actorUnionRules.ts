@@ -129,7 +129,7 @@ export const INDIRECT_ACTOR_REFERENCES = {
     by: 'currentToolContext',
   },
   'Generation.pendingState': { does: 'resolved', by: 'currentToolContext' },
-  'QueueItem.payload': { does: 'resolved', by: 'readWorkAuthority' },
+  'QueueItem.payload': { does: 'resolved', by: 'QUEUED_ACTOR_REFERENCES' },
   'ChannelInbound.turn': { does: 'resolved', by: 'readWorkAuthority' },
   '*PrincipalId': { does: 'kept', why: HISTORY },
   '*.onBehalfOf': { does: 'kept', why: HISTORY },
@@ -172,3 +172,44 @@ export const INDIRECT_ACTOR_REFERENCES = {
   '*.input': { does: 'kept', why: OPAQUE },
   '*.state': { does: 'kept', why: OPAQUE },
 } as const satisfies Record<string, IndirectRule>;
+
+/** What an item of a queue holds of an actor, and how it is treated. */
+export type QueuedRule =
+  | Extract<IndirectRule, { does: 'resolved' | 'kept' }>
+  /** It names rows of its own and no actor; `holds` is what it names. */
+  | { does: 'none'; holds: string };
+
+/**
+ * The items waiting as their actor is joined into another, by the name of their
+ * queue: whoever reads one that names an actor reads the actor it leads to.
+ */
+export const QUEUED_ACTOR_REFERENCES = {
+  actor_unions: {
+    does: 'kept',
+    why: 'it names the actor that went, to end it',
+  },
+  background_generations: { does: 'resolved', by: 'openQueuedTurn' },
+  channel_deliveries: { does: 'none', holds: 'the delivery' },
+  channel_erasures: {
+    does: 'kept',
+    why: 'it deletes an actor minted for a dialogue, and spares one joined since',
+  },
+  channel_inbound: { does: 'none', holds: 'the event' },
+  channel_turns: { does: 'none', holds: 'the event' },
+  decision_evaluations: { does: 'resolved', by: 'openEvaluation' },
+  decision_expiries: { does: 'none', holds: 'the decision' },
+  document_ingestion: { does: 'resolved', by: 'toIngestionTask' },
+  eval_items: { does: 'none', holds: 'the dataset item' },
+  'events_*': { does: 'kept', why: 'an event as it was announced' },
+  generation_settled: { does: 'none', holds: 'the generation and its reply' },
+  memory_rule_runs: { does: 'none', holds: 'the generation and the rule' },
+  orchestration_runs: { does: 'none', holds: 'the run' },
+  playbook_executions: { does: 'none', holds: 'the execution' },
+  playbook_exports: { does: 'none', holds: 'the export' },
+  session_turns: { does: 'resolved', by: 'openToolContext' },
+  task_deadlines: { does: 'none', holds: 'the task' },
+  task_dispatches: { does: 'resolved', by: 'dispatchAuthority' },
+  task_run_waits: { does: 'resolved', by: 'dispatchAuthority' },
+  trigger_firings: { does: 'resolved', by: 'openToolContext' },
+  webhook_deliveries: { does: 'none', holds: 'the delivery' },
+} as const satisfies Record<string, QueuedRule>;

@@ -1,9 +1,17 @@
+import { db } from 'src/db';
 import {
   currentAuthority,
   currentToolContext,
   readWorkAuthority,
   servesCurrentActor,
 } from 'src/lib/actorAuthority';
+import type { Transaction } from 'src/lib/dbTransaction';
+import {
+  enqueueIngestion,
+  ingestionQueue,
+  toIngestionTask,
+} from 'src/lib/documentIngestionQueue';
+import { claimItems } from 'src/lib/queue';
 import {
   type AuthorityCap,
   type AuthorityGrant,
@@ -122,4 +130,27 @@ describe('a tool context', () => {
   test('of the actor that went serves another', async () => {
     expect(await servesCurrentActor({ actor_id: from })).toBe(false);
   });
+});
+
+test('a queued ingest is for the actor that stays', async () => {
+  const attemptId = crypto.randomUUID();
+  await db.sequelize.transaction((transaction: Transaction) => {
+    return enqueueIngestion({
+      attempt: { docId: 2_000_000_000, attemptId },
+      projectId: 1,
+      input: {
+        docPath: '/a.pdf',
+        endUser: { actorId: from },
+        authority: authorityOn({ actor: from }),
+      },
+      transaction,
+    });
+  });
+  const items = await claimItems({ queue: ingestionQueue, limit: 10 });
+  const item = items.find(({ payload }) => {
+    return payload.attemptId === attemptId;
+  });
+  const task = item && (await toIngestionTask(item));
+  expect(task?.input?.endUser.actorId).toBe(into);
+  expect(task?.input?.authority?.actor).toBe(into);
 });
