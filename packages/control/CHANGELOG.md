@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.218.0](https://github.com/naturali-ai/engine/compare/v0.217.0...v0.218.0) (2026-12-28)
+
+### Bug Fixes
+
+* **control:** a reading from before the last settle crowds out no other ([#2928](https://github.com/naturali-ai/engine/issues/2928)) ([c172162](https://github.com/naturali-ai/engine/commit/c1721624210d6d050edbc4d8abe0554a469ff848))
+
 ## [0.217.0](https://github.com/naturali-ai/engine/compare/v0.216.0...v0.217.0) (2026-12-27)
 
 **Note:** Version bump only for package @naturali/control

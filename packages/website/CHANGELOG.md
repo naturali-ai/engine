@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.218.0](https://github.com/naturali-ai/engine/compare/v0.217.0...v0.218.0) (2026-12-28)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** a close with an action open answers 409 SUPERVISION_ACTION_OPEN, where it answered SUPERVISION_INTERVENTION_OPEN.
+
+### Bug Fixes
+
+* **server:** a changed case block leaves the instructions cached ([#2932](https://github.com/naturali-ai/engine/issues/2932)) ([ed08f0b](https://github.com/naturali-ai/engine/commit/ed08f0b6cd9cf63020de4bdc2c2d1ae7f3fb72ba))
+* **server:** closing a supervision with an action open answers SUPERVISION_ACTION_OPEN ([#2933](https://github.com/naturali-ai/engine/issues/2933)) ([d79e709](https://github.com/naturali-ai/engine/commit/d79e7099b5be0aa591bad8081308d0792fc6d74e))
+
 ## [0.217.0](https://github.com/naturali-ai/engine/compare/v0.216.0...v0.217.0) (2026-12-27)
 
 ### Features
