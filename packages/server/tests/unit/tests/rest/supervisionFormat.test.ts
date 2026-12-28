@@ -1,6 +1,6 @@
 import { digest, type JsonObject } from '@naturali/control';
 import { db } from 'src/db';
-import { findDue } from 'src/lib/supervisionDue';
+import { findDue, settleStreams } from 'src/lib/supervisionDue';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { decodeJwtClaims } from '../../fixtures/jwtClaims';
@@ -29,6 +29,8 @@ const renamed = (names: Record<string, string>): JsonObject => {
 describe('the format of a kind', () => {
   let adminToken: string;
   let meterKey: string;
+  let userId: string;
+  let userToken: string;
   let projectId: string;
   let subjects = 0;
 
@@ -42,6 +44,20 @@ describe('the format of a kind', () => {
   const read = async (path: string) => {
     return (await authenticatedTestClient(adminToken).get(`/api/v1${path}`))
       .body;
+  };
+
+  const level = (subject: string, token = meterKey) => {
+    return post(
+      '/observations',
+      {
+        project_id: projectId,
+        subject,
+        name: 'stock.level',
+        value: { qty: 15 },
+        observed_at: new Date().toISOString(),
+      },
+      token
+    );
   };
 
   const create = (key: string, changes: object = {}) => {
@@ -59,10 +75,15 @@ describe('the format of a kind', () => {
   };
 
   beforeAll(async () => {
-    ({ adminToken, projectId } = await setupProjectWithUsers({
-      prefix: 'supervisionformat',
-      policyActions: [],
-    }));
+    ({ adminToken, projectId, userId, userToken } = await setupProjectWithUsers(
+      {
+        prefix: 'supervisionformat',
+        policyActions: [
+          'api-keys:CreateApiKey',
+          'observations:CreateObservation',
+        ],
+      }
+    ));
     const service = 'meter';
     ({ key: meterKey } = await createServiceKey({
       adminToken,
@@ -149,14 +170,14 @@ describe('the format of a kind', () => {
 
   test('a subject too long is named where it is read, and an empty one is not read', async () => {
     const restock = conformanceKind('restock');
-    const [level] = restock.inputs as JsonObject[];
+    const [first] = restock.inputs as JsonObject[];
     const observation = { subject: { var: 'config.twin' }, name: 'level' };
     const config = restock.config as { properties: JsonObject };
     const properties = { ...config.properties, twin: { type: 'string' } };
     const content = {
       ...restock,
       key: 'restock-twin',
-      inputs: [level, { ...level, name: 'twin', observation }],
+      inputs: [first, { ...first, name: 'twin', observation }],
       config: { ...config, properties },
     };
     await post('/supervision-kinds', { project_id: projectId, content });
@@ -191,25 +212,29 @@ describe('the format of a kind', () => {
 
   test('whoever may observe a reading for any input wakes it', async () => {
     const restock = conformanceKind('restock');
-    const [level] = restock.inputs as JsonObject[];
+    const [first] = restock.inputs as JsonObject[];
     const roles = restock.roles as JsonObject;
+    const auditor = { class: 'observer', principal_kind: ['agent'] };
     const content = {
       ...restock,
       key: 'restock-watched',
-      roles: { ...roles, auditor: roles.meter },
-      inputs: [level, { ...level, name: 'twin', observer: 'auditor' }],
+      roles: { ...roles, auditor },
+      inputs: [first, { ...first, name: 'twin', observer: 'auditor' }],
     };
     await post('/supervision-kinds', { project_id: projectId, content });
-    const { roles: held } = restockConfig({
-      subject: '',
-      person: {
-        type: 'user',
-        id: String(decodeJwtClaims(adminToken).publicId),
-      },
-    });
-    const auditor = [{ type: 'service', id: 'auditor' }];
+    const owner = String(decodeJwtClaims(adminToken).publicId);
+    const person = { type: 'user', id: owner };
+    const { roles: held } = restockConfig({ subject: '', person });
+    const { body: key } = await post(
+      '/api-keys',
+      { project_id: projectId, name: 'auditor' },
+      userToken
+    );
     const { body: made } = await create('restock-watched', {
-      roles: { ...(held as JsonObject), auditor },
+      roles: {
+        ...(held as JsonObject),
+        auditor: [{ type: 'api_key', id: key.id }],
+      },
     });
     const { id } = await db.Supervision.findOne({
       where: { publicId: made.id },
@@ -219,10 +244,18 @@ describe('the format of a kind', () => {
       where: { supervisionId: id },
     });
     expect(
-      watches.map(({ observers }) => {
-        return observers;
-      })
-    ).toEqual([['service:meter', 'service:auditor']]);
+      watches
+        .map(({ observerIdentity }) => {
+          return observerIdentity;
+        })
+        .sort()
+    ).toEqual(['service:meter', userId].sort());
+    for (const token of [meterKey, key.key]) {
+      await wake(made.id);
+      expect(await wake(made.id)).toBeNull();
+      expect((await level(made.subject, token)).status).toBe(201);
+      expect(await wake(made.id)).not.toBeNull();
+    }
   });
 
   test.each([
@@ -242,6 +275,7 @@ describe('the format of a kind', () => {
           `SET LOCAL session_replication_role = replica;
          UPDATE supervision_kind_versions SET content = :content, digest = :digest
           WHERE public_id = :kind;
+         UPDATE supervision_watches SET observer_identity = '' WHERE subject = :subject;
          UPDATE supervisions SET creator = NULL, creator_salt = NULL
           WHERE public_id = :id`,
           {
@@ -250,11 +284,20 @@ describe('the format of a kind', () => {
               digest: digest(other),
               kind: made.kind.id,
               id: made.id,
+              subject: made.subject,
             },
             transaction,
           }
         );
       });
+
+      // expand-contract: 2026-12-28-supervision-watch-observer
+      await level(made.subject);
+      await settleStreams();
+      const [stream] = await db.ObservationStream.findAll({
+        where: { subject: made.subject },
+      });
+      expect(stream.movedAt).not.toBeNull();
 
       const path = `/supervisions/${made.id}`;
       const event = { type: 'close' };

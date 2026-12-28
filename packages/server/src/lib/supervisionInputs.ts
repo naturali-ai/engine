@@ -88,7 +88,7 @@ const SEEN = `
     FROM supervision_watches watch JOIN observation_streams heard
       ON heard.project_id = watch.project_id
      AND heard.subject = watch.subject AND heard.name = watch.name
-     AND heard.observer_identity = ANY(watch.observers)
+     AND heard.observer_identity = watch.observer_identity
    WHERE watch.supervision_id = :supervisionId`;
 
 const readingOf = (row: Row): Observation => {

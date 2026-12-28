@@ -32,7 +32,7 @@ import { controlProblems, throwValidationProblems } from './validationProblems';
 const log = createDebug('naturali-engine:supervisions');
 
 type KindRow = InstanceType<(typeof db)['SupervisionKindVersion']>;
-type Watch = { subject: string; name: string; observers: string[] };
+type Watch = { subject: string; name: string; observerIdentity: string };
 
 /** As long as an observation's, and as an index row holds. */
 const MAX_SUBJECT_LENGTH = 512;
@@ -68,10 +68,10 @@ const watchesOf = async (args: {
   const watches = new Map<string, Watch>();
   for (const { at, subject, name, observers } of watchedReadings(args)) {
     assertSubject({ subject, at });
-    const key = JSON.stringify([subject, name]);
-    const known = watches.get(key)?.observers ?? [];
-    const identities = [...known, ...(await identitiesOf(observers)).flat()];
-    watches.set(key, { subject, name, observers: [...new Set(identities)] });
+    for (const observerIdentity of (await identitiesOf(observers)).flat()) {
+      const key = JSON.stringify([subject, name, observerIdentity]);
+      watches.set(key, { subject, name, observerIdentity });
+    }
   }
   return [...watches.values()];
 };
@@ -85,9 +85,10 @@ const assertReaders = async (args: {
   const { projectId, watches, transaction } = args;
   const [rows] = await db.sequelize.query(
     `SELECT asked.subject, asked.name
-       FROM json_to_recordset(:watches) AS asked(subject text, name text)
+       FROM (SELECT DISTINCT subject, name FROM json_to_recordset(:watches)
+               AS watched(subject text, name text)) asked
       WHERE (
-        SELECT count(*) FROM supervision_watches watch
+        SELECT count(DISTINCT supervisions.id) FROM supervision_watches watch
           JOIN supervisions ON supervisions.id = watch.supervision_id
          WHERE watch.project_id = :projectId AND watch.subject = asked.subject
            AND watch.name = asked.name AND supervisions.closed_at IS NULL

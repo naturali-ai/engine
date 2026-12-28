@@ -12,4 +12,14 @@ export type PendingContraction = {
   shims: string[];
 };
 
-export const PENDING_CONTRACTIONS: PendingContraction[] = [];
+export const PENDING_CONTRACTIONS: PendingContraction[] = [
+  {
+    expand: '2026-12-28-supervision-watch-observer',
+    oldShape:
+      "supervision_watches rows whose observer_identity is '', of who wrote before it, and the default",
+    shims: [
+      'packages/server/src/lib/supervisionDue.ts',
+      'packages/server/tests/unit/tests/rest/supervisionFormat.test.ts',
+    ],
+  },
+];

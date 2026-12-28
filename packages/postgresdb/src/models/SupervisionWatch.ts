@@ -12,16 +12,16 @@ import { Project } from './Project';
 import { Supervision } from './Supervision';
 
 /**
- * What a supervision reads that its config alone decides. A reading here wakes
- * the supervision while it is open.
+ * What a supervision reads that its config alone decides, once for each who may
+ * observe it. A reading of theirs wakes it while it is open, and no other.
  */
 @Table({
   tableName: 'supervision_watches',
   timestamps: false,
   indexes: [
     {
-      name: 'supervision_watches_project_id_subject_name_idx',
-      fields: ['project_id', 'subject', 'name'],
+      name: 'supervision_watches_reading_idx',
+      fields: ['project_id', 'subject', 'name', 'observer_identity'],
     },
   ],
   hooks: {
@@ -51,13 +51,13 @@ export class SupervisionWatch extends Model {
   @Column({ type: DataType.TEXT, allowNull: false, primaryKey: true })
   declare name: string;
 
-  /** The identities of who may observe it: nobody else wakes the supervision. */
   @Column({
-    type: DataType.ARRAY(DataType.TEXT),
+    type: DataType.TEXT,
     allowNull: false,
-    defaultValue: [],
+    defaultValue: '',
+    primaryKey: true,
   })
-  declare observers: string[];
+  declare observerIdentity: string;
 
   @ForeignKey(() => {
     return Project;
