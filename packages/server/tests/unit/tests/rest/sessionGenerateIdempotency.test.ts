@@ -1,6 +1,10 @@
 import { db } from 'src/db';
 import { sweepPendingReplies } from 'src/lib/conversationTurnRecovery';
 import { sweepExpiredGenerations } from 'src/lib/generationSweep';
+import {
+  startGenerationSweepScheduler,
+  stopGenerationSweepScheduler,
+} from 'src/lib/generationSweepScheduler';
 
 import {
   createScopedPrincipal,
@@ -582,7 +586,21 @@ describe('POST /api/v1/sessions/:session_id/generate with an idempotency key', (
         const generationId = first.body.generation_id;
         await loseReply(generationId);
 
-        await sweepPendingReplies();
+        startGenerationSweepScheduler();
+        try {
+          await pollUntil({
+            read: () => {
+              return db.Generation.findOne({
+                where: { publicId: generationId },
+              });
+            },
+            done: (generation) => {
+              return generation?.replyPending === false;
+            },
+          });
+        } finally {
+          stopGenerationSweepScheduler();
+        }
         await sweepPendingReplies();
 
         const { messages, replies } = await repliesTo(session, generationId);
