@@ -23,7 +23,7 @@ type Step = {
   effect: Effect;
   /** It names the state it is in, which has a deadline or must be left. */
   isStill: boolean;
-  /** Taken whatever the evidence says, or with none. */
+  /** Taken whatever the evidence says, or by a clock that needs none. */
   assured: boolean;
   /** Taken with nobody sending it: by evidence, the deadline or the clock. */
   isUnasked: boolean;
@@ -90,8 +90,8 @@ const handlerSteps = (args: {
   const placed = handlerIn(args);
   if (!placed) return [];
   const { at, handler } = placed;
-  const isBlind = event === CLOCK;
-  const assured = isBlind
+  const isClock = event === CLOCK;
+  const assured = isClock
     ? !handler.needs?.length
     : human.has(event) && !readsEvidence(placed);
   const step = (place: string, outcome: Outcome, effect: Effect): Step => {
@@ -103,12 +103,17 @@ const handlerSteps = (args: {
       effect,
       isStill: outcome.to === state && !!kind.machine.states[state].timeout,
       assured,
-      isUnasked: event === CLOCK,
+      isUnasked: isClock,
     };
   };
   return [
     ...(handler.on_missing
-      ? [{ ...step('on_missing', handler.on_missing, 'keeps'), isBlind }]
+      ? [
+          {
+            ...step('on_missing', handler.on_missing, 'keeps'),
+            isBlind: isClock,
+          },
+        ]
       : []),
     ...handler.rows.map((row, index) => {
       return step(`rows/${index}`, row, effectOf(row));
@@ -189,6 +194,14 @@ const isByPerson = ({ assured, isUnasked, from, to }: Step): boolean => {
   return assured && !isUnasked && to !== from;
 };
 
+/** Somebody waits in the state, or it rests and stays for want of evidence. */
+const isWait = (kind: Kind, state: string, taken: Step[] = []): boolean => {
+  const isLeftBlind = taken.some(({ isBlind, to }) => {
+    return isBlind && to === state;
+  });
+  return isLeftBlind || kind.machine.states[state].meaning !== 'rests';
+};
+
 /**
  * The states that keep nobody waiting for ever: they rest with their evidence,
  * or a person or the deadline ends them. Each move starts the deadline again, so
@@ -201,11 +214,7 @@ const endingWaits = (kind: Kind, steps: Steps): Set<string> => {
     return states[to].meaning !== 'waits' || ending.has(to);
   };
   const isEnding = (state: string, taken: Step[]): boolean => {
-    const { meaning, timeout } = states[state];
-    const isLeftBlind = taken.some(({ isBlind, to }) => {
-      return isBlind && to === state;
-    });
-    if (meaning === 'rests' && !isLeftBlind) return true;
+    if (!isWait(kind, state, taken)) return true;
     const isEndedByPerson = taken.some((step) => {
       return isByPerson(step) && endsBy(step);
     });
@@ -219,7 +228,7 @@ const endingWaits = (kind: Kind, steps: Steps): Set<string> => {
     return (
       isEndedByPerson ||
       isLeftAtOnce ||
-      (timeout !== undefined && isEndedByTime)
+      (states[state].timeout !== undefined && isEndedByTime)
     );
   };
   for (let size = -1; size !== ending.size;) {
@@ -232,38 +241,45 @@ const endingWaits = (kind: Kind, steps: Steps): Set<string> => {
 };
 
 /**
- * Where a state is left with no evidence: at once by the clock, or else at its
- * deadline, unless a person may leave it before.
+ * What takes a machine on with no evidence: the clock at once, and the deadline
+ * unless a person may leave the state before.
  */
-const leftWithout = (taken: Step[] = []): Step[] => {
-  const left = taken.filter(({ from, to, isUnasked }) => {
-    return isUnasked && to !== from;
-  });
-  const missing = left.find(({ isBlind }) => {
-    return isBlind;
-  });
-  if (missing) return [missing];
-  return left.filter(({ event, assured }) => {
-    return assured && (event === CLOCK || !taken.some(isByPerson));
+const unproven = (taken: Step[] = []): Step[] => {
+  const isLeftBefore = taken.some(isByPerson);
+  return taken.filter(({ event, from, to, isUnasked, isBlind, assured }) => {
+    const isTaken = event === CLOCK || !isLeftBefore;
+    return isUnasked && to !== from && (isBlind || (assured && isTaken));
   });
 };
 
-/** Whether the clock brings back, with no evidence, who no person may take out. */
-const isRound = (steps: Steps, state: string): boolean => {
-  const reached = new Set<string>();
-  const follow = (from: string) => {
-    for (const { to } of leftWithout(steps.get(from))) reached.add(to);
+/** Whether a circle of those brings a state back, and no person may leave it. */
+const roundsOf = (kind: Kind, steps: Steps): ((state: string) => boolean) => {
+  const ahead = new Map<string, Set<string>>();
+  for (const state of steps.keys()) {
+    // It goes on to what is added meanwhile.
+    const reached = new Set([state]);
+    for (const at of reached) {
+      for (const { to } of unproven(steps.get(at))) reached.add(to);
+    }
+    ahead.set(state, reached);
+  }
+  return (state) => {
+    if (steps.get(state)?.some(isByPerson)) return false;
+    return [...(ahead.get(state) ?? [])].some((at) => {
+      // To leave a state that rests, with its evidence, owes nobody.
+      const isOwed = isWait(kind, at, steps.get(at));
+      return unproven(steps.get(at)).some(({ to, isBlind }) => {
+        return (isOwed || isBlind) && ahead.get(to)?.has(state);
+      });
+    });
   };
-  follow(state);
-  // It goes on to what is added meanwhile.
-  reached.forEach(follow);
-  return reached.has(state) && !steps.get(state)?.some(isByPerson);
 };
 
 type Refuse = (code: KindProblem['code'], at: string, message: string) => void;
 
 const refuseExits = (kind: Kind, steps: Steps, refuse: Refuse): void => {
   const ending = endingWaits(kind, steps);
+  const isRound = roundsOf(kind, steps);
   for (const [state, taken] of steps) {
     for (const { at, isStill } of taken) {
       if (!isStill) continue;
@@ -273,11 +289,7 @@ const refuseExits = (kind: Kind, steps: Steps, refuse: Refuse): void => {
         'an outcome that names its own state neither leaves it nor starts its deadline again'
       );
     }
-    const isOwed = taken.some(({ isBlind }) => {
-      return isBlind || kind.machine.states[state].meaning !== 'rests';
-    });
-    const isKept = isOwed && isRound(steps, state);
-    if (ending.has(state) && !isKept) continue;
+    if (ending.has(state) && !isRound(state)) continue;
     refuse(
       'no_exit',
       `/machine/states/${state}`,
@@ -293,19 +305,14 @@ const refuseActions = (
   for (const { at, event, from, to, effect } of steps) {
     const { timeout } = kind.machine.states[to];
     if (effect === 'acts' && (to === from || !timeout)) {
-      refuse(
-        'bad_action',
-        `${at}/to`,
-        'an action leads to another state, and that one has a timeout'
-      );
+      const message = 'an action leads to another state that has a timeout';
+      refuse('bad_action', `${at}/to`, message);
     }
     if (event === undefined || effect !== 'settles') continue;
     if (human.has(event) && asksOutcome(kind, event)) continue;
-    refuse(
-      'bad_settle',
-      `${at}/settle`,
-      'only people settle, in an event whose input requires `outcome`, done or cancelled'
-    );
+    const message =
+      'only people settle, in an event whose input requires `outcome`, done or cancelled';
+    refuse('bad_settle', `${at}/settle`, message);
   }
 };
 
