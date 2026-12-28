@@ -534,6 +534,51 @@ describe('at once', () => {
   });
 });
 
+describe('a yes the database aborts as a deadlock', () => {
+  /** Aborts the first join of an actor, and none after it. */
+  beforeEach(async () => {
+    await db.sequelize.query(`
+      CREATE SEQUENCE aborted_unions;
+      CREATE FUNCTION abort_union() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF nextval('aborted_unions') = 1 THEN
+            RAISE EXCEPTION 'deadlock detected' USING ERRCODE = '40P01';
+          END IF;
+          RETURN NEW;
+        END $$;
+      CREATE TRIGGER abort_union BEFORE UPDATE OF merged_into_id ON actors
+        FOR EACH ROW
+        WHEN (OLD.merged_into_id IS NULL AND NEW.merged_into_id IS NOT NULL)
+        EXECUTE FUNCTION abort_union();`);
+  });
+
+  afterEach(async () => {
+    await db.sequelize.query(`
+      DROP TRIGGER abort_union ON actors;
+      DROP FUNCTION abort_union;
+      DROP SEQUENCE aborted_unions;`);
+  });
+
+  test.each(KIND_DRIVERS)(
+    'is tried again, and links a $kind chat once',
+    async (driver) => {
+      const chat = await startedChat({ driver });
+      const caseId = await holdings.openCase(chat.contact);
+      await chat.say(await chat.codeFor());
+
+      expect(await chat.say('yes')).toEqual([DONE]);
+
+      const [[{ unions }]] = (await db.sequelize.query(
+        'SELECT last_value::int AS unions FROM aborted_unions'
+      )) as [Array<{ unions: number }>, unknown];
+      expect(unions).toBe(2);
+      expect(await actorOf(chat)).toBe(chat.account);
+      expect(await holdings.caseOwner(caseId)).toBe(chat.account);
+      expect(await holdings.casesOf(chat.account)).toBe(1);
+    }
+  );
+});
+
 test('a chat links again after it was unlinked, as a new contact', async () => {
   const chat = await startedChat();
   const caseId = await holdings.openCase(chat.contact);
