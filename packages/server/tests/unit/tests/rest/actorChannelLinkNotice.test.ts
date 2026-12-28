@@ -87,7 +87,9 @@ const linkFrom = async (args: {
   driver: KindDriver;
   person: number;
   email: string;
+  /** The channel's. */
   language?: string;
+  appLanguage?: string;
 }) => {
   const { driver, person } = args;
   const { account, channelId, write } = await flow.connect({
@@ -98,7 +100,11 @@ const linkFrom = async (args: {
     name: 'Ana Souza',
     external_id: `email:${args.email}`,
   });
-  const code = await link.codeFor({ actorId, channelId });
+  const code = await link.codeFor({
+    actorId,
+    channelId,
+    language: args.appLanguage,
+  });
   await write({ text: code, person });
   await settledOutcomes({ channelId, events: 1 });
   await write({ text: 'yes', person });
@@ -191,6 +197,20 @@ describe('the notice', () => {
     const [{ body }] = await sentNotices();
     expect(body).toMatchObject({ language, subject });
     expect(body.text).toContain(undo);
+  });
+
+  test('is in the language the app stated, whatever the channel’s', async () => {
+    await linkFrom({
+      driver: telegram,
+      person: nextPerson(),
+      email: newEmail(),
+      language: 'en',
+      appLanguage: 'pt-BR',
+    });
+
+    const [{ body }] = await sentNotices();
+    expect(body.language).toBe('pt-BR');
+    expect(body.subject).toContain('foi vinculado à sua conta');
   });
 
   test('goes to the address the account proved, never to one in its name', async () => {
