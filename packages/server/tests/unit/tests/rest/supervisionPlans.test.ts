@@ -172,7 +172,7 @@ describe('the plans of supervisions and observations', () => {
       await db.sequelize.query(COPIES, { transaction });
     });
     await db.sequelize.query(
-      'ANALYZE supervisions, observations, observation_streams'
+      'ANALYZE supervisions, supervision_watches, observations, observation_streams'
     );
   }, 60_000);
 
