@@ -24,15 +24,6 @@ const BEHIND = `supervision_watches watch
    AND watch.observer_identity = stream.observer_identity
    AND supervision.closed_at IS NULL AND ${UNSEEN}`;
 
-/**
- * A watch of the previous release, which names nobody: only that release says
- * who read the stream. expand-contract: 2026-12-28-supervision-watch-observer
- */
-const WATCHED_BEFORE = `supervision_watches watch
- WHERE watch.project_id = stream.project_id
-   AND watch.subject = stream.subject AND watch.name = stream.name
-   AND watch.observer_identity = ''`;
-
 /** As many streams as one statement settles. */
 const SETTLED_AT_ONCE = 5000;
 
@@ -63,7 +54,6 @@ export const settleStreams = async (): Promise<void> => {
            SELECT stream.id, stream.last_seq FROM observation_streams stream
             WHERE stream.moved_at IS NOT NULL
               AND NOT EXISTS (SELECT FROM ${BEHIND})
-              AND NOT EXISTS (SELECT FROM ${WATCHED_BEFORE})
             LIMIT ${SETTLED_AT_ONCE}
          )
          UPDATE observation_streams stream SET moved_at = NULL FROM checked

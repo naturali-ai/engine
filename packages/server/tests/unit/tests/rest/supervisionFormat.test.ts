@@ -1,6 +1,6 @@
 import { digest, type JsonObject } from '@naturali/control';
 import { db } from 'src/db';
-import { findDue, settleStreams } from 'src/lib/supervisionDue';
+import { findDue } from 'src/lib/supervisionDue';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { decodeJwtClaims } from '../../fixtures/jwtClaims';
@@ -319,27 +319,17 @@ describe('the format of a kind', () => {
         await db.sequelize.query(
           `SET LOCAL session_replication_role = replica;
          UPDATE supervision_kind_versions SET content = :content, digest = :digest
-          WHERE public_id = :kind;
-         UPDATE supervision_watches SET observer_identity = '' WHERE subject = :subject`,
+          WHERE public_id = :kind`,
           {
             replacements: {
               content: JSON.stringify(other),
               digest: digest(other),
               kind: made.kind.id,
-              subject: made.subject,
             },
             transaction,
           }
         );
       });
-
-      // expand-contract: 2026-12-28-supervision-watch-observer
-      await level(made.subject);
-      await settleStreams();
-      const [stream] = await db.ObservationStream.findAll({
-        where: { subject: made.subject },
-      });
-      expect(stream.movedAt).not.toBeNull();
 
       const path = `/supervisions/${made.id}`;
       const event = { type: 'close' };

@@ -237,10 +237,8 @@ export class Generation extends Model {
   declare originSession: Session | null;
 
   /**
-   * The conversation this generation served, when it served one. Neither model
-   * carried the other's id before: the conversation path passed its id to the
-   * post-turn side effects at runtime and persisted nothing, so a generation
-   * could not be walked up to the conversation it answered. `SET NULL` so
+   * The conversation this generation served, when it served one, so a
+   * generation walks up to the conversation it answered. `SET NULL` so
    * deleting a conversation never blocks on the generations it produced.
    */
   @ForeignKey(() => {
@@ -268,6 +266,12 @@ export class Generation extends Model {
   // input is rebuilt from them; `inputMessages` holds no copy.
   @Column({ type: DataType.JSON, allowNull: true })
   declare conversationWindow: Record<string, unknown> | null;
+
+  // True from a conversation turn's start until its reply is stored: a
+  // completed turn still pending lost its process before storing it, and a
+  // reply deleted since is never stored again.
+  @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })
+  declare replyPending: boolean;
 
   // Denormalized principal info (set from JWT/API key context)
   @Column({ type: DataType.STRING, allowNull: true })

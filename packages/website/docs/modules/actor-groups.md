@@ -7,7 +7,7 @@ import TabItem from '@theme/TabItem';
 
 # Actor Groups
 
-An Actor Group holds [actors](./actors.md) of one project who act together, such as the people of one customer or one workspace, and the policies that cap what each may do there.
+An Actor Group holds [actors](./actors.md) of one project who act together, such as the people of one customer or one company, and the policies that cap what each may do there.
 
 ## Overview
 

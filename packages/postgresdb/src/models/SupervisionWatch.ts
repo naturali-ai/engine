@@ -51,12 +51,7 @@ export class SupervisionWatch extends Model {
   @Column({ type: DataType.TEXT, allowNull: false, primaryKey: true })
   declare name: string;
 
-  @Column({
-    type: DataType.TEXT,
-    allowNull: false,
-    defaultValue: '',
-    primaryKey: true,
-  })
+  @Column({ type: DataType.TEXT, allowNull: false, primaryKey: true })
   declare observerIdentity: string;
 
   @ForeignKey(() => {

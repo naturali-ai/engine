@@ -7,18 +7,18 @@ import { describe, expect, test } from 'vitest';
 import { AuthProvider } from '@/auth/authContext';
 import { NavigationProvider } from '@/engine/navigationContext';
 import { SpecProvider } from '@/engine/specContext';
-import { Workspace } from '@/views/workspace';
+import { Console } from '@/views/console';
 
 import { server } from '../msw/server';
 
-const renderWorkspace = (initialPath = '/app/'): void => {
+const renderConsole = (initialPath = '/app/'): void => {
   localStorage.setItem('naturali_engine_token', 'test-token');
   render(
     <MemoryRouter initialEntries={[initialPath]}>
       <AuthProvider>
         <SpecProvider token="test-token">
           <NavigationProvider>
-            <Workspace />
+            <Console />
           </NavigationProvider>
         </SpecProvider>
       </AuthProvider>
@@ -47,9 +47,9 @@ const selectProjOne = async (): Promise<void> => {
   );
 };
 
-describe('Workspace', () => {
+describe('Console', () => {
   test('shows the select-a-project prompt when none is active', async () => {
-    renderWorkspace();
+    renderConsole();
 
     // naturali engine wordmark and module nav are always visible.
     expect(
@@ -64,7 +64,7 @@ describe('Workspace', () => {
   });
 
   test('lists modules as a flat list without collapsible groups', async () => {
-    renderWorkspace();
+    renderConsole();
 
     // Every module is reachable immediately, with no group header to expand
     // first.
@@ -85,7 +85,7 @@ describe('Workspace', () => {
   });
 
   test('lists modules alphabetically by label', async () => {
-    renderWorkspace();
+    renderConsole();
 
     // Alphabetical: Agents < Tools < Webhooks. Note this reverses the
     // OpenAPI/parseModules order, where the Webhooks path precedes Tools.
@@ -107,7 +107,7 @@ describe('Workspace', () => {
         return HttpResponse.json([{ id: 'prj_1', name: 'Proj One' }]);
       })
     );
-    renderWorkspace();
+    renderConsole();
 
     // Scope to the sidebar nav so we assert on the picker dropdown, not the
     // project list rendered by the main-area prompt.
@@ -126,7 +126,7 @@ describe('Workspace', () => {
         return HttpResponse.json([{ id: 'prj_42' }]);
       })
     );
-    renderWorkspace();
+    renderConsole();
 
     const nav = await screen.findByRole('navigation');
     await userEvent.click(
@@ -136,14 +136,14 @@ describe('Workspace', () => {
   });
 
   test('displays the app version in the sidebar footer', async () => {
-    renderWorkspace();
+    renderConsole();
 
     // The footer should show a semver version string (e.g. "v0.12.3")
     expect(await screen.findByText(/^v\d+\.\d+\.\d+$/)).toBeInTheDocument();
   });
 
   test('Projects and API Keys live in the Admin block, below the flat modules', async () => {
-    renderWorkspace();
+    renderConsole();
 
     const adminHeader = await screen.findByText('Admin');
     const projects = await screen.findByRole('button', { name: 'Projects' });
@@ -191,7 +191,7 @@ describe('Workspace', () => {
         return HttpResponse.json([{ id: 'agt_1', name: 'Alpha' }]);
       })
     );
-    renderWorkspace();
+    renderConsole();
 
     // Open the Agents list (project-scoped) without selecting a project.
     await userEvent.click(
@@ -209,7 +209,7 @@ describe('Workspace', () => {
   });
 
   test('nested sub-resources (e.g. Sessions) are not top-level sidebar items', async () => {
-    renderWorkspace();
+    renderConsole();
 
     // Top-level modules are present...
     expect(
@@ -228,7 +228,7 @@ describe('Workspace', () => {
         return HttpResponse.json([{ id: 'usr_9', username: 'zoe' }]);
       })
     );
-    renderWorkspace();
+    renderConsole();
 
     // Users is global (its list takes no project_id query), so it renders
     // even with no project active — no prompt.
@@ -253,7 +253,7 @@ describe('Workspace', () => {
         return HttpResponse.json([{ id: 'tool_1', name: 'Hammer' }]);
       })
     );
-    renderWorkspace();
+    renderConsole();
     await selectProjOne();
 
     // Land on the Agents list.
@@ -281,7 +281,7 @@ describe('Workspace', () => {
         return HttpResponse.json([]);
       })
     );
-    renderWorkspace();
+    renderConsole();
 
     // Select a project via the inline prompt.
     await selectProjOne();
@@ -316,7 +316,7 @@ describe('Workspace', () => {
         return HttpResponse.json([]);
       })
     );
-    renderWorkspace();
+    renderConsole();
 
     await selectProjOne();
     await userEvent.click(
@@ -340,7 +340,7 @@ describe('Workspace', () => {
         });
       })
     );
-    renderWorkspace();
+    renderConsole();
 
     // Flat project modules are still available...
     expect(
@@ -363,7 +363,7 @@ describe('Workspace', () => {
         return HttpResponse.json([{ id: 'agt_1', name: 'Alpha' }]);
       })
     );
-    renderWorkspace();
+    renderConsole();
 
     await selectProjOne();
     await userEvent.click(
