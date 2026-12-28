@@ -248,11 +248,17 @@ describe('a record', () => {
     });
   });
 
-  test('says when', async () => {
+  test('is erased now, unless it says when', async () => {
     const supervision = await append(await createSupervision());
-    await expect(eraseRecords(supervision, RECORD)).rejects.toThrow(
-      'says when its content was erased'
-    );
+    const before = Date.now();
+    await eraseRecords(supervision, RECORD);
+    const { contentRedactedAt } = await models.SupervisionRecord.findOne({
+      where: { supervisionId: supervision.id },
+      rejectOnEmpty: true,
+    });
+    const at = contentRedactedAt?.getTime() ?? 0;
+    expect(at).toBeGreaterThanOrEqual(before - 1000);
+    expect(at).toBeLessThanOrEqual(Date.now() + 1000);
   });
 
   test.each(

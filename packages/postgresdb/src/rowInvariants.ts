@@ -359,8 +359,11 @@ export const ROW_INVARIANTS: Record<string, string> = {
           'action',
           'memory',
         ],
-        // A generated column, which has no value yet in `NEW`.
-        marks: `${REDACTED} OLD.evaluated_at := NEW.evaluated_at;`,
+        // Erased now, unless it says when. A generated column has no value yet.
+        marks: `
+      NEW.content_redacted_at
+        := COALESCE(NEW.content_redacted_at, clock_timestamp());${REDACTED}
+      OLD.evaluated_at := NEW.evaluated_at;`,
       },
     }) +
     within({
