@@ -78,12 +78,13 @@ export const listSupervisionKinds = async (args: {
   limit?: number;
   cursor?: string;
 }): Promise<Page<ReturnType<typeof summarizeKind>>> => {
-  const { projectIds, key, limit, cursor } = args;
+  const { limit, cursor, ...filters } = args;
+  const { projectIds, key } = filters;
   log('listSupervisionKinds: projects=%o', projectIds);
   return paginatedList({
     limit,
     cursor,
-    filters: { projectIds, key },
+    filters,
     where: {
       ...projectScopeWhere({ projectIds }),
       ...(key === undefined ? {} : { key }),

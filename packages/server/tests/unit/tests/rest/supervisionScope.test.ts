@@ -84,11 +84,16 @@ describe('supervisions of two projects', () => {
     return body;
   };
 
-  const level = ({ projectId, meter }: Side, subject: string, qty: number) => {
+  const level = (
+    { projectId, meter }: Side,
+    subject: string,
+    qty: number,
+    name = 'stock.level'
+  ) => {
     const reading = {
       project_id: projectId,
       subject,
-      name: 'stock.level',
+      name,
       value: { qty },
       observed_at: new Date().toISOString(),
     };
@@ -145,7 +150,7 @@ describe('supervisions of two projects', () => {
     expect(record.seen).toEqual({ [stream_id]: 1 });
   });
 
-  test('a reading wakes only who watches it in its project', async () => {
+  test('a reading wakes only who watches its name in its project', async () => {
     const subject = newSubject();
     const own = await supervise(mine, subject);
     const other = await supervise(neighbour, subject);
@@ -155,6 +160,7 @@ describe('supervisions of two projects', () => {
     expect(await wake(other.id)).not.toBeNull();
 
     await level(neighbour, subject, 14);
+    await level(mine, subject, 14, 'stock.other');
     expect(await wake(own.id)).toBeNull();
     expect(await wake(other.id)).not.toBeNull();
   });
@@ -182,9 +188,11 @@ describe('supervisions of two projects', () => {
 
     await release(other);
     await release(await stop(neighbour));
+    await done(`/projects/${neighbour.projectId}/pause`, { reason: 'anomaly' });
     const { body } = await authenticatedTestClient(adminToken).get(
       `/api/v1/supervisions/${id}`
     );
+    await done(`/projects/${neighbour.projectId}/resume`, {});
     expect(body.pending_action).toMatchObject({ generation: 2 });
   });
 

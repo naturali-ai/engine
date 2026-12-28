@@ -8,6 +8,7 @@ import {
   createServiceKey,
   makeDue,
   restockConfig,
+  sendAsHost,
   setBehind,
   wake,
 } from '../../fixtures/supervisions';
@@ -142,6 +143,8 @@ describe('GET /api/v1/supervisions', () => {
       };
       expect(await actionsOf(id)).toEqual(stopped);
       await release(made);
+      expect(await actionsOf(id)).toEqual(stopped);
+      await sendAsHost({ id });
       expect(await actionsOf(id)).toEqual(stopped);
       expect(await listed('suspended_action', subject)).toBe(true);
       expect(await listed('pending_action', subject)).toBe(false);

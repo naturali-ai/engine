@@ -813,5 +813,16 @@
       "/0/format": "supervision/2"
     },
     "verdict": null
+  },
+  {
+    "name": "a withdrawn reading changed",
+    "supervision": "course",
+    "generations": 15,
+    "set": { "/15/observations/1/body/value": 2 },
+    "verdict": {
+      "verified": false,
+      "diverged": { "at": 15, "reason": "input" },
+      "unverifiable": []
+    }
   }
 ]

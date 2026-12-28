@@ -432,5 +432,9 @@ describe('what an input reads', () => {
       reason: 'executed',
       chosen: [seen],
     });
+    const { body } = await authenticatedTestClient(adminToken).get(
+      `/api/v1/supervisions/${id}/audit`
+    );
+    expect(body).toMatchObject({ verified: true });
   });
 });
