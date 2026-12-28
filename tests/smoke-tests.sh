@@ -7408,6 +7408,25 @@ echo "Supervisions: event recorded once, stale refused, previewed, audited, stop
 echo "--- The loop of a store in Git, and of a shop, closes outside the server ---"
 SERVER_URL="$SERVER_URL" node /app/tests/supervision-rehearsal/main.mjs
 
+echo "=== Actor groups ==="
+AGRP_ACTOR=$($NATURALI_ENGINE_CLI create-actor --project_id "$PROJECT_PUBLIC_ID" --name "smoke-group-member" | jq -r '.id')
+AGRP_ID=$($NATURALI_ENGINE_CLI create-actor-group --project_id "$PROJECT_PUBLIC_ID" --name "smoke-group" | jq -r '.id')
+$NATURALI_ENGINE_CLI put-actor-group-member --actor_group_id "$AGRP_ID" --actor_id "$AGRP_ACTOR" --role admin > /dev/null
+AGRP_MEMBERS=$($NATURALI_ENGINE_CLI list-actor-group-members --actor_group_id "$AGRP_ID")
+if ! printf '%s\n' "$AGRP_MEMBERS" | jq -e --arg actor "$AGRP_ACTOR" '.data | length == 1 and .[0].actor_id == $actor and .[0].role == "admin"' >/dev/null 2>&1; then
+  echo "ERROR: list-actor-group-members did not return the member" >&2
+  printf '%s\n' "$AGRP_MEMBERS" >&2
+  exit 1
+fi
+$NATURALI_ENGINE_CLI remove-actor-group-member --actor_group_id "$AGRP_ID" --actor_id "$AGRP_ACTOR" > /dev/null
+AGRP_LEFT=$($NATURALI_ENGINE_CLI list-actor-groups --project_id "$PROJECT_PUBLIC_ID" --actor_id "$AGRP_ACTOR" | jq '.data | length')
+if [ "$AGRP_LEFT" != "0" ]; then
+  echo "ERROR: a removed member still lists $AGRP_LEFT groups" >&2
+  exit 1
+fi
+$NATURALI_ENGINE_CLI delete-actor-group --actor_group_id "$AGRP_ID" > /dev/null
+echo "Actor groups: create, member, remove, delete: OK"
+
 echo "=== Actor spend bindings ==="
 $NATURALI_ENGINE_CLI put-ledger-account --ledger_id "$LDG_ID" --key revenue --min_balance null > /dev/null
 ASB_RESP=$($NATURALI_ENGINE_CLI create-actor-spend-binding --project_id "$PROJECT_PUBLIC_ID" \

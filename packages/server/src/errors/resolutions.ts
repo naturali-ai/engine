@@ -1,3 +1,4 @@
+import { ACTOR_GROUP_RESOLUTIONS } from './actorGroupResolutions';
 import { CHANNEL_RESOLUTIONS } from './channelResolutions';
 import { ERROR_CODES } from './codes';
 import { denialCodeHint } from './denialCodes';
@@ -37,6 +38,7 @@ export const errorCodesDocsUrl = (): string => {
  */
 export const ERROR_RESOLUTIONS: Record<string, string> = {
   ...SIGN_IN_RESOLUTIONS,
+  ...ACTOR_GROUP_RESOLUTIONS,
   ...CHANNEL_RESOLUTIONS,
   ...SUPERVISION_RESOLUTIONS,
   ORCHESTRATION_DECISION_REJECTED:

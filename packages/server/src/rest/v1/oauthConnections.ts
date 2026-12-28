@@ -182,6 +182,7 @@ oauthConnectionsRouter.post(
       actorId: code.actorId,
       audience: body.audience,
       policyIds: body.policy_ids,
+      actorGroupId: null,
       beforeIssue: (transaction) => {
         return spendOauthSignInCode({ code: body.sign_in_code, transaction });
       },

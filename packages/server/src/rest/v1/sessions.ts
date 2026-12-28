@@ -1,6 +1,7 @@
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
 import { notFound } from 'src/errors';
+import { actingGroup } from 'src/lib/actorGroupContext';
 import { agents } from 'src/lib/agentAccessor';
 import { callerDenied } from 'src/lib/authorizationDenial';
 import { idempotencyCallerOf } from 'src/lib/idempotencyCaller';
@@ -41,6 +42,7 @@ import { authorizeResource, requireAllowed } from './resourceAccess';
 import { resourcePins } from './resourcePins';
 import {
   assertServedActorItem,
+  servedActorGroup,
   servedCreateActor,
   servedListActor,
 } from './servedActor';
@@ -176,6 +178,7 @@ sessionsRouter.post('/sessions', async (ctx: Context) => {
     name?: string;
     tags?: unknown;
     actor_id?: string;
+    actor_group_id?: string | null;
     auto_generate?: boolean;
     tool_context?: unknown;
     inactivity_ttl_seconds?: number;
@@ -205,6 +208,10 @@ sessionsRouter.post('/sessions', async (ctx: Context) => {
     name: body.name,
     tags: readTagBag(body.tags),
     actorId: servedCreateActor({ ctx, actorId: body.actor_id }),
+    actorGroupId: actingGroup({
+      credential: body.actor_id ? servedActorGroup(ctx) : null,
+      named: body.actor_group_id,
+    }),
     autoGenerate: body.auto_generate,
     toolContext: parseNullableToolContextBody({
       raw: body.tool_context,
@@ -231,6 +238,7 @@ sessionsRouter.get('/sessions', async (ctx: Context) => {
 
   const agentId = sessionPins.read(ctx, 'agent_id');
   const actorId = parseStringQuery({ ctx, name: 'actor_id' });
+  const actorGroupId = parseStringQuery({ ctx, name: 'actor_group_id' });
   const tags = readTagQuery(ctx.query.tags);
   const systemTags = readSystemTagQuery(ctx.query.system_tags);
 
@@ -270,6 +278,7 @@ sessionsRouter.get('/sessions', async (ctx: Context) => {
     projectIds,
     agentId,
     actorId: servedListActor({ ctx, actorId }),
+    actorGroupId,
     statuses: parseEnumListQuery({
       ctx,
       name: 'status',

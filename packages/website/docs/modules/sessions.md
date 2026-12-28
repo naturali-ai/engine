@@ -35,6 +35,7 @@ Sessions are a top-level resource at `/sessions`. Each belongs to an [Agent](./a
 | `status`                 | string          | `open` (default), `closed`, or `expired`; any other value is `400 VALIDATION_FAILED`                                                                     |
 | `name`                   | string          | Optional display name                                                                                                                                    |
 | `actor_id`               | string \| null  | Optional public ID of the [Actor](./actors.md) linked on create (`actor_` prefix); `null` when none was supplied                                         |
+| `actor_group_id`         | string \| null  | The [actor group](./actor-groups.md) its turns act in, fixed at create; `null` for none                                                                  |
 | `tags`                   | object          | Free-form key-value metadata                                                                                                                             |
 | `system_tags` | object | Keys only the platform and an unrestricted credential write; the operator's keys are accepted on create and update — see [IAM — System tags](iam.md#system-tags) |
 | `auto_generate`          | boolean         | When `true`, saving a message automatically triggers LLM generation (default: `false`)                                                                   |
@@ -137,6 +138,8 @@ A session has an end user only when `actor_id` is supplied on create; [Actors](.
 The session's [conversation](./conversations.md) is its actor's: it carries the session's `actor_id` (none for a session without one), set when the session creates it and never changed. A request serving that actor reads the session's history through [`GET /api/v1/sessions/{session_id}/messages`](/docs/api/sessions/list-session-messages), and a [memory rule](./memories.md#memory-rules) firing on a session turn writes memories of that actor.
 
 A request that [serves an actor](./actors.md#work-an-actors-turn-starts) reaches that actor's sessions only: another actor's session, or one with no actor, is `404` on every `/sessions/{session_id}` route, a listing returns the actor's own, and a create or a listing whose `actor_id` names another actor (a create naming none included) is `400 ACTOR_MISMATCH`.
+
+A session with an `actor_group_id` acts in that [actor group](./actor-groups.md): the group's policies cap every check of its turns, and a turn whose actor is not a member is `403 ACTOR_GROUP_MEMBERSHIP_REQUIRED`. `actor_id` must be a member at create. A session an actor token of a group opens acts in the token's group.
 
 ### A message's author
 

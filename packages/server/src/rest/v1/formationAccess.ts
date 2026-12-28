@@ -67,6 +67,7 @@ export const formationActorOf = (args: {
     ...(ctx.authUser.actsForIssuedAt === undefined
       ? {}
       : { actsForIssuedAt: ctx.authUser.actsForIssuedAt }),
+    terms: ctx.authUser.terms,
     keyPolicyBoundary: ctx.authUser.apiKeyPolicyIds,
     narrowed: ctx.authUser.narrowing === 'beyond_key',
     unrestricted: ctx.authUser.unrestricted,

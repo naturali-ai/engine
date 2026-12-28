@@ -16,6 +16,8 @@ type SessionFields = {
   projectId: number;
   agentId: number;
   actorId: number | null;
+  /** The group its turns act in; none on a session of no actor's. */
+  actorGroupPublicId?: string | null;
   name: string | null;
   tags: Record<string, string> | null | undefined;
   autoGenerate: boolean;
@@ -70,6 +72,7 @@ export const createSessionTransaction = async (args: {
   name?: string | null;
   tags?: Record<string, string>;
   existingActorId?: number | null;
+  actorGroupId: string | null;
   autoGenerate?: boolean;
   toolContext?: Record<string, string> | null;
   inactivityTtlSeconds?: number;
@@ -85,6 +88,7 @@ export const createSessionTransaction = async (args: {
       projectId: args.projectId,
       agentId: args.agentId,
       actorId: args.existingActorId ?? null,
+      actorGroupPublicId: args.actorGroupId,
       name: args.name ?? null,
       tags: args.tags,
       autoGenerate: args.autoGenerate ?? false,

@@ -209,6 +209,7 @@ const runSessionTurn = async (
           projectId: conversation.projectId,
           // The engine names the author: a contact holds no permission on an actor.
           actorId: args.authorId ?? null,
+          authority: null,
           message,
           idempotencyKey: key,
         }));

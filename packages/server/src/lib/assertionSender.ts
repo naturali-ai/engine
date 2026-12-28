@@ -1,13 +1,14 @@
 import createDebug from 'debug';
 
 import type { AuthUser } from '../Context';
+import { actorGroupOf } from './actorGroupCaps';
 import { actsForOf } from './actsFor';
 import type { AgentAuthority } from './agentAuthority';
 import type { AssertionAuthority, AssertionCap } from './assertionAuthority';
 import type { DeniedPrincipal } from './authorizationDenial';
 import type { PolicyDocumentSets, PolicySets } from './iam';
 import { authUserUnder, turnAuthority } from './turnAuthority';
-import type { WorkAuthority } from './workAuthority';
+import { type WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:assertionSender');
 
@@ -21,6 +22,7 @@ export type SenderCredential = Pick<
   | 'onBehalfOfPrincipal'
   | 'actsForIssuedAt'
   | 'toolContextLayer'
+  | 'terms'
 >;
 
 const ASSERTION = { type: 'on_behalf_of', id: null } as const;
@@ -40,6 +42,7 @@ const NAMED_THROUGH_ASSERTION: Record<DeniedPrincipal['type'], boolean> = {
   generation: true,
   project: true,
   organization: true,
+  actor_group: true,
   agent: true,
   trigger: true,
   eval: true,
@@ -74,8 +77,8 @@ const documentSets = (sets: PolicySets): PolicyDocumentSets => {
 /**
  * Whose authority a tool call carries in its assertion. `caller` is the
  * request's own resolved credential, narrowings included; without one, or
- * under `run_as: agent`, the authority the turn's calls run under is resolved
- * (`turnAuthority`). A sender with neither sends nothing
+ * under `run_as: agent` or in an actor group, the authority the turn's calls
+ * run under is resolved (`turnAuthority`). A sender with neither sends nothing
  * (`meterToolExecution`). `agentAuthority` is the calling agent's, as every
  * `builtin` call of the turn is held to its caps.
  */
@@ -88,28 +91,34 @@ export type AssertionSender = {
 const credentialOf = async (
   sender: AssertionSender
 ): Promise<SenderCredential | undefined> => {
-  if (sender.caller && sender.agentAuthority?.runAs !== 'agent') {
+  // A session's actor group is on the turn's authority, not on its caller.
+  const inGroup = actorGroupOf(sender.authority?.caps) !== null;
+  if (sender.caller && !inGroup && sender.agentAuthority?.runAs !== 'agent') {
     return sender.caller;
   }
   return authUserUnder(turnAuthority(sender));
 };
 
-/** The principal and `tool_context` layer a callback carries on. */
+/** The principal, `tool_context` layer and actor group a callback carries on. */
 const chainOf = (
   credential: SenderCredential | undefined
 ): Pick<
   AssertionAuthority,
-  'principal' | 'principalIssuedAt' | 'toolContext'
+  'principal' | 'principalIssuedAt' | 'toolContext' | 'actorGroup'
 > => {
   const principal = credential ? actsForOf(credential) : null;
   const issuedAt = credential?.actsForIssuedAt;
   const toolContext = credential?.toolContextLayer;
+  const actorGroup = actorGroupOf(credential?.terms.caps);
   return {
     ...(principal ? { principal } : {}),
     ...(principal && issuedAt !== undefined
       ? { principalIssuedAt: issuedAt }
       : {}),
     ...(toolContext ? { toolContext } : {}),
+    ...(actorGroup
+      ? { actorGroup: { group: actorGroup.group, actor: actorGroup.actor } }
+      : {}),
   };
 };
 

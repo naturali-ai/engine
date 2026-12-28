@@ -113,6 +113,7 @@ actorAuthRouter.post('/actor-auth/code/verify', async (ctx: Context) => {
     actorId,
     audience: body.audience,
     policyIds: body.policy_ids,
+    actorGroupId: null,
     beforeIssue: (transaction) => {
       return spendActorSignInCode({
         codeRowId: checked.codeRowId,

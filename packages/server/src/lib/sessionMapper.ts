@@ -16,6 +16,7 @@ const extractSessionIds = (session: SessionRow) => {
     agent_id: session.agentPublicId,
     conversation_id: session.conversation?.publicId ?? null,
     actor_id: session.actor?.publicId ?? null,
+    actor_group_id: session.actorGroupPublicId ?? null,
     // Null on a session that was not forked, and also on a fork whose parent
     // has since been deleted (`ON DELETE SET NULL`) — the fork itself survives.
     forked_from_session_id: session.forkedFrom?.publicId ?? null,

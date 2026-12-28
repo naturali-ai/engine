@@ -68,6 +68,13 @@ export class ActorToken extends Model {
   )
   declare actor: Actor;
 
+  /**
+   * The group its requests act in, by public id with no foreign key: once the
+   * group is gone the token acts in none and is refused.
+   */
+  @Column({ type: DataType.STRING(32), allowNull: true })
+  declare actorGroupPublicId: string | null;
+
   @Column({ type: DataType.TEXT, allowNull: false })
   declare audience: string;
 

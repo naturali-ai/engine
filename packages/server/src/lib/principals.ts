@@ -1,11 +1,8 @@
 import type { AuthUser } from '../Context';
+import type { ActingPrincipal } from './actingPrincipal';
 import { type ActsFor, actsForColumns, actsForOf } from './actsFor';
 import type { BearerTokenType } from './signedTokens';
-import {
-  type ActingPrincipal,
-  storedAuthority,
-  type WorkAuthority,
-} from './workAuthority';
+import { storedAuthority, type WorkAuthority } from './workAuthority';
 
 /**
  * Every kind of principal a record can name, `PrincipalType` in

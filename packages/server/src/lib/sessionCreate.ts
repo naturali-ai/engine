@@ -1,5 +1,6 @@
 import { db } from '../db';
 import { DomainError } from '../errors';
+import { assertActorGroupMember } from './actorGroupContext';
 import type { Transaction } from './dbTransaction';
 import { sessions } from './sessionAccessor';
 import {
@@ -73,6 +74,8 @@ type CreateSessionArgs = {
   name?: string | null;
   tags?: Record<string, string>;
   actorId?: string | null;
+  /** The group the session's turns act in, one its actor is a member of. */
+  actorGroupId?: string | null;
   autoGenerate?: boolean;
   toolContext?: Record<string, string> | null;
   inactivityTtlSeconds?: number;
@@ -90,6 +93,25 @@ type CreateSessionArgs = {
    * the session the key opened, as it is now, flagged `idempotent`.
    */
   idempotency?: SessionCreateIdempotency;
+};
+
+/** A session's group is one its actor is a member of. */
+const assertSessionGroup = async (args: {
+  actorId?: string | null;
+  actorGroupId?: string | null;
+}): Promise<void> => {
+  if (!args.actorGroupId) return;
+  if (!args.actorId) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      'actor_group_id needs actor_id: a session acts in a group as one of its members.',
+      { field: 'actor_group_id' }
+    );
+  }
+  await assertActorGroupMember({
+    group: args.actorGroupId,
+    actor: args.actorId,
+  });
 };
 
 const insertSession = async (args: CreateSessionArgs) => {
@@ -113,6 +135,7 @@ const insertSession = async (args: CreateSessionArgs) => {
       projectId: args.projectId,
     });
   }
+  await assertSessionGroup(args);
 
   const session = await db.sequelize.transaction(async (t) => {
     if (agent.singleSessionPerActor && existingActorId) {
@@ -129,6 +152,7 @@ const insertSession = async (args: CreateSessionArgs) => {
       name: args.name,
       tags: args.tags,
       existingActorId,
+      actorGroupId: args.actorGroupId ?? null,
       autoGenerate: args.autoGenerate,
       toolContext,
       inactivityTtlSeconds: args.inactivityTtlSeconds,

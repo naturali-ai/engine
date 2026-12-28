@@ -54,6 +54,7 @@ const resolveSessionListFilters = async (args: {
   where: Record<string, unknown>;
   agentId?: string;
   actorId?: string;
+  actorGroupId?: string;
   statuses?: readonly SessionStatus[];
 }): Promise<boolean> => {
   if (args.agentId !== undefined) {
@@ -72,6 +73,10 @@ const resolveSessionListFilters = async (args: {
     args.where.actorId = actor.id;
   }
 
+  if (args.actorGroupId !== undefined) {
+    args.where.actorGroupPublicId = args.actorGroupId;
+  }
+
   if (args.statuses?.length) {
     args.where.status = args.statuses;
   }
@@ -83,6 +88,7 @@ export const listSessions = async (args: {
   projectIds?: number[];
   agentId?: string;
   actorId?: string;
+  actorGroupId?: string;
   statuses?: readonly SessionStatus[];
   tags?: Record<string, string>;
   systemTags?: SystemTags;
@@ -108,6 +114,7 @@ export const listSessions = async (args: {
     where,
     agentId: args.agentId,
     actorId: args.actorId,
+    actorGroupId: args.actorGroupId,
     statuses: args.statuses,
   });
   if (!resolved) {
@@ -121,6 +128,7 @@ export const listSessions = async (args: {
       projectIds: args.projectIds,
       agentId: args.agentId,
       actorId: args.actorId,
+      ...(args.actorGroupId ? { actorGroupId: args.actorGroupId } : {}),
       statuses: args.statuses,
       tags: args.tags,
       systemTags: args.systemTags,

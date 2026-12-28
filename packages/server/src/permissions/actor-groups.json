@@ -1,0 +1,45 @@
+{
+  "module": "actor-groups",
+  "operations": [
+    {
+      "operationId": "listActorGroups",
+      "action": "actor-groups:ListActorGroups",
+      "description": "List the actor groups in a project"
+    },
+    {
+      "operationId": "createActorGroup",
+      "action": "actor-groups:CreateActorGroup",
+      "description": "Create an actor group"
+    },
+    {
+      "operationId": "getActorGroup",
+      "action": "actor-groups:GetActorGroup",
+      "description": "Get an actor group by ID"
+    },
+    {
+      "operationId": "updateActorGroup",
+      "action": "actor-groups:UpdateActorGroup",
+      "description": "Update an actor group's name or the policies that cap its members"
+    },
+    {
+      "operationId": "deleteActorGroup",
+      "action": "actor-groups:DeleteActorGroup",
+      "description": "Delete an actor group and its memberships"
+    },
+    {
+      "operationId": "listActorGroupMembers",
+      "action": "actor-groups:ListActorGroupMembers",
+      "description": "List the members of an actor group and their roles"
+    },
+    {
+      "operationId": "putActorGroupMember",
+      "action": "actor-groups:PutActorGroupMember",
+      "description": "Add an actor to an actor group, or change its role"
+    },
+    {
+      "operationId": "removeActorGroupMember",
+      "action": "actor-groups:RemoveActorGroupMember",
+      "description": "Remove an actor from an actor group"
+    }
+  ]
+}

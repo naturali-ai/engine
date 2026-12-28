@@ -10,6 +10,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import { assertActorGroupMember } from './actorGroupContext';
 import {
   ACTOR_REFRESH_TOKEN_TTL_SECONDS,
   mintActorAccessToken,
@@ -70,6 +71,7 @@ const mapActorToken = (row: ActorTokenRow) => {
     actor_id: row.actor?.publicId,
     audience: row.audience,
     policy_ids: row.policyIds,
+    actor_group_id: row.actorGroupPublicId ?? null,
     expires_at: row.expiresAt,
     last_refreshed_at: row.lastRefreshedAt,
     created_at: row.createdAt,
@@ -216,13 +218,15 @@ export const findActorTokenActorScope = async (args: { actorId: string }) => {
 
 /**
  * An actor token whose requests act under `policyIds`, which the writer must
- * hold (`assertWriterHolds`). `beforeIssue` runs in the issuing transaction
+ * hold (`assertWriterHolds`), in the context of `actorGroupId` when its actor
+ * is a member of it. `beforeIssue` runs in the issuing transaction
  * once the writer is checked: what it spends, it spends only with the token.
  */
 export const createActorToken = async (args: {
   actorId: string;
   audience: string;
   policyIds: string[] | null | undefined;
+  actorGroupId: string | null;
   writer: Writer;
   beforeIssue: ((transaction: Transaction) => Promise<void>) | null;
 }) => {
@@ -231,6 +235,12 @@ export const createActorToken = async (args: {
     id: args.actorId,
     errorCode: 'ACTOR_NOT_FOUND',
   });
+  if (args.actorGroupId) {
+    await assertActorGroupMember({
+      group: args.actorGroupId,
+      actor: actor.publicId,
+    });
+  }
   const policies = await assertWriterHolds({
     carrier: 'actorTokens',
     writer: args.writer,
@@ -247,6 +257,7 @@ export const createActorToken = async (args: {
         policyIds: policies.map((policy) => {
           return policy.publicId;
         }),
+        actorGroupPublicId: args.actorGroupId,
         expiresAt: new Date(),
       },
       { transaction }

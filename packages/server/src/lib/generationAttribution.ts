@@ -1,6 +1,8 @@
 import type { AuthUser } from '../Context';
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
+import { actorGroupOf } from './actorGroupCaps';
+import { withActorGroup } from './actorGroupContext';
 import type { ConversationWindow } from './conversationWindow';
 import {
   NO_PROVENANCE,
@@ -14,7 +16,7 @@ import {
   type ServerToolContextIdentity,
 } from './toolContext';
 import { assertAllowedUnder } from './turnAuthority';
-import type { WorkAuthority } from './workAuthority';
+import { type WorkAuthority } from './workAuthority';
 
 export type EndUserAttribution = {
   actorId: number | null;
@@ -33,7 +35,7 @@ export type GenerationEndUser = {
 
 type ResolvedEndUser = {
   actor: { id: number; publicId: string; externalId: string | null } | null;
-  session: { id: number } | null;
+  session: { id: number; actorGroupId: string | null } | null;
 };
 
 const NO_END_USER: ResolvedEndUser = { actor: null, session: null };
@@ -47,6 +49,17 @@ const endUserActor = (
     publicId: actor.publicId,
     externalId: actor.externalId ?? null,
   };
+};
+
+const endUserSession = (
+  session: InstanceType<typeof db.Session> | null
+): ResolvedEndUser['session'] => {
+  return session
+    ? {
+        id: session.id as number,
+        actorGroupId: session.actorGroupPublicId ?? null,
+      }
+    : null;
 };
 
 /**
@@ -80,7 +93,7 @@ export const resolveGenerationEndUser = async (
       })
     : (session?.actor ?? null);
   return {
-    session: session ? { id: session.id as number } : null,
+    session: endUserSession(session),
     actor: endUserActor(actor),
   };
 };
@@ -154,6 +167,29 @@ export const withServedActor = <
 ): T => {
   if (args.sessionId || args.actorId || !args.authority?.actor) return args;
   return { ...args, actorId: args.authority.actor };
+};
+
+/**
+ * A turn acts in the group its session or its authority names, held to the
+ * group's policies and refused unless its actor is a member.
+ */
+export const withTurnActorGroup = async <
+  T extends {
+    sessionId?: string;
+    actorId?: string;
+    authority: WorkAuthority | null;
+  },
+>(
+  args: T
+): Promise<T> => {
+  if (!args.sessionId && !actorGroupOf(args.authority?.caps)) return args;
+  const { actor, session } = await resolveGenerationEndUser(args);
+  const authority = await withActorGroup({
+    authority: args.authority,
+    sessionGroup: session?.actorGroupId ?? null,
+    actor: actor?.publicId ?? null,
+  });
+  return { ...args, authority };
 };
 
 /** The session that began a generation's chain: its own, else its chain's. */

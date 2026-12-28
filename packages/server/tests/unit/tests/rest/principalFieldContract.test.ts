@@ -2,8 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { load } from 'js-yaml';
+import { ACTING_PRINCIPAL_TYPES } from 'src/lib/actingPrincipal';
 import { PRINCIPAL_TYPES } from 'src/lib/principals';
-import { ACTING_PRINCIPAL_TYPES } from 'src/lib/workAuthority';
 
 /**
  * Who did a thing is one shape on every record: a `<verb>_by_principal_type`

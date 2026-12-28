@@ -1,6 +1,7 @@
 import type { AuthUser } from '../Context';
 import { db } from '../db';
 import { authUserOfWork, workCaller } from '../middleware/auth';
+import { actorGroupCaps } from './actorGroupCaps';
 import { assertWorkAdmitted } from './admission';
 import {
   type AgentAuthority,
@@ -44,7 +45,8 @@ export const turnAuthority = (args: {
   if (!authority || !agentAuthority) return authority;
   const caps = projectCaps(agentAuthority);
   if (agentAuthority.runAs === 'agent') {
-    // The work's principal, chain and work id carry on; its grant and caps do not.
+    // The work's principal, chain, work id and actor group carry on; its grant
+    // and other caps do not.
     return {
       ...authority,
       project: agentAuthority.projectPublicId,
@@ -53,7 +55,7 @@ export const turnAuthority = (args: {
         actor: agentAuthority.actorId,
         version: agentAuthority.version,
       }),
-      caps,
+      caps: [...actorGroupCaps(authority.caps), ...caps],
     };
   }
   const policy = agentPolicyOf(agentAuthority);
