@@ -219,14 +219,6 @@ const SUPERVISION_FOLLOWS = `
       ) THEN
         RAISE EXCEPTION 'supervision % has records with their content', OLD.id
           USING ERRCODE = 'restrict_violation';
-      END IF;
-      -- expand-contract: 2026-12-28-supervision-content-erasable
-      IF OLD.creator_commitment IS NULL AND OLD.creator IS NOT NULL THEN
-        IF NEW.creator_commitment IS NULL THEN
-          RAISE EXCEPTION 'supervision % keeps what commits to its creator',
-            OLD.id USING ERRCODE = 'restrict_violation';
-        END IF;
-        OLD.creator_commitment := NEW.creator_commitment;
       END IF;${REDACTED}`,
     then: 'NEW := supervisions_ended(NEW);',
   })}

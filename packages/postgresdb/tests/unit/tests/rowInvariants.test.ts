@@ -55,6 +55,7 @@ const openSupervision = async (row: object = {}) => {
     config: { limit: 3 },
     configSalt: 'salt',
     configDigest: 'config',
+    creatorCommitment: { kind: 'human', commitment: 'ana' },
     createdAt: START,
     head: 'genesis',
     memory: { state: 'idle' },
@@ -626,9 +627,10 @@ test('a parent in the same statement is held to the project too', async () => {
            VALUES (900001, 'k', ${other}, 'k', 1, '{}', 'd', now()))
          INSERT INTO supervisions
            (public_id, project_id, kind_version_id, kind_key, subject, config,
-            config_salt, config_digest, created_at, head, memory)
-         VALUES ('l', ${projectId}, 900001, 'k', 's', '{}', 's', 'd', now(),
-                 'genesis', '{}')`)
+            config_salt, config_digest, creator_commitment, created_at, head,
+            memory)
+         VALUES ('l', ${projectId}, 900001, 'k', 's', '{}', 's', 'd', '{}',
+                 now(), 'genesis', '{}')`)
   ).rejects.toThrow('names no row with the same project_id');
 });
 
