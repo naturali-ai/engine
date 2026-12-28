@@ -2,6 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import { actorGroupOfWork } from './actorGroupCaps';
 import type { SourcePage } from './chunking';
 import { DOCUMENT_FAILURES, ingestionFailure } from './documentFailures';
 import {
@@ -67,6 +68,7 @@ const recordConversion = async (args: {
       pendingDocPath: input.docPath,
       pendingSessionId: input.endUser.sessionId ?? null,
       pendingActorId: input.endUser.actorId ?? null,
+      pendingActorGroupId: actorGroupOfWork(input.authority),
       chunkStrategy: chunkConfig.strategy,
       chunkSize: chunkConfig.chunkSize ?? null,
       chunkOverlap: chunkConfig.chunkOverlap ?? null,
@@ -88,7 +90,11 @@ const indexConverted = async (
     chunkStrategy: doc.chunkStrategy ?? undefined,
     chunkSize: doc.chunkSize ?? undefined,
     chunkOverlap: doc.chunkOverlap ?? undefined,
-    endUser: { sessionId: doc.pendingSessionId, actorId: doc.pendingActorId },
+    endUser: {
+      sessionId: doc.pendingSessionId,
+      actorId: doc.pendingActorId,
+      actorGroupId: doc.pendingActorGroupId,
+    },
     ask: askOf(args),
   });
 };
@@ -138,6 +144,10 @@ const convertAndIndex = async (
 
   await finalizeIngestedPages({
     ...input,
+    endUser: {
+      ...input.endUser,
+      actorGroupId: actorGroupOfWork(input.authority),
+    },
     attempt,
     projectId: file.projectId,
     pages: resolved.pages,

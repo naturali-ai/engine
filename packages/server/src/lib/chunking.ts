@@ -9,7 +9,7 @@ import {
   projectEmbeddingBilling,
 } from './embedding';
 import type { EmbeddingWriteAsk } from './embeddingAdmission';
-import type { GenerationEndUser } from './generationAttribution';
+import type { CallEndUser } from './generationAttribution';
 
 // Stryker disable next-line StringLiteral: the debug namespace only names log output.
 const log = createDebug('naturali-engine:chunking');
@@ -241,7 +241,7 @@ export const persistChunks = async (args: {
    */
   ask: EmbeddingWriteAsk | null;
   /** Who the ingest runs for; its embeddings are metered against them. */
-  endUser?: GenerationEndUser;
+  endUser?: CallEndUser;
   /** How a chunk is written, for a caller whose write is conditional. */
   store?: (chunk: EmbeddedChunk) => Promise<void>;
   onProgress?: (completed: number) => Promise<void> | void;

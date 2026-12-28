@@ -21,7 +21,7 @@ import { emitDocumentLifecycleEvent } from './documentLoaders';
 import { mapDocument } from './documentMapper';
 import type { EmbeddingWriteAsk } from './embeddingAdmission';
 import { rethrowAsPathConflict } from './filePathConflict';
-import type { GenerationEndUser } from './generationAttribution';
+import type { CallEndUser } from './generationAttribution';
 import type { MappedIngestionRule } from './ingestionRules';
 import type { StoredError } from './storedError';
 
@@ -150,7 +150,7 @@ const persistChunksWithProgress = async (args: {
   projectId: number;
   totalPages: number;
   chunks: PreparedChunk[];
-  endUser?: GenerationEndUser;
+  endUser?: CallEndUser;
   ask: EmbeddingWriteAsk;
 }): Promise<void> => {
   const { attempt, chunks } = args;
@@ -244,7 +244,7 @@ export const finalizeIngestedPages = async (
     pages: { text: string; pageNumber?: number }[];
     rule: MappedIngestionRule | null;
     /** Who the ingest runs for; its embeddings are metered against them. */
-    endUser?: GenerationEndUser;
+    endUser?: CallEndUser;
     /** The ingest's admission ask, made when it was accepted. */
     ask: EmbeddingWriteAsk;
   }

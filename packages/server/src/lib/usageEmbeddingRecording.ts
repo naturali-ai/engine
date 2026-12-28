@@ -67,6 +67,7 @@ const UNATTRIBUTED: GenerationEventAttribution = {
   generationPublicId: null,
   traceId: null,
   actorId: null,
+  actorGroupPublicId: null,
   sessionId: null,
   triggerId: null,
   actionId: null,
@@ -146,6 +147,7 @@ export const recordEmbeddingUsage = async (args: {
     const {
       agentId: _agentId,
       actorId: _actorId,
+      actorGroupPublicId: _actorGroupPublicId,
       ...attribution
     } = await resolveEmbeddingAttribution({
       generationId: args.generationId,

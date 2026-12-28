@@ -1,7 +1,7 @@
 /**
  * What a quota reports as `current_usage`: the count its metric keeps, or the
  * total its check compares (`tokens`, `cost_usd`, `storage_bytes`); `null` for
- * a budget held per actor.
+ * a budget held per actor or per actor group.
  */
 import { db } from '../db';
 import { quotaWindowAggregate } from './quotaEnforcement';
@@ -27,6 +27,8 @@ export type CurrentUsage = {
   /** Null for a record count, which no window reset clears. */
   resetsAt: Date | null;
 } | null;
+
+const HELD_PER_ENTITY = new Set(['actor', 'actor_group']);
 
 const SPEND_METRICS = new Set(['tokens', 'cost_usd']);
 
@@ -57,13 +59,41 @@ const scopeRefInternalId = async (args: {
   return row ? Number(row.get('id')) : null;
 };
 
+/**
+ * What the quota's `scope_ref` narrows its window to; null for an agent or
+ * actor that is gone, which has spent nothing. A group's usage names it by
+ * public id, so it needs no row.
+ */
+const scopeNarrowing = async (args: {
+  quota: QuotaInstance;
+}): Promise<{
+  agentInternalId: number | null;
+  actorInternalId: number | null;
+  actorGroupId: string | null;
+} | null> => {
+  const { scope, scopeRef } = args.quota;
+  const none = {
+    agentInternalId: null,
+    actorInternalId: null,
+    actorGroupId: null,
+  };
+  if (scopeRef == null) return none;
+  if (scope === 'actor_group') return { ...none, actorGroupId: scopeRef };
+  if (scope !== 'agent' && scope !== 'actor') return none;
+  const id = await scopeRefInternalId(args);
+  if (id === null) return null;
+  return scope === 'agent'
+    ? { ...none, agentInternalId: id }
+    : { ...none, actorInternalId: id };
+};
+
 const windowTotal = async (args: {
   quota: QuotaInstance;
   now: Date;
 }): Promise<CurrentUsage> => {
   const { quota, now } = args;
-  // A null-ref actor quota is one budget per actor: no one total to report.
-  if (quota.scope === 'actor' && quota.scopeRef == null) return null;
+  // A null ref is one budget per actor, or per group: no one total to report.
+  if (HELD_PER_ENTITY.has(quota.scope) && quota.scopeRef == null) return null;
   const window = quota.window as QuotaWindow;
   const usage = (count: number): CurrentUsage => {
     return {
@@ -72,17 +102,12 @@ const windowTotal = async (args: {
       resetsAt: windowResetsAt({ window, now }),
     };
   };
-  const narrows =
-    quota.scopeRef != null &&
-    (quota.scope === 'agent' || quota.scope === 'actor');
-  const narrowed = narrows ? await scopeRefInternalId({ quota }) : null;
-  // A ref naming an agent or actor that is gone has spent nothing.
-  if (narrows && narrowed === null) return usage(0);
+  const narrowing = await scopeNarrowing({ quota });
+  if (!narrowing) return usage(0);
   const { total } = await quotaWindowAggregate({
     quota,
     projectId: quota.projectId,
-    agentInternalId: quota.scope === 'agent' ? narrowed : null,
-    actorInternalId: quota.scope === 'actor' ? narrowed : null,
+    ...narrowing,
     now,
   });
   return usage(total);

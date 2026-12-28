@@ -7,6 +7,7 @@ import { claimTurnFiles } from './fileLifetime';
 import {
   attributionColumns,
   conversationColumns,
+  type EndUserAttribution,
   findRecordedInitiator,
   type GenerationAttribution,
   type GenerationConversation,
@@ -116,7 +117,7 @@ const commitGenerationWithTrace = async (helperArgs: {
   initiatorDbId: number | null;
   conversation: Awaited<ReturnType<typeof conversationColumns>>;
   chainId: string | null;
-  endUser: { actorId: number | null; sessionId: number | null };
+  endUser: EndUserAttribution;
   contentColumns: Record<string, unknown>;
 }) => {
   const {
@@ -149,8 +150,7 @@ const commitGenerationWithTrace = async (helperArgs: {
           projectId: args.projectId,
           actsAsAgent: args.actsAsAgent,
         })),
-        startedByActorId: endUser.actorId,
-        sessionId: endUser.sessionId,
+        ...endUser,
         originSessionId: await originSessionColumn(args),
         // Created running is a claim: the creating process holds the lease.
         status: 'running',
@@ -254,6 +254,7 @@ const insertGenerationRecord = async (args: NewGenerationRecord) => {
     projectId: args.projectId,
     sessionId: args.sessionId,
     actorId: args.actorId,
+    authority: args.authority,
   });
 
   // Zero-retention: `metadata` and `inputMessages` are content, so they

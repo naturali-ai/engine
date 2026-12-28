@@ -7,6 +7,7 @@ import {
 import createDebug from 'debug';
 
 import { db } from '../db';
+import { actorGroupOfWork } from './actorGroupCaps';
 import { assertActorSpendPayable } from './actorSpendBindingCharges';
 import type { AssertionSender } from './assertionSender';
 import {
@@ -25,7 +26,7 @@ import {
   type SentToolCall,
   type ToolCallRecord,
 } from './usageResourcePricing';
-import { workAuthorityMissing } from './workAuthority';
+import { type WorkAuthority, workAuthorityMissing } from './workAuthority';
 
 const log = createDebug('naturali-engine:usage');
 
@@ -148,7 +149,12 @@ type CallerMeter = Pick<
 >;
 
 // The caller's turn, agent, run and end user, in the caller's project.
-const resolveCaller = async (meter: CallerMeter): Promise<AdmittedCaller> => {
+const resolveCaller = async (args: {
+  meter: CallerMeter;
+  /** What the call runs under, which may name the group it acts in. */
+  authority: WorkAuthority | null;
+}): Promise<AdmittedCaller> => {
+  const { meter } = args;
   const { attribution } = meter;
   const projectId = eventProjectId(meter);
 
@@ -163,6 +169,7 @@ const resolveCaller = async (meter: CallerMeter): Promise<AdmittedCaller> => {
       projectId,
       agentId: generation.agentId,
       actorId: generation.startedByActorId,
+      actorGroupPublicId: generation.actorGroupPublicId,
     });
     const resolved: ResolvedAttribution = {
       generationId: generation.id,
@@ -193,7 +200,11 @@ const resolveCaller = async (meter: CallerMeter): Promise<AdmittedCaller> => {
       agentId !== null && attribution.agentId
         ? { id: agentId, publicId: attribution.agentId }
         : null,
-    endUser: { sessionId: attribution.sessionId, actorId: attribution.actorId },
+    endUser: {
+      sessionId: attribution.sessionId,
+      actorId: attribution.actorId,
+      actorGroupId: actorGroupOfWork(args.authority),
+    },
   });
   const resolved: ResolvedAttribution = {
     generationId: null,
@@ -340,7 +351,10 @@ export const meterToolExecution = async <T>(args: {
       work: `The call to tool '${args.meter.toolId ?? 'inline'}'`,
     });
   }
-  const caller = await resolveCaller(args.meter);
+  const caller = await resolveCaller({
+    meter: args.meter,
+    authority: args.meter.sender.authority,
+  });
   await assertRunWithinQuota({ subject: caller.subject });
   await assertActorSpendPayable({ subject: caller.subject });
   const startedAt = Date.now();
@@ -386,6 +400,7 @@ export type NativeToolExecutionMeter = {
   /** `native:<name>`, the id its proposals and guardrail context carry. */
   toolId: string;
   attribution: ToolCallAttribution;
+  authority: WorkAuthority | null;
 };
 
 /**
@@ -399,7 +414,10 @@ export const meterNativeToolExecution = async <T>(args: {
   run: (markExecuted: () => void) => Promise<T>;
 }): Promise<T> => {
   log('meterNativeToolExecution: tool=%s', args.meter.toolId);
-  const caller = await resolveCaller(args.meter);
+  const caller = await resolveCaller({
+    meter: args.meter,
+    authority: args.meter.authority,
+  });
   await assertRunWithinQuota({ subject: caller.subject });
   await assertActorSpendPayable({ subject: caller.subject });
   let executed = false;

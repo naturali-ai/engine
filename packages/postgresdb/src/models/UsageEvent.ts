@@ -108,6 +108,11 @@ export const USAGE_EVENT_DURABLE_IDS = [
       fields: ['generation_public_id'],
     },
     { name: 'usage_events_actor_id_idx', fields: ['actor_id'] },
+    // Backs an actor group quota's window read, made before every turn.
+    {
+      name: 'usage_events_actor_group_public_id_created_at_idx',
+      fields: ['actor_group_public_id', 'created_at'],
+    },
     { name: 'usage_events_session_id_idx', fields: ['session_id'] },
     { name: 'usage_events_meter_type_idx', fields: ['meter_type'] },
     // A rollup that excludes verification spend filters on this; leaving it
@@ -288,6 +293,11 @@ export class UsageEvent extends Model {
 
   @Column({ type: DataType.STRING(32), allowNull: true })
   declare memoryStorePublicId: string | null;
+
+  // The group the call was made in, by public id alone: a group quota sums it,
+  // and no foreign key ties the total to the group or to who is still in it.
+  @Column({ type: DataType.STRING(32), allowNull: true })
+  declare actorGroupPublicId: string | null;
 
   // Copied from the generation at write time, the same freeze-at-write rule as
   // `cost_usd`. SET NULL on delete so removing an actor or session never blocks

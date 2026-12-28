@@ -12,6 +12,7 @@ import { fireQuotaExceeded, reportUnpricedCostQuota } from './quotaEvents';
 import { resolveOnUnpriced } from './quotaPricingPosture';
 import { countedProviderIds, targetsProviders } from './quotaProviderSelector';
 import { evaluateRunQuotas } from './quotaRuns';
+import { scopeRank, spendQuotaMatches } from './quotaScopeMatch';
 import {
   type QuotaWindow,
   retryAfterSeconds,
@@ -38,6 +39,7 @@ type WindowScope = {
   spendProjectIds: number[];
   agentId: number | null;
   actorId: number | null;
+  actorGroupId: string | null;
   /** The meter a `cost_usd` cap answers for; null is every meter. */
   meterType: string | null;
   windowStart: Date;
@@ -52,19 +54,9 @@ const windowScopeWhere = (
   };
   if (args.agentId != null) where.agentId = args.agentId;
   if (args.actorId != null) where.actorId = args.actorId;
+  if (args.actorGroupId != null) where.actorGroupPublicId = args.actorGroupId;
   if (args.meterType != null) where.meterType = args.meterType;
   return where;
-};
-
-// Which scope to report when several quotas breach at once — the most specific
-// wins. `actor` outranks `agent` because it names one end user, the most
-// actionable thing to tell a caller who was just blocked.
-const scopeRank = (scope: string): number => {
-  if (scope === 'actor') return 5;
-  if (scope === 'agent') return 4;
-  if (scope === 'api_key' || scope === 'ai_provider') return 3;
-  if (scope === 'organization') return 1;
-  return 2;
 };
 
 /**
@@ -396,14 +388,16 @@ const quotaProjectIds = async (args: {
 
 /**
  * What a `tokens` / `cost_usd` quota compares to its limit this window: the
- * check and the quota's `current_usage` both read it. `agentInternalId` and
- * `actorInternalId` narrow it where the quota's scope does.
+ * check and the quota's `current_usage` both read it. `agentInternalId`,
+ * `actorInternalId` and `actorGroupId` narrow it where the quota's scope does.
  */
 export const quotaWindowAggregate = async (args: {
   quota: QuotaInstance;
   projectId: number | null;
   agentInternalId: number | null;
   actorInternalId: number | null;
+  /** Public id: usage names its group by that alone. */
+  actorGroupId: string | null;
   now: Date;
 }): Promise<WindowAggregate> => {
   const { quota } = args;
@@ -413,11 +407,14 @@ export const quotaWindowAggregate = async (args: {
   // a null-ref actor quota is one budget *per* actor, not one shared budget
   // (see `evaluateGenerationQuotas`).
   const scopeToActor = quota.scope === 'actor';
+  // The same holds of a group: a null ref is one budget per group.
+  const scopeToGroup = quota.scope === 'actor_group';
   return aggregateGenerationMetric({
     quota,
     spendProjectIds: await quotaProjectIds(args),
     agentId: scopeToAgent ? args.agentInternalId : null,
     actorId: scopeToActor ? args.actorInternalId : null,
+    actorGroupId: scopeToGroup ? args.actorGroupId : null,
     meterType: quota.meterType,
     windowStart: windowStartsAt({ window, now: args.now }),
   });
@@ -429,6 +426,8 @@ export const evaluateGenerationQuota = async (args: {
   quota: QuotaInstance;
   agentInternalId: number | null;
   actorInternalId: number | null;
+  /** Public id: usage names its group by that alone. */
+  actorGroupId: string | null;
   /** The project whose work is being admitted, where a breach is recorded. */
   projectId: number;
   now: Date;
@@ -491,7 +490,7 @@ export const evaluateSpendQuotas = async (args: {
   subject: CallSubject;
 }): Promise<WindowedQuotaBreach | null> => {
   const now = new Date();
-  const { projectId, agent, actor } = args.subject;
+  const { projectId, agent, actor, actorGroupPublicId } = args.subject;
 
   const project = await db.Project.findByPk(projectId, {
     attributes: ['organizationId'],
@@ -508,17 +507,7 @@ export const evaluateSpendQuotas = async (args: {
   // its providers (`evaluateProviderSpendQuotas`).
   const matching = quotas.filter((quota) => {
     if (targetsProviders(quota)) return false;
-    if (quota.scope === 'organization') return true;
-    if (quota.scope === 'project') return quota.scopeRef == null;
-    if (quota.scope === 'agent') {
-      if (!agent) return false;
-      return quota.scopeRef == null || quota.scopeRef === agent.publicId;
-    }
-    if (quota.scope === 'actor') {
-      if (!actor) return false;
-      return quota.scopeRef == null || quota.scopeRef === actor.publicId;
-    }
-    return false; // api_key token/cost is never aggregatable
+    return spendQuotaMatches({ quota, subject: args.subject });
   });
 
   const breaches: WindowedQuotaBreach[] = [];
@@ -527,6 +516,7 @@ export const evaluateSpendQuotas = async (args: {
       quota,
       agentInternalId: agent?.id ?? null,
       actorInternalId: actor?.id ?? null,
+      actorGroupId: actorGroupPublicId,
       projectId,
       now,
     });
@@ -558,6 +548,9 @@ export const evaluateSpendQuotas = async (args: {
  * project" as it does for `agent` scope: a project-wide aggregate is already
  * what a `project` quota expresses, so pooling all actors would make the
  * combination a duplicate with a misleading name.
+ *
+ * **Actor group scope.** The same, over the group the call acts in: every
+ * member's usage there counts, and no usage made outside a group does.
  */
 export const evaluateGenerationQuotas = async (args: {
   subject: CallSubject;

@@ -2,7 +2,8 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
-import { resolveEndUserSubject } from './callSubject';
+import { actorGroupOfWork } from './actorGroupCaps';
+import { type CallSubject, resolveEndUserSubject } from './callSubject';
 import type { ChunkStrategy } from './chunking';
 import { withoutContentBoundTags } from './contentBoundTags';
 import { assertCorpusWriteQuotas } from './corpusWriteQuotas';
@@ -139,6 +140,23 @@ const startDocumentIngestion = async (args: {
   return toIngestedRecord({ docId: accepted.docId });
 };
 
+/** Whom an ingest is held to: its end user, in the group its request acts in. */
+const ingestSubject = async (args: {
+  projectId: number;
+  endUser: GenerationEndUser;
+  authority: WorkAuthority | null;
+}): Promise<CallSubject> => {
+  const { subject } = await resolveEndUserSubject({
+    projectId: args.projectId,
+    agent: null,
+    endUser: {
+      ...args.endUser,
+      actorGroupId: actorGroupOfWork(args.authority),
+    },
+  });
+  return subject;
+};
+
 /**
  * Validate the file and create a Document record. When `wait` is false
  * (default) the ingest is queued and the document is returned with `status=pending` (HTTP 202). When `wait` is
@@ -180,15 +198,9 @@ export const enqueueDocumentIngestion = async (args: {
     assertSyncIngestible(file);
   }
 
-  // No delta: the source file is already stored and already measured. What
-  // ingestion adds is chunk text and vectors, produced after this answer and
-  // measured by the next snapshot — so the refusal is on the footprint as last
-  // measured, which is what stops an over-cap project from indexing more.
-  const { subject } = await resolveEndUserSubject({
-    projectId: args.projectId,
-    agent: null,
-    endUser: args.endUser,
-  });
+  // On the footprint as last measured, which is what stops an over-cap project
+  // from indexing more.
+  const subject = await ingestSubject({ ...args, projectId: args.projectId });
   await assertCorpusWriteQuotas({ subject, addedBytes: 0 });
   const ask = await askEmbeddingWrite({
     projectId: args.projectId,
@@ -296,11 +308,7 @@ export const reingestDocument = async (args: {
     assertSyncIngestible(file);
   }
 
-  const { subject } = await resolveEndUserSubject({
-    projectId: file.projectId,
-    agent: null,
-    endUser: args.endUser,
-  });
+  const subject = await ingestSubject({ ...args, projectId: file.projectId });
   await assertCorpusWriteQuotas({ subject, addedBytes: 0 });
   const ask = await askEmbeddingWrite({
     projectId: file.projectId,

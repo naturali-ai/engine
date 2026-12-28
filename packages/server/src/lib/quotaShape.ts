@@ -17,6 +17,7 @@ export const QUOTA_SCOPES = [
   'api_key',
   'agent',
   'actor',
+  'actor_group',
   'organization',
   'ai_provider',
 ] as const;
@@ -104,10 +105,10 @@ export const validateQuotaLimit = (args: {
  * look healthy through the API while protecting nothing.
  *
  * - `requests` is counted by the request middleware, which sees the API key and
- *   the project — but not the agent or end user behind the call, so `agent` and
- *   `actor` are excluded.
+ *   the project — but not the agent or end user behind the call, so `agent`,
+ *   `actor` and `actor_group` are excluded.
  * - `tokens` / `cost_usd` aggregate the usage meter, which carries project,
- *   agent, and end-user (actor) attribution — but no API-key attribution, so
+ *   agent, end-user (actor) and actor-group attribution — but no API-key attribution, so
  *   `api_key` is excluded.
  * - `cost_usd` also sums an organization's projects, and one provider
  *   (`ai_provider`), which the meter records on every model call.
@@ -126,8 +127,15 @@ export const validateQuotaLimit = (args: {
  */
 const SCOPES_BY_METRIC: Record<QuotaMetric, readonly QuotaScope[]> = {
   requests: ['project', 'api_key'],
-  tokens: ['project', 'agent', 'actor'],
-  cost_usd: ['project', 'agent', 'actor', 'organization', 'ai_provider'],
+  tokens: ['project', 'agent', 'actor', 'actor_group'],
+  cost_usd: [
+    'project',
+    'agent',
+    'actor',
+    'actor_group',
+    'organization',
+    'ai_provider',
+  ],
   storage_bytes: ['project', 'organization'],
   runs: ['project', 'organization'],
   triggers: ['project', 'organization'],

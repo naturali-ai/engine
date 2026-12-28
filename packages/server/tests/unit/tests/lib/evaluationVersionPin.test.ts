@@ -57,7 +57,7 @@ describe('buildGenerationContext — pinned agent version', () => {
 
   test('a pin with no archived config degrades to the live row rather than failing', async () => {
     const ctx = await buildGenerationContext({
-      subject: await resolveGenerationSubject({ agentId }),
+      subject: await resolveGenerationSubject({ agentId, authority: null }),
       agentId,
       messages: [{ role: 'user', content: 'hi' }],
       pinnedAgentVersion: 99,

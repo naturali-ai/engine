@@ -274,6 +274,7 @@ const admitWithinQuota = async (
     runProjectId: args.runProjectId,
     sessionId: args.sessionId,
     actorId: args.actorId,
+    authority: args.authority,
   });
   if (subject) {
     const quotaBreach = await checkGenerationQuota({ subject });

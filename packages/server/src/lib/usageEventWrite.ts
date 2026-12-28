@@ -14,7 +14,7 @@ type ForeignKeyValues = { [K in DurablePair['foreignKey']]?: number | null };
 
 /**
  * What a meter writes beside its subject, which alone sets the event's
- * project, agent and actor. The public ids of `USAGE_EVENT_DURABLE_IDS` are read
+ * project, agent, actor and group. The public ids of `USAGE_EVENT_DURABLE_IDS` are read
  * from the row each FK names ({@link withDurablePublicIds}), so no meter derives
  * one that could disagree with its FK. Two public ids may be given alone: an
  * embedding made before its generation's row commits names the generation with
@@ -87,6 +87,7 @@ export const insertUsageEvent = async (args: {
         projectId: subject.projectId,
         agentId: subject.agent?.id ?? null,
         actorId: subject.actor?.id ?? null,
+        actorGroupPublicId: subject.actorGroupPublicId,
       },
       transaction,
     }),

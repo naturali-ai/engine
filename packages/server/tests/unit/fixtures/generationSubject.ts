@@ -13,5 +13,6 @@ export const generationSubject = async (
     projectId: generation.projectId,
     agentId: generation.agentId,
     actorId: generation.startedByActorId,
+    actorGroupPublicId: generation.actorGroupPublicId,
   });
 };

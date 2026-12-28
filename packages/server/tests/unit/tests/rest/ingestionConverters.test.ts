@@ -4,6 +4,10 @@ import type { AddressInfo } from 'node:net';
 
 import { db } from 'src/db';
 
+import {
+  ACTOR_TOKEN_TEST_AUDIENCE,
+  withActorTokens,
+} from '../../fixtures/actorTokenEnv';
 import { testGrant } from '../../fixtures/bootstrap';
 import { pollFor, pollGet } from '../../fixtures/poll';
 import { storageDir } from '../../setupTests';
@@ -106,10 +110,11 @@ describe('Converter ingestion', () => {
    */
   const ingestDeferred = async (
     filename: string,
-    body: Record<string, unknown> = {}
+    body: Record<string, unknown> = {},
+    client = asAdmin()
   ): Promise<{ documentId: string; token: string }> => {
     const fileId = await uploadFile({ filename, contentType: 'audio/ogg' });
-    const ingest = await asAdmin()
+    const ingest = await client
       .post('/api/v1/documents/ingest')
       .send({ project_id: projectId, file_id: fileId, ...body });
     expect(ingest.status).toBe(202);
@@ -411,6 +416,60 @@ describe('Converter ingestion', () => {
           return row.source === 'embedding' && row.document_id === documentId;
         })
       ).toBe(true);
+    });
+
+    test('the actor group the ingest acted in is metered across the callback', async () => {
+      await withActorTokens(async () => {
+        const create = async (path: string, body: object) => {
+          const res = await asAdmin().post(`/api/v1/${path}`).send(body);
+          expect(res.status).toBe(201);
+          return res.body;
+        };
+        const actor = await create('actors', {
+          project_id: projectId,
+          name: 'deferred member',
+        });
+        const group = await create('actor-groups', {
+          project_id: projectId,
+          name: 'deferred group',
+        });
+        const member = await asAdmin()
+          .put(`/api/v1/actor-groups/${group.id}/members/${actor.id}`)
+          .send({ role: 'member' });
+        expect(member.status).toBe(200);
+        const minted = await create('actor-tokens', {
+          actor_id: actor.id,
+          actor_group_id: group.id,
+          audience: ACTOR_TOKEN_TEST_AUDIENCE,
+          policy_ids: await testGrant({ token: adminToken }),
+        });
+        const { documentId, token } = await ingestDeferred(
+          'grouped.ogg',
+          { actor_id: actor.id },
+          authenticatedTestClient(minted.access_token)
+        );
+        const res = await callBack({
+          documentId,
+          token,
+          body: { text: 'Transcribed for the group.' },
+        });
+        expect(res.status).toBe(204);
+        await settled(documentId);
+
+        const events = await db.UsageEvent.findAll({
+          where: { actorPublicId: actor.id },
+        });
+        expect(
+          events
+            .map((event) => {
+              return [event.meterType, event.actorGroupPublicId];
+            })
+            .sort()
+        ).toEqual([
+          ['llm_tokens', group.id],
+          ['tool_execution', group.id],
+        ]);
+      });
     });
 
     test('a token minted for one document is refused on another', async () => {

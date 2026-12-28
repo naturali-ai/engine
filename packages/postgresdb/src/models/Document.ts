@@ -215,6 +215,14 @@ export class Document extends Model {
   })
   declare pendingActorId: string | null;
 
+  /** The actor group the ingest awaiting its converter was asked for in. */
+  @Column({
+    type: DataType.STRING(32),
+    allowNull: true,
+    field: 'pending_actor_group_id',
+  })
+  declare pendingActorGroupId: string | null;
+
   @Column({
     type: DataType.INTEGER,
     allowNull: true,
