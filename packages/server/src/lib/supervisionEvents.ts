@@ -103,7 +103,7 @@ const replayOf = async (
       `The event '${event.id}' is already recorded from a different request.`
     );
   }
-  return { record: mapRecord({ row, redactedAt: null }), replayed: true };
+  return { record: mapRecord(row), replayed: true };
 };
 
 /** The supervision as its last record left it, held until the end. */
@@ -136,15 +136,33 @@ const holdOf = async (args: Held): Promise<Hold> => {
   return hold;
 };
 
+/**
+ * Whether the record after `generation` is erased: they go from the first on,
+ * and what this event recorded may be among them, unknown by its id.
+ */
+const isErasedAfter = async (
+  args: Held & { generation: number }
+): Promise<boolean> => {
+  const { current, generation, transaction } = args;
+  if (generation >= current.generation) return false;
+  const next = await db.SupervisionRecord.findOne({
+    where: { supervisionId: current.id, generation: generation + 1 },
+    attributes: ['contentRedactedAt'],
+    transaction,
+  });
+  return next?.contentRedactedAt !== null;
+};
+
 /** Whether what the sender decided on is still so. */
-const assertCurrent = (
-  args: Pick<Submission, 'expectedGeneration'> & { current: SupervisionRow }
-): void => {
+const assertCurrent = async (
+  args: Pick<Submission, 'expectedGeneration'> & Held
+): Promise<void> => {
   const { expectedGeneration, current } = args;
   const { generation, changedGeneration } = current;
   if (
     expectedGeneration < changedGeneration ||
-    expectedGeneration > generation
+    expectedGeneration > generation ||
+    (await isErasedAfter({ ...args, generation: expectedGeneration }))
   ) {
     throw new DomainError(
       'SUPERVISION_STALE',
@@ -202,7 +220,7 @@ const write = async (
       status: record.decision.status,
     },
   });
-  return { record: mapRecord({ row, redactedAt: null }), replayed: false };
+  return { record: mapRecord(row), replayed: false };
 };
 
 /** One turn on the supervision: nobody else decides it until the end. */
@@ -237,7 +255,7 @@ export const submitEvent = async (args: Submission): Promise<Answer> => {
     const recorded = await replayOf(within);
     if (recorded) return recorded;
     assertAccepted({ ...args, current });
-    assertCurrent({ ...args, current });
+    await assertCurrent({ ...args, ...held });
     const { stop, stops } = await holdOf({ current, transaction });
     const now = (await timeOf({ current, transaction })).toISOString();
     const decided = await decide({ ...within, current, stop, now });

@@ -215,7 +215,7 @@ const SUPERVISION_FOLLOWS = `
     marks: `
       IF EXISTS (
         SELECT FROM supervision_records
-         WHERE supervision_id = OLD.id AND salts IS NOT NULL
+         WHERE supervision_id = OLD.id AND content_redacted_at IS NULL
       ) THEN
         RAISE EXCEPTION 'supervision % has records with their content', OLD.id
           USING ERRCODE = 'restrict_violation';
@@ -360,7 +360,7 @@ export const ROW_INVARIANTS: Record<string, string> = {
           'memory',
         ],
         // A generated column, which has no value yet in `NEW`.
-        marks: 'OLD.evaluated_at := NEW.evaluated_at;',
+        marks: `${REDACTED} OLD.evaluated_at := NEW.evaluated_at;`,
       },
     }) +
     within({

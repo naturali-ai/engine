@@ -409,12 +409,13 @@ paths:
                   minimum: 1
                   example: 90
                   description: >-
-                    How long trace and generation content is kept before the
-                    daily retention sweep content-purges it. `null` (the
-                    default) disables retention; otherwise an integer >= 1.
-                    The sweep uses the same purge path as
-                    `DELETE /traces/{trace_id}/content`, so the row survives as
-                    an auditable skeleton with `content_redacted_at` set.
+                    How long the content of traces, generations, supervisions
+                    and observations is kept before the daily retention sweep
+                    erases it. `null` (the default) disables retention;
+                    otherwise an integer >= 1. What an open supervision still
+                    needs is kept, and so are supervisions and observations
+                    under a legal hold. Each row survives as an auditable
+                    skeleton with `content_redacted_at` set.
                 trace_content_mode:
                   type: string
                   enum: [full, none]
@@ -1192,9 +1193,10 @@ components:
           nullable: true
           minimum: 1
           description: >-
-            Days of trace/generation content retention before the daily sweep
-            purges it. `null` means retention is disabled (the default) and
-            content is kept until purged on demand.
+            Days the content of traces, generations, supervisions and
+            observations is kept before the daily sweep erases it. `null` means
+            retention is disabled (the default) and content is kept until purged
+            on demand.
           example: null
         trace_content_mode:
           type: string

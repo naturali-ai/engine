@@ -28,6 +28,7 @@
   "tests/unit/tests/jobs/supervisionClock.test.ts": 61.4,
   "tests/unit/tests/jobs/supervisionClockTurns.test.ts": 6.8,
   "tests/unit/tests/jobs/supervisionPause.test.ts": 12.9,
+  "tests/unit/tests/jobs/supervisionRetention.test.ts": 14.7,
   "tests/unit/tests/jobs/taskAutomationQueue.test.ts": 25,
   "tests/unit/tests/jobs/taskDeadlineQueue.test.ts": 7.4,
   "tests/unit/tests/jobs/taskHoldDeadline.test.ts": 5.7,

@@ -23,6 +23,7 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { observationsForAudit } from './observations';
 import { type Page, paginatedList } from './pagination';
+import { servedPrincipal } from './principals';
 import { supervisionNotFound, type SupervisionRow } from './supervisions';
 
 /**
@@ -37,11 +38,7 @@ type RecordRow = InstanceType<(typeof db)['SupervisionRecord']>;
 /** Each may name hundreds of observations, and all of a batch are in memory. */
 const BATCH_SIZE = 10;
 
-export const mapRecord = (args: {
-  row: RecordRow;
-  redactedAt: Date | null;
-}) => {
-  const { row, redactedAt } = args;
+export const mapRecord = (row: RecordRow) => {
   return {
     generation: row.generation,
     event: {
@@ -52,7 +49,12 @@ export const mapRecord = (args: {
     action: row.action as JsonObject | null,
     memory: row.memory as Memory | null,
     record: row.record as SupervisionRecord,
-    content_redacted_at: redactedAt,
+    content_redacted_at: row.contentRedactedAt,
+    ...servedPrincipal({
+      row,
+      prefix: 'contentRedactedBy',
+      wire: 'content_redacted_by_',
+    }),
   };
 };
 
@@ -74,23 +76,9 @@ export const listRecords = async (args: {
     order: [['generation', 'ASC']],
     tiebreak: [],
     query: ({ where, limit: rows, order }) => {
-      return db.SupervisionRecord.findAll({
-        where,
-        include: [
-          {
-            model: db.Supervision,
-            as: 'supervision',
-            attributes: ['contentRedactedAt'],
-          },
-        ],
-        order,
-        limit: rows,
-      });
+      return db.SupervisionRecord.findAll({ where, order, limit: rows });
     },
-    map: (row: RecordRow) => {
-      const { contentRedactedAt } = row.supervision;
-      return mapRecord({ row, redactedAt: contentRedactedAt });
-    },
+    map: mapRecord,
   });
 };
 

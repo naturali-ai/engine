@@ -3,6 +3,8 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { purgeTraceContent, type RedactionPrincipal } from './contentPurge';
+import { loggableError } from './loggableError';
+import { sweepSupervisionContent } from './supervisionRetention';
 
 const log = createDebug('naturali-engine:content-retention');
 
@@ -79,6 +81,7 @@ const purgeDecisionInputs = async (args: {
 
 const sweepProject = async (args: {
   projectDbId: number;
+  projectPublicId: string;
   retentionDays: number;
   now: Date;
   batchLimit: number;
@@ -139,18 +142,28 @@ const sweepProject = async (args: {
     );
   }
 
+  await sweepSupervisionContent({
+    projectId: args.projectDbId,
+    projectPublicId: args.projectPublicId,
+    principal: RETENTION_PRINCIPAL,
+    cutoff,
+    batchSize: args.batchLimit,
+  });
+
   return purged;
 };
 
 /**
  * Content-purges every trace older than its project's
- * `trace_content_retention_days`, turning "the customer must remember to
- * request a purge" into "the system guarantees it".
+ * `trace_content_retention_days`, and what its supervisions keep past it,
+ * turning "the customer must remember to request a purge" into "the system
+ * guarantees it".
  *
  * Opt-in: a project with a `null` window is skipped, so shipping this destroys
  * nothing anyone already stored. Safe under overlapping ticks and multiple
  * instances — `purgeTraceContent` is idempotent and the due-set query excludes
- * already-redacted rows. Returns the number of root traces purged.
+ * already-redacted rows. A project that fails, or is deleted meanwhile, is left
+ * for the next tick. Returns the number of root traces purged.
  */
 export const sweepExpiredTraceContent = async (args?: {
   now?: Date;
@@ -161,19 +174,28 @@ export const sweepExpiredTraceContent = async (args?: {
 
   const projects = await db.Project.findAll({
     where: { traceContentRetentionDays: { [Op.ne]: null } },
-    attributes: ['id', 'traceContentRetentionDays'],
+    attributes: ['id', 'publicId', 'traceContentRetentionDays'],
   });
 
   if (projects.length === 0) return 0;
 
   let total = 0;
   for (const project of projects) {
-    total += await sweepProject({
-      projectDbId: project.id as number,
-      retentionDays: project.traceContentRetentionDays as number,
-      now,
-      batchLimit,
-    });
+    try {
+      total += await sweepProject({
+        projectDbId: project.id as number,
+        projectPublicId: project.publicId,
+        retentionDays: project.traceContentRetentionDays as number,
+        now,
+        batchLimit,
+      });
+    } catch (error) {
+      log(
+        'sweepExpiredTraceContent: project=%s failed %o',
+        project.publicId,
+        loggableError(error)
+      );
+    }
   }
 
   if (total > 0) {

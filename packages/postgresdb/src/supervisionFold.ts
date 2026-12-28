@@ -64,6 +64,11 @@ export const SUPERVISION_NEXT = `
       SELECT FROM unnest(ARRAY['state', 'entered_at', 'open_action']) AS key
        WHERE it.memory->>key IS DISTINCT FROM content.memory->>key
     );
+    -- Where one of them is erased, the decision tells the same.
+    IF it.memory IS NULL OR content.memory IS NULL THEN
+      moved := decision->>'effect' <> 'keeps'
+        OR decision->>'state_from' <> decision->>'state_to';
+    END IF;
     IF it.memory::jsonb <> content.memory::jsonb THEN
       it.changed_generation := it.generation;
     END IF;
@@ -121,8 +126,8 @@ export const SUPERVISION_ENDED = `
   END ${END_OF_FUNCTION}`;
 
 /**
- * Whether `kept`, begun as `given`, is what all its records add up to. Of an
- * erased memory nobody can say when it last changed.
+ * Whether `kept`, begun as `given`, is what all its records add up to. Whether
+ * an erased memory changed nobody can say, so there `kept` is believed.
  */
 export const SUPERVISION_HOLDS = `
   CREATE OR REPLACE FUNCTION supervisions_holds(kept supervisions, given jsonb)
@@ -135,11 +140,14 @@ export const SUPERVISION_HOLDS = `
     WHILE after.id IS NOT NULL LOOP
       it := after;
       after := supervisions_next(it);
+      IF it.memory IS NULL OR after.memory IS NULL THEN
+        after.changed_generation
+          := LEAST(kept.changed_generation, after.generation);
+      END IF;
     END LOOP;
     it.wake_attempted_at := kept.wake_attempted_at;
     IF kept.content_redacted_at IS NOT NULL THEN
       it := supervisions_ended(it);
-      it.changed_generation := kept.changed_generation;
     END IF;
     RETURN to_jsonb(it) = to_jsonb(kept);
   END ${END_OF_FUNCTION}`;

@@ -124,7 +124,7 @@ Idempotent: re-purging leaves the original `content_redacted_at` untouched. The 
 
 ### Retention Policy
 
-`trace_content_retention_days` on a [project](./projects.md) makes a daily sweep content-purge every trace older than the window. The sweep also runs once at server startup.
+`trace_content_retention_days` on a [project](./projects.md) makes a daily sweep content-purge every trace older than the window, and [what supervisions and observations keep](./supervisions.md#retention) past it. The sweep also runs once at server startup.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
