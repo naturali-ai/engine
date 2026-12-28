@@ -443,8 +443,11 @@ describe('Playbook decision nodes', () => {
     });
   });
 
-  describe('answering is granted by deciders:SourceType', () => {
-    const grantedOn = async (sourceType: string) => {
+  describe('answering is granted by what the decision holds', () => {
+    const grantedOn = async (
+      sourceType: string,
+      denied?: { condition: Record<string, Record<string, string>> }
+    ) => {
       seq += 1;
       const username = `pbdecider${seq}`;
       const user = await asAdmin()
@@ -468,6 +471,16 @@ describe('Playbook decision nodes', () => {
                   StringEquals: { 'deciders:SourceType': sourceType },
                 },
               },
+              ...(denied
+                ? [
+                    {
+                      effect: 'Deny',
+                      action: ['deciders:AnswerDecision'],
+                      resource: [`srn:project/${projectId}`],
+                      condition: denied.condition,
+                    },
+                  ]
+                : []),
             ],
           },
         });
@@ -505,6 +518,25 @@ describe('Playbook decision nodes', () => {
       });
 
       expect(res.status).toBe(403);
+    });
+
+    test.each([
+      ['its node', 'approve', 403],
+      ['another node', 'sign', 200],
+    ])('a Deny on %s answers %s with %d', async (_name, node, status) => {
+      const token = await grantedOn('playbook_case', {
+        condition: { StringEquals: { 'deciders:SourceNode': node } },
+      });
+      const caseId = await newCase();
+      await writeAmount(caseId, 5);
+
+      const res = await answer({
+        id: await decisionOf(caseId),
+        approved: true,
+        token,
+      });
+
+      expect(res.status).toBe(status);
     });
   });
 
