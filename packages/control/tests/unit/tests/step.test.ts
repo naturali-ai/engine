@@ -268,10 +268,10 @@ describe('the course of a supervision', () => {
       }).record;
       return [decision.meaning, decision.reason, decision.state_to];
     };
-    expect(answer(tick)).toEqual(['waits', 'in_review', 'expired']);
+    expect(answer(tick)).toEqual(['calls', 'in_review', 'expired']);
     expect(answer(event)).toEqual(['waits', 'proposed', 'proposed']);
     expect(answer(sent('settle', { outcome: 'cancelled' }, 'bia'))).toEqual([
-      'answers',
+      'rests',
       'dismissed',
       'idle',
     ]);
@@ -672,7 +672,7 @@ describe('close', () => {
     });
     expect(result.record.decision).toEqual({
       status: 'CLOSED',
-      meaning: 'answers',
+      meaning: 'rests',
       effect: 'keeps',
       reason: 'closed',
       state_from: 'normal',
@@ -749,7 +749,7 @@ describe('the record', () => {
       }),
     });
     expect(record.versions).toEqual({
-      evaluator: 'control/3',
+      evaluator: 'control/4',
       kind: { key: 'restock', version: 1, digest: supervision.kind_digest },
       config_commitment: supervision.config_commitment,
     });
@@ -799,7 +799,7 @@ describe('the record', () => {
       digest({
         supervision_id: supervision.supervision_id,
         kind_digest: supervision.kind_digest,
-        evaluator: 'control/3',
+        evaluator: 'control/4',
         config_commitment: supervision.config_commitment,
         creator: COMMITTED_CREATOR,
         created_at: OPENED,
@@ -869,7 +869,7 @@ describe('what the host owes', () => {
     const kind = Object.assign({}, restock, { evaluator: 'control/9' });
     expect(() => {
       return eventProblems({ kind, id: null, type: 'tick', input: null });
-    }).toThrow('only control/3');
+    }).toThrow('only control/4');
   });
 
   test('an input it accepted never makes the step throw', () => {
@@ -983,7 +983,7 @@ describe('what the host owes', () => {
     [
       'a kind of another evaluator',
       { kind: Object.assign({}, restock, { evaluator: 'control/9' }) },
-      'control/3',
+      'control/4',
     ],
     [
       'a principal with a field of its own',

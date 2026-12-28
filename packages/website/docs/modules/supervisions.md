@@ -31,7 +31,7 @@ Use a supervision when a wrong or repeated action costs, and when it must be pos
 | `key` | string | The name of the kind, the same in all its versions |
 | `version` | integer | From the content, chosen by its author |
 | `digest` | string | SHA-256 of the content, which every record names |
-| `content` | object | The kind, in the format `kind/3`; absent from lists |
+| `content` | object | The kind, in the format `kind/4`; absent from lists |
 | `created_at` | string | When it was published |
 
 ### Supervision
@@ -73,7 +73,7 @@ Use a supervision when a wrong or repeated action costs, and when it must be pos
 
 ### Publishing a kind
 
-[`POST /api/v1/supervision-kinds`](/docs/api/supervisions/publish-supervision-kind) checks the whole kind before anyone uses it: a state where the clock may wait for ever, a rule that reads what it cannot, an action that no person can come to settle. `422 KIND_INVALID` lists up to 100 problems in `meta.problems`; solving them may show others, so publish until none is left. It does not say that the kind does what you want: an input that is always `missing`, or a clock that changes the memory every time and so records without end, is accepted. [Preview](#previewing-an-event) shows what each input reads. Publishing the same content again answers the version already published (`200`); changing it takes the next `version` (`409 KIND_VERSION_EXISTS`).
+[`POST /api/v1/supervision-kinds`](/docs/api/supervisions/publish-supervision-kind) checks the whole kind before anyone uses it: a state that may wait for ever, a rule that reads what it cannot, an action that no person can come to settle. `422 KIND_INVALID` lists up to 100 problems in `meta.problems`; solving them may show others, so publish until none is left. It does not say that the kind does what you want: an input that is always `missing`, or a clock that changes the memory every time and so records without end, is accepted. [Preview](#previewing-an-event) shows what each input reads. Publishing the same content again answers the version already published (`200`); changing it takes the next `version` (`409 KIND_VERSION_EXISTS`).
 
 A kind is long: start from a complete one in [`packages/control/conformance/kinds`](https://github.com/naturali-ai/engine/tree/main/packages/control/conformance/kinds). The examples below use `four-eyes.json`, published first. The rules of the format are in the [README of `packages/control`](https://github.com/naturali-ai/engine/blob/main/packages/control/README.md).
 
@@ -265,7 +265,7 @@ curl -X POST "https://api.example.com/api/v1/supervisions/$SUPERVISION_ID/events
 </TabItem>
 </Tabs>
 
-It answers the record: `record.record.decision` has the `status`, its `meaning` and the `reason`, `record.event` the `id` and the `input` sent and who sent them, and `record.action` what to do when the decision is to act.
+It answers the record: `record.record.decision` has the `status`, the `reason` and the `meaning` of the state, `record.event` the `id` and the `input` sent and who sent them, and `record.action` what to do when the decision is to act.
 
 - **Retrying is safe.** The same `event.id` with the same request answers the decision already recorded, with `replayed: true`. With another request, or from another credential, it is `409 SUPERVISION_EVENT_REUSED`.
 - **A `200` is a decision, not a yes.** From the deadline of the state on, the deadline decides, unless evidence confirms first, and your event does not count; only `close` still does. Read the `status` and the `reason`. Nothing is queued: to ask again, after a `HELD` or a kind that is busy with something else, send an event with a new `id`.
@@ -282,7 +282,7 @@ No refusal leaves a record.
 
 ### Deciding without anybody asking
 
-A kind with an event of class `clock` decides on its own. The server sends that event, and nobody else may, within seconds of any of these:
+Every kind says what each state decides at the event `tick`, the clock. The server sends it, and nobody else may, within seconds of any of these:
 
 | What happened | `record.event.cause` in [the records](/docs/api/supervisions/list-supervision-records) |
 | --- | --- |
@@ -299,7 +299,7 @@ A kind with an event of class `clock` decides on its own. The server sends that 
 
 - A stop or a pause takes none out: the clock goes on deciding under it. What it held is due once the last stop is released and the project resumes, not before.
 - With `SUPERVISION_CLOCK_DISABLED` in every process, all that comes due stays in the list.
-- A closed supervision, and one whose kind has no clock, is never due.
+- A closed supervision is never due.
 
 [Configuration](#configuration) says how often the server looks, and what to alarm on.
 
@@ -386,11 +386,11 @@ Neither moves the deadline: from `until` on, `suspended_action` is `null`, `open
 
 | Why | Since | Until |
 | --- | --- | --- |
-| A decision whose `meaning` is `calls` | That decision | It changes state, or a decision has the `meaning` `answers` |
+| It is in a state whose `meaning` is `calls` | The decision that led there | It leaves that state, or is closed |
 | The clock can decide nothing from the data (`CONTROL_INVALID`) | The first time in a row | The clock decides again |
 | A stop, or a pause of the project, holds what the clock would do (`HELD`) | The first time in a row | The clock decides again, once the stop is released or the project resumes |
 
-When more than one holds, `needs_person` gives the review. The kind gives each of its statuses its `meaning`, whatever their names: `calls`, `answers` or `waits`. To keep calling until a person answers, it leads the status that calls to a state where the clock `waits`; one that `answers` there ends the call. An action that a person's event asked for, and a stop held, calls nobody: its sender has the answer.
+When more than one holds, `needs_person` gives the state's. The kind gives each of its states its `meaning`: `calls`, `rests` or `waits`. No decision that stays in a state that calls ends the call: a person's event answers it by leading to another. An action that a person's event asked for, and a stop held, calls nobody: its sender has the answer.
 
 ### Closing
 

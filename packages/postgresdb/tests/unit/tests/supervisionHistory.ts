@@ -34,8 +34,19 @@ export const IDLE = {
   count: 1,
 };
 const ORDERED = { ...IDLE, state: 'ordered', entered_at: later(2) };
-const REVIEW = { ...ORDERED, state: 'review', entered_at: later(14) };
-const AGAIN = { ...ORDERED, entered_at: later(15), open_action: 13 };
+const FIRST = { ...ORDERED, open_action: 2, count: 2 };
+const SECOND = { ...ORDERED, entered_at: later(13), open_action: 13 };
+const AGAIN = { ...SECOND, entered_at: later(15) };
+const reviewed = (memory: typeof ORDERED, seconds: number) => {
+  return { ...memory, state: 'review', entered_at: later(seconds) };
+};
+
+/** What each state says to who follows it. */
+export const MEANINGS: Record<string, string> = {
+  idle: 'rests',
+  ordered: 'waits',
+  review: 'calls',
+};
 
 export const AT_REST = {
   generation: 0,
@@ -81,7 +92,6 @@ export const FROZEN: [Row, object][] = [
       effect: 'acts',
       acts: true,
       actionUntil: later(50),
-      to: 'ordered',
       memory: { ...ORDERED, open_action: 2 },
       wakeAt: later(50),
       seen: { a: 1, b: 4 },
@@ -102,24 +112,23 @@ export const FROZEN: [Row, object][] = [
       eventId: 'note',
       at: later(2),
       status: 'NOTED',
-      memory: { ...ORDERED, open_action: 2, count: 2 },
+      memory: FIRST,
       wakeAt: later(60),
       seen: { a: 9 },
     },
-    {
-      status: 'NOTED',
-      memory: { ...ORDERED, open_action: 2, count: 2 },
-      changedGeneration: 3,
-    },
+    { status: 'NOTED', memory: FIRST, changedGeneration: 3 },
   ],
   [
     { eventId: 'held', status: 'HELD', wakeAt: later(40) },
     { status: 'HELD', nextWakeAt: later(40) },
   ],
   [
-    { status: 'LOOK', meaning: 'calls' },
+    { status: 'LATE', memory: reviewed(FIRST, 5) },
     {
-      status: 'LOOK',
+      status: 'LATE',
+      memory: reviewed(FIRST, 5),
+      changedGeneration: 5,
+      actionUntil: null,
       reviewGeneration: 5,
       nextWakeAt: null,
       seenByClock: {},
@@ -146,23 +155,21 @@ export const FROZEN: [Row, object][] = [
   ],
   [{ status: 'CONTROL_INVALID', wakeAt: later(80) }, {}],
   [
-    { status: 'LOOK', meaning: 'calls', wakeAt: later(80) },
-    { status: 'LOOK', reviewGeneration: 11, stuckGeneration: null },
+    { status: 'LOOK', wakeAt: later(80) },
+    { status: 'LOOK', stuckGeneration: null },
   ],
   [
     {
       eventId: 'settle',
       status: 'SETTLED',
-      meaning: 'answers',
       effect: 'settles',
-      memory: { ...ORDERED, count: 2 },
+      memory: { ...IDLE, entered_at: later(12) },
     },
     {
       status: 'SETTLED',
-      memory: { ...ORDERED, count: 2 },
+      memory: { ...IDLE, entered_at: later(12) },
       changedGeneration: 12,
       lastSettleGeneration: 12,
-      actionUntil: null,
       reviewGeneration: null,
     },
   ],
@@ -173,27 +180,21 @@ export const FROZEN: [Row, object][] = [
       effect: 'acts',
       acts: true,
       actionUntil: later(90),
-      memory: { ...ORDERED, open_action: 13 },
+      memory: SECOND,
     },
     {
       status: 'ACT',
-      memory: { ...ORDERED, open_action: 13 },
+      memory: SECOND,
       changedGeneration: 13,
       lastActionGeneration: 13,
       actionUntil: later(90),
     },
   ],
   [
+    { status: 'LATE', memory: reviewed(SECOND, 14) },
     {
       status: 'LATE',
-      meaning: 'calls',
-      from: 'ordered',
-      to: 'review',
-      memory: { ...REVIEW, open_action: 13 },
-    },
-    {
-      status: 'LATE',
-      memory: { ...REVIEW, open_action: 13 },
+      memory: reviewed(SECOND, 14),
       changedGeneration: 14,
       actionUntil: null,
       reviewGeneration: 14,
@@ -201,7 +202,7 @@ export const FROZEN: [Row, object][] = [
     },
   ],
   [
-    { status: 'WAIT', from: 'review', to: 'ordered', memory: AGAIN },
+    { status: 'WAIT', memory: AGAIN },
     {
       status: 'WAIT',
       memory: AGAIN,
@@ -210,8 +211,13 @@ export const FROZEN: [Row, object][] = [
     },
   ],
   [
-    { status: 'LOOK', meaning: 'calls' },
-    { status: 'LOOK', reviewGeneration: 16 },
+    { status: 'LATE', memory: reviewed(AGAIN, 16) },
+    {
+      status: 'LATE',
+      memory: reviewed(AGAIN, 16),
+      changedGeneration: 16,
+      reviewGeneration: 16,
+    },
   ],
   [
     { status: 'HELD', wakeAt: later(95) },
@@ -223,7 +229,7 @@ export const FROZEN: [Row, object][] = [
     },
   ],
   [
-    { eventId: 'end', type: 'close', status: 'CLOSED', meaning: 'answers' },
+    { eventId: 'end', type: 'close', status: 'CLOSED' },
     {
       status: 'CLOSED',
       reviewGeneration: null,

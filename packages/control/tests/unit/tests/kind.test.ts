@@ -42,9 +42,6 @@ const FOUR_EYES_STATES = Object.keys(
   accepted(kindJson('four-eyes')).machine.states
 );
 
-/** Here `REVIEW` answers a question, and the next question ends its call. */
-const ASKED = ['composed-admission', 'timed-ticket'];
-
 const PUBLISHED = fs
   .readdirSync(path.join(__dirname, '../../../conformance/kinds'))
   .map((file) => {
@@ -52,38 +49,6 @@ const PUBLISHED = fs
   });
 
 describe('the published kinds', () => {
-  // What answers in a review, or calls again, ends the call to a person or
-  // starts it over, and what does not call leads there without one.
-  test.each(PUBLISHED)('%s calls a person until the review ends', (name) => {
-    const { machine, statuses } = accepted(kindJson(name));
-    const outcomes = Object.entries(machine.states).flatMap(
-      ([from, { on, confirm, timeout }]) => {
-        const handlers = Object.values({ ...machine.default, ...on });
-        const others = [
-          ...(confirm ?? []),
-          ...handlers.flatMap(({ on_missing, rows }) => {
-            return on_missing ? [on_missing, ...rows] : rows;
-          }),
-        ];
-        return [...(timeout ? [timeout] : []), ...others].map((outcome) => {
-          const { status, reason, to = from } = outcome;
-          const isDeadline = outcome === timeout;
-          return { from, to, meaning: statuses[status], reason, isDeadline };
-        });
-      }
-    );
-    const reviews = outcomes.flatMap(({ meaning, to, isDeadline }) => {
-      const isAnswer = ASKED.includes(name) && to === machine.initial;
-      return !isAnswer && (meaning === 'calls' || isDeadline) ? [to] : [];
-    });
-    const uncalled = outcomes.filter(({ from, to, meaning }) => {
-      return (
-        reviews.includes(to) && meaning !== (from === to ? 'waits' : 'calls')
-      );
-    });
-    expect(uncalled).toEqual([]);
-  });
-
   test.each(PUBLISHED)('%s takes late what it takes in time', (name) => {
     const { states } = accepted(kindJson(name)).machine;
     const lost = Object.values(states).flatMap(({ confirm, timeout }) => {
@@ -102,6 +67,20 @@ describe('the published kinds', () => {
     });
     expect(lost).toEqual([]);
   });
+
+  test.each(PUBLISHED)(
+    '%s calls a person where a deadline says REVIEW',
+    (name) => {
+      const { states } = accepted(kindJson(name)).machine;
+      const silent = Object.keys(states).filter((state) => {
+        const { timeout } = states[state];
+        return (
+          timeout?.status === 'REVIEW' && states[timeout.to].meaning !== 'calls'
+        );
+      });
+      expect(silent).toEqual([]);
+    }
+  );
 
   // One that nothing reads is a time or a limit whose place another took.
   test.each(PUBLISHED)('%s reads all of its config', (name) => {
@@ -167,17 +146,6 @@ describe('validateKind', () => {
   const SETTLE = '/machine/states/review_overdue/on/settle/rows/0/settle';
 
   test.each<[string, Partial<Refusal>, Refusal['problem']]>([
-    [
-      'two clocks, though nothing waits',
-      {
-        set: {
-          '/events': { tick: { class: 'clock' }, tock: { class: 'clock' } },
-          '/inputs': [],
-          '/machine/states': { normal: { on: {} } },
-        },
-      },
-      { code: 'bad_clock', at: '/events' },
-    ],
     [
       'a clock that takes the time itself for an answer',
       { set: { [TIME_READ]: { var: 'now' } } },
@@ -312,6 +280,7 @@ describe('validateKind', () => {
     const state = (to: string) => {
       const row = { id: 'c', when: { '==': [1, 1] }, status: 'OK' };
       return {
+        meaning: 'rests',
         confirm: [{ ...row, reason: 'in_review', to }],
         on: {
           tick: {
@@ -346,6 +315,7 @@ describe('validateKind', () => {
     const state = (to: string) => {
       const row = { id: 'o', when: true, status: 'WAIT', reason: 'in_review' };
       return {
+        meaning: 'waits',
         on: {
           tick: { needs: [], rows: [{ ...row, to }] },
           resolve: {
@@ -366,6 +336,7 @@ describe('validateKind', () => {
     const row = { id: 'o', when: true, status: 'WAIT', reason: 'in_review' };
     const state = (to: string) => {
       return {
+        meaning: 'waits',
         on: {
           tick: { needs: [], rows: [row] },
           resolve: { rows: [{ ...row, to }] },
@@ -388,13 +359,17 @@ describe('validateKind', () => {
         ping: { rows: [{ ...row, to }] },
       };
       const call = { status: 'REVIEW', reason: 'sensor_silent' };
-      return { timeout: { ...call, after: 60, to: 'review_silent' }, on };
+      return {
+        meaning: 'waits',
+        timeout: { ...call, after: 60, to: 'review_silent' },
+        on,
+      };
     };
     accepted(
       change({
         kind: 'restock',
         set: {
-          '/events/ping': { class: 'actor' },
+          '/events/ping': {},
           '/roles/bot': {
             class: 'actor',
             events: ['ping'],
@@ -531,7 +506,7 @@ describe('validateKind', () => {
       machine.default[event] = { needs: [], rows: [{ ...row, id: 'r' }] };
     }
     for (let index = FOUR_EYES_STATES.length; index < 64; index += 1) {
-      machine.states[`s${index}`] = { on: {} };
+      machine.states[`s${index}`] = { meaning: 'rests', on: {} };
     }
     accepted(kind);
     expect(reads).toBeLessThan(2 * 64);
@@ -564,7 +539,7 @@ describe('validateKind', () => {
       {
         '/events': Object.fromEntries(
           Array.from({ length: 64 }, (_, index) => {
-            return [`e${index}`, { class: 'actor' }];
+            return [`e${index}`, {}];
           })
         ),
       },
@@ -622,20 +597,6 @@ describe('validateKind', () => {
     const room = 256 * 1024 - canonicalJson(sized(0)).length;
     accepted(sized(room));
     expect(found(sized(room + 1))).toEqual([{ code: 'too_large', at: '' }]);
-  });
-
-  test('reads a kind with inputs as one that needs a clock', () => {
-    const kind = change({
-      kind: 'restock',
-      set: { '/events/tick': { class: 'actor' } },
-      remove: ['blind', 'ordered', 'review_overdue', 'review_silent'].flatMap(
-        (name) => {
-          const state = `/machine/states/${name}`;
-          return [`${state}/timeout`, `${state}/confirm`];
-        }
-      ),
-    });
-    expect(found(kind)).toContainEqual({ code: 'bad_clock', at: '/events' });
   });
 
   test.each<JsonValue>([

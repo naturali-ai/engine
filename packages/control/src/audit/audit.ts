@@ -1,6 +1,6 @@
 import { canonicalJson, type JsonValue } from '../json';
 import { CLOSE, isEntitled } from '../kind/authorize';
-import { own, statusesOf } from '../kind/machine';
+import { CORE_STATUSES, eventsOf, own } from '../kind/machine';
 import type { Kind } from '../kind/types';
 import { dueAt } from '../supervision/decide';
 import {
@@ -218,9 +218,9 @@ const isImpossible = (course: Course, entry: AuditEntry): boolean => {
   const { memory } = entry.content;
   return (
     canonicalJson(versions) !== canonicalJson(versionsOf(kind, supervision)) ||
-    !own(kind.machine.states, state_to) ||
-    (event.type !== CLOSE && !own(kind.events, event.type)) ||
-    meaning !== own(statusesOf(kind), status) ||
+    ![CLOSE, ...eventsOf(kind)].includes(event.type) ||
+    ![...kind.statuses, ...CORE_STATUSES].includes(status) ||
+    meaning !== own(kind.machine.states, state_to)?.meaning ||
     !tellsOfAction(course, entry.record) ||
     state_from !== supervision.memory.state ||
     (memory !== undefined && memory.state !== state_to)

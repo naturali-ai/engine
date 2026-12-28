@@ -176,19 +176,19 @@ describe('every port admits an action', () => {
   );
 
   test.each([
-    ['port_review', { tests: { status: 'REVIEW' } }],
+    ['port_review', { tests: { status: 'REVIEW' } }, 'referred'],
     ['port_blocked', { tests: { status: 'BLOCKED' } }],
-    ['port_unknown', { tests: { status: 'odd' } }],
-    ['port_review', { tests: { allow: ['read', 'delete'] } }],
+    ['port_unknown', { tests: { status: 'odd' } }, 'referred'],
+    ['port_review', { tests: { allow: ['read', 'delete'] } }, 'referred'],
     [
       'nothing_in_common',
       { tests: { allow: ['read'] }, manual: { allow: ['write'] } },
     ],
     ['eligible', {}],
-  ])('the round ends by %s to %j', (reason, answers) => {
+  ])('the round ends by %s to %j', (reason, answers, state_to = 'idle') => {
     expect(decided(roundOf(answers))).toMatchObject({
       reason,
-      state_to: 'idle',
+      state_to,
     });
   });
 });

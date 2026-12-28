@@ -1,5 +1,5 @@
 import {
-  clockOf,
+  CLOCK,
   commit,
   commitPrincipal,
   type Salts,
@@ -25,7 +25,6 @@ import {
 import { causeOf } from './supervisionDue';
 import { mapRecord } from './supervisionHistory';
 import { type Hold, readStop } from './supervisionHolds';
-import { decidableKind } from './supervisionKinds';
 import { supervisionNotFound, type SupervisionRow } from './supervisions';
 
 /**
@@ -254,8 +253,6 @@ export const wakeSupervision = async (args: {
   supervision: SupervisionRow;
 }): Promise<Answer | null> => {
   const { supervision } = args;
-  const type = clockOf(decidableKind(supervision.kind));
-  if (type === undefined) return null;
   const { publicId: id } = supervision;
   const turn = async (held: Held): Promise<Answer | null> => {
     const { current, transaction } = held;
@@ -265,7 +262,8 @@ export const wakeSupervision = async (args: {
     const cause = await causeOf({ current, stop, now: time, transaction });
     if (cause === null) return null;
     log('wakeSupervision: id=%s generation=%d', id, current.generation);
-    const event = { id: null, type, input: null, cause, principal: HOST };
+    const said = { id: null, type: CLOCK, input: null };
+    const event = { ...said, cause, principal: HOST };
     const within = { supervision, event, transaction };
     const now = time.toISOString();
     const decided = await decide({ ...within, current, stop, now });

@@ -57,9 +57,10 @@ implementation to run.
 ## Kinds
 
 A kind is the rule of a supervision, as data: a state machine in the format
-`kind/3`. Each state declares the evidence that ends it (`confirm`, a list of rows),
-its deadline (`timeout`) and what every event decides (`on`, or `default`). An event
-turns somebody away with a first row whose status waits.
+`kind/4`. Each state declares its `meaning`, the evidence that ends it (`confirm`, a list of
+rows), its deadline (`timeout`) and what every event decides (`on`, or `default`). `events`
+has what somebody sends. The core adds two, that no kind declares: `close`, which it decides
+itself, and `tick`, the clock, which every state decides.
 `src/kind/format.ts` is the whole format, and `src/expr/operators.ts` and
 `src/expr/syntax.ts` have every operator. `conformance/kinds` holds ten:
 
@@ -76,17 +77,18 @@ turns somebody away with a first row whose status waits.
 | `receivable`         | What a debt requires: to match a payment, settle, follow up a promise or collect, or nothing                  |
 | `publication`        | What a post requires to go out approved and on time, or that a person look at it                              |
 
-`statuses` gives each status its meaning for who follows the supervision:
+The `meaning` of a state says what it is to who follows the supervision, for as long as it
+lasts. What ends a call to a person is to leave the state:
 
-| Meaning   | What it says                                             | An earlier call to a person       |
-| --------- | -------------------------------------------------------- | --------------------------------- |
-| `waits`   | The decision is to go on waiting                         | Goes on, unless the state changes |
-| `calls`   | A person is to look at it                                | Starts again                      |
-| `answers` | The decision is made: to act, to refuse or to do nothing | Ends                              |
+| Meaning | What it says                                    |
+| ------- | ----------------------------------------------- |
+| `rests` | Nothing is open: no evidence and nobody is owed |
+| `waits` | Evidence or an answer is to come                |
+| `calls` | A person is to look at it                       |
 
-The core adds `HELD` and `CONTROL_INVALID`, which wait, and `CLOSED`, which answers. The
-name of a status means nothing to it. It takes the word of who writes a kind: a wait
-declared as `answers` passes for one.
+A decision has the `meaning` of the state it leads to, and `CLOSED` ends any call. `statuses`
+names what a decision answers, to which the core adds `HELD`, `CONTROL_INVALID` and `CLOSED`.
+The name of a status means nothing to it.
 
 `validateKind(json)` runs at publication and answers `{ kind, problems }`: the
 kind and no problems, or `null` and at most 100 problems, each with its `code`, its
@@ -100,11 +102,12 @@ The flow of the machine, what its clock compares with `now` and its constant dea
 read once all the rest is accepted. The flow is followed without reading its conditions, so for any config and any
 evidence:
 
-- the clock cannot wait forever, by the meaning of its statuses. The wait of a state ends
-  by its deadline or by an event that only people send and that reads no input there. Either ends
-  it where it calls or answers, or where it leads to a state whose wait ends. A person's
-  event must lead to another state. Going round a circle of waits ends nothing, because
-  each move starts the deadline again;
+- nobody waits forever in a state that waits or calls, nor in one that rests where the clock
+  stays for want of evidence. The wait ends by the deadline of the state, or by an event that
+  only people send and that reads no input there. Either ends it where it leads to another
+  state that does not wait, or whose wait ends. A clock that never stays there ends it only
+  in the second case. Going round a circle of waits ends nothing, because each move starts
+  the deadline again;
 - an action leads to another state that has a timeout, and none is decided while
   another is open;
 - no outcome names the state it is already in, if that has a timeout: to stay does not
@@ -207,16 +210,16 @@ that it does not measure passes as good: let it name what it measured, and compa
 what the config requires.
 
 `authorize({ kind, config, type, principal })` answers `allowed` or `forbidden`.
-Only a provisioner sends `close`, and nobody sends a clock.
+Only a provisioner sends `close`, and nobody sends `tick`.
 
-The `evaluator` of a kind, `control/3`, names the rules that admit it as well as
+The `evaluator` of a kind, `control/4`, names the rules that admit it as well as
 those that decide, because an audit admits it again. From the first
 supervision decided under a version:
 
 - admission may accept more, and never less;
 - what a step answers for a kind it admits never changes: the decision, `wake_at`, each
   limit (streams, bytes of an action, items of a list) and each failure;
-- a format, `kind/3` or `supervision/3`, keeps its name only while what was written in it
+- a format, `kind/4` or `supervision/4`, keeps its name only while what was written in it
   still reads the same. A new optional field keeps it.
 
 Anything else takes a new version.
@@ -228,7 +231,7 @@ Anything else takes a new version.
 A clock compares `now` with a time (`<`, `<=`, `>`, `>=`), outside an iterator:
 that time is when to look again, so it reads no `event`, no `generation` and no
 `now`. A clock may also keep `now` itself in the memory, and an action may read it in
-any way. The host sends a clock with no input, so it declares none.
+any way. The host sends it with no input.
 
 ## Supervisions
 
@@ -391,8 +394,8 @@ The core cannot see what a host does around it. A host:
 - does an event once: the same `id` with the same type, the same `input_commitment` and the same
   principal, committed with the salts of the first record, gets the first answer, and any other
   use of the `id` is refused;
-- folds the call to a person from the records: `calls` starts it; `answers`, or a `state_to`
-  other than the `state_from`, ends it; any other decision keeps it;
+- calls a person while the last decision has the `meaning` `calls`, since the one that led to
+  that state, until the supervision is closed;
 - gives an action to who does it once, by its generation, until its `action_until` and not under a stop;
 - decides nothing for a kind whose `evaluator` it does not know, and leaves it due;
 - keeps the head of the chain where who writes the records cannot.
@@ -432,14 +435,14 @@ Of each entry, the first of these that does not hold is why it diverges:
    has the id, the place and the `withdraws` that the record gives it, and is absent if
    `redacted`. A withdrawal is of the stream and the identity of its reading;
 7. `memory`: it is the one committed to;
-8. `sender`: the config gives them a role to send it, but for a clock, which needs none;
+8. `sender`: the config gives them a role to send it, but for the clock, which needs none;
 9. where nothing it needs was erased, the step gives the same: each salt is
    one, used or not, and it does not throw (`record`); it answers the same candidates (`input`), the rest of the inputs and the decision
    (`decision`), the memory (`memory`) and all else (`record`);
 10. `record`, where something was: the clear text tells what the kind does. Its
     `evaluated_at` is a time as the core writes it. Its versions are those
     of the supervision, and its states and its event the kind's. Its `meaning` is that of the
-    status. `action_commitment` and `action_until` are `null` but where it `acts`, and then the
+    state it leads to. `action_commitment` and `action_until` are `null` but where it `acts`, and then the
     second is the deadline of the state it leads to. `state_from` is the `state_to` of the record before,
     and `state_to` where its own memory is.
 

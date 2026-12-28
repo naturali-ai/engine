@@ -178,7 +178,7 @@ export const historyOf = (args: {
   });
   return structuredClone({
     header: {
-      format: 'supervision/3' as const,
+      format: 'supervision/4' as const,
       supervision_id,
       created_at,
       kind,

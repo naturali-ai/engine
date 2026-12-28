@@ -28,14 +28,8 @@ const textsOf = (node) => {
   return texts;
 };
 
-const keysOf = (node) => {
-  return node.expression.properties.map((property) => {
-    return property.name.text;
-  });
-};
-
 /** What the one type, property or constant called `name` is made of. */
-const wordsOf = ({ file, name, read = textsOf }) => {
+const wordsOf = ({ file, name }) => {
   const source = fs.readFileSync(
     path.join(packagesDir, 'control/src', file),
     'utf-8'
@@ -47,7 +41,7 @@ const wordsOf = ({ file, name, read = textsOf }) => {
         ts.isPropertyAssignment(node) ||
         ts.isVariableDeclaration(node)) &&
       node.name.text === name;
-    if (isNamed) found.push(read(node.type ?? node.initializer));
+    if (isNamed) found.push(textsOf(node.type ?? node.initializer));
     else node.forEachChild(visit);
   };
   visit(parseSource({ file, source }));
@@ -60,12 +54,10 @@ const CORE = {
   close: { file: 'kind/authorize.ts', name: 'CLOSE' },
   divergence: { file: 'audit/audit.ts', name: 'DivergenceReason' },
   effect: { file: 'kind/types.ts', name: 'Effect' },
-  event: { file: 'kind/types.ts', name: 'event' },
   input: { file: 'supervision/inputs.ts', name: 'InputStatus' },
   meaning: { file: 'kind/types.ts', name: 'meaning' },
   memory: { file: 'kind/types.ts', name: 'RESERVED_MEMORY' },
-  // An object that `satisfies` a type: its keys are the statuses.
-  status: { file: 'kind/machine.ts', name: 'CORE_STATUSES', read: keysOf },
+  status: { file: 'kind/machine.ts', name: 'CORE_STATUSES' },
 };
 
 const quotedIn = (description) => {
@@ -122,8 +114,7 @@ for (const { core, words, own = [], at = 'the API' } of PUBLISHED) {
  * it leaves to its `ELSE`: a new one is weighed here first.
  */
 const FOLDED = {
-  "value->>'class'": { core: 'event', others: ['actor'] },
-  "decision->>'meaning'": { core: 'meaning', others: ['waits'] },
+  "decision->>'meaning'": { core: 'meaning', others: ['rests', 'waits'] },
   "decision->>'effect'": {
     core: 'effect',
     others: ['acts', 'confirms', 'keeps'],

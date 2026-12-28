@@ -1,10 +1,10 @@
 import type { JsonObject, JsonValue } from '../json';
 
 /** The rules that admit a kind and decide by it. */
-export const EVALUATOR = 'control/3';
+export const EVALUATOR = 'control/4';
 
 /** The shape of a kind. */
-export const FORMAT = 'kind/3';
+export const FORMAT = 'kind/4';
 
 export const PRINCIPAL_KINDS = ['agent', 'human', 'service'] as const;
 
@@ -12,8 +12,7 @@ export type PrincipalKind = (typeof PRINCIPAL_KINDS)[number];
 
 /** The words a kind chooses from, read by its format and by its types. */
 export const WORDS = {
-  event: ['actor', 'clock'],
-  meaning: ['answers', 'calls', 'waits'],
+  meaning: ['calls', 'rests', 'waits'],
   pick: ['all', 'latest'],
   role: ['actor', 'executor', 'observer', 'provisioner'],
   since: ['last_action', 'last_settle', 'supervision_opened'],
@@ -38,10 +37,7 @@ export type KindInput = {
   pick: Word<'pick'>;
 };
 
-/**
- * What a status says to who follows: it waits, and keeps an earlier call; it
- * calls a person; or it answers, and an earlier call ends.
- */
+/** What a state is to who follows: it rests, it waits, or it calls a person. */
 export type Meaning = Word<'meaning'>;
 
 /** What a decision does to the open action. */
@@ -68,6 +64,7 @@ export type Handler = {
 };
 
 export type State = {
+  meaning: Meaning;
   confirm?: Confirm[];
   timeout?: Exit & { after: JsonValue };
   on: Record<string, Handler>;
@@ -84,8 +81,9 @@ export type Kind = {
   config: JsonObject;
   config_invariants?: JsonValue[];
   roles: Record<string, Role>;
-  events: Record<string, { class: Word<'event'>; input?: JsonObject }>;
-  statuses: Record<string, Meaning>;
+  /** What somebody sends. The clock and the close are the core's. */
+  events: Record<string, { input?: JsonObject }>;
+  statuses: string[];
   reasons: Record<string, string>;
   inputs: KindInput[];
   memory: {

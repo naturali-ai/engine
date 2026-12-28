@@ -4,7 +4,6 @@ export type KindProblem = {
   code:
     | ExpressionProblem['code']
     | 'bad_action'
-    | 'bad_clock'
     | 'bad_deadline'
     | 'bad_format'
     | 'bad_now'

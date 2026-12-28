@@ -1,9 +1,9 @@
 {
   "kind": {
-    "format": "kind/3",
+    "format": "kind/4",
     "key": "restock",
     "version": 1,
-    "evaluator": "control/3",
+    "evaluator": "control/4",
     "config": {
       "type": "object",
       "additionalProperties": false,
@@ -42,7 +42,12 @@
         },
         "roles": {
           "type": "object",
-          "required": ["meter", "buyer", "reviewer", "provisioner"]
+          "required": [
+            "meter",
+            "buyer",
+            "reviewer",
+            "provisioner"
+          ]
         }
       }
     },
@@ -71,34 +76,47 @@
     "roles": {
       "meter": {
         "class": "observer",
-        "principal_kind": ["service"]
+        "principal_kind": [
+          "service"
+        ]
       },
       "buyer": {
         "class": "executor"
       },
       "reviewer": {
         "class": "actor",
-        "events": ["resolve", "settle"],
-        "principal_kind": ["human"]
+        "events": [
+          "resolve",
+          "settle"
+        ],
+        "principal_kind": [
+          "human"
+        ]
       },
       "provisioner": {
         "class": "provisioner",
-        "principal_kind": ["agent", "human", "service"]
+        "principal_kind": [
+          "agent",
+          "human",
+          "service"
+        ]
       }
     },
     "events": {
-      "tick": {
-        "class": "clock"
-      },
       "settle": {
-        "class": "actor",
         "input": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["outcome", "note"],
+          "required": [
+            "outcome",
+            "note"
+          ],
           "properties": {
             "outcome": {
-              "enum": ["done", "cancelled"]
+              "enum": [
+                "done",
+                "cancelled"
+              ]
             },
             "note": {
               "type": "string",
@@ -108,11 +126,12 @@
         }
       },
       "resolve": {
-        "class": "actor",
         "input": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["note"],
+          "required": [
+            "note"
+          ],
           "properties": {
             "note": {
               "type": "string",
@@ -122,12 +141,12 @@
         }
       }
     },
-    "statuses": {
-      "OK": "answers",
-      "ACT": "answers",
-      "WAIT": "waits",
-      "REVIEW": "calls"
-    },
+    "statuses": [
+      "OK",
+      "ACT",
+      "WAIT",
+      "REVIEW"
+    ],
     "reasons": {
       "level_ok": "The level is at the minimum or above",
       "below_min": "The level fell below the minimum",
@@ -171,9 +190,12 @@
       "initial": "normal",
       "states": {
         "normal": {
+          "meaning": "rests",
           "on": {
             "tick": {
-              "needs": ["level"],
+              "needs": [
+                "level"
+              ],
               "on_missing": {
                 "status": "WAIT",
                 "reason": "no_reading",
@@ -212,6 +234,7 @@
           }
         },
         "blind": {
+          "meaning": "waits",
           "confirm": [
             {
               "id": "back",
@@ -252,7 +275,9 @@
           },
           "on": {
             "tick": {
-              "needs": ["level"],
+              "needs": [
+                "level"
+              ],
               "on_missing": {
                 "status": "WAIT",
                 "reason": "no_reading"
@@ -275,6 +300,7 @@
           }
         },
         "ordered": {
+          "meaning": "waits",
           "confirm": [
             {
               "id": "restocked",
@@ -315,7 +341,9 @@
           },
           "on": {
             "tick": {
-              "needs": ["level"],
+              "needs": [
+                "level"
+              ],
               "on_missing": {
                 "status": "WAIT",
                 "reason": "no_reading"
@@ -332,6 +360,7 @@
           }
         },
         "review_overdue": {
+          "meaning": "calls",
           "confirm": [
             {
               "id": "restocked",
@@ -364,7 +393,9 @@
           ],
           "on": {
             "tick": {
-              "needs": ["level"],
+              "needs": [
+                "level"
+              ],
               "on_missing": {
                 "status": "WAIT",
                 "reason": "in_review"
@@ -393,6 +424,7 @@
           }
         },
         "review_silent": {
+          "meaning": "calls",
           "confirm": [
             {
               "id": "sensor-back",
@@ -425,7 +457,9 @@
           ],
           "on": {
             "tick": {
-              "needs": ["level"],
+              "needs": [
+                "level"
+              ],
               "on_missing": {
                 "status": "WAIT",
                 "reason": "in_review"

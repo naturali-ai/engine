@@ -973,7 +973,7 @@ describe('audit', () => {
   });
 
   test.each<[string, Partial<AuditHeader>]>([
-    ['another format', { format: 'supervision/1' as 'supervision/3' }],
+    ['another format', { format: 'supervision/1' as 'supervision/4' }],
     ['a refused kind', { kind: {} }],
     ['a refused config', { config: {} }],
     ['a salt that is no hex', { config_salt: 'z'.repeat(32) }],
