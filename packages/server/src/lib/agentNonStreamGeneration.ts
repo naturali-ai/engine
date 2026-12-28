@@ -37,6 +37,7 @@ import {
   toTurnFailure,
 } from './agentStopConditions';
 import { generateTextWithDeltas, type TextDeltaSink } from './answerTextDeltas';
+import type { CallSubject } from './callSubject';
 import { resolveTurnCitations } from './citations';
 import {
   fireCompletionSideEffects,
@@ -239,6 +240,7 @@ const settlePartition = async (args: {
   resumeCount: number;
 }): Promise<GenerationResult> => {
   await meterTurnSegment({
+    subject: args.pending.subject,
     generationId: args.pending.generationId,
     model: args.save.model,
     reportedModelId: args.save.result.response.modelId,
@@ -253,6 +255,7 @@ const settlePartition = async (args: {
   });
   if (args.partition.released.length > 0) {
     return savePendingGeneration({
+      subject: args.pending.subject,
       generationId: args.pending.generationId,
       traceId: args.pending.traceId,
       parentTraceId: args.pending.parentTraceId,
@@ -287,6 +290,7 @@ const settlePartition = async (args: {
 // released calls, counting the just-run steps (the trace holds them) and the
 // agent config the continuation loop needs.
 const buildInitialResumePending = (args: {
+  subject: CallSubject;
   generationId: string;
   traceId: string;
   parentTraceId?: string | null;
@@ -311,6 +315,7 @@ const buildInitialResumePending = (args: {
     parentTraceId: args.parentTraceId ?? null,
     rootTraceId: args.rootTraceId ?? null,
     generationId: args.generationId,
+    subject: args.subject,
     pendingToolCalls: [],
     syntheticToolResults: [],
     messages: [...args.allMessages, ...args.responseMessages],
@@ -346,6 +351,7 @@ type AbandonedSpend = {
  * streamed and unstreamed paths: a turn pauses the same way however it ran.
  */
 export const settleInitialClientCalls = async (args: {
+  subject: CallSubject;
   generationId: string;
   traceId: string;
   parentTraceId?: string | null;
@@ -372,6 +378,7 @@ export const settleInitialClientCalls = async (args: {
 
   return settlePartition({
     pending: buildInitialResumePending({
+      subject: args.subject,
       generationId: args.generationId,
       traceId: args.traceId,
       parentTraceId: args.parentTraceId,
@@ -402,6 +409,7 @@ export const settleInitialClientCalls = async (args: {
 };
 
 const resolveGenerationResult = async (args: {
+  subject: CallSubject;
   generationId: string;
   traceId: string;
   parentTraceId?: string | null;
@@ -433,6 +441,7 @@ const resolveGenerationResult = async (args: {
   if (paused) return paused;
 
   return buildCompletedGenerationResult({
+    subject: args.subject,
     generationId: args.generationId,
     traceId: args.traceId,
     parentTraceId: args.parentTraceId ?? null,
@@ -551,6 +560,7 @@ const turnPrepareStep = async (args: {
 };
 
 export const runNonStreamGeneration = async (args: {
+  subject: CallSubject;
   model: LanguageModel;
   allMessages: Array<{ role: string; content: unknown }>;
   resolvedTools: Record<string, Tool>;

@@ -86,16 +86,18 @@ export const restoreQueuedTurn = async (args: {
     typedAgent: served,
     model: turn.model,
   });
+  // The turn's agent and end user, as its generation was recorded on admission.
+  const subject = await subjectOfRows({
+    projectId: row.projectId,
+    agentId: row.agentId,
+    actorId: row.startedByActorId,
+  });
   const { model } = await resolveGenerationModel({
     agentId: turn.agentId,
     typedAgent,
     messages: turn.messages,
     modelOverride: turn.model,
-    subject: await subjectOfRows({
-      projectId: row.projectId,
-      agentId: row.agentId,
-      actorId: row.startedByActorId,
-    }),
+    subject,
   });
   const provenance = createGenerationProvenance({
     untrusted_tool_results: row.untrustedToolResults,
@@ -129,6 +131,7 @@ export const restoreQueuedTurn = async (args: {
     parentTraceId: turn.parentTraceId,
     rootTraceId: turn.rootTraceId,
     ctx: {
+      subject,
       model,
       typedAgent,
       generationId,

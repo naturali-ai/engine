@@ -41,6 +41,8 @@ const SUBJECT_READERS = {
   'lib/spendBindingCharges.ts': ['assertSpendPayable', 'chargeUsageEvent'],
   'lib/corpusWriteQuotas.ts': ['assertCorpusWriteQuotas'],
   'lib/usageEventWrite.ts': ['insertUsageEvent'],
+  'lib/usageTokenEvent.ts': ['persistTokenEvent'],
+  'lib/usageRecording.ts': ['recordGenerationUsage'],
   'lib/quotaStorage.ts': ['assertStorageQuota'],
   'lib/quotaRecordCount.ts': ['writeWithinRecordQuotas'],
   'lib/quotaProviderSpend.ts': ['assertProviderSpendWithinQuota'],
@@ -102,6 +104,27 @@ describe('call subject chokepoint', () => {
 
   test("the model build checks spend against its caller's subject", () => {
     assert.doesNotMatch(code('lib/modelPricingGate.ts'), /\bprojectSubject\(/);
+  });
+
+  test("a turn's token events read the subject it was admitted with", () => {
+    const recording = code('lib/usageRecording.ts');
+    const start = recording.indexOf('const writeGenerationEvent = ');
+    assert.notEqual(start, -1, 'usageRecording.ts has writeGenerationEvent');
+    const paths = {
+      'lib/usageTokenEvent.ts': code('lib/usageTokenEvent.ts'),
+      'lib/generationLifecycle.ts': code('lib/generationLifecycle.ts'),
+      'lib/usageRecording.ts › writeGenerationEvent': recording.slice(
+        start,
+        recording.indexOf('\n};\n', start)
+      ),
+    };
+    for (const [path, source] of Object.entries(paths)) {
+      assert.doesNotMatch(
+        source,
+        /\bsubjectOfRows\(/,
+        `${path} re-derives the subject`
+      );
+    }
   });
 
   test('the checks and charges import no actor resolution', () => {

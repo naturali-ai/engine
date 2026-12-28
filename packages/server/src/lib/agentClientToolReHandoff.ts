@@ -44,6 +44,7 @@ const seedReHandoffPending = (args: {
 }): Promise<unknown> => {
   const toolCallId = `call_${args.ctx.generationId}`;
   return savePendingGeneration({
+    subject: args.ctx.subject,
     generationId: args.ctx.generationId,
     traceId: args.traceId,
     parentTraceId: args.parentTraceId,

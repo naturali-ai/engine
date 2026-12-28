@@ -11,6 +11,7 @@
 import type { LanguageModel, LanguageModelUsage, Tool } from 'ai';
 
 import { type AgentRunAs, readAgentRunAs } from './agentRunAs';
+import type { CallSubject } from './callSubject';
 import type { TurnCitations } from './citations';
 import type { GenerationProvenance } from './generationProvenance';
 import type { ReplayedWindow } from './replayRefusal';
@@ -202,6 +203,8 @@ export type PendingGeneration = {
   parentTraceId: string | null;
   rootTraceId: string | null;
   generationId: string;
+  /** Who the turn is, as it was admitted; a resumed segment meters to it. */
+  subject: CallSubject;
   initiatorGenerationId: string | null;
   pendingToolCalls: Array<{
     toolCallId: string;

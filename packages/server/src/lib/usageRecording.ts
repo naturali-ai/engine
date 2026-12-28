@@ -4,6 +4,7 @@ import type { LanguageModelUsage } from 'ai';
 import createDebug from 'debug';
 
 import { db } from '../db';
+import { type CallSubject, subjectOfRows } from './callSubject';
 import { sumComponentCostUsd } from './priceCompute';
 import { aiProviderReferences } from './resourceReferences';
 import {
@@ -11,7 +12,7 @@ import {
   priceAgentResource,
 } from './usageAgentPricing';
 import { reportLostUsageEvent } from './usageEventWrite';
-import { readGenerationEventAttribution } from './usageGenerationAttribution';
+import { readGenerationTokenAttribution } from './usageGenerationAttribution';
 import { reportInvalidQuantities } from './usageResourcePricing';
 import { evaluateProjectThresholds } from './usageThresholds';
 import type { PricedComponent } from './usageTokenEvent';
@@ -186,6 +187,7 @@ const priceGenerationEvent = async (args: {
 };
 
 const writeGenerationEvent = async (args: {
+  subject: CallSubject;
   generationId: string;
   model: string;
   usage: LanguageModelUsage | undefined;
@@ -240,9 +242,9 @@ const writeGenerationEvent = async (args: {
   });
 
   const created = await persistTokenEvent({
+    subject: args.subject,
     attribution: {
-      ...(await readGenerationEventAttribution(generation)),
-      projectId: generation.projectId,
+      ...(await readGenerationTokenAttribution(generation)),
       aiProviderId: attribution.aiProviderId,
       documentId: null,
       memoryStoreId: null,
@@ -329,17 +331,19 @@ export const recordCompletionUsage = async (args: {
     });
 
     const created = await persistTokenEvent({
-      attribution: {
+      // Generation-less completions are not dispatched through a session, so
+      // there is no end user to attribute them to.
+      subject: await subjectOfRows({
         projectId: args.projectId,
+        agentId: args.agentId ?? null,
+        actorId: null,
+      }),
+      attribution: {
         orchestrationRunId: null,
         nodeId: null,
-        agentId: args.agentId ?? null,
         generationId: null,
         generationPublicId: null,
         traceId: null,
-        // Generation-less completions are not dispatched through a session, so
-        // there is no end user to attribute them to.
-        actorId: null,
         sessionId: null,
         aiProviderId: args.aiProviderId,
         triggerId: null,
@@ -390,6 +394,8 @@ export const recordCompletionUsage = async (args: {
  * fail the generation it measures.
  */
 export const recordGenerationUsage = async (args: {
+  /** Who the turn is, as it was admitted. */
+  subject: CallSubject;
   generationId: string;
   model: string;
   usage: LanguageModelUsage | undefined;

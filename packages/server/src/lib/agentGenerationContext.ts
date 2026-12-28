@@ -61,6 +61,8 @@ import type { WorkAuthority } from './workAuthority';
 const log = createDebug('naturali-engine:generation');
 
 export type GenerationContext = {
+  /** Who the turn is, as it was admitted; its usage is metered to it. */
+  subject: CallSubject;
   typedAgent: TypedAgent;
   model: LanguageModel;
   resolvedTools: Record<string, Tool>;
@@ -404,7 +406,7 @@ const resolveTurnInput = async (
     modelOverride: args.model,
     subject,
   });
-  return { agentAuthority, resolvedMessages, model };
+  return { agentAuthority, resolvedMessages, model, subject };
 };
 
 export const buildGenerationContext = async (
@@ -416,13 +418,14 @@ export const buildGenerationContext = async (
 
   const provenance = await turnProvenance(args);
 
-  const { agentAuthority, resolvedMessages, model } = await resolveTurnInput({
-    ...args,
-    typedAgent,
-    agentVersion,
-    toolContext,
-    provenance,
-  });
+  const { agentAuthority, resolvedMessages, model, subject } =
+    await resolveTurnInput({
+      ...args,
+      typedAgent,
+      agentVersion,
+      toolContext,
+      provenance,
+    });
   // Generated up front (before tool resolution) so the approval gate can freeze
   // it onto any item it files — a tool-call approval's continuation is linked
   // back to this generation via `initiator_generation_id` — and so the knowledge
@@ -471,6 +474,7 @@ export const buildGenerationContext = async (
   trackGenerationProvenance({ generationId, provenance });
 
   return {
+    subject,
     typedAgent,
     model,
     resolvedTools,
