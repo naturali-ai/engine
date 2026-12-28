@@ -392,9 +392,9 @@ components:
       description: >-
         Where a sign-in reads the person's account with the new access token.
         A client with one can sign a person in (`sign_in` on
-        `POST /api/v1/oauth-connections`): the actor is the one whose
-        `external_id` is `<provider>:<account id>`, created on the first
-        sign-in. Each path is dot-separated JSON keys into the answer.
+        `POST /api/v1/oauth-connections`): the actor is the one holding
+        the identity `<provider>:<account id>`, created on the first sign-in;
+        `link_verified_email` also resolves it by email. Each path is dot-separated JSON keys into the answer.
         `null` refuses sign-in.
       properties:
         provider:
@@ -434,6 +434,17 @@ components:
           type: string
           description: Where the picture URL is.
           example: data.profile_image_url
+        link_verified_email:
+          type: boolean
+          description: >-
+            Whether a sign-in links the email address the provider states it
+            verified: the actor holding `email:<address>` is the one signed
+            in, and gets `<provider>:<account id>`; when no actor holds it,
+            the signed-in actor gets `email:<address>`. An actor already
+            holding `<provider>:<account id>` stays the one signed in, and an
+            address another actor holds is never moved. Needs `email_path`
+            and `email_verified_path`. Absent is `false`.
+          example: true
     OauthClient:
       type: object
       required:
