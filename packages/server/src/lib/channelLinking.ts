@@ -39,7 +39,7 @@ import type { Transaction } from './dbTransaction';
 
 const log = createDebug('naturali-engine:channel-links');
 
-type Linking = Routing & { language: string | null };
+export type Linking = Routing & { language: string | null };
 
 /**
  * How far a provider's time may read before the one here for the same moment:
@@ -55,7 +55,7 @@ const placeOfLink = ({ row, identifier }: Routing) => {
  * The message with the language its answer is in: its link's, or without one
  * that of what would have answered the message.
  */
-const withLanguage = async (
+export const withLanguage = async (
   args: Routing & { link: ChannelLinkRow | null }
 ): Promise<Linking> => {
   const { link, ...routing } = args;
@@ -72,7 +72,7 @@ const withLanguage = async (
   return { ...routing, language: languageOfLink({ link, channelLanguage }) };
 };
 
-const say = (
+export const say = (
   args: Linking & {
     text: string | ((transaction: Transaction) => Promise<string>);
   }
@@ -169,19 +169,26 @@ const refuseExposed = async (
   });
 };
 
+/** A question the chat was asked, by the event it answers. */
+type Asked = {
+  channelId: number;
+  askedInboundId: number | null;
+  expiresAt: Date;
+};
+
 /**
  * Whether the question reached the chat before this message was written, and
  * before it arrived: the only time known where the provider tells none.
  */
 const answersTheQuestion = async (args: {
-  link: ChannelLinkRow;
+  asked: Asked;
   row: Routing['row'];
   sentAt: number | null;
 }): Promise<boolean> => {
   const question = await db.ChannelDelivery.findOne({
     where: {
-      channelId: args.link.channelId,
-      messageKey: `inbound:${args.link.askedInboundId}`,
+      channelId: args.asked.channelId,
+      messageKey: `inbound:${args.asked.askedInboundId}`,
       status: 'sent',
     },
     attributes: ['updatedAt'],
@@ -192,6 +199,16 @@ const answersTheQuestion = async (args: {
   const { sentAt } = args;
   const askedAt = question.updatedAt.getTime();
   return sentAt === null || askedAt < sentAt + CLOCK_SLACK_MS;
+};
+
+/** Whether the message is a yes to the question, in time. */
+export const agreesTo = async (
+  args: Routing & { asked: Asked }
+): Promise<boolean> => {
+  const { asked, message, row } = args;
+  const { sentAt, text } = message;
+  if (!isYes(text) || isOver(asked)) return false;
+  return answersTheQuestion({ asked, row, sentAt });
 };
 
 const decline = async (args: Linking): Promise<void> => {
@@ -242,12 +259,7 @@ const confirm = async (
   args: Linking & { link: ChannelLinkRow }
 ): Promise<void> => {
   const { identifier, link, message, row } = args;
-  const { sentAt } = message;
-  const agrees =
-    isYes(message.text) &&
-    !isOver(link) &&
-    (await answersTheQuestion({ link, row, sentAt }));
-  if (!agrees) return decline(args);
+  if (!(await agreesTo({ ...args, asked: link }))) return decline(args);
   const address = await ensureAddress({
     channel: row.channel,
     identifier,

@@ -97,7 +97,7 @@ Work a stopped server left is taken over by another:
 | After the turn, before the send | One answer, the one the turn gave |
 | After the provider took the answer, before that was recorded | The answer, twice where the provider takes no idempotency key. Never none |
 
-A [link code](./actor-auth.md#linking-a-channel-address) and the answer to its question are taken before step 2: no route, address action or agent reads them. The chat answers in the language the app stated for the link, else in the action's.
+A [link code](./actor-auth.md#linking-a-channel-address), the word that [unlinks a chat](./actor-auth.md#unlinking-from-the-chat) and the answers to their questions are taken before step 2: no route, address action or agent reads them. The chat answers in the language the app stated for the link, else in the action's.
 
 ### When no answer comes
 
@@ -250,11 +250,11 @@ A kind is a `ChannelDefinition` (`packages/server/src/lib/channelDefinition.ts`)
 | `surfaces[].prepare` | The provider requests of one part, stored before the first is sent: a resend posts the same ones. `target.beside` says the answer is to one message and joins no dialogue |
 | `surfaces[].post` | Sends one request. It passes `idempotencyKey` on where the provider takes one, and throws `postRefused` (`channelPost.ts`) with the provider's status and `Retry-After` |
 
-[Linking an address](./actor-auth.md#linking-a-channel-address) runs in the shared flow for every kind, [what becomes of the chat's cases](./actor-auth.md#what-happens-to-what-the-chat-holds) included. The definition answers what it needs, and each answer is required:
+[Linking an address](./actor-auth.md#linking-a-channel-address) and [unlinking it](./actor-auth.md#unlinking-from-the-chat) run in the shared flow for every kind, [what becomes of the chat's cases](./actor-auth.md#what-happens-to-what-the-chat-holds) included. The definition answers what they need, and each answer is required:
 
-| Field | What linking does with it |
+| Field | What they do with it |
 | --- | --- |
-| `surfaces[].audience` | Takes a code where it is `one`, and ends one written where it is `many` |
+| `surfaces[].audience` | Takes a code, and the word that unlinks, where it is `one`; ends a code written where it is `many` |
 | `composeUrl` | A link that opens the person's chat with the code written and not sent; `null` where the provider has none |
 | `title`, `maskContact` | Names the channel and the contact in [the email to the account's owner](./actor-auth.md#the-email-a-linked-chat-sends), never the whole contact |
 | `connection.reaches` | Refuses a code for a channel whose settings deliver no `one` surface; `null` where all are delivered |

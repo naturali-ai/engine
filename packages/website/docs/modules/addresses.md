@@ -43,7 +43,7 @@ Bind an actor of your own to give the person the memories and identities it hold
 
 Changing `actor_id` erases what the address said as the previous actor: its conversations, their sessions and the messages stored from the provider. An actor created for the address is deleted with everything of it, its cases and memories included; an actor of your own keeps its own.
 
-A person signed in to your application binds their own address by [sending a code from it](./actor-auth.md#linking-a-channel-address), and chooses whether the cases and memories of the actor created for it [move to theirs](./actor-auth.md#what-happens-to-what-the-chat-holds). Only that brings them: [`PATCH /addresses/{address_id}`](/docs/api/addresses/update-address) always erases them. `actor_id: null` releases one.
+A person signed in to your application binds their own address by [sending a code from it](./actor-auth.md#linking-a-channel-address), and chooses whether the cases and memories of the actor created for it [move to theirs](./actor-auth.md#what-happens-to-what-the-chat-holds). Only that brings them: [`PATCH /addresses/{address_id}`](/docs/api/addresses/update-address) always erases them. `actor_id: null` releases one, and so does its person [from the chat](./actor-auth.md#unlinking-from-the-chat).
 
 ### Deleting an address
 

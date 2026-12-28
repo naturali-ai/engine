@@ -18,6 +18,7 @@ export type UnionStep =
   | 'oauthConnections'
   | 'signInCodes'
   | 'channelLinks'
+  | 'unlinkQuestions'
   | 'actorTokens';
 
 export type UnionRule =
@@ -73,6 +74,10 @@ export const ACTOR_UNION_RULES: Record<
   'ActorIdentity.actorId': both({ does: 'moves' }),
   'OauthSignInCode.actorId': both({ does: 'ended', by: 'signInCodes' }),
   'ActorChannelLink.actorId': both({ does: 'ended', by: 'channelLinks' }),
+  'ChannelUnlinkQuestion.actorId': both({
+    does: 'ended',
+    by: 'unlinkQuestions',
+  }),
   'ActorGroupMember.actorId': both({ does: 'moves', by: 'groupMembers' }),
   'ActorGroupMember.actorPublicId': both({ does: 'moves', by: 'groupMembers' }),
   'Document.pendingActorId': both({ does: 'moves' }),

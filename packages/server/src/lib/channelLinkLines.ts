@@ -1,8 +1,9 @@
 import { inLanguage } from './channelLines';
+import { UNLINK_WORDS } from './channelUnlinkWord';
 
 /** What the chat reads while an address is linked to an account. */
 
-type Line = Record<'en' | 'pt' | 'es', string>;
+export type Line = Record<'en' | 'pt' | 'es', string>;
 
 const LINES = {
   invalid: {
@@ -21,9 +22,9 @@ const LINES = {
     es: 'Este código se envió donde otras personas pueden leerlo, así que ya no funciona. Pide otro en la app y envíalo en un mensaje directo.',
   },
   held: {
-    en: 'This chat is already linked to another account, so nothing changed. Unlink it there first, then ask the app for a new code.',
-    pt: 'Esta conversa já está vinculada a outra conta, então nada mudou. Desvincule lá primeiro e depois peça um novo código no app.',
-    es: 'Este chat ya está vinculado a otra cuenta, así que nada cambió. Desvincúlalo allí primero y luego pide un código nuevo en la app.',
+    en: 'This chat is already linked to another account, so nothing changed. To unlink it, write {unlink} here. Then ask the app for a new code.',
+    pt: 'Esta conversa já está vinculada a outra conta, então nada mudou. Para desvincular, escreva {unlink} aqui. Depois peça um novo código no app.',
+    es: 'Este chat ya está vinculado a otra cuenta, así que nada cambió. Para desvincularlo, escribe {unlink} aquí. Luego pide un código nuevo en la app.',
   },
   declined: {
     en: 'Nothing was linked. To link this chat, ask the app for a new code.',
@@ -78,55 +79,73 @@ const QUESTION: Line = {
 
 const ACCOUNT_LINES = {
   linked: {
-    en: 'Done. This chat is linked to {account}.',
-    pt: 'Pronto. Esta conversa está vinculada a {account}.',
-    es: 'Listo. Este chat está vinculado a {account}.',
+    en: 'Done. This chat is linked to {account}. To unlink it, write {unlink} here.',
+    pt: 'Pronto. Esta conversa está vinculada a {account}. Para desvincular, escreva {unlink} aqui.',
+    es: 'Listo. Este chat está vinculado a {account}. Para desvincularlo, escribe {unlink} aquí.',
   },
   already: {
-    en: 'This chat is already linked to {account}.',
-    pt: 'Esta conversa já está vinculada a {account}.',
-    es: 'Este chat ya está vinculado a {account}.',
+    en: 'This chat is already linked to {account}. To unlink it, write {unlink} here.',
+    pt: 'Esta conversa já está vinculada a {account}. Para desvincular, escreva {unlink} aqui.',
+    es: 'Este chat ya está vinculado a {account}. Para desvincularlo, escribe {unlink} aquí.',
   },
 } as const satisfies Record<string, Line>;
+
+/**
+ * A line as the chat reads it, with the word that unlinks where it says how,
+ * and the account by its {@link accountLabel}.
+ */
+export const writeLine = (args: {
+  line: Line;
+  language: string | null;
+  /** `null` for a line that names none, or an account with no name. */
+  account: string | null;
+}): string => {
+  const { language } = args;
+  const account = args.account ?? inLanguage({ line: UNNAMED, language });
+  return inLanguage({ line: args.line, language })
+    .split('{unlink}')
+    .join(inLanguage({ line: UNLINK_WORDS, language }))
+    .split('{account}')
+    .join(account);
+};
 
 export const linkLine = (args: {
   line: keyof typeof LINES;
   language: string | null;
 }): string => {
-  return inLanguage({ line: LINES[args.line], language: args.language });
+  const { language } = args;
+  return writeLine({ line: LINES[args.line], language, account: null });
 };
 
 type Named = { account: string | null; language: string | null };
 
-const naming = (args: Named & { text: string }): string => {
-  const { language, text } = args;
-  const account = args.account ?? inLanguage({ line: UNNAMED, language });
-  return text.split('{account}').join(account);
-};
-
-/** A line that names the account, by its {@link accountLabel}. */
+/** A line that names the account. */
 export const accountLine = (
-  args: Named & { line: keyof typeof ACCOUNT_LINES }
+  args: Named & {
+    line: keyof typeof ACCOUNT_LINES;
+  }
 ): string => {
-  const { language, line } = args;
-  const text = inLanguage({ line: ACCOUNT_LINES[line], language });
-  return naming({ ...args, text });
+  return writeLine({ ...args, line: ACCOUNT_LINES[args.line] });
 };
 
 /** The one question of a link: what a yes shares, moves and erases. */
 export const questionLine = (
   args: Named & { outcome: keyof typeof OUTCOMES; disconnects: boolean }
 ): string => {
-  const { language } = args;
-  const outcome = [
+  const said = [
     OUTCOMES[args.outcome],
     ...(args.disconnects ? [DISCONNECTS] : []),
-  ]
-    .map((line) => {
-      return inLanguage({ line, language });
-    })
-    .join(' ');
-  const question = inLanguage({ line: QUESTION, language });
-  // The account last: a name its holder chose is never read as a mark.
-  return naming({ ...args, text: question.replace('{outcome}', outcome) });
+  ];
+  const questionIn = (language: keyof Line): string => {
+    const outcome = said.map((line) => {
+      return line[language];
+    });
+    return QUESTION[language].replace('{outcome}', outcome.join(' '));
+  };
+  const line = {
+    en: questionIn('en'),
+    pt: questionIn('pt'),
+    es: questionIn('es'),
+  };
+  return writeLine({ ...args, line });
 };

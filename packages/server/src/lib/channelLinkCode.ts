@@ -56,8 +56,13 @@ export const hashLinkCode = (args: {
 
 const YES = new Set(['yes', 'sim', 'si', 'sí']);
 
+/** A text to compare whole: its case and what surrounds it left out. */
+export const wordOf = (text: string): string => {
+  const word = text.normalize('NFC').toLowerCase();
+  return word.replace(/^[\s\p{P}]+|[\s\p{P}]+$/gu, '');
+};
+
 /** Whether a text is a yes and nothing else, in any language the question is asked in. */
 export const isYes = (text: string): boolean => {
-  const word = text.normalize('NFC').toLowerCase();
-  return YES.has(word.replace(/^[\s\p{P}]+|[\s\p{P}]+$/gu, ''));
+  return YES.has(wordOf(text));
 };

@@ -26,7 +26,8 @@ const DISCONNECTS =
   'What was said in the chats so far is deleted. The accounts of other services you connected here are disconnected.';
 const REFUSED =
   'This chat could not be linked with its cases, so nothing changed. In the app, try again or turn off the option to bring the cases.';
-const DONE = 'Done. This chat is linked to “Ana”.';
+const DONE =
+  'Done. This chat is linked to “Ana”. To unlink it, write UNLINK here.';
 
 const CHOICES = [
   { choice: 'chose nothing', bringCases: undefined, says: BRINGS },
@@ -531,6 +532,66 @@ describe('at once', () => {
       })
     ).toHaveLength(1);
     expect(await holdings.casesOf(chat.account)).toBe(1);
+  });
+});
+
+describe('beside a question to unlink', () => {
+  const UNLINKED =
+    'Done. This chat is not linked to any account. Whatever you write from now on is from a new contact.';
+
+  test('what a link brought stays in the account the chat unlinks from', async () => {
+    const chat = await startedChat();
+    const caseId = await holdings.openCase(chat.contact);
+    await chat.say(await chat.codeFor());
+    await chat.say('yes');
+
+    await chat.say('UNLINK');
+    expect(await chat.say('yes')).toEqual([UNLINKED]);
+    await erasuresDone();
+
+    expect(await actorOf(chat)).toBeNull();
+    expect(await holdings.caseOwner(caseId)).toBe(chat.account);
+  });
+
+  test('one left open is not answered once a link is confirmed elsewhere', async () => {
+    const chat = await startedChat();
+    await chat.say(await chat.codeFor());
+    await chat.say('yes');
+    const sibling = await link.startChat({ person: chat.person });
+    expect((await chat.say('UNLINK'))[0]).toContain('Unlink this contact');
+
+    await bindTo({ chat, actorId: null });
+    await sibling.say('hello');
+    const caseId = await holdings.openCase(await actorOf(chat));
+    await sibling.say(
+      await link.codeFor({
+        actorId: chat.account,
+        channelId: sibling.channelId,
+      })
+    );
+    expect(await sibling.say('yes')).toEqual([DONE]);
+
+    expect((await chat.say('yes'))[0]).toContain('Nothing was unlinked.');
+    await erasuresDone();
+    expect(await actorOf(chat)).toBe(chat.account);
+    expect(await holdings.caseOwner(caseId)).toBe(chat.account);
+  });
+
+  test('a link’s question left open ends as the word is written, and its yes only unlinks', async () => {
+    const chat = await startedChat();
+    const other = await link.createActor({ name: 'Bia' });
+    const caseId = await holdings.openCase(other);
+    await chat.say(await chat.codeFor());
+    await bindTo({ chat, actorId: other });
+
+    expect((await chat.say('UNLINK'))[0]).toContain('from “Bia”?');
+    expect(await chat.say('yes')).toEqual([UNLINKED]);
+    expect(await chat.say('yes')).toEqual(['You said: yes']);
+    await erasuresDone();
+
+    expect(await holdings.caseOwner(caseId)).toBe(other);
+    expect(await holdings.casesOf(chat.account)).toBe(0);
+    expect(await actorOf(chat)).not.toBe(chat.account);
   });
 });
 

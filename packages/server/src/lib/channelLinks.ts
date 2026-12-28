@@ -21,8 +21,8 @@ export const languageOfLink = (args: {
   return args.link?.language ?? args.channelLanguage;
 };
 
-export const isOver = (link: ChannelLinkRow): boolean => {
-  return link.expiresAt.getTime() <= Date.now();
+export const isOver = (question: { expiresAt: Date }): boolean => {
+  return question.expiresAt.getTime() <= Date.now();
 };
 
 /** How long a code may be sent, and then how long its question may be answered. */

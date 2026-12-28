@@ -16,7 +16,7 @@ import {
 /** What a link does to the address it binds, and to what the address held. */
 
 const HELD =
-  'This chat is already linked to another account, so nothing changed. Unlink it there first, then ask the app for a new code.';
+  'This chat is already linked to another account, so nothing changed. To unlink it, write UNLINK here. Then ask the app for a new code.';
 
 let link: Awaited<ReturnType<typeof startLinkFlow>>;
 let flow: typeof link.flow;
@@ -76,7 +76,7 @@ describe('an address', () => {
     const code = await link.codeFor({ actorId, channelId: chat.channelId });
 
     expect(await chat.say(code)).toEqual([
-      'This chat is already linked to “Ana”.',
+      'This chat is already linked to “Ana”. To unlink it, write UNLINK here.',
     ]);
     expect(await link.statusOf(`/api/v1/sessions/${session.publicId}`)).toBe(
       200
@@ -166,7 +166,7 @@ describe('an address', () => {
       });
     try {
       expect(await chat.say('yes')).toEqual([
-        'Done. This chat is linked to “Ana”.',
+        'Done. This chat is linked to “Ana”. To unlink it, write UNLINK here.',
       ]);
     } finally {
       create.mockRestore();
@@ -184,7 +184,7 @@ describe('an address', () => {
     await chat.say(await link.codeFor({ actorId, channelId: chat.channelId }));
 
     expect(await chat.say('yes')).toEqual([
-      'Done. This chat is linked to “Ana”.',
+      'Done. This chat is linked to “Ana”. To unlink it, write UNLINK here.',
     ]);
     expect(flow.modelRequests).toHaveLength(0);
     expect((await link.addressOf(chat.identifier)).actor_id).toBe(actorId);
@@ -246,7 +246,7 @@ describe('a link whose process died right after the yes', () => {
       })
     );
     expect(await chat.say('yes')).toEqual([
-      'Done. This chat is linked to “Ana”.',
+      'Done. This chat is linked to “Ana”. To unlink it, write UNLINK here.',
     ]);
     expect((await link.addressOf(chat.identifier)).actor_id).toBe(actorId);
     expect(await storedLink(actorId)).toMatchObject({ status: 'spent' });

@@ -35,7 +35,8 @@ import { pollUntil } from '../../fixtures/poll';
 
 type Write = { table: string; on: 'INSERT' | 'UPDATE' | 'DELETE' };
 
-const DONE = 'Done. This chat is linked to “Ana”.';
+const DONE =
+  'Done. This chat is linked to “Ana”. To unlink it, write UNLINK here.';
 
 let link: Awaited<ReturnType<typeof startLinkFlow>>;
 let holdings: Awaited<ReturnType<typeof startHoldings>>;

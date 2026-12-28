@@ -538,9 +538,9 @@ paths:
         `bring_cases: false`; when they cannot be moved nothing changes, and the
         chat says so. No agent reads those messages. A code works once, for ten
         minutes, on its channel; the actor's next code for the channel
-        replaces it. An address bound to another actor is never moved. An
-        actor gets twenty codes a day. `GET /api/v1/addresses?actor_id=` lists
-        what was linked.
+        replaces it. An address bound to another actor is never moved: its
+        person releases it from the chat first. An actor gets twenty codes a
+        day. `GET /api/v1/addresses?actor_id=` lists what was linked.
       operationId: createActorChannelLinkCode
       x-raises:
         - ACTOR_MINTED_FOR_ADDRESS
