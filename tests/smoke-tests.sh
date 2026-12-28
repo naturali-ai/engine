@@ -39,6 +39,23 @@ expect_cli_error_status() {
   fi
 }
 
+# An event sent while the clock decides the same supervision is refused as
+# busy: the same event is sent again.
+submit_supervision_event() {
+  SUP_EVENT_ERROR=$(mktemp)
+  for _ in $(seq 1 30); do
+    if $NATURALI_ENGINE_CLI submit-supervision-event "$@" 2>"$SUP_EVENT_ERROR"; then
+      rm -f "$SUP_EVENT_ERROR"
+      return 0
+    fi
+    jq -e '.error.code == "SUPERVISION_BUSY"' "$SUP_EVENT_ERROR" >/dev/null 2>&1 || break
+    sleep 0.2
+  done
+  cat "$SUP_EVENT_ERROR" >&2
+  rm -f "$SUP_EVENT_ERROR"
+  return 1
+}
+
 echo "=== Smoke test started ==="
 
 # Remove unescaped control characters that may appear in LLM-generated text
@@ -7360,7 +7377,7 @@ if [ "$SUP_STATUS" != "OK" ]; then
 fi
 
 for SUP_REPLAYED in false true; do
-  SUP_RESP=$($NATURALI_ENGINE_CLI submit-supervision-event --supervision_id "$SUP_ID" \
+  SUP_RESP=$(submit_supervision_event --supervision_id "$SUP_ID" \
     --expected_generation 1 --event '{"id":"smoke-note","type":"note"}')
   if ! printf '%s\n' "$SUP_RESP" | jq -e --argjson replayed "$SUP_REPLAYED" \
     '.replayed == $replayed and .record.generation == 2 and .record.memory.notes == 1' >/dev/null 2>&1; then
@@ -7370,8 +7387,13 @@ for SUP_REPLAYED in false true; do
   fi
 done
 
-expect_cli_error_status 409 submit-supervision-event --supervision_id "$SUP_ID" \
-  --expected_generation 1 --event '{"id":"smoke-stale","type":"note"}'
+if SUP_STALE=$(submit_supervision_event --supervision_id "$SUP_ID" \
+  --expected_generation 1 --event '{"id":"smoke-stale","type":"note"}' 2>&1) \
+  || ! printf '%s\n' "$SUP_STALE" | jq -e '.error.code == "SUPERVISION_STALE"' >/dev/null 2>&1; then
+  echo "ERROR: an event for a generation gone by should be refused as stale" >&2
+  printf '%s\n' "$SUP_STALE" >&2
+  exit 1
+fi
 
 SUP_PREVIEW=$($NATURALI_ENGINE_CLI preview-supervision-event --supervision_id "$SUP_ID" \
   --event '{"type":"note"}' | jq -r '.memory.notes')
@@ -7391,7 +7413,7 @@ if [ "$STOP_RELEASED" != "$ADMIN_USER_ID" ]; then
   exit 1
 fi
 
-SUP_CLOSED=$($NATURALI_ENGINE_CLI submit-supervision-event --supervision_id "$SUP_ID" \
+SUP_CLOSED=$(submit_supervision_event --supervision_id "$SUP_ID" \
   --expected_generation 2 --event '{"id":"smoke-close","type":"close"}' | jq -r '.record.record.decision.status')
 if [ "$SUP_CLOSED" != "CLOSED" ]; then
   echo "ERROR: the supervision should close, got '$SUP_CLOSED'" >&2
