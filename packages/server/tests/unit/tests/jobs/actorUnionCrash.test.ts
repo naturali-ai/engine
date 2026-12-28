@@ -2,10 +2,10 @@ import type { ChildProcess } from 'node:child_process';
 import path from 'node:path';
 
 import { db } from 'src/db';
-import { uniteActors } from 'src/lib/actorUnion';
 
 import {
   holdingsOf,
+  joinActors,
   ownOfEach,
   runUnions,
   settleUnions,
@@ -154,7 +154,7 @@ describe('killed inside the union', () => {
   test('asked again, it is whole', async () => {
     const from = owned.actorId;
 
-    expect(await uniteActors({ from, into, shape: 'accounts' })).toEqual({
+    expect(await joinActors({ from, into, shape: 'accounts' })).toEqual({
       status: 'joined',
     });
 
@@ -187,7 +187,7 @@ describe('killed after the union committed', () => {
     async (write) => {
       const owned = await ownOfEach({ project, clientId });
       const into = await project.actor();
-      await uniteActors({ from: owned.actorId, into, shape: 'chat' });
+      await joinActors({ from: owned.actorId, into, shape: 'chat' });
 
       await killAt({ write });
 

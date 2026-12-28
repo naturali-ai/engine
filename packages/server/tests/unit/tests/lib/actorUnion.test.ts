@@ -1,8 +1,8 @@
 import { db } from 'src/db';
-import { uniteActors } from 'src/lib/actorUnion';
 
 import {
   holdingsOf,
+  joinActors,
   ownOfEach,
   settleUnions,
   startUnionProject,
@@ -49,7 +49,7 @@ describe('the signpost', () => {
       { where: { publicId: from } }
     );
 
-    expect(await uniteActors({ from, into, shape: 'chat' })).toEqual(joined);
+    expect(await joinActors({ from, into, shape: 'chat' })).toEqual(joined);
 
     const { mergedIntoId, name, externalId, instructions, tags, systemTags } =
       await actorRow(from);
@@ -69,8 +69,8 @@ describe('the signpost', () => {
       await project.actor(),
       await project.actor(),
     ];
-    await uniteActors({ from: first, into: second, shape: 'chat' });
-    await uniteActors({ from: second, into: third, shape: 'accounts' });
+    await joinActors({ from: first, into: second, shape: 'chat' });
+    await joinActors({ from: second, into: third, shape: 'accounts' });
 
     const { id } = await actorRow(third);
     expect((await actorRow(first)).mergedIntoId).toBe(id);
@@ -82,7 +82,7 @@ describe('the signpost', () => {
 
   test('goes with the actor it leads to', async () => {
     const [from, into] = [await project.actor(), await project.actor()];
-    await uniteActors({ from, into, shape: 'chat' });
+    await joinActors({ from, into, shape: 'chat' });
 
     const res = await project.api().delete(`/api/v1/actors/${into}`);
 
@@ -98,7 +98,7 @@ describe.each(['chat', 'accounts'] as const)('a union of %s', (shape) => {
     const into = await project.actor();
     const said = shape === 'accounts' ? 1 : undefined;
 
-    expect(await uniteActors({ from: held.actorId, into, shape })).toEqual(
+    expect(await joinActors({ from: held.actorId, into, shape })).toEqual(
       joined
     );
     expect(await settleUnions()).toBe(0);
@@ -124,10 +124,10 @@ describe.each(['chat', 'accounts'] as const)('a union of %s', (shape) => {
 
   test('a repeat answers that it is done and writes nothing', async () => {
     const [from, into] = [await project.actor(), await project.actor()];
-    await uniteActors({ from, into, shape });
+    await joinActors({ from, into, shape });
     await settleUnions();
 
-    expect(await uniteActors({ from, into, shape })).toEqual({
+    expect(await joinActors({ from, into, shape })).toEqual({
       status: 'already_joined',
     });
     expect(await db.QueueItem.count({ where: { queue: 'actor_unions' } })).toBe(
@@ -144,7 +144,7 @@ describe.each(['chat', 'accounts'] as const)('a union of %s', (shape) => {
       subject: null,
     });
 
-    await uniteActors({ from, into, shape });
+    await joinActors({ from, into, shape });
 
     for (const actorId of [into, from]) {
       expect(
@@ -166,7 +166,7 @@ describe.each(['chat', 'accounts'] as const)('a union of %s', (shape) => {
     const older = await project.openCase({ ...same, actorId: from });
     const newer = await project.openCase({ ...same, actorId: into });
 
-    await uniteActors({ from, into, shape });
+    await joinActors({ from, into, shape });
 
     expect(await project.openCase({ ...same, actorId: into })).toBe(newer);
     const moved = await caseRow(older);
@@ -180,7 +180,7 @@ describe.each(['chat', 'accounts'] as const)('a union of %s', (shape) => {
     await project.openCase({ playbookId: company, actorId: from });
     const own = await project.openCase({ playbookId: company, actorId: into });
 
-    await uniteActors({ from, into, shape });
+    await joinActors({ from, into, shape });
 
     const caseId = await project.openCase({
       playbookId: reading,

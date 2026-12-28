@@ -1,11 +1,11 @@
 import { db } from 'src/db';
-import { uniteActors } from 'src/lib/actorUnion';
 import { drainPlaybookQueues } from 'src/lib/playbookWorker';
 import { drainQueue } from 'src/lib/queue';
 import { sessionTurns } from 'src/lib/sessionTurnQueue';
 
 import {
   holdingsOf,
+  joinActors,
   settleUnions,
   startUnionProject,
   type UnionProject,
@@ -83,7 +83,7 @@ test('a turn waiting its delay runs for the actor that stays', async () => {
     message: calls,
   });
 
-  await uniteActors({ from, into, shape: 'accounts' });
+  await joinActors({ from, into, shape: 'accounts' });
   expect(
     await drainQueue({
       queue: sessionTurns,
@@ -145,7 +145,7 @@ test('a call held for a person stays pending, and approved runs for the actor th
   };
   const [decisionId] = await pending();
 
-  await uniteActors({ from, into, shape: 'accounts' });
+  await joinActors({ from, into, shape: 'accounts' });
   await settleUnions();
   expect(await pending()).toEqual([decisionId]);
 
@@ -202,7 +202,7 @@ test('a case’s node queued before the union runs for the actor that stays', as
     await db.PlaybookExecution.count({ where: { status: 'queued' } })
   ).toBe(1);
 
-  await uniteActors({ from, into, shape: 'chat' });
+  await joinActors({ from, into, shape: 'chat' });
   delete process.env.PLAYBOOK_WORKER_DISABLED;
   await drainPlaybookQueues();
 

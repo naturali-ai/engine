@@ -9,12 +9,11 @@ import {
   stampSignpost,
   type UnionActor,
 } from './actorUnionMoves';
-import { actorUnions, enqueueUnion } from './actorUnionQueue';
+import { enqueueUnion } from './actorUnionQueue';
 import type { UnionShape } from './actorUnionRules';
 import { payerOf } from './callSubject';
 import type { Transaction } from './dbTransaction';
 import { holdsBalance } from './ledgerAccounts';
-import { kickQueue } from './queue';
 
 /**
  * Joins an actor into another of the same person: the person's rows become
@@ -23,14 +22,18 @@ import { kickQueue } from './queue';
  * and it asks nothing: its caller proves both are one person.
  *
  * What it does to each place that names an actor is `actorUnionRules.ts`.
- * Everything moves in one transaction; the queue item it enqueues there
- * (`actorUnionWorker.ts`) erases what is not kept and moves what work already
- * running still writes. The signpost and that item are its only record.
+ * Everything moves in the caller's transaction, beside what the caller writes
+ * itself; the queue item it enqueues there (`actorUnionWorker.ts`) erases what
+ * is not kept and moves what work already running still writes. The signpost
+ * and that item are its only record.
  */
 
 const log = createDebug('naturali-engine:actorUnion');
 
-/** Why two actors are not joined; nothing was written. */
+/**
+ * Why two actors are not joined. The union wrote nothing: what the caller
+ * wrote in the transaction is the caller's to roll back.
+ */
 export type UnionRefusal =
   | 'actor_not_found'
   | 'same_actor'
@@ -131,19 +134,14 @@ const unionActor = (row: ActorRow): UnionActor => {
   return { id: row.id as number, publicId: row.publicId };
 };
 
-type UniteArgs = {
+export const uniteActors = async (args: {
   /** The actor that goes, and the one that stays; public ids. */
   from: string;
   into: string;
   /** What `from` is: a chat's contact, or an account of its own. */
   shape: UnionShape;
-  /** The caller's own record, written with the union or not at all. */
-  within?: (transaction: Transaction) => Promise<void>;
-};
-
-const unite = async (
-  args: UniteArgs & { transaction: Transaction }
-): Promise<UnionOutcome> => {
+  transaction: Transaction;
+}): Promise<UnionOutcome> => {
   const { shape, transaction } = args;
   await lockActors({ publicIds: [args.from, args.into], transaction });
   const from = await findActorAsNamed({ id: args.from, transaction });
@@ -152,22 +150,13 @@ const unite = async (
   if (from.mergedIntoId !== null && from.mergedIntoId === into.id) {
     return { status: 'already_joined' };
   }
-  const reason = await refusalOf({ from, into, shape, transaction });
-  if (reason) return { status: 'refused', reason };
+  const refusal = await refusalOf({ from, into, shape, transaction });
+  log('uniteActors: from=%s into=%s refusal=%s', args.from, args.into, refusal);
+  if (refusal) return { status: 'refused', reason: refusal };
 
   const move = { from: unionActor(from), into: unionActor(into), transaction };
   await moveActorRows({ ...move, shape });
   await stampSignpost(move);
   await enqueueUnion({ actor: from.publicId, shape, transaction });
-  await args.within?.(transaction);
   return { status: 'joined' };
-};
-
-export const uniteActors = async (args: UniteArgs): Promise<UnionOutcome> => {
-  const outcome = await db.sequelize.transaction((transaction: Transaction) => {
-    return unite({ ...args, transaction });
-  });
-  log('uniteActors: from=%s into=%s %o', args.from, args.into, outcome);
-  if (outcome.status === 'joined') kickQueue({ queue: actorUnions });
-  return outcome;
 };

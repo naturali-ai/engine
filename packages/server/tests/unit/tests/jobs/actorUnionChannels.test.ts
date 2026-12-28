@@ -1,7 +1,13 @@
 import { db } from 'src/db';
 import { uniteActors } from 'src/lib/actorUnion';
+import { detachAddress } from 'src/lib/channelErasure';
+import type { Transaction } from 'src/lib/dbTransaction';
 
-import { holdingsOf, settleUnions } from '../../fixtures/actorUnions';
+import {
+  holdingsOf,
+  joinActors,
+  settleUnions,
+} from '../../fixtures/actorUnions';
 import { sessionOf } from '../../fixtures/channels/channelFlow';
 import { documentsOf, erasuresDone } from '../../fixtures/channels/erasures';
 import {
@@ -45,7 +51,7 @@ test('a chat’s address is the account’s, and what was said there is erased',
   expect(await documents()).toBeGreaterThan(0);
   const into = await link.createActor();
 
-  expect(await uniteActors({ from, into, shape: 'chat' })).toEqual({
+  expect(await joinActors({ from, into, shape: 'chat' })).toEqual({
     status: 'joined',
   });
   // At once, before anything is erased, the next message is the account's.
@@ -72,7 +78,7 @@ test('an account’s chat goes on in the same conversation', async () => {
   const { chat, from, sessionId } = await startedChat();
   const into = await link.createActor();
 
-  await uniteActors({ from, into, shape: 'accounts' });
+  await joinActors({ from, into, shape: 'accounts' });
   await erasuresDone();
   await settleUnions();
 
@@ -85,7 +91,7 @@ test('an account’s chat goes on in the same conversation', async () => {
 test('an address released later leaves the account that took it', async () => {
   const { addressId, from } = await startedChat();
   const into = await link.createActor();
-  await uniteActors({ from, into, shape: 'chat' });
+  await joinActors({ from, into, shape: 'chat' });
   await settleUnions();
 
   const res = await flow.project.admin.delete(`/api/v1/addresses/${addressId}`);
@@ -104,8 +110,87 @@ test('a code the actor that went asked for links nothing', async () => {
     channelId: other.channelId,
   });
 
-  await uniteActors({ from: asking, into, shape: 'accounts' });
+  await joinActors({ from: asking, into, shape: 'accounts' });
 
   expect(await other.say(code)).toEqual([INVALID]);
   expect((await storedLink(asking)).status).toBe('spent');
+});
+
+describe('in the transaction that gives the address to the account', () => {
+  /** What one yes does: the address is `into`'s, then its old actor is too. */
+  const linkAndJoin = (args: {
+    addressId: string;
+    from: string;
+    into: string;
+  }) => {
+    const { addressId, from, into } = args;
+    return db.sequelize.transaction(async (transaction: Transaction) => {
+      const address = await db.Address.findOne({
+        where: { publicId: addressId },
+        transaction,
+        rejectOnEmpty: true,
+      });
+      const account = await db.Actor.findOne({
+        where: { publicId: into },
+        transaction,
+        rejectOnEmpty: true,
+      });
+      await detachAddress({ address, transaction });
+      await address.update(
+        { actorId: account.id as number, actorBound: true },
+        { transaction }
+      );
+      const outcome = await uniteActors({
+        from,
+        into,
+        shape: 'chat',
+        transaction,
+      });
+      if (outcome.status === 'refused') throw new Error(outcome.reason);
+      return outcome;
+    });
+  };
+
+  test('the actor is joined, though the address is no longer its own', async () => {
+    const { addressId, chat, from, sessionId } = await startedChat();
+    const into = await link.createActor();
+
+    expect(await linkAndJoin({ addressId, from, into })).toEqual({
+      status: 'joined',
+    });
+    await erasuresDone();
+    expect(await settleUnions()).toBe(0);
+
+    expect(await link.statusOf(`/api/v1/sessions/${sessionId}`)).toBe(404);
+    expect(await chat.say('again')).toEqual(['You said: again']);
+    expect((await link.addressOf(chat.identifier)).actor_id).toBe(into);
+    // Its id leads to the account: the erasure of its dialogues spared both.
+    const res = await flow.project.admin.get(`/api/v1/actors/${from}`);
+    expect(res.body.id).toBe(into);
+  });
+
+  test('a refusal leaves the caller to undo its own, and nothing changed', async () => {
+    const { addressId, chat, from, sessionId } = await startedChat();
+    const into = await link.createActor();
+    const policy = await flow.project.admin.post('/api/v1/policies').send({
+      document: {
+        statement: [
+          {
+            effect: 'Allow',
+            action: ['actors:GetActor'],
+            resource: [`srn:project/${flow.project.projectId}/actor/${from}`],
+          },
+        ],
+      },
+    });
+    expect(policy.status).toBe(201);
+
+    await expect(linkAndJoin({ addressId, from, into })).rejects.toThrow(
+      'named_by_policy'
+    );
+    await erasuresDone();
+
+    expect((await link.addressOf(chat.identifier)).actor_id).toBe(from);
+    expect(await link.statusOf(`/api/v1/sessions/${sessionId}`)).toBe(200);
+  });
 });

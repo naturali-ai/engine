@@ -1,9 +1,9 @@
 import { db } from 'src/db';
-import { uniteActors } from 'src/lib/actorUnion';
 
 import {
   ageUnions,
   holdingsOf,
+  joinActors,
   runUnions,
   startUnionProject,
   type UnionProject,
@@ -103,7 +103,7 @@ describe('a turn in memory as its actor is joined', () => {
     const [from, into] = [await project.actor(), await project.actor()];
     const { sessionId, turn } = await startHeldTurn(from);
 
-    await uniteActors({ from, into, shape: 'accounts' });
+    await joinActors({ from, into, shape: 'accounts' });
     await runUnions();
     await passTheSettlePeriod();
     // The turn still runs, so the item stays for what it is yet to write.
@@ -135,7 +135,7 @@ describe('a turn in memory as its actor is joined', () => {
       return (await project.api().get(`/api/v1/sessions/${sessionId}`)).status;
     };
 
-    await uniteActors({ from, into, shape: 'chat' });
+    await joinActors({ from, into, shape: 'chat' });
     await runUnions();
     await passTheSettlePeriod();
     expect(await runUnions()).toBe(1);
@@ -166,7 +166,7 @@ test('a row a request writes on the actor after it was joined moves in the last 
     },
   });
 
-  await uniteActors({ from, into, shape: 'accounts' });
+  await joinActors({ from, into, shape: 'accounts' });
   expect(await runUnions()).toBe(1);
   await openGate();
   const memoryId = await writing;

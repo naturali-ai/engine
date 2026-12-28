@@ -1,8 +1,10 @@
 import { db } from 'src/db';
 import { uniteActors } from 'src/lib/actorUnion';
+import type { Transaction } from 'src/lib/dbTransaction';
 
 import {
   holdingsOf,
+  joinActors,
   startUnionProject,
   type UnionProject,
 } from '../../fixtures/actorUnions';
@@ -53,7 +55,7 @@ const expectRefused = async (
 ) => {
   const { from, into, reason, shape = 'accounts' } = args;
   const before = await stateOf([from, into]);
-  expect(await uniteActors({ from, into, shape })).toEqual({
+  expect(await joinActors({ from, into, shape })).toEqual({
     status: 'refused',
     reason,
   });
@@ -112,7 +114,7 @@ describe.each(SIDES)('refused for the actor of `%s`', (side) => {
 
   test('that already leads to another', async () => {
     const joined = await pair();
-    await uniteActors({ ...joined, shape: 'accounts' });
+    await joinActors({ ...joined, shape: 'accounts' });
     await expectRefused({
       ...(await pair()),
       [side]: joined.from,
@@ -159,7 +161,7 @@ test('refused for one actor joined into itself', async () => {
 
 test('refused back into the actor that leads to it', async () => {
   const { from, into } = await pair();
-  await uniteActors({ from, into, shape: 'accounts' });
+  await joinActors({ from, into, shape: 'accounts' });
   await expectRefused({ from: into, into: from, reason: 'signpost' });
 });
 
@@ -201,7 +203,7 @@ test('refused while a policy names the actor that goes, and not the one that sta
   await expectRefused({ ...own, reason: 'named_by_policy', shape: 'chat' });
 
   await project.api().delete(`/api/v1/policies/${policyId}`);
-  expect(await uniteActors({ ...own, shape: 'accounts' })).toEqual({
+  expect(await joinActors({ ...own, shape: 'accounts' })).toEqual({
     status: 'joined',
   });
 });
@@ -251,7 +253,7 @@ describe('credits', () => {
     await expectRefused({ ...own, reason: 'credit_balance' });
 
     await credits.spend();
-    expect(await uniteActors({ ...own, shape: 'accounts' })).toEqual({
+    expect(await joinActors({ ...own, shape: 'accounts' })).toEqual({
       status: 'joined',
     });
   });
@@ -270,29 +272,28 @@ describe('credits', () => {
   test('those of the one that stays, or of a chat, refuse nothing', async () => {
     const own = await pair();
     await (await accountOf({ actorId: own.into, amount: '5.00' })).fund();
-    expect(await uniteActors({ ...own, shape: 'accounts' })).toEqual({
+    expect(await joinActors({ ...own, shape: 'accounts' })).toEqual({
       status: 'joined',
     });
     const chat = await pair();
     await (await accountOf({ actorId: chat.from, amount: '5.00' })).fund();
-    expect(await uniteActors({ ...chat, shape: 'chat' })).toEqual({
+    expect(await joinActors({ ...chat, shape: 'chat' })).toEqual({
       status: 'joined',
     });
   });
 });
 
-test('what the caller writes with it fails, and nothing is written', async () => {
+test('the caller’s transaction fails after it, and nothing is written', async () => {
   const own = await pair();
   await project.memory(own.from);
   const before = await stateOf([own.from, own.into]);
 
   await expect(
-    uniteActors({
-      ...own,
-      shape: 'accounts',
-      within: async () => {
-        throw new Error('the caller’s own write failed');
-      },
+    db.sequelize.transaction(async (transaction: Transaction) => {
+      expect(
+        await uniteActors({ ...own, shape: 'accounts', transaction })
+      ).toEqual({ status: 'joined' });
+      throw new Error('the caller’s own write failed');
     })
   ).rejects.toThrow('the caller’s own write failed');
 

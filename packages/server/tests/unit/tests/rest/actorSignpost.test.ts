@@ -1,6 +1,5 @@
-import { uniteActors } from 'src/lib/actorUnion';
-
 import {
+  joinActors,
   settleUnions,
   startUnionProject,
   type UnionProject,
@@ -56,7 +55,7 @@ beforeAll(async () => {
   old = await project.token(from, [policyId]);
   own = await project.token(into, [policyId]);
   expect((await asToken(old).get(`/api/v1/actors/${from}`)).status).toBe(200);
-  await uniteActors({ from, into, shape: 'accounts' });
+  await joinActors({ from, into, shape: 'accounts' });
   await settleUnions();
 });
 

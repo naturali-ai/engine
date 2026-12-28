@@ -1,9 +1,9 @@
 import { Op } from '@ttoss/postgresdb';
 import { db } from 'src/db';
-import { uniteActors } from 'src/lib/actorUnion';
 
 import {
   holdingsOf,
+  joinActors,
   runUnions,
   settleUnions,
   startUnionProject,
@@ -53,7 +53,7 @@ describe.each(['chat', 'accounts'] as const)('a union of %s', (shape) => {
       await group({ [from]: 'member' }),
     ];
 
-    await uniteActors({ from, into, shape });
+    await joinActors({ from, into, shape });
 
     const roles = [];
     for (const id of groups) {
@@ -82,7 +82,7 @@ describe.each(['chat', 'accounts'] as const)('a union of %s', (shape) => {
       limit: 5,
     });
 
-    await uniteActors({ from, into, shape });
+    await joinActors({ from, into, shape });
 
     const res = await project.api().get(`/api/v1/quotas/${id}`);
     expect(res.body.scope_ref).toBe(into);
@@ -101,7 +101,7 @@ describe.each(['chat', 'accounts'] as const)('a union of %s', (shape) => {
     };
     const before = await read();
 
-    await uniteActors({ from, into, shape });
+    await joinActors({ from, into, shape });
 
     const after = await read();
     expect(after).toEqual({
@@ -134,7 +134,7 @@ describe.each(['chat', 'accounts'] as const)('a union of %s', (shape) => {
       expiresAt,
     });
 
-    await uniteActors({ from, into, shape });
+    await joinActors({ from, into, shape });
 
     expect(
       await db.OauthSignInCode.count({
@@ -172,7 +172,7 @@ describe.each(['chat', 'accounts'] as const)('a union of %s', (shape) => {
     const { decision_id: decisionId } = await node();
     expect(decisionId).toEqual(expect.stringMatching(/^dec_/));
 
-    await uniteActors({ from, into, shape });
+    await joinActors({ from, into, shape });
     await settleUnions();
 
     const read = await project.api().get(`/api/v1/decisions/${decisionId}`);
@@ -195,7 +195,7 @@ test('what was said in an account’s conversations says whose they are', async 
   };
   expect(await said(from)).toBe(1);
 
-  await uniteActors({ from, into, shape: 'accounts' });
+  await joinActors({ from, into, shape: 'accounts' });
 
   expect([await said(from), await said(into)]).toEqual([0, 1]);
 });
@@ -208,7 +208,7 @@ test('of two connections of one client, the staying actor’s stays and the othe
   const kept = await project.connect({ actorId: into, clientId: shared });
   const moved = await project.connect({ actorId: from, clientId: alone });
 
-  await uniteActors({ from, into, shape: 'accounts' });
+  await joinActors({ from, into, shape: 'accounts' });
   await settleUnions();
 
   const statuses = [];
@@ -234,7 +234,7 @@ test('two unions into one actor, and one of it, at once end on one actor', async
   for (const id of [a, b, c]) await project.memory(id);
 
   const join = (from: string, into: string) => {
-    return uniteActors({ from, into, shape: 'accounts' });
+    return joinActors({ from, into, shape: 'accounts' });
   };
   await Promise.all([join(a, c), join(b, c), join(c, last)]);
   // One that lost the race was refused: asked again, on where it leads now.

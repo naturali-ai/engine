@@ -2,7 +2,9 @@ import crypto from 'node:crypto';
 
 import { db } from 'src/db';
 import { ACTOR_REFERENCES } from 'src/lib/actorReferences';
+import { uniteActors } from 'src/lib/actorUnion';
 import { actorUnions } from 'src/lib/actorUnionQueue';
+import type { Transaction } from 'src/lib/dbTransaction';
 import { drainQueue } from 'src/lib/queue';
 
 import { testClient } from '../testClient';
@@ -316,4 +318,13 @@ export const ownOfEach = async (args: {
     sessionId: await project.session(actorId),
     connectionId: await project.connect({ actorId, clientId }),
   };
+};
+
+/** A caller that only joins: `uniteActors` in a transaction of its own. */
+export const joinActors = (
+  args: Omit<Parameters<typeof uniteActors>[0], 'transaction'>
+) => {
+  return db.sequelize.transaction((transaction: Transaction) => {
+    return uniteActors({ ...args, transaction });
+  });
 };

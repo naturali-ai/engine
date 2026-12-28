@@ -1,7 +1,7 @@
 import type { UnionShape } from './actorUnionRules';
 import type { Transaction } from './dbTransaction';
 import { isPlainObject } from './plainObject';
-import { enqueue, type Queue } from './queue';
+import { enqueue, kickQueue, type Queue } from './queue';
 
 /** What a union leaves to do once it commits; `actorUnionWorker.ts` runs it. */
 export const actorUnions = {
@@ -33,6 +33,9 @@ export const enqueueUnion = async (args: {
     dedupeKey: args.actor,
     transaction: args.transaction,
     payload: { actor: args.actor, shape: args.shape },
+  });
+  args.transaction.afterCommit(() => {
+    kickQueue({ queue: actorUnions });
   });
 };
 
