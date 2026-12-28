@@ -792,7 +792,6 @@ paths:
       x-raises:
         - UNAUTHORIZED
       x-iam-action: usage:GetPriceBook
-      x-iam-resource-type: usage
       responses:
         '200':
           description: The current price book
@@ -834,7 +833,6 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: usage:ManagePriceBook
-      x-iam-resource-type: usage
       requestBody:
         required: true
         content:

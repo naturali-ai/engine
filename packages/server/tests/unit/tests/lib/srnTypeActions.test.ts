@@ -150,11 +150,6 @@ const UNCHECKED_OPERATIONS = new Map([
     'createCallerContextToken',
     'gated on an unrestricted credential (requireAdmin), no policy check',
   ],
-  ['getPriceBook', 'readable by any authenticated caller, no policy check'],
-  [
-    'upsertPriceBook',
-    'gated on an unrestricted credential (requireAdmin) on srn:price_book/default',
-  ],
 ]);
 
 const HTTP_METHODS = ['get', 'put', 'post', 'delete', 'patch'];
@@ -221,8 +216,8 @@ describe('the types each registry type declares its module checked on', () => {
 
 /**
  * `x-iam-resource-type` is the SRN type an operation's route first authorizes
- * its action on: `POST /api/v1/iam/check` answers that action on
- * `srn:project/<project>/<x-iam-resource-type>`.
+ * its action on, absent when it authorizes on none: `POST /api/v1/iam/check`
+ * answers that action on `srn:project/<project>/<x-iam-resource-type>`.
  */
 describe('x-iam-resource-type', () => {
   const operations = specOperations();
@@ -243,10 +238,11 @@ describe('x-iam-resource-type', () => {
     expect(declared).toEqual([]);
   });
 
-  test('every typed operation declares a type iam/check accepts', () => {
-    const wrong = operations.filter(({ module, resourceType }) => {
+  test('every typed operation declares a type iam/check accepts, or none when its route checks none', () => {
+    const wrong = operations.filter(({ module, action, resourceType }) => {
       const types = checkedModules().get(module);
       if (!types || namesNoType(module)) return false;
+      if (resourceType === undefined) return routeTypes.has(action);
       return typeof resourceType !== 'string' || !types.includes(resourceType);
     });
 
@@ -262,6 +258,7 @@ describe('x-iam-resource-type', () => {
         const types = listModuleCheckedTypes(module);
         if (item || types.length < 2 || namesNoType(module)) return false;
         if (UNCHECKED_OPERATIONS.has(operationId)) return false;
+        if (resourceType === undefined) return routeTypes.has(action);
         return !routeTypes.get(action)?.has(String(resourceType));
       }
     );
