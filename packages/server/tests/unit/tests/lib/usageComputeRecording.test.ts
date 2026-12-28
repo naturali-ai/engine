@@ -59,7 +59,7 @@ describe('recordComputeUsage idempotency', () => {
     });
     expect(event?.meterType).toBe('compute_execution');
     const componentsAfterFirst = await db.UsageComponent.count({
-      where: { usageEventId: event?.id as number },
+      where: { usageEventId: event!.id },
     });
     expect(componentsAfterFirst).toBe(1);
 
@@ -78,7 +78,7 @@ describe('recordComputeUsage idempotency', () => {
     expect(await countEvents(key)).toBe(1);
     expect(
       await db.UsageComponent.count({
-        where: { usageEventId: event?.id as number },
+        where: { usageEventId: event!.id },
       })
     ).toBe(1);
   });

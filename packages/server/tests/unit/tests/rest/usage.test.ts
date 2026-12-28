@@ -1845,7 +1845,7 @@ describe('Usage', () => {
         )}`,
       });
       await db.UsageComponent.create({
-        usageEventId: event.id as number,
+        usageEventId: event.id,
         component: 'input_tokens',
         quantity: String(args.inputTokens),
         unit: 'token',
@@ -2056,7 +2056,7 @@ describe('Usage', () => {
         createdAt: new Date('2026-07-01T02:00:00.000Z'),
       });
       await db.UsageComponent.create({
-        usageEventId: event.id as number,
+        usageEventId: event.id,
         component: 'input_tokens',
         quantity: '5',
         unit: 'token',

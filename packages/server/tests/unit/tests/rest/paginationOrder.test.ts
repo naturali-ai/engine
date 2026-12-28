@@ -33,7 +33,10 @@ describe('Pagination order', () => {
 
   // Ties every row on `created_at`, then re-inserts them in reverse id order so
   // both heap and index order are the opposite of insertion order.
-  const tieAndReverse = async (args: { table: string; ids: number[] }) => {
+  const tieAndReverse = async (args: {
+    table: string;
+    ids: (number | string)[];
+  }) => {
     await db.sequelize.query(
       `UPDATE ${args.table} SET created_at = :at WHERE id IN (:ids)`,
       {
@@ -127,7 +130,7 @@ describe('Pagination order', () => {
         order: [['id', 'ASC']],
       });
       const ids = rows.map((row) => {
-        return row.id as number;
+        return row.id;
       });
       await tieAndReverse({ table: 'audit_entries', ids });
 

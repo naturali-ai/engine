@@ -154,6 +154,7 @@ import { sessionCreateIdempotencyKey } from './2026-12-27-sessionCreateIdempoten
 import { sessionTurnIdempotencyKey } from './2026-12-27-sessionTurnIdempotencyKey';
 import { supervisionRecordSettlesContracted } from './2026-12-27-supervisionRecordSettlesContracted';
 import { supervisionRecordSettlesNullable } from './2026-12-27-supervisionRecordSettlesNullable';
+import { recordIdsBigintContracted } from './2026-12-28-recordIdsBigintContracted';
 
 /**
  * The schema changes `sync` cannot make, in the order they run. Order is a
@@ -329,4 +330,5 @@ export const MIGRATIONS: Migration[] = [
   sessionTurnIdempotencyKey,
   sessionCreateIdempotencyKey,
   recordIdsBigint,
+  recordIdsBigintContracted,
 ];
