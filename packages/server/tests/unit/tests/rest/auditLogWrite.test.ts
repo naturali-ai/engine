@@ -98,6 +98,8 @@ const storedEntry = (
   };
 };
 
+const LONG = 'x'.repeat(256);
+
 runAuditSinkConformance({
   name: 'POST /api/v1/audit-log',
   setup: async () => {
@@ -206,6 +208,21 @@ describe('POST /api/v1/audit-log', () => {
     expect(await db.AuditEntry.count({ where: { publicId: valid.id } })).toBe(
       0
     );
+  });
+
+  test.each([
+    ['action', { action: LONG }],
+    ['ip', { ip: LONG }],
+    ['request_id', { request_id: LONG }],
+    ['resource.id', { resource: { type: 'document', id: LONG } }],
+  ])('400 for a longer %s than is stored', async (_, change) => {
+    const res = await postEntries({
+      token: userToken,
+      entries: [{ ...toWire(makeAuditEntry()), ...change }],
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_FAILED');
   });
 
   test('a batch repeating a stored id is 409 AUDIT_ENTRY_EXISTS and stores none', async () => {

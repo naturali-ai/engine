@@ -61,11 +61,18 @@ const splitMetadata = (
 };
 
 /**
- * What a caller wrote, cut to its column: one entry that did not fit would
- * refuse the batch it is stored in, and the requests of everyone in it.
+ * What fits in its column: one entry that did not would refuse the batch it is
+ * stored in, and the requests of everyone in it. A text is cut, and a name is
+ * none: cut, it could be that of another.
  */
-const fitted = (text: string | null | undefined): string | null => {
-  return text?.slice(0, 255) ?? null;
+const MAX_LENGTH = 255;
+
+const textOf = (text: string | null): string | null => {
+  return text && text.slice(0, MAX_LENGTH);
+};
+
+const nameOf = (name: string | null | undefined): string | null => {
+  return name && name.length <= MAX_LENGTH ? name : null;
 };
 
 const sourceColumns = (source: AuditSource | null) => {
@@ -78,7 +85,7 @@ const columnRow = (columns: Partial<AuditColumns>) => {
     onBehalfOf: columns.onBehalfOf ?? null,
     projectId: columns.projectId ?? null,
     organizationId: columns.organizationId ?? null,
-    resourceSrn: fitted(columns.resourceSrn),
+    resourceSrn: nameOf(columns.resourceSrn),
     resourcePathSrn: columns.resourcePathSrn ?? null,
     status: columns.status ?? null,
     ...sourceColumns(columns.source ?? null),
@@ -93,29 +100,74 @@ const toRow = (entry: AuditEntry) => {
     ...columnRow(columns),
     publicId: entry.id,
     createdAt: entry.occurredAt,
-    action: entry.action.slice(0, 255),
+    action: entry.action.slice(0, MAX_LENGTH),
     outcome: entry.outcome,
     intentId: entry.intentId,
     principalType: entry.actor?.type ?? null,
     principalId: entry.actor?.id ?? null,
     resourceType: entry.resource?.type ?? null,
-    resourcePublicId: fitted(entry.resource?.id ?? columns.resourcePublicId),
+    resourcePublicId: nameOf(entry.resource?.id ?? columns.resourcePublicId),
     requestId: entry.requestId,
     ip: entry.ip,
-    userAgent: fitted(entry.userAgent),
+    userAgent: textOf(entry.userAgent),
     detail,
   };
 };
 
-/** Inserts rows into `audit_entries` in one statement. */
-export const insertAuditEntries = (args: {
+/** The ids in a column that still exist, and will until the transaction ends. */
+const existing = async (args: {
+  table: 'projects' | 'organizations';
+  column: 'projectId' | 'organizationId';
+  rows: AuditEntryValues[];
+  transaction: Transaction;
+}): Promise<Set<number | null>> => {
+  const { table, column, rows, transaction } = args;
+  const ids = new Set(
+    rows.flatMap((row) => {
+      return row[column] ?? [];
+    })
+  );
+  if (ids.size === 0) return new Set();
+  const [found] = await db.sequelize.query(
+    `SELECT id FROM ${table} WHERE id IN (:ids) ORDER BY id FOR KEY SHARE`,
+    { replacements: { ids: [...ids] }, transaction }
+  );
+  return new Set(
+    (found as { id: number }[]).map(({ id }) => {
+      return id;
+    })
+  );
+};
+
+/**
+ * Inserts rows into `audit_entries` in one statement. A project or organization
+ * deleted since is `null`, as its deletion leaves the entries it finds: its key
+ * would refuse the whole batch.
+ */
+export const insertAuditEntries = async (args: {
   rows: AuditEntryValues[];
   transaction: Transaction;
 }): Promise<AuditEntryRow[]> => {
-  return db.AuditEntry.bulkCreate(args.rows, {
-    returning: true,
-    transaction: args.transaction,
+  const { transaction } = args;
+  const projects = await existing({
+    ...args,
+    table: 'projects',
+    column: 'projectId',
   });
+  const organizations = await existing({
+    ...args,
+    table: 'organizations',
+    column: 'organizationId',
+  });
+  const rows = args.rows.map((row) => {
+    const { projectId, organizationId } = row;
+    return {
+      ...row,
+      projectId: projects.has(projectId) ? projectId : null,
+      organizationId: organizations.has(organizationId) ? organizationId : null,
+    };
+  });
+  return db.AuditEntry.bulkCreate(rows, { returning: true, transaction });
 };
 
 /**

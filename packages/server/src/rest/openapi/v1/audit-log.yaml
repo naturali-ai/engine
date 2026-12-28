@@ -632,6 +632,7 @@ components:
         action:
           type: string
           minLength: 1
+          maxLength: 255
           example: documents.update
         outcome:
           type: string
@@ -652,12 +653,15 @@ components:
               maxLength: 255
             id:
               type: string
+              maxLength: 255
         request_id:
           type: string
           nullable: true
+          maxLength: 255
         ip:
           type: string
           nullable: true
+          maxLength: 255
         user_agent:
           type: string
           nullable: true

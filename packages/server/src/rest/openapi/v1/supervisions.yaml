@@ -1445,8 +1445,9 @@ components:
             at:
               type: integer
               description: >-
-                Its generation, `0` for the opening, `1` for `kind`, or the last
-                one for `supervision`.
+                Its generation: `0` when the config gives who created it no role
+                to, `1` also for the opening and for `kind`, and the last one for
+                `supervision`.
               example: 7
             reason:
               type: string
