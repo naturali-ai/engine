@@ -140,18 +140,6 @@ type SpecOperation = {
 /** Operations naming the resource they authorize on by a body id. */
 const BODY_ITEM_OPERATIONS = new Set(['createMemory', 'createMemoryRule']);
 
-/** Collection operations whose route checks no type, and why. */
-const UNCHECKED_OPERATIONS = new Map([
-  [
-    'validateOrchestration',
-    'validates a graph in the body, reading no project resource',
-  ],
-  [
-    'createCallerContextToken',
-    'gated on an unrestricted credential (requireAdmin), no policy check',
-  ],
-]);
-
 const HTTP_METHODS = ['get', 'put', 'post', 'delete', 'patch'];
 
 const specOperations = (): SpecOperation[] => {
@@ -254,10 +242,9 @@ describe('x-iam-resource-type', () => {
   // `naturaliEngineToolResourceKinds.test.ts` checks those through a real turn.
   test('every collection operation of a multi-type module declares a type its route checks', () => {
     const wrong = operations.filter(
-      ({ module, action, resourceType, item, operationId }) => {
+      ({ module, action, resourceType, item }) => {
         const types = listModuleCheckedTypes(module);
         if (item || types.length < 2 || namesNoType(module)) return false;
-        if (UNCHECKED_OPERATIONS.has(operationId)) return false;
         if (resourceType === undefined) return routeTypes.has(action);
         return !routeTypes.get(action)?.has(String(resourceType));
       }
