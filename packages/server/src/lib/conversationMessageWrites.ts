@@ -1,7 +1,7 @@
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { DomainError } from '../errors';
+import { DomainError, notFound } from '../errors';
 import { lockForTransaction } from './advisoryLocks';
 import type { Citation } from './citationVerification';
 import { type Transaction } from './dbTransaction';
@@ -67,7 +67,8 @@ type MessageContent = {
 
 type InsertMessageArgs = {
   conversationId: number;
-  documentId: number;
+  /** The document the message names, read before the transaction. */
+  document: { id: number; publicId: string };
   role: string;
   actorId?: number | null;
   agentId?: number | null;
@@ -105,7 +106,7 @@ export const contentColumns = (args: MessageContent) => {
 const messageColumns = (args: InsertMessageArgs) => {
   return {
     conversationId: args.conversationId,
-    documentId: args.documentId,
+    documentId: args.document.id,
     role: args.role,
     actorId: args.actorId ?? null,
     agentId: args.agentId ?? null,
@@ -146,6 +147,17 @@ export const insertMessage = async <T>(
         namespace: 'conversationWrites',
         id: args.conversationId,
       });
+
+      // Holds the document against a delete until the message commits, and
+      // answers one that committed since it was read.
+      const document = await db.Document.findByPk(args.document.id, {
+        attributes: ['id'],
+        lock: t.LOCK.KEY_SHARE,
+        transaction: t,
+      });
+      if (!document) {
+        throw notFound({ noun: 'Document', id: args.document.publicId });
+      }
 
       const position = await resolveMessagePosition({
         conversationId: args.conversationId,
