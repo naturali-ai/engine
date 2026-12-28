@@ -44,9 +44,15 @@ const claimTurnReply = async (
     transaction: args.transaction,
   });
   if (written > 1) throw new ReplyAlreadyStored();
+  // Silent: the flag is not on the wire, so clearing it leaves `updated_at` as
+  // the completed generation's events carry it.
   await db.Generation.update(
     { replyPending: false },
-    { where: { publicId: args.generationId }, transaction: args.transaction }
+    {
+      where: { publicId: args.generationId },
+      transaction: args.transaction,
+      silent: true,
+    }
   );
 };
 
