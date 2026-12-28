@@ -215,6 +215,31 @@ Only a `provisioner` of the config creates it (`403 SUPERVISION_ROLE_FORBIDDEN`)
 
 It reads only what is recorded from its creation on. A reading its kind needs is recorded again after you create it: one from before is `missing`, with no error.
 
+### Declaring them in a formation
+
+`supervision_kind` and `supervision` are [formation](./formations.md) resource types:
+
+```yaml
+parameters:
+  Config: { type: string, no_echo: true }
+resources:
+  FourEyes:
+    type: supervision_kind
+    properties: { content: { format: kind/1, key: four-eyes, version: 1, ... } }
+  Storefront:
+    type: supervision
+    depends_on: [FourEyes]
+    properties:
+      kind: { key: four-eyes, version: 1 }
+      config: { param: Config }
+```
+
+- The formation keeps nothing of a config, so that [erasing](#erasing-content) the supervision leaves no copy of it there. The whole config is one `param`, of a `string` parameter with `no_echo: true` and neither `default` nor `use_previous_value`, whose value is the config as JSON text: `--parameter Config="$(cat config.json)"`. Anything else is `400 VALIDATION_FAILED`. Every deploy that declares the supervision sends it again, and a plan names its `config` as changed.
+- A deploy whose supervision is refused, by its kind or by [admission](./iam.md#admission), records the `code` alone: whatever else it says may quote the config. [`POST /api/v1/supervisions`](/docs/api/supervisions/create-supervision) with the same one says why.
+- The content of a kind is compared as it is written, `null` included. An object in it whose one key is `ref`, `srn`, `param`, `sub` or `ref_attr`, with a text, is an [expression](./formations.md#ref-expressions), as anywhere in a template.
+- Neither ever changes. Another content of a kind fails the deploy with `KIND_VERSION_EXISTS`: declare another resource, of another version. Another `kind` or `config` of a supervision fails it with `VALIDATION_FAILED`, and so does any config of one whose content was erased: remove the resource first. Another supervision of the same subject takes two deploys, since a deploy creates before it removes.
+- Removing a kind leaves it published. Removing a supervision [closes](#closing) it, as whoever deploys, and one already closed counts as gone. The config must therefore give the role of `provisioner` to whoever creates the formation and to whoever changes or deletes it. An open action, or a deployer without the role, is a [blocker](./formations.md#removing-a-resource-whose-delete-is-refused) that a plan and a teardown name before anything goes.
+
 ### Who is who
 
 The IAM permission says who may call the route; the role says who may send an event. A role is held by the exact `{ type, id }` of a credential, and may take only a `kind` of principal, so a role for people refuses an OAuth token of the same person. [Who observed](./observations.md#who-observed) describes `type`, `id`, `kind` and `identity`, and [Who is behind a key](./api-keys.md#who-is-behind-a-key) how a key becomes a service.
@@ -433,7 +458,7 @@ What is erased is out of the database: no event, delivery or firing carries it. 
 - the [traces](./traces.md) of the agents that read or sent it, which have a [purge](./traces.md#content-purge) of their own
 - the runs of [orchestrations](./orchestrations.md) that read or sent it, which keep the input and output of each node
 - the [audit log](./audit-log.md)
-- the `reason` of a stop or of a hold, the text of a kind, and an observation of another subject whose value names this one
+- the `reason` of a stop or of a hold, the text of a kind, a formation that says it anywhere but in the config of a supervision, and an observation of another subject whose value names this one
 
 ### Retention
 

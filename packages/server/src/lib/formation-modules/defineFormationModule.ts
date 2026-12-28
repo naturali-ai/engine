@@ -23,6 +23,7 @@ import type {
   FormationActionAuthorization,
   FormationActor,
   FormationModule,
+  ParameterDeclaration,
   ValidationError,
 } from '../formationsTypes';
 import { applySchemaDefaults } from '../openapiSchemaDefaults';
@@ -112,6 +113,8 @@ export type FormationModuleDefinition<TResource> = {
   templateChecks?: (args: {
     properties: Record<string, unknown>;
     basePath: string;
+    /** The template's; `null` at the apply, when each `param` is resolved. */
+    parameters: Record<string, ParameterDeclaration> | null;
     errors: ValidationError[];
   }) => void;
   /** Non-fatal checks surfaced as `ValidationResult.warnings`. */
@@ -119,6 +122,8 @@ export type FormationModuleDefinition<TResource> = {
     properties: Record<string, unknown>;
     basePath: string;
   }) => ValidationError[];
+  /** A create as its route is asked about it, where the bag says it otherwise. */
+  asAdmitted?: (properties: Record<string, unknown>) => Record<string, unknown>;
   create: (args: {
     properties: Record<string, unknown>;
     projectId: number;
@@ -135,7 +140,10 @@ export type FormationModuleDefinition<TResource> = {
     projectId: number;
     actor: FormationActor;
   }) => Promise<unknown>;
-  remove: (args: { physicalResourceId: string }) => Promise<unknown>;
+  remove: (args: {
+    physicalResourceId: string;
+    actor: FormationActor;
+  }) => Promise<unknown>;
   /**
    * Why `remove` would refuse, or `null` when it would succeed. Declare it only
    * where the refusal is predictable and worth pre-flighting — see
@@ -144,6 +152,7 @@ export type FormationModuleDefinition<TResource> = {
   deletionBlocker?: (args: {
     physicalResourceId: string;
     alsoDeleting: ReadonlySet<string>;
+    sender: FormationActor['sender'];
   }) => Promise<StoredError | null>;
   /**
    * Loads the live resource. Any throw, and a `null`/`undefined` result, mean
@@ -174,6 +183,8 @@ export type FormationModuleDefinition<TResource> = {
   writeOnlyProperties?: readonly string[];
   /** See `FormationModule.extendedProperties`. */
   extendedProperties?: readonly string[];
+  /** See `FormationModule.exactProperties`. */
+  exactProperties?: readonly string[];
   /** See `FormationModule.maskCredentials`. */
   maskCredentials?: (
     properties: Record<string, unknown>
@@ -193,6 +204,7 @@ type Validator = (args: {
   basePath: string;
   forUpdate: boolean;
   projectPublicId: string | null;
+  parameters: Record<string, ParameterDeclaration> | null;
 }) => ValidationError[];
 
 /**
@@ -207,7 +219,9 @@ const buildValidator = <TResource>(args: {
   schemaName: string;
 }): Validator => {
   const { definition, resourceLabel, propertiesLabel, schemaName } = args;
-  return ({ properties: raw, basePath, forUpdate, projectPublicId }) => {
+  return (validating) => {
+    const { properties: raw, basePath, forUpdate } = validating;
+    const { projectPublicId, parameters } = validating;
     if (!isObjectRecord(raw)) {
       return [
         {
@@ -247,7 +261,7 @@ const buildValidator = <TResource>(args: {
       errors,
       skipFields: typeErrored,
     });
-    definition.templateChecks?.({ properties, basePath, errors });
+    definition.templateChecks?.({ properties, basePath, parameters, errors });
     const extraErrors: ValidationError[] = [];
     definition.extraChecks?.({
       properties,
@@ -319,7 +333,7 @@ const buildOperations = <TResource>(args: {
       await admitWrite({
         authorization: definition.authorization,
         operation: 'create',
-        properties,
+        properties: definition.asAdmitted?.(properties) ?? properties,
         projectId,
         resourceId: null,
         actor,
@@ -370,8 +384,8 @@ const buildOperations = <TResource>(args: {
       log('updated %s from formation: id=%s', type, physicalResourceId);
     },
 
-    delete: async ({ physicalResourceId }) => {
-      await definition.remove({ physicalResourceId });
+    delete: async ({ physicalResourceId, actor }) => {
+      await definition.remove({ physicalResourceId, actor });
       log('deleted %s from formation: id=%s', type, physicalResourceId);
     },
   };
@@ -407,6 +421,7 @@ const buildOptionalMembers = <TResource>(
     maskCredentials,
     deletionBlocker,
     extendedProperties,
+    exactProperties,
   } = definition;
   return {
     ...(deletionBlocker ? { findDeletionBlocker: deletionBlocker } : {}),
@@ -435,6 +450,7 @@ const buildOptionalMembers = <TResource>(
     ...(sensitiveAttributes ? { sensitiveAttributes } : {}),
     ...(maskCredentials ? { maskCredentials } : {}),
     ...(extendedProperties ? { extendedProperties } : {}),
+    ...(exactProperties ? { exactProperties } : {}),
   };
 };
 
@@ -488,6 +504,7 @@ export const defineFormationModule = <TResource>(
       forUpdate: args.forUpdate,
       // The apply's lib write holds the resource to its project.
       projectPublicId: null,
+      parameters: null,
     });
     if (errors.length > 0) {
       throw new DomainError('VALIDATION_FAILED', errors[0].message);
@@ -518,12 +535,14 @@ export const defineFormationModule = <TResource>(
       properties,
       basePath: hookBasePath,
       projectPublicId,
+      parameters,
     }) => {
       return validate({
         properties,
         basePath: hookBasePath,
         forUpdate: false,
         projectPublicId,
+        parameters,
       });
     },
 

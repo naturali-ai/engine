@@ -18,6 +18,7 @@ import { findFormationResources } from './formationsResources';
 import { redactPlanChanges } from './formationsSensitive';
 import { storedTemplateErrors } from './formationsStoredTemplate';
 import type {
+  FormationActor,
   FormationAuthorizer,
   FormationTemplate,
   PlanChange,
@@ -110,6 +111,7 @@ export const planFormation = async (args: {
   formationId?: string;
   parameters?: Record<string, string>;
   authorize: FormationAuthorizer;
+  sender: FormationActor['sender'];
 }): Promise<PlanResult> => {
   const { existingMap, lastAppliedMap, existingResources, deployedFormation } =
     await deployedStateOf(args);
@@ -159,6 +161,7 @@ export const planFormation = async (args: {
   const orphanedChanges = await computeOrphanedPlanChanges({
     templateResourceKeys,
     existingResources,
+    sender: args.sender,
     denied: new Set(
       unauthorizedActions.map(({ logicalId }) => {
         return logicalId;

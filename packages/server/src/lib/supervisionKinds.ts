@@ -130,21 +130,24 @@ const publishedAs = async (
   );
 };
 
+/** The kind the content is, refused with everything that is wrong with it. */
+export const validKind = (content: JsonObject): Kind => {
+  const { kind, problems } = validateKind(content);
+  if (kind) return kind;
+  return throwValidationProblems({
+    code: 'KIND_INVALID',
+    subject: 'Kind',
+    problems: controlProblems(problems),
+    warnings: null,
+  });
+};
+
 /** A version is published once. The same content again is the one published. */
 export const publishSupervisionKind = async (
   args: ProjectRef & { content: JsonObject }
 ): Promise<{ kind: MappedKind; created: boolean }> => {
   const { projectId, projectPublicId, content } = args;
-  const { kind, problems } = validateKind(content);
-  if (!kind) {
-    return throwValidationProblems({
-      code: 'KIND_INVALID',
-      subject: 'Kind',
-      problems: controlProblems(problems),
-      warnings: null,
-    });
-  }
-  const { key, version } = kind;
+  const { key, version } = validKind(content);
   const named = { projectId, projectPublicId, key, version };
   const published = { ...named, digest: digest(content) };
   const existing = await publishedAs(published);

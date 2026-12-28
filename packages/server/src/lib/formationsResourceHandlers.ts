@@ -3,6 +3,7 @@ import { normalizeDeclaredProperties } from './formationsProperties';
 import { getFormationModule } from './formationsRegistry';
 import type {
   FormationActingPrincipal,
+  FormationActor,
   FormationResourceContext,
   UpdateOutcome,
 } from './formationsTypes';
@@ -112,6 +113,7 @@ export const findResourceDeletionBlocker = async (args: {
   resourceType: string;
   physicalResourceId: string;
   alsoDeleting: ReadonlySet<string>;
+  sender: FormationActor['sender'];
 }): Promise<StoredError | null> => {
   const formationModule = getFormationModule({
     resourceType: args.resourceType,
@@ -121,6 +123,7 @@ export const findResourceDeletionBlocker = async (args: {
     return await formationModule.findDeletionBlocker({
       physicalResourceId: args.physicalResourceId,
       alsoDeleting: args.alsoDeleting,
+      sender: args.sender,
     });
   } catch {
     return null;

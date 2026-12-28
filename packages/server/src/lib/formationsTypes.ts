@@ -3,6 +3,7 @@ import type { IsAllowedFn } from '../middleware/authProjectResolvers';
 import type { SenderCredential } from './assertionSender';
 import type { Refusal } from './authorizationDenial';
 import type { RefExpression } from './formationIntrinsics';
+import type { senderOf } from './identifiedPrincipal';
 import type { RequestPrincipal } from './principals';
 import type { SrnParent } from './srnNames';
 import {
@@ -106,6 +107,8 @@ export type FormationActor = {
   userId: number;
   /** Who a version the deploy writes names as its author. */
   author: RequestPrincipal;
+  /** Who the deployer is to a supervision. */
+  sender: () => ReturnType<typeof senderOf>;
   isAllowed: IsAllowedFn;
   /**
    * The deploying key's `policy_ids` (`undefined` when it carries none), so an
@@ -347,6 +350,8 @@ export type FormationModule = {
     basePath: string;
     /** The formation's project; `null` skips the checks that need one. */
     projectPublicId: string | null;
+    /** What the template declares its parameters as. */
+    parameters: Record<string, ParameterDeclaration>;
   }) => ValidationError[];
   /**
    * Validation that has to leave the process — today only an
@@ -397,6 +402,8 @@ export type FormationModule = {
      * before this resource's turn, so it refuses nothing.
      */
     alsoDeleting: ReadonlySet<string>;
+    /** Who would delete it. */
+    sender: FormationActor['sender'];
   }) => Promise<StoredError | null>;
   /**
    * The properties with every default the type's schema declares, and each
@@ -441,6 +448,8 @@ export type FormationModule = {
    * the declared ones. Drift compares the declared keys alone.
    */
   extendedProperties?: readonly string[];
+  /** Properties whose nested `null` says something, so it is not an absent field. */
+  exactProperties?: readonly string[];
   /**
    * Masks credential material nested inside a property every read must
    * return — a tool's `execute`/`mcp` headers, an agent's inline bindings —

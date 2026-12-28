@@ -90,11 +90,12 @@ export const buildDeleteOrder = (
  * blocker contributes nothing. So this never invents a failure the delete would
  * not have hit — it can only miss one, which the delete itself then reports.
  */
-export const collectDeletionBlockers = async (
-  orderedResources: ResourceRow[]
-): Promise<FormationEvent[]> => {
+export const collectDeletionBlockers = async (args: {
+  orderedResources: ResourceRow[];
+  sender: FormationActor['sender'];
+}): Promise<FormationEvent[]> => {
   const blocked: FormationEvent[] = [];
-  const deleted = orderedResources.flatMap((resource) => {
+  const deleted = args.orderedResources.flatMap((resource) => {
     const { physicalResourceId } = resource;
     if (!physicalResourceId || resource.deletionPolicy === 'retain') return [];
     return [{ resource, physicalResourceId }];
@@ -110,6 +111,7 @@ export const collectDeletionBlockers = async (
       resourceType: resource.resourceType,
       physicalResourceId,
       alsoDeleting,
+      sender: args.sender,
     });
     if (blocker === null) continue;
 
@@ -253,6 +255,7 @@ const prepareTeardown = async (args: {
   formation: FormationRow;
   existingResources: ResourceRow[];
   authorize: FormationAuthorizer;
+  sender: FormationActor['sender'];
 }): Promise<ResourceRow[]> => {
   const orderedResources = buildDeleteOrder(
     args.formation.template as FormationTemplate | null,
@@ -271,7 +274,10 @@ const prepareTeardown = async (args: {
 
   // Before anything is destroyed: teardown is ordered and not transactional, so
   // a blocker found mid-way leaves the resources ahead of it gone for good.
-  const blockers = await collectDeletionBlockers(orderedResources);
+  const blockers = await collectDeletionBlockers({
+    orderedResources,
+    sender: args.sender,
+  });
   if (blockers.length > 0) {
     throwDeletionFailure({
       formationId: args.id,
@@ -317,6 +323,7 @@ export const deleteFormation = async (args: {
         existingResources,
         id: args.id,
         authorize: args.authorize,
+        sender: args.actor.sender,
       });
     },
   });

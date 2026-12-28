@@ -25,6 +25,8 @@ import type {
 } from './formationsTypes';
 import { isPlainObject } from './plainObject';
 
+type FormationParameters = Record<string, ParameterDeclaration>;
+
 // ── Template Input Parsing ────────────────────────────────────────────────
 
 /**
@@ -180,6 +182,7 @@ const runFormationModuleHooks = (args: {
   properties: unknown;
   basePath: string;
   projectPublicId: string | null;
+  parameters: FormationParameters;
 }): { errors: ValidationError[]; warnings: ValidationError[] } => {
   const formationModule = getFormationModule({ resourceType: args.type });
   const hookArgs = {
@@ -193,6 +196,7 @@ const runFormationModuleHooks = (args: {
       formationModule?.validateProperties?.({
         ...hookArgs,
         projectPublicId: args.projectPublicId,
+        parameters: args.parameters,
       }) ?? [],
     warnings: formationModule?.warnProperties?.(hookArgs) ?? [],
   };
@@ -205,6 +209,7 @@ const validateResourceDeclaration = (args: {
   logicalIds: Set<string>;
   paramNames: Set<string>;
   projectPublicId: string | null;
+  parameters: FormationParameters;
 }): { errors: ValidationError[]; warnings: ValidationError[] } => {
   const { logicalId, declRaw, logicalIds, paramNames } = args;
   const errors: ValidationError[] = [];
@@ -243,6 +248,7 @@ const validateResourceDeclaration = (args: {
       properties: decl.properties,
       basePath,
       projectPublicId: args.projectPublicId,
+      parameters: args.parameters,
     });
     errors.push(...hookResult.errors);
     warnings.push(...hookResult.warnings);
@@ -318,6 +324,8 @@ type ResolvedParams = {
   errors: ValidationError[];
   warnings: ValidationError[];
   paramNames: Set<string>;
+  /** What each is declared as, by name. */
+  parameters: FormationParameters;
 };
 
 const resolveTemplateParams = (
@@ -328,7 +336,7 @@ const resolveTemplateParams = (
   const paramNames = new Set<string>(PSEUDO_PARAMETER_NAMES);
 
   if (tmpl.parameters === undefined) {
-    return { errors, warnings, paramNames };
+    return { errors, warnings, paramNames, parameters: {} };
   }
 
   if (
@@ -340,7 +348,7 @@ const resolveTemplateParams = (
       path: 'parameters',
       message: '`parameters` must be an object',
     });
-    return { errors, warnings, paramNames };
+    return { errors, warnings, paramNames, parameters: {} };
   }
 
   const params = tmpl.parameters as Record<string, unknown>;
@@ -363,7 +371,8 @@ const resolveTemplateParams = (
     }
   }
 
-  return { errors, warnings, paramNames };
+  const parameters = params as FormationParameters;
+  return { errors, warnings, paramNames, parameters };
 };
 
 const notAnObjectResult = (template: unknown): ValidationResult => {
@@ -406,6 +415,7 @@ export const validateFormationTemplate = (
     errors: paramErrors,
     warnings,
     paramNames,
+    parameters,
   } = resolveTemplateParams(tmpl);
   const errors: ValidationError[] = [...paramErrors];
   const logicalIds = new Set(Object.keys(resources));
@@ -418,6 +428,7 @@ export const validateFormationTemplate = (
       logicalIds,
       paramNames,
       projectPublicId: scope.projectPublicId,
+      parameters,
     });
     errors.push(...declResult.errors);
     warnings.push(...declResult.warnings);

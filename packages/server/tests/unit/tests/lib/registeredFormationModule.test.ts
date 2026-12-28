@@ -37,6 +37,15 @@ beforeAll(async () => {
   actor = {
     userId: user!.id as number,
     author: { principalType: 'user', principalId: setup.userId, actsFor: null },
+    sender: async () => {
+      return {
+        type: 'user',
+        id: setup.userId,
+        kind: 'human',
+        identity: setup.userId,
+        acts_for: null,
+      };
+    },
     isAllowed: Object.assign(
       async () => {
         return true;

@@ -33,6 +33,8 @@ import { quotasFormationModule } from './formation-modules/quotasFormationModule
 import { buildRegisteredFormationModule } from './formation-modules/registeredFormationModule';
 import { secretsFormationModule } from './formation-modules/secretsFormationModule';
 import { sessionsFormationModule } from './formation-modules/sessionsFormationModule';
+import { supervisionKindsFormationModule } from './formation-modules/supervisionKindsFormationModule';
+import { supervisionsFormationModule } from './formation-modules/supervisionsFormationModule';
 import { toolsFormationModule } from './formation-modules/toolsFormationModule';
 import { triggersFormationModule } from './formation-modules/triggersFormationModule';
 import { webhooksFormationModule } from './formation-modules/webhooksFormationModule';
@@ -115,6 +117,8 @@ registerFormationModule({ module: workflowsFormationModule });
 registerFormationModule({ module: decidersFormationModule });
 registerFormationModule({ module: playbooksFormationModule });
 registerFormationModule({ module: channelsFormationModule });
+registerFormationModule({ module: supervisionKindsFormationModule });
+registerFormationModule({ module: supervisionsFormationModule });
 
 /**
  * The types that ship with naturali engine, frozen after the registrations above.
