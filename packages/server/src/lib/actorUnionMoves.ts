@@ -122,6 +122,14 @@ const endChannelLinks = (move: UnionMove): Promise<void> => {
   });
 };
 
+/** Asked to leave an account the address is no longer linked to. */
+const endUnlinkQuestions = (move: UnionMove): Promise<void> => {
+  return run({
+    move,
+    sql: `DELETE FROM channel_unlink_questions WHERE actor_id = :from`,
+  });
+};
+
 /** In a group with both, one membership stays, with the higher role. */
 const moveGroupMembers = async (move: UnionMove): Promise<void> => {
   await run({
@@ -195,6 +203,7 @@ const STEPS: Record<UnionStep, (move: UnionMove) => Promise<void>> = {
   oauthConnections: moveOauthConnections,
   signInCodes: endSignInCodes,
   channelLinks: endChannelLinks,
+  unlinkQuestions: endUnlinkQuestions,
   actorTokens: moveActorTokens,
 };
 

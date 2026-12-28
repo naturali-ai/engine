@@ -1,6 +1,7 @@
 import { db } from 'src/db';
 import { uniteActors } from 'src/lib/actorUnion';
 import { detachAddress } from 'src/lib/channelErasure';
+import { UNLINK_WORDS } from 'src/lib/channelUnlinkWord';
 import type { Transaction } from 'src/lib/dbTransaction';
 
 import {
@@ -115,6 +116,28 @@ test('a code the actor that went asked for links nothing', async () => {
   expect(await other.say(code)).toEqual([INVALID]);
   expect((await storedLink(asking)).status).toBe('spent');
 });
+
+test.each(['chat', 'accounts'] as const)(
+  'an open question of the actor that goes, joined as %s, is dropped',
+  async (shape) => {
+    const from = await link.createActor();
+    const into = await link.createActor();
+    const chat = await link.startChat();
+    const { channelId, identifier } = chat;
+    await chat.say(await link.codeFor({ actorId: from, channelId }));
+    await chat.say('yes');
+    await chat.say(UNLINK_WORDS.en);
+    expect(await db.ChannelUnlinkQuestion.count()).toBe(1);
+
+    expect(await joinActors({ from, into, shape })).toEqual({
+      status: 'joined',
+    });
+
+    expect(await db.ChannelUnlinkQuestion.count()).toBe(0);
+    expect(await chat.say('yes')).toEqual(['You said: yes']);
+    expect((await link.addressOf(identifier)).actor_id).toBe(into);
+  }
+);
 
 describe('in the transaction that gives the address to the account', () => {
   /** What one yes does: the address is `into`'s, then its old actor is too. */
