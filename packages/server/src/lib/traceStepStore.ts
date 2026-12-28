@@ -15,9 +15,10 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { pathPrefixPattern, type SystemPath, systemPath } from './filePaths';
 import { upsertFileByPath } from './files';
-import { deleteStorageObjects, readFileBuffer } from './fileStorage';
+import { readFileBuffer } from './fileStorage';
 import { loggableError } from './loggableError';
 import { principalColumns } from './principals';
+import { destroyStoredFiles } from './storageRelease';
 import {
   resolveTraceContentModeForAgent,
   ZERO_RETENTION_PRINCIPAL,
@@ -167,23 +168,6 @@ const findStepFiles = async (args: {
   });
 };
 
-/** Rows first, then bytes, so no read references an object mid-delete. */
-export const destroyStepFiles = async (files: StepFile[]): Promise<void> => {
-  if (files.length === 0) return;
-  await db.File.destroy({
-    where: {
-      id: files.map((file) => {
-        return file.id as number;
-      }),
-    },
-  });
-  await deleteStorageObjects(
-    files.map((file) => {
-      return { storagePath: file.storagePath, storageType: file.storageType };
-    })
-  );
-};
-
 /** Every step object stored under the traces, for a purge or a delete. */
 export const findTraceStepFiles = async (args: {
   traces: Array<{ projectId: number; publicId: string }>;
@@ -299,7 +283,7 @@ const writeContentObjects = async (args: {
 
   if (await contentRedacted(args.target)) {
     log('writeContentObjects: purged mid-write %s', args.target.generationId);
-    await destroyStepFiles(
+    await destroyStoredFiles(
       await findStepFiles({
         projectId: args.target.projectId,
         directory: generationDirectory(args.target),
@@ -416,7 +400,7 @@ export const replaceTraceSteps = async (args: {
     projectId: args.target.projectId,
     directory: generationDirectory(args.target),
   });
-  await destroyStepFiles(
+  await destroyStoredFiles(
     stale.filter((file) => {
       return (parseStepPath(file.path)?.index ?? -1) >= end;
     })

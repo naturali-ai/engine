@@ -3,25 +3,22 @@ import { Op } from '@ttoss/postgresdb';
 import { db } from '../db';
 import { INCLUDING_EXPIRED_FILES } from './expiredFiles';
 import { emitFileEvent } from './fileEvents';
-import { getStorageProvider } from './fileStorage';
+import { releaseStorageObjects } from './storageRelease';
 
 /**
- * Deletes a file's bytes and row and announces it. Every deletion of a file a
- * caller wrote ends here: `DELETE`, an expiry and a generation settling.
+ * Deletes a file's row and announces it, then its bytes. Every deletion of a
+ * file a caller wrote ends here: `DELETE`, an expiry and a generation settling.
  */
 export const removeFile = async (args: {
   file: InstanceType<(typeof db)['File']>;
 }): Promise<void> => {
   const { file } = args;
-  if (file.storagePath) {
-    const provider = getStorageProvider({ storageType: file.storageType });
-    await provider.delete({ storagePath: file.storagePath });
-  }
-
-  await db.sequelize.transaction(async (transaction) => {
+  const release = await db.sequelize.transaction(async (transaction) => {
     await file.destroy({ transaction });
     await emitFileEvent({ type: 'files.deleted', file, transaction });
+    return releaseStorageObjects({ objects: [file], transaction });
   });
+  await release();
 };
 
 /**

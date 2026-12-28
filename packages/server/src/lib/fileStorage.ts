@@ -14,7 +14,6 @@ import createDebug from 'debug';
 
 import { DomainError } from '../errors';
 import type { StorageObjectPath } from './fileStorageLayout';
-import { loggableError } from './loggableError';
 import type { StorageBody } from './storageBody';
 
 const log = createDebug('naturali-engine:file-storage');
@@ -298,37 +297,4 @@ export const readFileBuffer = async (args: {
   const object = await provider.read({ storagePath: args.storagePath });
   if (!object) return null;
   return streamToBuffer(object.stream);
-};
-
-/**
- * Best-effort storage cleanup for File rows already removed from the DB.
- * Used by bulk cascades (agent/project force-delete) where the row is gone
- * by the time storage cleanup runs, so a failed object delete must never
- * roll back or re-throw — it is logged for a future reconciliation sweep
- * instead.
- */
-export const deleteStorageObjects = async (
-  files: { storagePath: string; storageType: string }[]
-): Promise<void> => {
-  await Promise.all(
-    files
-      .filter((file) => {
-        return file.storagePath;
-      })
-      .map(async (file) => {
-        try {
-          const provider = getStorageProvider({
-            storageType: file.storageType,
-          });
-          await provider.delete({ storagePath: file.storagePath });
-        } catch (error) {
-          log(
-            'deleteStorageObjects: failed to delete storagePath=%s storageType=%s error=%o',
-            file.storagePath,
-            file.storageType,
-            loggableError(error)
-          );
-        }
-      })
-  );
 };

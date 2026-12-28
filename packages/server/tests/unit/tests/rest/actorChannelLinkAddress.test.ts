@@ -1,5 +1,5 @@
 import { db } from 'src/db';
-import { SYSTEM_FILE_RELEASES } from 'src/lib/systemFileRelease';
+import * as documentDeletion from 'src/lib/documentDeletion';
 
 import { sessionOf } from '../../fixtures/channels/channelFlow';
 import {
@@ -345,7 +345,7 @@ describe('a link whose process died right after the yes', () => {
   test('is erased though the erasure fails halfway', async () => {
     const left = await linked();
     const fail = jest
-      .spyOn(SYSTEM_FILE_RELEASES, 'conversations')
+      .spyOn(documentDeletion, 'releaseTurnDocument')
       .mockRejectedValueOnce(new Error('the process died'));
     try {
       await release();

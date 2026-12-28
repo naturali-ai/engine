@@ -47,7 +47,7 @@ const systemModules = () => {
 describe('system file release', () => {
   test('every system module registers a release', () => {
     const registry = code('lib/systemFileRelease.ts').match(
-      /SYSTEM_FILE_RELEASES = \{([\s\S]*?)\n\} satisfies/
+      /SYSTEM_FILE_RELEASES: \{[^}]*\} = \{([\s\S]*?)\n\};/
     );
     assert.ok(registry, 'lib/systemFileRelease.ts declares the registry');
     const registered = [...registry[1].matchAll(/^ {2}([a-z-]+): /gm)]

@@ -5,19 +5,19 @@ import { db } from '../db';
 import type { ActsFor } from './actsFor';
 import { redactEvalResultOutputs } from './evaluationPurge';
 import { emitResourceEvent } from './eventBus';
-import { deleteStorageObjects } from './fileStorage';
 import { discardWaitingTurns } from './generationDiscard';
 import { type PersistedGeneration, readWrittenGeneration } from './generations';
 import { discardRuleRuns } from './memoryRuleQueue';
 import { type ActingPrincipalType, principalColumns } from './principals';
 import { projectScopeWhere } from './projectScope';
 import { makeResourceAccessor } from './resourceAccessor';
+import { destroyStoredFiles, releaseStorageObjects } from './storageRelease';
 import {
   PURGED_GENERATION_CONTENT,
   PURGED_TRACE_CONTENT,
 } from './traceContentPolicy';
 import { readWrittenTrace, type Trace } from './traces';
-import { destroyStepFiles, findTraceStepFiles } from './traceStepStore';
+import { findTraceStepFiles } from './traceStepStore';
 
 const log = createDebug('naturali-engine:content-purge');
 
@@ -256,12 +256,13 @@ const commitTracePurge = async (args: {
  * Purges a trace's content — deletes its steps from storage, clears the
  * content columns, and cascades to descendant traces and their generations.
  *
- * Storage-aware delete order: collect locations, commit the DB changes in a
- * transaction, then delete the bytes best-effort, so a concurrent
- * read never references content mid-delete. The step objects are listed after
- * the commit: a writer checks the markers before writing and again after, so
- * an object either lands before this listing or is deleted by its writer. Idempotent — already-redacted
- * traces keep their timestamps. Null when the trace is out of scope.
+ * Storage-aware delete order: collect locations, then commit the DB changes
+ * with the release of the bytes, so a concurrent read never references
+ * content mid-delete. The step objects are listed after the commit: a writer
+ * checks the markers before writing and again after, so an object either
+ * lands before this listing or is deleted by its writer. Idempotent —
+ * already-redacted traces keep their timestamps. Null when the trace is out of
+ * scope.
  */
 export const purgeTraceContent = async (args: {
   traceId: string;
@@ -302,44 +303,41 @@ export const purgeTraceContent = async (args: {
         })
       : [];
 
-  const purged = await db.sequelize.transaction(async (transaction) => {
-    await commitTracePurge({
-      traceDbIds,
-      fileDbIds: files.map((file) => {
-        return file.id as number;
-      }),
-      principal: args.principal,
-      redactedAt: new Date(),
-      transaction,
-    });
-    const record = await readWrittenTrace({ row: target, transaction });
-    await emitResourceEvent({
-      transaction,
-      type: 'traces.content_purged',
-      projectId: target.projectId,
-      resourceType: 'trace',
-      resourceId: target.publicId,
-      data: { ...record, purged_trace_count: traceDbIds.length },
-    });
-    return record;
-  });
+  const { purged, release } = await db.sequelize.transaction(
+    async (transaction) => {
+      await commitTracePurge({
+        traceDbIds,
+        fileDbIds: files.map((file) => {
+          return file.id as number;
+        }),
+        principal: args.principal,
+        redactedAt: new Date(),
+        transaction,
+      });
+      const record = await readWrittenTrace({ row: target, transaction });
+      await emitResourceEvent({
+        transaction,
+        type: 'traces.content_purged',
+        projectId: target.projectId,
+        resourceType: 'trace',
+        resourceId: target.publicId,
+        data: { ...record, purged_trace_count: traceDbIds.length },
+      });
+      // The rows no longer reference these objects, so deleting the bytes
+      // cannot strand a live pointer.
+      return {
+        purged: record,
+        release: await releaseStorageObjects({ objects: files, transaction }),
+      };
+    }
+  );
+  await release();
 
-  await destroyStepFiles(
+  await destroyStoredFiles(
     await findTraceStepFiles({
       traces: subtree.map((row) => {
         return { projectId: row.projectId, publicId: row.publicId };
       }),
-    })
-  );
-
-  // After commit: the rows no longer reference these objects, so deleting the
-  // bytes cannot strand a live pointer.
-  await deleteStorageObjects(
-    files.map((file) => {
-      return {
-        storagePath: file.storagePath,
-        storageType: file.storageType,
-      };
     })
   );
 

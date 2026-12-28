@@ -1,6 +1,6 @@
 import { db } from 'src/db';
+import * as documentDeletion from 'src/lib/documentDeletion';
 import { startQueueWorker, stopQueueWorker } from 'src/lib/queues';
-import { SYSTEM_FILE_RELEASES } from 'src/lib/systemFileRelease';
 
 import { createScopedPrincipal } from '../../fixtures/bootstrap';
 import {
@@ -435,7 +435,7 @@ describe('Addresses API', () => {
         const documents = await documentsOf(held.sessionId);
         expect(await documents()).toBeGreaterThan(0);
         const release = jest
-          .spyOn(SYSTEM_FILE_RELEASES, 'conversations')
+          .spyOn(documentDeletion, 'releaseTurnDocument')
           .mockRejectedValueOnce(new Error('the process died'));
         try {
           expect((await run(held)).status).toBeLessThan(300);
