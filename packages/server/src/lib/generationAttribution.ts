@@ -427,6 +427,7 @@ export const conversationColumns = async (
     conversationId: number | null;
     conversationSnapshotPosition: number | null;
     conversationWindow: ConversationWindow | null;
+    replyPending: boolean;
   } & ReturnType<typeof replayedProvenanceColumns>
 > => {
   const row = conversation
@@ -439,6 +440,7 @@ export const conversationColumns = async (
     conversationId: (row?.id as number | undefined) ?? null,
     conversationSnapshotPosition: conversation?.snapshotPosition ?? null,
     conversationWindow: conversation?.window ?? null,
+    replyPending: row !== null,
     ...replayedProvenanceColumns(conversation?.replayed ?? NO_PROVENANCE),
   };
 };

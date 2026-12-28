@@ -11,12 +11,15 @@ import {
   type PlannedTurn,
   turnOf,
 } from './channelTurnRecord';
-import { readRecordedTurn, storeRecordedReply } from './channelTurnRecovery';
 import {
   runContinuation,
   runDialogueTurn,
   type TurnRun,
 } from './channelTurnRun';
+import {
+  readRecordedTurn,
+  storeRecordedReply,
+} from './conversationTurnRecovery';
 import type { Transaction } from './dbTransaction';
 import { durationFromEnv } from './leases';
 import { loggableError } from './loggableError';
@@ -120,11 +123,7 @@ const resumeRecorded = async (row: InboundRow): Promise<TurnRun | null> => {
       if (turn) {
         await settleOneshot({ row, turn, generationId, text, citations: [] });
       } else {
-        await storeRecordedReply({
-          generationId,
-          agentId: row.channelConversation?.agentPublicId ?? '',
-          text,
-        });
+        await storeRecordedReply({ generationId, text });
       }
       return 'settled';
     }
