@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.222.0](https://github.com/naturali-ai/engine/compare/v0.221.0...v0.222.0) (2026-12-28)
+
+### ⚠ BREAKING CHANGES
+
+* **control:** a kind is published with `format: kind/1` and `evaluator: control/1`. A kind of another evaluator is still read and exported, and refused with `SUPERVISION_KIND_UNSUPPORTED` when asked to decide.
+* **control:** the header of an export requires `config_commitment`, and an audit refuses one without it. A config that is not the one committed to diverges at the opening.
+
+### Features
+
+* **control:** a supervision whose config was erased is still audited ([#2992](https://github.com/naturali-ai/engine/issues/2992)) ([6de655e](https://github.com/naturali-ai/engine/commit/6de655ec0083659fae64b4fe57b664f8a9faf4d7))
+* **control:** the first version of the formats is control/1, kind/1 and supervision/1 ([#2989](https://github.com/naturali-ai/engine/issues/2989)) ([d79ebdc](https://github.com/naturali-ai/engine/commit/d79ebdcdf1295680c7d7e76d12636dd181d9a4da))
+
 ## [0.221.0](https://github.com/naturali-ai/engine/compare/v0.220.0...v0.221.0) (2026-12-28)
 
 **Note:** Version bump only for package @naturali/control
