@@ -8,6 +8,7 @@ import {
 } from '../../fixtures/channels/channelFlow';
 import { startChannelFlow } from '../../fixtures/channels/flowSetup';
 import { KIND_DRIVERS } from '../../fixtures/channels/kindDrivers';
+import { ledgerClient } from '../../fixtures/ledgers';
 import { holdsThroughout, pollUntil } from '../../fixtures/poll';
 import { stubCompletion } from '../../fixtures/stubChatProvider';
 
@@ -198,6 +199,42 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
       surface: 'dm',
       error: { code: 'QUOTA_EXCEEDED' },
     });
+  });
+
+  test('sends the neutral line to an author whose account cannot pay', async () => {
+    const { channelId, write } = await connect({
+      default: { on_error_text: 'Call us.' },
+    });
+    const { projectId, adminToken } = flow.project;
+    const ledgers = ledgerClient({ token: adminToken, projectId });
+    const ledger = await ledgers.createLedger({ unit: 'credits' });
+    await ledgers.account(ledger.id, 'revenue', { min_balance: null });
+    // The author's actor has no account in the ledger.
+    const bindingId = await flow.project.post('/api/v1/actor-spend-bindings', {
+      project_id: projectId,
+      payer: { ledger_id: ledger.id },
+      to: 'revenue',
+      units_per_usd: '1000',
+    });
+
+    try {
+      await write({ text: 'Hi' });
+      const [refused] = await settledOutcomes({ channelId, events: 1 });
+      expect(refused).toMatchObject({
+        status: 'failed',
+        code: 'ACTOR_SPEND_UNPAYABLE',
+      });
+    } finally {
+      await flow.project.admin.delete(
+        `/api/v1/actor-spend-bindings/${bindingId}`
+      );
+    }
+    expect(posts()).toEqual([
+      {
+        person: '42',
+        text: 'This assistant can’t reply right now. Please try again later.',
+      },
+    ]);
   });
 
   test('resends an answer the provider does not take, then announces it', async () => {
