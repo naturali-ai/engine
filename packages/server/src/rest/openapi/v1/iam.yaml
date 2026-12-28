@@ -158,7 +158,6 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: iam:CreateCallerContextToken
-      x-iam-resource-type: iam_token
       x-naturali-engine-agent-exclude: true
       requestBody:
         required: true

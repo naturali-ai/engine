@@ -185,7 +185,6 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: orchestrations:ValidateOrchestration
-      x-iam-resource-type: orchestration
       requestBody:
         required: true
         content:
