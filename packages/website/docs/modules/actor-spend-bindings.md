@@ -1,5 +1,5 @@
 ---
-description: "Charge each actor's priced usage to its own ledger account, in any unit, and refuse an actor's new work once its account reaches its floor."
+description: "Charge each actor's or actor group's priced usage to its own ledger account, in any unit, and refuse new work once that account reaches its floor."
 ---
 
 import Tabs from '@theme/Tabs';
@@ -7,7 +7,7 @@ import TabItem from '@theme/TabItem';
 
 # Actor Spend Bindings
 
-An Actor Spend Binding names the [ledger](./ledgers.md) of a project that pays each [actor](./actors.md)'s priced usage from that actor's own account, `actor:<actor_id>`, and refuses an actor's new work once its account cannot pay.
+An Actor Spend Binding names the [ledger](./ledgers.md) of a project that pays each [actor](./actors.md)'s priced usage from that actor's own account, `actor:<actor_id>`, and refuses an actor's new work once its account cannot pay. A call made in an [actor group](./actor-groups.md)'s context is paid from the group's account instead, `actor_group:<actor_group_id>`; see [Who pays](#who-pays).
 
 ## Overview
 
@@ -26,8 +26,8 @@ The binding charges the app's own users; it changes nothing the project's owner 
 | `id`            | string         | Public identifier prefixed with `asb_`                                                            |
 | `srn`           | string         | `srn:project/<project>/actor_spend_binding/<id>`                                                  |
 | `project_id`    | string         | The project whose actors are charged, which holds the ledger                                      |
-| `payer`         | object         | `{ ledger_id, key }`: the ledger each actor pays from; `key` is always `actor:{actor_id}`         |
-| `to`            | string         | The account each charge credits, in the payer's ledger; never an `actor:` account                 |
+| `payer`         | object         | `{ ledger_id, key }`: the ledger actors and actor groups pay from; `key` is always `actor:{actor_id}` |
+| `to`            | string         | The account each charge credits, in the payer's ledger; never an `actor:` or `actor_group:` account |
 | `units_per_usd` | string         | Ledger units charged per US dollar, a decimal string above zero; see [Charges](#charges)          |
 | `refuse_at`     | string         | `at_floor` (default) or `below_floor`; see [Refusing spend](#refusing-spend)                      |
 | `description`   | string \| null | Free text                                                                                         |
@@ -38,32 +38,42 @@ A project has at most one binding. `payer` is fixed at create; delete the bindin
 
 ## Key Concepts
 
+### Who pays
+
+| The call is made                                      | Account charged                  |
+| ----------------------------------------------------- | -------------------------------- |
+| In an [actor group](./actor-groups.md)'s context      | `actor_group:<actor_group_id>`   |
+| By an actor, in no group's context                    | `actor:<actor_id>`               |
+| With neither                                          | None                             |
+
+Exactly one account pays for a call. A group pays for every member's calls in its context, and a member needs no account of its own for them; a group that cannot pay refuses them even when the member's own account could. Being in a group is not enough: an actor's calls outside its context stay on `actor:<actor_id>`, and an actor in two groups spends from the one each call is made in. What puts a call in a group's context is in [Actor Groups](./actor-groups.md).
+
 ### What is charged
 
-Every usage event of the project with a `cost_usd` above zero and an actor is charged to that actor: the tokens and embeddings of a turn the actor started or a [session](./agents.md) of the actor, and any other priced meter row attributed to it. Usage with no actor, or unpriced, charges nothing.
+Every usage event of the project with a `cost_usd` above zero and a [payer](#who-pays) is charged to it: the tokens and embeddings of a turn the actor started or a [session](./agents.md) of the actor, and any other priced meter row attributed to it. Usage with no payer, or unpriced, charges nothing.
 
 ### Charges
 
-Each charge is a [transfer](./ledgers.md#transfers) from `actor:<actor_id>` to `to`, written in the usage event's transaction:
+Each charge is a [transfer](./ledgers.md#transfers) from the [payer's](#who-pays) account to `to`, written in the usage event's transaction:
 
 - `amount` is `cost_usd × units_per_usd`, rounded up to the ledger's `scale`. With `units_per_usd: "1000"` on a `credits` ledger of scale `2`, a call costing `$0.0012` charges `1.20` credits.
 - `external_ref` is the usage event's id (`ue_…`), so a usage event is charged once.
-- `metadata` is `{ project_id, actor_id, cost_usd, units_per_usd, provider_id, source, usage_event_id }`.
+- `metadata` is `{ project_id, actor_id, actor_group_id, cost_usd, units_per_usd, provider_id, source, usage_event_id }`; `actor_id` is the member who spent, and `actor_group_id` is `null` outside a group.
 - The transfer may take the account below its `min_balance`: the usage already happened.
 - A charge that fails (a frozen or missing account) leaves the usage event recorded and is logged.
 
-Credit an actor's account with a [transfer](./ledgers.md#transfers) to it; create it first with [`PUT /api/v1/ledgers/{ledger_id}/accounts/{key}`](/docs/api/ledgers/put-ledger-account), keyed `actor:<actor_id>`.
+Credit an account with a [transfer](./ledgers.md#transfers) to it; create it first with [`PUT /api/v1/ledgers/{ledger_id}/accounts/{key}`](/docs/api/ledgers/put-ledger-account), keyed `actor:<actor_id>` or `actor_group:<actor_group_id>`.
 
 ### Refusing spend
 
-Before new work an actor pays for starts in a bound project, the actor's account is read: a turn (a generation or a session message naming the actor, or a session whose actor it is), an ingest naming the actor ([`POST /api/v1/documents/ingest`](/docs/api/documents/ingest-document) with `actor_id` or `session_id`), and each tool call attributed to the actor, including one a running turn makes:
+Before new work a [payer](#who-pays) is charged for starts in a bound project, the payer's account is read: a turn (a generation or a session message naming the actor, or a session whose actor it is), an ingest naming the actor ([`POST /api/v1/documents/ingest`](/docs/api/documents/ingest-document) with `actor_id` or `session_id`), and each tool call attributed to the actor, including one a running turn makes:
 
 | `refuse_at`   | Refused when             |
 | ------------- | ------------------------ |
 | `at_floor`    | `balance <= min_balance` |
 | `below_floor` | `balance < min_balance`  |
 
-An actor with no account in the ledger, or a frozen one, is refused too; an unbounded account (`min_balance: null`) never is. The refusal is `402 ACTOR_SPEND_UNPAYABLE`, with `meta.actor_id`, `meta.account_key`, `meta.balance` and `meta.min_balance` (`null` for a missing account). Work with no actor is never refused by the binding.
+A payer with no account in the ledger, or a frozen one, is refused too; an unbounded account (`min_balance: null`) never is. The refusal is `402 ACTOR_SPEND_UNPAYABLE`, with `meta.actor_id`, `meta.actor_group_id` (`null` outside a group), `meta.account_key` (the account that could not pay), `meta.balance` and `meta.min_balance` (`null` for a missing account). Work with no payer is never refused by the binding.
 
 A request is answered the refusal. Work the runtime runs for the actor pauses: a [playbook case](./playbooks.md#pausing-a-case) whose node is refused pauses, the node's execution `queued` with the refusal as its `error`, and runs it on resume once the account is credited. What each kind of work does is in [steps of internal work](./iam.md#steps-of-internal-work).
 
@@ -78,9 +88,9 @@ A request is answered the refusal. Work the runtime runs for the actor pauses: a
 
 | Code                           | Status | When                                                                                                                       |
 | ------------------------------ | ------ | -------------------------------------------------------------------------------------------------------------------------- |
-| `ACTOR_SPEND_UNPAYABLE`        | `402`  | The actor's account is missing, frozen, or at or below its floor                                                         |
+| `ACTOR_SPEND_UNPAYABLE`        | `402`  | The payer's account is missing, frozen, or at or below its floor                                                         |
 | `ACTOR_SPEND_BINDING_CONFLICT` | `409`  | The project already has a binding                                                                                          |
-| `VALIDATION_FAILED`            | `400`  | `payer.ledger_id` names no ledger of the project, `to` names no account or an `actor:` one, or `units_per_usd` is not above zero |
+| `VALIDATION_FAILED`            | `400`  | `payer.ledger_id` names no ledger of the project, `to` names no account or an `actor:` or `actor_group:` one, or `units_per_usd` is not above zero |
 
 ## Examples
 

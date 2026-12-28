@@ -103,7 +103,7 @@
     },
     "ACTOR_SPEND_UNPAYABLE": {
       "http_status": 402,
-      "hint": "Credit the actor's account in the binding's ledger above its `min_balance` (creating the account if it has none), then retry.",
+      "hint": "Credit the account `meta.account_key` names in the binding's ledger above its `min_balance` (creating the account if it has none), then retry.",
       "routes": []
     },
     "ACTOR_TOKEN_INVALID": {

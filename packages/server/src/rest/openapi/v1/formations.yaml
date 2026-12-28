@@ -2716,9 +2716,10 @@ components:
     ActorSpendBindingResourceProperties:
       description: >-
         Charges each actor's priced usage in the project to the actor's account
-        `actor:<actor_id>` of the payer ledger, crediting `to`. A charge is the
-        meter's USD cost times `units_per_usd`, rounded up to the ledger's
-        scale. `payer` is immutable. A project has at most one binding.
+        `actor:<actor_id>` of the payer ledger, crediting `to`; usage made in
+        an actor group's context is charged to `actor_group:<actor_group_id>`
+        instead. A charge is the meter's USD cost times `units_per_usd`,
+        rounded up to the ledger's scale. `payer` is immutable. A project has at most one binding.
       type: object
       additionalProperties: false
       required:
@@ -2740,7 +2741,7 @@ components:
           type: string
           description: >-
             The account each charge credits, in the payer's ledger; never an
-            `actor:` account.
+            `actor:` or `actor_group:` account.
         units_per_usd:
           $ref: './actor-spend-bindings.yaml#/components/schemas/UnitsPerUsd'
         refuse_at:

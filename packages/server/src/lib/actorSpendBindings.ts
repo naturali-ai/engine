@@ -16,8 +16,29 @@ const log = createDebug('naturali-engine:actor-spend-bindings');
 /** The account each actor pays from: `actor:` and the actor's id. */
 export const ACTOR_PAYER_KEY_PATTERN = 'actor:{actor_id}';
 
-export const actorPayerKey = (actorPublicId: string): string => {
-  return `actor:${actorPublicId}`;
+/** The keys end users pay from, by who pays; no binding credits one. */
+const PAYER_KEY_PREFIX = { actor: 'actor:', actor_group: 'actor_group:' };
+
+export type EndUserPayer = {
+  type: keyof typeof PAYER_KEY_PREFIX;
+  publicId: string;
+  accountKey: string;
+};
+
+export const endUserPayer = (
+  args: Pick<EndUserPayer, 'type' | 'publicId'>
+): EndUserPayer => {
+  return {
+    type: args.type,
+    publicId: args.publicId,
+    accountKey: `${PAYER_KEY_PREFIX[args.type]}${args.publicId}`,
+  };
+};
+
+const isPayerKey = (key: string): boolean => {
+  return Object.values(PAYER_KEY_PREFIX).some((prefix) => {
+    return key.startsWith(prefix);
+  });
 };
 
 export type ActorSpendBindingRow = InstanceType<typeof db.ActorSpendBinding> & {
@@ -105,13 +126,13 @@ const projectLedger = async (args: {
   return ledger;
 };
 
-/** `to`, an account of `ledger` outside the actors' own `actor:` keys. */
+/** `to`, an account of `ledger` no actor and no actor group pays from. */
 const readToKey = async (args: {
   ledger: LedgerRow;
   to: string;
 }): Promise<string> => {
-  if (args.to.startsWith('actor:')) {
-    return refuse('to', "must not be an actor's account.");
+  if (isPayerKey(args.to)) {
+    return refuse('to', "must not be an actor's or an actor group's account.");
   }
   return assertBindingAccount({
     ledger: args.ledger,
@@ -194,7 +215,7 @@ export const listActorSpendBindings = async (args: {
   });
 };
 
-/** `payer` is not among the fields: every actor account lives in its ledger. */
+/** `payer` is not among the fields: every payer's account lives in its ledger. */
 export const updateActorSpendBinding = async (args: {
   id: string;
   projectIds?: number[];

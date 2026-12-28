@@ -60,6 +60,8 @@ The caller must hold every grant the policies carry, else `403 POLICY_GRANT_NOT_
 
 An [`actor_group` quota](./quotas.md#actor-group-scope) caps the tokens or the cost of every call made in the group, whichever member made it.
 
+In a project with an [actor spend binding](./actor-spend-bindings.md#who-pays), the group's ledger account, `actor_group:<id>`, pays for those calls in place of the member's, and they are refused once it cannot.
+
 ### Removing a member
 
 Removing an actor ends the group for it at once. An actor token naming the group is allowed nothing from then on, a turn of a session in the group is `403 ACTOR_GROUP_MEMBERSHIP_REQUIRED`, and the group's policies stop capping the actor's other calls. Deleting the group does so for every member; the actors stay. Deleting an actor removes its memberships.

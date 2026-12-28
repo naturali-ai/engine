@@ -4,9 +4,10 @@ info:
   version: 1.0.0
   description:
     "Actor spend bindings: a project's ledger that pays each actor's priced
-    usage from that actor's own account, `actor:<actor_id>`. Each priced
-    meter row attributed to an actor is a transfer from its account; new spend
-    by an actor whose account cannot pay is refused."
+    usage from that actor's own account, `actor:<actor_id>`, or, for a call
+    made in an actor group's context, from the group's,
+    `actor_group:<actor_group_id>`. Each priced meter row is a transfer from
+    the payer's account; new spend a payer's account cannot pay is refused."
   contact:
     name: naturali engine Team
     url: https://github.com/naturali-ai/engine
@@ -87,9 +88,10 @@ paths:
       description:
         "Charges each actor's priced usage in the project to the actor's
         account `actor:<actor_id>` of `payer.ledger_id`, a ledger of the
-        project in any unit, crediting `to`. A charge is the meter's USD cost
-        times `units_per_usd`, rounded up to the ledger's scale. A new turn by
-        an actor whose account is missing, frozen or at its floor is refused
+        project in any unit, crediting `to`; usage made in an actor group's
+        context is charged to `actor_group:<actor_group_id>` instead. A charge is the meter's USD cost
+        times `units_per_usd`, rounded up to the ledger's scale. A new turn
+        whose payer's account is missing, frozen or at its floor is refused
         with `402 ACTOR_SPEND_UNPAYABLE`. A project has at most one binding."
       operationId: createActorSpendBinding
       x-raises:
@@ -337,7 +339,9 @@ components:
               example: ldg_V1StGXR8Z5jdHi6B
             key:
               type: string
-              description: The account each actor pays from, by its actor id
+              description:
+                The account each actor pays from, by its actor id; a call in an
+                actor group's context is paid from `actor_group:<actor_group_id>`
               enum: ['actor:{actor_id}']
               example: 'actor:{actor_id}'
         to:
@@ -384,7 +388,7 @@ components:
           type: string
           description:
             "The account each charge credits, in the payer's ledger; never an
-            `actor:` account"
+            `actor:` or `actor_group:` account"
           example: revenue
         units_per_usd:
           $ref: '#/components/schemas/UnitsPerUsd'
@@ -406,7 +410,7 @@ components:
           type: string
           description:
             "The account each charge credits, in the payer's ledger; never an
-            `actor:` account"
+            `actor:` or `actor_group:` account"
           example: revenue
         units_per_usd:
           $ref: '#/components/schemas/UnitsPerUsd'
