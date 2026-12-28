@@ -394,7 +394,7 @@ When more than one holds, `needs_person` gives the review. The kind gives each o
 
 ### Closing
 
-An event of `type` `close` ends a supervision, sent by a provisioner. It is a record like any other. A supervision with an open action is not closed (`409 SUPERVISION_INTERVENTION_OPEN`): confirm or settle the action first. A closed one takes no other event and no preview (`409 SUPERVISION_CLOSED`), and its subject is free for another.
+An event of `type` `close` ends a supervision, sent by a provisioner. It is a record like any other. A supervision with an open action is not closed (`409 SUPERVISION_ACTION_OPEN`): confirm or settle the action first. A closed one takes no other event and no preview (`409 SUPERVISION_CLOSED`), and its subject is free for another.
 
 ### Stopping every action
 

@@ -817,7 +817,7 @@ describe('Supervisions', () => {
       };
       expect(codeOf(await close(1))).toEqual({
         status: 409,
-        code: 'SUPERVISION_INTERVENTION_OPEN',
+        code: 'SUPERVISION_ACTION_OPEN',
       });
       await level(subject, 15);
       await sendAsHost({ id });
