@@ -247,25 +247,14 @@ const readMintedPrincipal = (value: unknown): MintedPrincipal | null => {
     : null;
 };
 
-const readNonMember = (args: {
-  type: DeniedPrincipalType;
-  id: string | null;
-  nonMember: unknown;
-}): DeniedPrincipal | null => {
-  const { type, id, nonMember } = args;
-  return type === 'actor_group' && typeof nonMember === 'string'
-    ? { type, id, non_member: nonMember }
-    : null;
-};
-
-/** A stored or sealed refusing principal; null for one that does not read. */
+/**
+ * A stored or sealed refusing principal; null for one that does not read.
+ * `non_member` is never stored: a non-member's group allows nothing to seal.
+ */
 export const readDeniedPrincipal = (value: unknown): DeniedPrincipal | null => {
   if (!isPlainObject(value) || !isDeniedPrincipalType(value.type)) return null;
   const { type, id } = value;
   if (id !== null && typeof id !== 'string') return null;
-  if (value.non_member !== undefined) {
-    return readNonMember({ type, id, nonMember: value.non_member });
-  }
   if (value.principal === undefined) return { type, id };
   const principal = readMintedPrincipal(value.principal);
   return type === 'iam_token' && principal ? { type, id, principal } : null;
