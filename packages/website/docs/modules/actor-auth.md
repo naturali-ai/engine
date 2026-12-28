@@ -179,7 +179,7 @@ Each link emails the account's owner, so a link they did not make does not go un
 | `contact`    | string         | The contact, masked, such as `•••7777`                                                       |
 | `linked_at`  | string         | When the chat was linked                                                                     |
 
-It holds no code and no name the contact chose. The text sends the owner to your application to unlink, so list the account's [addresses](./addresses.md) there and let the person release one.
+It holds no code and no name the contact chose. The text sends an owner who did not make the link to your application to undo it, so list the account's [addresses](./addresses.md) there and let the person release one. It tells one who did the [word that unlinks from the chat](#unlinking-from-the-chat).
 
 The notice is queued with the link and sent after it: the link neither waits for it nor is undone by it. A `2xx` ends it; anything else is retried with the same body for about three hours, so a receiver that mails and then fails to answer may get it again. It is not sent to an account that proved no email, which links as usual, nor where no delivery URL is set.
 

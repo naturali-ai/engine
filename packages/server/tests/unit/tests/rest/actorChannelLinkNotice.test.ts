@@ -159,7 +159,7 @@ describe('the notice', () => {
       [
         `The contact •••7777 on Telegram was linked to your Acme Health account on ${at} (UTC).`,
         'Whoever writes from that contact sees the cases of your account, and whoever uses your account reads what is written there.',
-        'If this was you, there is nothing to do.',
+        'If this was you, there is nothing to do. To undo it later, send only the word UNLINK in a direct message from that contact.',
         'If it was not you, unlink it now: open the app where you use this account, find this contact among the linked ones and unlink it. If you do not find it, ask Acme Health to unlink it.',
         'Linking a contact takes a code that only your signed-in account gets. Never send yours to anyone.',
       ].join('\n\n')
@@ -179,14 +179,18 @@ describe('the notice', () => {
       subject:
         'Um contato no Telegram foi vinculado à sua conta em Acme Health',
       undo: 'Se não foi você, desvincule agora',
+      later:
+        'Se foi você, não precisa fazer nada. Para desfazer depois, envie só a palavra DESVINCULAR em uma mensagem direta por esse contato.',
     },
     {
       language: 'es',
       subject: 'Se vinculó un contacto en Telegram a tu cuenta en Acme Health',
       undo: 'Si no fuiste tú, desvincúlalo ahora',
+      later:
+        'Si fuiste tú, no tienes que hacer nada. Para deshacerlo después, envía solo la palabra DESVINCULAR en un mensaje directo desde ese contacto.',
     },
   ])('is in the language of the chat: $language', async (expected) => {
-    const { language, subject, undo } = expected;
+    const { language, later, subject, undo } = expected;
     await linkFrom({
       driver: telegram,
       person: nextPerson(),
@@ -197,6 +201,7 @@ describe('the notice', () => {
     const [{ body }] = await sentNotices();
     expect(body).toMatchObject({ language, subject });
     expect(body.text).toContain(undo);
+    expect(body.text.split('\n\n')[2]).toBe(later);
   });
 
   test('is in the language the app stated, whatever the channel’s', async () => {
