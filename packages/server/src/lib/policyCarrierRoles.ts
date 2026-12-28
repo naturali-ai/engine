@@ -144,6 +144,12 @@ export const POLICY_CARRIER_ROLES = {
     field: 'policy_ids',
     required: 'optional',
   },
+  actorGroupMember: {
+    label: 'Actor group member',
+    role: 'grant',
+    field: 'member_policy_ids',
+    required: 'optional',
+  },
   organization: {
     label: 'Organization',
     role: 'cap',

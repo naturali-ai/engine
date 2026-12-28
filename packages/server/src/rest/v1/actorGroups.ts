@@ -65,23 +65,30 @@ const groupAccess = async (args: {
     : itemAccess.authorizeWrite({ ctx, action });
 };
 
-/** A group's policies cap its admins too, so no actor sets them. */
-const refuseServedPolicies = (args: {
-  ctx: Context;
-  policyIds: string[] | null | undefined;
-}): void => {
-  if (args.policyIds === undefined || servedActor(args.ctx) === null) return;
-  throw new DomainError(
-    'ACTOR_GROUP_POLICIES_FORBIDDEN',
-    'A request serving an actor cannot set policy_ids of an actor group.',
-    { field: 'policy_ids' }
-  );
-};
-
 type GroupBody = {
   project_id?: string;
   name?: unknown;
   policy_ids?: string[] | null;
+  member_policy_ids?: string[] | null;
+};
+
+const POLICY_FIELDS = ['policy_ids', 'member_policy_ids'] as const;
+
+/** The app decides what each role may do, so no actor sets a group's policies. */
+const refuseServedPolicies = (args: {
+  ctx: Context;
+  body: GroupBody;
+}): void => {
+  if (servedActor(args.ctx) === null) return;
+  const field = POLICY_FIELDS.find((name) => {
+    return args.body[name] !== undefined;
+  });
+  if (field === undefined) return;
+  throw new DomainError(
+    'ACTOR_GROUP_POLICIES_FORBIDDEN',
+    `A request serving an actor cannot set ${field} of an actor group.`,
+    { field }
+  );
 };
 
 actorGroupsRouter.get('/actor-groups', async (ctx: Context) => {
@@ -109,12 +116,13 @@ actorGroupsRouter.post('/actor-groups', async (ctx: Context) => {
     action: 'actor-groups:CreateActorGroup',
     resourceType: 'actor_group',
   });
-  refuseServedPolicies({ ctx, policyIds: body.policy_ids });
+  refuseServedPolicies({ ctx, body });
   ctx.status = 201;
   ctx.body = await createActorGroup({
     projectId: Number(projectId),
     name: body.name,
     policyIds: body.policy_ids,
+    memberPolicyIds: body.member_policy_ids,
     founder: servedActor(ctx),
     writer: ctx.authUser,
   });
@@ -142,12 +150,13 @@ actorGroupsRouter.patch(
       needs: 'admin',
     });
     const body = ctx.request.body as GroupBody;
-    refuseServedPolicies({ ctx, policyIds: body.policy_ids });
+    refuseServedPolicies({ ctx, body });
     ctx.body = await updateActorGroup({
       projectIds,
       id: ctx.params.actor_group_id,
       name: body.name,
       policyIds: body.policy_ids,
+      memberPolicyIds: body.member_policy_ids,
       writer: ctx.authUser,
     });
   }

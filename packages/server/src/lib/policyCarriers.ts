@@ -75,9 +75,13 @@ const projectJsonbCarrier = (args: {
   model: string;
   table: string;
   identity?: string;
+  also?: string[];
   noun: string;
   meta: PolicyDependents['meta'];
 }): PolicyCarrier => {
+  const names = ['policy_ids', ...(args.also ?? [])].map((name) => {
+    return `c.${name} @> :ids::jsonb`;
+  });
   return {
     models: [args.model],
     attach: 'writer_holds_grants',
@@ -85,6 +89,7 @@ const projectJsonbCarrier = (args: {
       table: args.table,
       onDelete: 'refuse',
       column: 'jsonb',
+      also: args.also,
       identity: args.identity,
       noun: args.noun,
       meta: args.meta,
@@ -94,7 +99,7 @@ const projectJsonbCarrier = (args: {
         sql: `SELECT DISTINCT p.public_id
                 FROM ${args.table} c
                 JOIN projects p ON p.id = c.project_id
-               WHERE c.policy_ids @> :ids::jsonb`,
+               WHERE ${names.join(' OR ')}`,
         replacements: { ids: JSON.stringify([policy.publicId]) },
       });
     },
@@ -259,10 +264,12 @@ export const POLICY_CARRIERS = {
       });
     },
   },
-  // A cap on every check a member makes in the group's context.
+  // `policy_ids` caps every check made in the group's context;
+  // `member_policy_ids` grants its `member` role.
   actorGroups: projectJsonbCarrier({
     model: 'ActorGroup',
     table: 'actor_groups',
+    also: ['member_policy_ids'],
     noun: 'actor group',
     meta: { count: 'actor_groups', sample: 'actor_group_sample' },
   }),

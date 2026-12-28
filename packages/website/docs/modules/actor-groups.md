@@ -19,15 +19,16 @@ A group belongs to a project and is identified by a public `id` prefixed with `a
 
 ### Actor Group
 
-| Field        | Type     | Description                                                                         |
-| ------------ | -------- | ----------------------------------------------------------------------------------- |
-| `id`         | string   | Public identifier prefixed with `agrp_`                                             |
-| `srn`        | string   | `srn:project/<project>/actor_group/<id>`                                            |
-| `project_id` | string   | The project whose actors it holds                                                   |
-| `name`       | string   | Display name                                                                        |
-| `policy_ids` | string[] | The [policies](./policies.md) that [cap its members](#the-groups-cap); may be empty |
-| `created_at` | string   | ISO 8601 creation timestamp                                                         |
-| `updated_at` | string   | ISO 8601 last-updated timestamp                                                     |
+| Field               | Type     | Description                                                                                            |
+| ------------------- | -------- | ------------------------------------------------------------------------------------------------------ |
+| `id`                | string   | Public identifier prefixed with `agrp_`                                                                |
+| `srn`               | string   | `srn:project/<project>/actor_group/<id>`                                                               |
+| `project_id`        | string   | The project whose actors it holds                                                                      |
+| `name`              | string   | Display name                                                                                           |
+| `policy_ids`        | string[] | The [policies](./policies.md) that [cap its members](#the-groups-cap); may be empty                    |
+| `member_policy_ids` | string[] | The [policies](./policies.md) that [grant the `member` role](#a-deployments-own-actions); may be empty |
+| `created_at`        | string   | ISO 8601 creation timestamp                                                                            |
+| `updated_at`        | string   | ISO 8601 last-updated timestamp                                                                        |
 
 ### Member
 
@@ -76,28 +77,43 @@ A role governs a request that [serves an actor](./actors.md#work-an-actors-turn-
 | Rename or delete the group     | yes     | no       | `404`        |
 | Add, change or remove a member | yes     | no       | `404`        |
 | Leave (remove itself)          | yes     | yes      | `404`        |
-| Set `policy_ids`               | no      | no       | no           |
+| Set the group's policies       | no      | no       | no           |
 
 - A `member` making an admin's change is `403 ACTOR_GROUP_ADMIN_REQUIRED`.
-- `policy_ids` cap admins too, so sending them is `403 ACTOR_GROUP_POLICIES_FORBIDDEN`.
+- `policy_ids` cap admins too, so sending them, or `member_policy_ids`, is `403 ACTOR_GROUP_POLICIES_FORBIDDEN`.
 - An actor that creates a group becomes its `admin`.
 - A listing returns the groups the actor is in; an `actor_id` naming another actor is `400 ACTOR_MISMATCH`.
+
+### A deployment's own actions
+
+A deployment that [registers actions](./iam.md#deployment-registered-actions) on `actor_group`, such as buying credits for a group, asks [`POST /api/v1/iam/check`](/docs/api/iam/check-iam-permission) with the person's own [actor token](./actor-tokens.md). The person's role in the group the check names then decides, on top of the token's policies:
+
+| Role         | Allowed                                                    |
+| ------------ | ---------------------------------------------------------- |
+| `admin`      | every registered action                                    |
+| `member`     | what the group's `member_policy_ids` grant; empty, nothing |
+| Not a member | nothing                                                    |
+
+- The role is read at each check, in the group named, whichever group the token acts in. A check on every group (`srn:project/<project>/actor_group`) is refused.
+- `${iam:ActorId}` in the member policies is bound to the member. They grant no `actor-groups:*` action: changing the group stays the admin's.
+- The caller setting `member_policy_ids` must hold every grant they carry, else `403 POLICY_GRANT_NOT_HELD`. A policy they name cannot be deleted.
+- A request serving no actor is held to its own policies alone.
 
 ## Access Rules
 
 - Each route needs its `actor-groups:*` action on `srn:project/<project>/actor_group/<id>`.
 - A member is an actor of the group's project; any other is `400 ACTOR_NOT_FOUND`.
-- A [formation](./formations.md) declares a group as `actor_group`, with `name` and `policy_ids`. Members are added through the API.
+- A [formation](./formations.md) declares a group as `actor_group`, with `name`, `policy_ids` and `member_policy_ids`. Members are added through the API.
 
 ## Errors
 
-| Code                              | Status | When                                                |
-| --------------------------------- | ------ | --------------------------------------------------- |
-| `ACTOR_GROUP_MEMBERSHIP_REQUIRED` | `403`  | The call names a group its actor is not a member of |
-| `ACTOR_GROUP_MISMATCH`            | `400`  | The call acts in one group and names another        |
-| `ACTOR_GROUP_ADMIN_REQUIRED`      | `403`  | A request serving an actor needs the `admin` role   |
-| `ACTOR_GROUP_POLICIES_FORBIDDEN`  | `403`  | A request serving an actor sent `policy_ids`        |
-| `ACTOR_NOT_FOUND`                 | `400`  | The member is no actor of the group's project       |
+| Code                              | Status | When                                                 |
+| --------------------------------- | ------ | ---------------------------------------------------- |
+| `ACTOR_GROUP_MEMBERSHIP_REQUIRED` | `403`  | The call names a group its actor is not a member of  |
+| `ACTOR_GROUP_MISMATCH`            | `400`  | The call acts in one group and names another         |
+| `ACTOR_GROUP_ADMIN_REQUIRED`      | `403`  | A request serving an actor needs the `admin` role    |
+| `ACTOR_GROUP_POLICIES_FORBIDDEN`  | `403`  | A request serving an actor sent the group's policies |
+| `ACTOR_NOT_FOUND`                 | `400`  | The member is no actor of the group's project        |
 
 ## Examples
 

@@ -36,6 +36,7 @@ const mapActorGroup = (row: ActorGroupRow) => {
     project_id: row.project.publicId,
     name: row.name,
     policy_ids: row.policyIds,
+    member_policy_ids: row.memberPolicyIds,
     created_at: row.createdAt,
     updated_at: row.updatedAt,
   };
@@ -52,17 +53,18 @@ const readName = (name: unknown): string => {
   return name;
 };
 
-/** The policies the group carries after the write, which its writer holds. */
+/** One of the group's lists after the write, whose policies its writer holds. */
 const heldPolicyIds = async (args: {
   writer: Writer;
   projectId: number;
+  field: 'policy_ids' | 'member_policy_ids';
   policyIds?: string[] | null;
 }): Promise<string[]> => {
   const policies = await assertWriterHolds({
     carrier: 'actorGroups',
     writer: args.writer,
     projectId: args.projectId,
-    carried: { policyIds: args.policyIds },
+    carried: { policyIds: args.policyIds, field: args.field },
   });
   return policies.map((policy) => {
     return policy.publicId;
@@ -74,12 +76,18 @@ export const createActorGroup = async (args: {
   projectId: number;
   name: unknown;
   policyIds?: string[] | null;
+  memberPolicyIds?: string[] | null;
   founder: string | null;
   writer: Writer;
 }): Promise<MappedActorGroup> => {
   log('createActorGroup: projectId=%d', args.projectId);
   const name = readName(args.name);
-  const policyIds = await heldPolicyIds(args);
+  const policyIds = await heldPolicyIds({ ...args, field: 'policy_ids' });
+  const memberPolicyIds = await heldPolicyIds({
+    ...args,
+    field: 'member_policy_ids',
+    policyIds: args.memberPolicyIds,
+  });
   const founder = args.founder
     ? await findActor({
         where: { publicId: args.founder, projectId: args.projectId },
@@ -92,7 +100,7 @@ export const createActorGroup = async (args: {
   const row = await db.sequelize.transaction(
     async (transaction: Transaction) => {
       const created = await db.ActorGroup.create(
-        { projectId: args.projectId, name, policyIds },
+        { projectId: args.projectId, name, policyIds, memberPolicyIds },
         { transaction }
       );
       if (founder) {
@@ -163,25 +171,39 @@ export const listActorGroups = async (args: {
   });
 };
 
-/** `policyIds` null clears them; absent leaves them. */
+/** A `null` list clears it; an absent one stays. */
 export const updateActorGroup = async (args: {
   id: string;
   projectIds?: number[];
   name?: unknown;
   policyIds?: string[] | null;
+  memberPolicyIds?: string[] | null;
   writer: Writer;
 }): Promise<MappedActorGroup> => {
   log('updateActorGroup: id=%s', args.id);
   const row = await actorGroups.getByPublicId(args);
+  const { writer } = args;
+  const { projectId } = row;
   await row.update({
     ...(args.name === undefined ? {} : { name: readName(args.name) }),
     ...(args.policyIds === undefined
       ? {}
       : {
           policyIds: await heldPolicyIds({
-            writer: args.writer,
-            projectId: row.projectId,
+            writer,
+            projectId,
+            field: 'policy_ids',
             policyIds: args.policyIds,
+          }),
+        }),
+    ...(args.memberPolicyIds === undefined
+      ? {}
+      : {
+          memberPolicyIds: await heldPolicyIds({
+            writer,
+            projectId,
+            field: 'member_policy_ids',
+            policyIds: args.memberPolicyIds,
           }),
         }),
   });

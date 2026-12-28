@@ -49,8 +49,7 @@ iamRouter.post('/iam/check', async (ctx: Context) => {
     context?: { tags?: unknown; keys?: unknown };
   };
   ctx.body = await checkIamPermission({
-    isAllowed: ctx.authUser.isAllowed,
-    isAllowedOnOrganization: ctx.authUser.isAllowedOnOrganization,
+    authUser: ctx.authUser,
     action: body.action,
     resource: body.resource,
     tags: body.context?.tags,
@@ -101,8 +100,7 @@ iamRouter.put('/iam/policy-attachments', async (ctx: Context) => {
   };
   assertAttachableAction(body.action);
   const { allowed } = await checkIamPermission({
-    isAllowed: authUser.isAllowed,
-    isAllowedOnOrganization: authUser.isAllowedOnOrganization,
+    authUser,
     action: body.action,
     resource: body.resource,
     tags: body.context?.tags,
