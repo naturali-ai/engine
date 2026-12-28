@@ -572,8 +572,8 @@ importers:
         specifier: ^11.4.1
         version: 11.4.1(supports-color@8.1.1)
       json-logic-engine:
-        specifier: ^5.0.10
-        version: 5.0.10
+        specifier: ^5.0.11
+        version: 5.0.11
       pg:
         specifier: ^8.23.1
         version: 8.23.1
@@ -8934,8 +8934,8 @@ packages:
     resolution: {integrity: sha512-BEjjCw8c7SxzNK4orhlWD5cXQh8vCk2LqDr4WgQq4CV+5dvopeYwt1Tskg67SuSLKvoFH5g0yuYtg7rcfKV6YA==}
     engines: {node: '>=14.0.0'}
 
-  json-logic-engine@5.0.10:
-    resolution: {integrity: sha512-KMDzqRBc4DjsX81rSxxBNIYe2WP6Xp+Sb3EikmLJmvEJSP8HkFKS3PwlIE6moyDTCub0Yale6iVGM3AtmjdVXg==}
+  json-logic-engine@5.0.11:
+    resolution: {integrity: sha512-hX+W32Ze70ZkfDIONaTxHioVgkeMWBFa8/yun99YBgL+cDxmE/611t6FCkLjviFlczEfc0QPE+utBu7u241uNA==}
     engines: {node: '>=12.22.7'}
 
   json-parse-even-better-errors@2.3.1:
@@ -23238,7 +23238,7 @@ snapshots:
 
   json-crawl@0.5.3: {}
 
-  json-logic-engine@5.0.10: {}
+  json-logic-engine@5.0.11: {}
 
   json-parse-even-better-errors@2.3.1: {}
 

@@ -52,6 +52,12 @@ A `time` is an ISO 8601 date-time with a UTC offset (`2026-12-08T12:00:00Z`, `20
 { "<": [{ "time_diff": [{ "var": "input.now" }, { "var": "input.last_contact_at" }] }, 259200] }
 ```
 
+Give `reduce` an initial value: an empty or missing list answers it, and without one fails with `EXPRESSION_FAILED`.
+
+```json
+{ "reduce": [{ "var": "input.items" }, { "+": [{ "var": "accumulator" }, { "var": "current.price" }] }, 0] }
+```
+
 `let` evaluates each binding after the bindings it reads, whatever order they are written in, so a value is named once and read by any other binding and the body. Bindings that read each other in a cycle fail with `EXPRESSION_FAILED`. A binding shadows a context key of the same name, except in its own expression, where the name reads the context. Names are letters, digits and `_`.
 
 ```json
