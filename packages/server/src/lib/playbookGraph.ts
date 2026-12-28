@@ -32,6 +32,17 @@ export const nodesByKey = (args: {
   return byKey;
 };
 
+/** The nodes a case ends at: its final ones, or every one when none is final. */
+export const endNodes = (args: {
+  definition: PlaybookDefinition;
+}): PlaybookNode[] => {
+  const { nodes } = args.definition;
+  const finals = nodes.filter((node) => {
+    return node.final;
+  });
+  return finals.length > 0 ? finals : nodes;
+};
+
 /** The definition as a graph: a node reads every node its inputs name. */
 const dagOf = (args: { definition: PlaybookDefinition }): Dag => {
   const byKey = nodesByKey(args);

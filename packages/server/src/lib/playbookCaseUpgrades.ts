@@ -257,7 +257,7 @@ export const upgradePlaybookCase = async (args: {
   });
 
   if (upgraded) await advancePlaybookCase({ caseDbId: row.id as number });
-  return answerPlaybookCase({ row, wait: args.wait === true });
+  return answerPlaybookCase({ row, wait: args.wait === true, changes: null });
 };
 
 export const listPlaybookCaseUpgrades = async (args: {

@@ -5,19 +5,20 @@ import { compileJsonSchema, describeSchemaErrors } from './jsonSchemaValidator';
 import type { OnBehalfOf } from './onBehalfOf';
 import { isPlainObject } from './plainObject';
 import { advancePlaybookCase } from './playbookCascade';
-import { changedCaseNodes } from './playbookCaseNodes';
-import { playbookCaseNext } from './playbookCaseReads';
+import { changedCaseNodes, type PlaybookCaseView } from './playbookCaseNodes';
 import {
   appendEntries,
   caseDefinition,
   caseNodeStates,
   caseSnapshot,
-  type MappedPlaybookCase,
   playbookCases,
   type PlaybookEntryWrite,
   withLockedCase,
 } from './playbookCases';
-import { answerPlaybookCase } from './playbookCaseWait';
+import {
+  type AnsweredPlaybookCase,
+  answerPlaybookCase,
+} from './playbookCaseWait';
 import type {
   JsonValue,
   PlaybookDefinition,
@@ -32,9 +33,6 @@ import { stableDigest } from './stableDigest';
 const log = createDebug('naturali-engine:playbookCases');
 
 const MAX_INPUTS_PER_WRITE = 100;
-
-/** What a write answers: the whole case, or only what it changed and `next`. */
-export type PlaybookWriteView = 'case' | 'changes';
 
 export type PlaybookInputWrite = {
   node: string;
@@ -217,10 +215,8 @@ export const writePlaybookCaseInputs = async (args: {
   generationId: string | null;
   runWorkPublicId?: string;
   wait?: boolean;
-  view?: PlaybookWriteView;
-}): Promise<
-  MappedPlaybookCase & { next?: Awaited<ReturnType<typeof playbookCaseNext>> }
-> => {
+  view: PlaybookCaseView;
+}): Promise<AnsweredPlaybookCase> => {
   log('writePlaybookCaseInputs: id=%s count=%d', args.id, args.writes.length);
   const found = await playbookCases.getByPublicId(args);
   await assertNotOwnWork({
@@ -260,19 +256,17 @@ export const writePlaybookCaseInputs = async (args: {
     },
   });
 
-  const caseDbId = found.id as number;
-  await advancePlaybookCase({ caseDbId });
-  const answer = { row: found, wait: args.wait === true };
-  if (!before) return answerPlaybookCase(answer);
+  await advancePlaybookCase({ caseDbId: found.id as number });
 
   const written = args.writes.map((write) => {
     return write.node;
   });
-  return {
-    ...(await answerPlaybookCase({
-      ...answer,
+  return answerPlaybookCase({
+    row: found,
+    wait: args.wait === true,
+    changes: before && {
       select: changedCaseNodes({ before, written }),
-    })),
-    next: await playbookCaseNext({ caseDbId }),
-  };
+      opening: false,
+    },
+  });
 };

@@ -2,6 +2,7 @@ import type { Context } from 'src/Context';
 import { DomainError } from 'src/errors';
 import { writingGenerationOf } from 'src/lib/onBehalfOf';
 import { readsShowing } from 'src/lib/permissionCatalog';
+import type { PlaybookCaseView } from 'src/lib/playbookCaseNodes';
 import {
   findCasePinnedFields,
   findCasePlaybookId,
@@ -186,4 +187,39 @@ export const caseReadableBy = (ctx: Context) => {
       }
     );
   };
+};
+
+const MISSING_ACTION = 'playbooks:GetPlaybookCaseMissing';
+
+/**
+ * The `view` a call that changes a case asks for. `changes` answers `next`,
+ * what the missing read does, so it takes that action too, refused here
+ * before anything is written.
+ */
+export const authorizeCaseView = async (args: {
+  ctx: Context;
+  authorizeWrite: CaseAuthorize;
+}): Promise<PlaybookCaseView> => {
+  const body = args.ctx.request.body as Record<string, unknown>;
+  if (body.view !== 'changes') return 'case';
+  await args.authorizeWrite({ ctx: args.ctx, action: MISSING_ACTION });
+  return 'changes';
+};
+
+/**
+ * Refuses the `changes` view of a case a create returned instead of making:
+ * the collection's grant decided the call, and a policy may deny that case.
+ */
+export const authorizeReusedCaseView = async (args: {
+  ctx: Context;
+  id: string;
+  view: PlaybookCaseView;
+}): Promise<void> => {
+  if (args.view === 'case') return;
+  await authorizeCaseById({
+    ctx: args.ctx,
+    id: args.id,
+    action: MISSING_ACTION,
+    onDenied: 'refuse',
+  });
 };

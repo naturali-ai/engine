@@ -834,7 +834,14 @@ paths:
         not name in `upstreams` is bound to the actor's oldest case of that
         upstream's playbook; when the actor has none, the request is
         `400 PLAYBOOK_CASE_UPSTREAM_INVALID` with `meta.upstream` and
-        `meta.playbook_id` naming the case to create first.
+        `meta.playbook_id` naming the case to create first. With
+        `view: changes`, the case created or returned is answered without a
+        value: in `nodes`, only its final nodes (every node when none is
+        final) and those holding it, such as one `running`, `failed` or
+        awaiting a decision, and in `next` what it needs next, with its
+        playbook's instructions. That also takes
+        `playbooks:GetPlaybookCaseMissing`, refused `403` before anything is
+        created.
       operationId: createPlaybookCase
       x-raises:
         - ACTION_NOT_HELD
@@ -3026,6 +3033,8 @@ components:
             each declared upstream `upstreams` does not name to the actor's
             oldest case of that upstream's playbook. A playbook that declares
             `subject` always reuses.
+        view:
+          $ref: '#/components/schemas/PlaybookCaseView'
     PlaybookNodeState:
       type: string
       enum:
@@ -3124,14 +3133,14 @@ components:
                 type: string
               value:
                 description: >-
-                  The value it reads now; null when unset. Absent on a write
-                  with `view` `changes`, and on a narrowed read when `source`
+                  The value it reads now; null when unset. Absent with `view`
+                  `changes`, and on a narrowed read when `source`
                   is present
               source:
                 description: >-
                   Where a value that is not written on this input comes from:
                   a field of another node, or the case's subject. Present only
-                  on a narrowed read and a write with `view` `changes`
+                  on a narrowed read and with `view` `changes`
                 allOf:
                   - $ref: '#/components/schemas/PlaybookInputSource'
               revision:
@@ -3146,8 +3155,7 @@ components:
           properties:
             value:
               description: >-
-                The node's latest output. Absent on a write with `view`
-                `changes`, and on a narrowed read of a `collect` or `decision`
+                The node's latest output. Absent with `view` `changes`, and on a narrowed read of a `collect` or `decision`
                 node, whose output is made of its inputs
             revision:
               type: integer
@@ -3243,8 +3251,9 @@ components:
               type: array
               description: >-
                 Every node of the case's version, in definition order; only the
-                ones asked for on a narrowed read, only the changed ones on a
-                write with `view` `changes`
+                ones asked for on a narrowed read. With `view` `changes`, only
+                the changed ones on a write, and only those saying where the
+                case stands on a create
               items:
                 $ref: '#/components/schemas/PlaybookCaseNode'
             next:
@@ -3294,21 +3303,24 @@ components:
             Answer once every execution the write queued, and every one those
             queue in turn, has settled or parked, instead of right away
         view:
-          type: string
-          enum:
-            - case
-            - changes
-          default: case
-          description: >-
-            What to answer. `case` is the whole case with every value.
-            `changes` is the case with only the nodes the write changed, each
-            with its state and revisions and no value, and `next`: what the
-            case needs next, so no other read is needed before the next write
+          $ref: '#/components/schemas/PlaybookCaseView'
+    PlaybookCaseView:
+      type: string
+      enum:
+        - case
+        - changes
+      default: case
+      description: >-
+        What to answer. `case` is the whole case with every value. `changes`
+        is the case with no value and only some nodes, each with its state and
+        revisions, and `next`: what the case needs next, so no other read is
+        needed before the next write. On a write of inputs the nodes are those
+        it changed; on a create, those saying where the case stands.
     PlaybookCaseNext:
       type: object
       description: >-
-        What the case needs next; present only on a write with `view`
-        `changes`. Nothing in it means nothing to ask, not that the case is
+        What the case needs next; present only on a create or a write with
+        `view` `changes`. Nothing in it means nothing to ask, not that the case is
         finished: `automation_status` and each node's `state` say where it
         stands.
       required:
@@ -3343,8 +3355,9 @@ components:
                 example: dec_V1StGXR8Z5jdHi6B
         instructions:
           description: >-
-            The instructions of the nodes `inputs` are on. A playbook's own are
-            left out: read them from the case's missing inputs.
+            The instructions of the nodes `inputs` are on. On a create, those of
+            their playbooks and of the case's own too, with a null `node_id`;
+            a write leaves them out.
           allOf:
             - $ref: '#/components/schemas/PlaybookMissingInstructions'
     PlaybookMissingInput:

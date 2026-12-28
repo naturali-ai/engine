@@ -4286,12 +4286,13 @@ describe('MCP tools - happy path', () => {
       expect(parseResult(one).output_revision).toBeNull();
     });
 
-    test('write-playbook-case-inputs and get-playbook-case answer only the part asked for', async () => {
+    test('create-playbook-case, write-playbook-case-inputs and get-playbook-case answer only the part asked for', async () => {
       const playbook = await mcpCall('create-playbook', {
         policy_ids: grant,
         project_id: projectId,
         name: 'mcp-narrow-answers',
         definition: {
+          instructions: 'One court per case.',
           nodes: [
             {
               id: 'petition',
@@ -4312,9 +4313,22 @@ describe('MCP tools - happy path', () => {
       });
       const created = await createPlaybookCaseOverMcp({
         call: mcpCall,
-        body: { playbook_id: parseResult(playbook).id, subject: 'Narrow Ltda' },
+        body: {
+          playbook_id: parseResult(playbook).id,
+          subject: 'Narrow Ltda',
+          view: 'changes',
+        },
       });
-      const narrowCaseId = parseResult(created).id;
+      const opened = parseResult(created);
+      const narrowCaseId = opened.id;
+      expect(opened.nodes[0].inputs).toEqual([
+        { name: 'text', revision: null },
+        { name: 'court', revision: null },
+      ]);
+      expect(opened.next.inputs).toHaveLength(2);
+      expect(opened.next.instructions).toEqual([
+        { case_id: narrowCaseId, node_id: null, text: 'One court per case.' },
+      ]);
 
       const written = parseResult(
         await mcpCall('write-playbook-case-inputs', {

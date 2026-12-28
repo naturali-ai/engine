@@ -7,7 +7,7 @@ import {
 } from '../../fixtures/bootstrap';
 import { createPlaybookCase } from '../../fixtures/playbookCase';
 import { createPlaybookTool } from '../../fixtures/playbookExecutors';
-import { authenticatedTestClient, testClient } from '../../testClient';
+import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 
 const CASE_ACTIONS = [
   'playbooks:GetPlaybookCase',
@@ -107,8 +107,25 @@ describe('Playbook case answers', () => {
   let adminToken: string;
   let userToken: string;
   let writerToken: string;
+  let creatorToken: string;
+  let projectId: string;
+  let toolId: string;
   let playbookId: string;
   let seq = 0;
+
+  const newPlaybook = async (definition: Record<string, unknown>) => {
+    seq += 1;
+    const res = await authenticatedTestClient(adminToken)
+      .post('/api/v1/playbooks')
+      .send({
+        policy_ids: await testGrant({ token: adminToken }),
+        project_id: projectId,
+        name: `petitions-${seq}`,
+        definition,
+      });
+    expect(res.status).toBe(201);
+    return res.body.id as string;
+  };
 
   const write = (args: {
     caseId: string;
@@ -162,11 +179,11 @@ describe('Playbook case answers', () => {
     });
     adminToken = setup.adminToken;
     userToken = setup.userToken;
-    const admin = authenticatedTestClient(adminToken);
+    projectId = setup.projectId;
 
     writerToken = await createScopedPrincipal({
       adminToken,
-      projectId: setup.projectId,
+      projectId,
       username: 'casewriter',
       actions: [
         'playbooks:GetPlaybookCase',
@@ -174,20 +191,18 @@ describe('Playbook case answers', () => {
       ],
     });
 
-    const playbook = await admin.post('/api/v1/playbooks').send({
-      policy_ids: await testGrant({ token: adminToken }),
-      project_id: setup.projectId,
-      name: 'petitions',
-      definition: definitionOf(
-        await createPlaybookTool({
-          token: adminToken,
-          projectId: setup.projectId,
-          name: 'down-tool',
-        })
-      ),
+    creatorToken = await createScopedPrincipal({
+      adminToken,
+      projectId,
+      username: 'casecreator',
+      actions: ['playbooks:CreatePlaybookCase'],
     });
-    expect(playbook.status).toBe(201);
-    playbookId = playbook.body.id;
+    toolId = await createPlaybookTool({
+      token: adminToken,
+      projectId,
+      name: 'down-tool',
+    });
+    playbookId = await newPlaybook(definitionOf(toolId));
   });
 
   describe('POST /api/v1/playbook-cases/{case_id}/inputs with view: changes', () => {
@@ -346,6 +361,348 @@ describe('Playbook case answers', () => {
           { name: 'court', value: null, revision: null },
         ],
       });
+    });
+  });
+
+  describe('POST /api/v1/playbooks/{playbook_id}/cases with view: changes', () => {
+    const newActor = async () => {
+      seq += 1;
+      const res = await authenticatedTestClient(adminToken)
+        .post('/api/v1/actors')
+        .send({ project_id: projectId, name: `client-${seq}` });
+      expect(res.status).toBe(201);
+      return res.body.id as string;
+    };
+
+    const open = async (args: {
+      actorId: string;
+      playbook?: string;
+      body?: Record<string, unknown>;
+      token?: string;
+    }) => {
+      return createPlaybookCase({
+        client: authenticatedTestClient(args.token ?? adminToken),
+        playbookId: args.playbook ?? playbookId,
+        body: {
+          subject: 'entry',
+          actor_id: args.actorId,
+          reuse_existing: true,
+          view: 'changes',
+          ...args.body,
+        },
+      });
+    };
+
+    const casesOf = async (actorId: string) => {
+      const res = await authenticatedTestClient(adminToken)
+        .get('/api/v1/playbook-cases')
+        .query({ project_id: projectId, actor_id: actorId });
+      expect(res.status).toBe(200);
+      return res.body.data as { id: string }[];
+    };
+
+    /** Opens a case, writes `inputs` to it and opens it again. */
+    const reopened = async (args: {
+      playbook?: string;
+      inputs: Parameters<typeof write>[0]['inputs'];
+      body?: Record<string, unknown>;
+      actorId?: string;
+    }) => {
+      const actorId = args.actorId ?? (await newActor());
+      const created = await open({ ...args, actorId });
+      expect(created.status).toBe(201);
+      if (args.inputs.length > 0) {
+        const written = await write({
+          caseId: created.body.id,
+          inputs: args.inputs,
+          token: adminToken,
+        });
+        expect(written.status).toBe(200);
+        await flushPlaybookExecutions();
+      }
+      const res = await open({ ...args, actorId });
+      expect(res.status).toBe(200);
+      expect(res.body.id).toBe(created.body.id);
+      return res;
+    };
+
+    /** `check` always fails, and the final node waits for it. */
+    const failingDefinition = () => {
+      return {
+        nodes: [
+          { id: 'note', title: 'N', kind: 'collect', inputs: [manual('note')] },
+          {
+            id: 'check',
+            title: 'Check',
+            kind: 'execute',
+            inputs: [
+              {
+                ...manual('note'),
+                source: { node_id: 'note', field: 'output.note' },
+              },
+            ],
+            executor: { type: 'tool', id: toolId },
+          },
+          {
+            id: 'end',
+            title: 'End',
+            kind: 'collect',
+            final: true,
+            inputs: [
+              {
+                ...manual('checked'),
+                source: { node_id: 'check', field: 'output.checked' },
+              },
+            ],
+          },
+        ],
+      };
+    };
+
+    test('answers a created case with its final nodes, and its playbook instructions in next', async () => {
+      const res = await open({ actorId: await newActor() });
+
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({
+        id: expect.stringMatching(/^pbk_case_/),
+        subject: 'entry',
+        revision: 0,
+        automation_status: 'idle',
+      });
+      expect(idsOf(res.body)).toEqual(['risks', 'draft']);
+      expect(nodeOf(res.body, 'risks')).toMatchObject({
+        state: 'blocked',
+        blocked_by: ['petition'],
+        output: null,
+      });
+      const caseId = res.body.id;
+      expect(
+        res.body.next.inputs.map((input: { input: string }) => {
+          return input.input;
+        })
+      ).toEqual(['text', 'court']);
+      expect(res.body.next.decisions).toEqual([]);
+      expect(res.body.next.instructions).toEqual([
+        {
+          case_id: caseId,
+          node_id: null,
+          text: 'Work one petition at a time.',
+        },
+        {
+          case_id: caseId,
+          node_id: 'petition',
+          text: 'Never summarize the text.',
+        },
+      ]);
+    });
+
+    test('answers a filled case without a value, with the decision it awaits', async () => {
+      const res = await reopened({
+        inputs: [['petition', 'text', TEXT, null]],
+      });
+
+      expect(timesIn(res.body, TEXT)).toBe(0);
+      expect(idsOf(res.body)).toEqual(['risks', 'approval', 'draft']);
+      const decisionId = nodeOf(res.body, 'approval')?.decision_id;
+      expect(decisionId).toMatch(/^dec_/);
+      expect(res.body.next.decisions).toEqual([
+        { node_id: 'approval', decision_id: decisionId },
+      ]);
+      expect(res.body.next.instructions[0].node_id).toBeNull();
+    });
+
+    test('says a case is finished by its final nodes', async () => {
+      const res = await reopened({
+        playbook: await newPlaybook({
+          nodes: [
+            {
+              id: 'note',
+              title: 'Note',
+              kind: 'collect',
+              final: true,
+              inputs: [manual('note')],
+            },
+            { id: 'aside', title: 'A', kind: 'collect', inputs: [manual('a')] },
+          ],
+        }),
+        inputs: [['note', 'note', TEXT, null]],
+      });
+
+      expect(res.body.nodes).toHaveLength(1);
+      expect(nodeOf(res.body, 'note')).toMatchObject({
+        state: 'done',
+        inputs: [{ name: 'note', revision: 1 }],
+        output: { revision: 2 },
+      });
+      expect(timesIn(res.body, TEXT)).toBe(0);
+      expect(res.body.next).toEqual({
+        inputs: [],
+        decisions: [],
+        instructions: [],
+      });
+    });
+
+    test('names the failed node that holds the case, though it is not final', async () => {
+      const res = await reopened({
+        playbook: await newPlaybook(failingDefinition()),
+        inputs: [['note', 'note', 'x', null]],
+      });
+
+      expect(res.body.next.inputs).toEqual([]);
+      expect(idsOf(res.body)).toEqual(['check', 'end']);
+      expect(nodeOf(res.body, 'check')?.state).toBe('failed');
+    });
+
+    test('names the upstream node held by another case', async () => {
+      const actorId = await newActor();
+      const base = await newPlaybook(failingDefinition());
+      await reopened({
+        actorId,
+        playbook: base,
+        inputs: [['note', 'note', 'x', null]],
+      });
+      const res = await reopened({
+        actorId,
+        playbook: await newPlaybook({
+          upstreams: [{ name: 'base', playbook_id: base }],
+          nodes: [
+            {
+              id: 'pull',
+              title: 'Pull',
+              kind: 'upstream',
+              upstream: { name: 'base', node_id: 'check' },
+              inputs: [],
+            },
+            {
+              id: 'end',
+              title: 'End',
+              kind: 'collect',
+              final: true,
+              inputs: [
+                {
+                  ...manual('checked'),
+                  source: { node_id: 'pull', field: 'output.checked' },
+                },
+              ],
+            },
+          ],
+        }),
+        inputs: [],
+      });
+
+      expect(res.body.next.inputs).toEqual([]);
+      expect(idsOf(res.body)).toEqual(['pull', 'end']);
+      expect(nodeOf(res.body, 'pull')).toMatchObject({
+        state: 'blocked',
+        blocked_by: ['base.check'],
+      });
+    });
+
+    test('answers every node of a playbook with no final one', async () => {
+      const res = await open({
+        actorId: await newActor(),
+        playbook: await newPlaybook({
+          instructions: 'No end.',
+          nodes: [
+            { id: 'a', title: 'A', kind: 'collect', inputs: [manual('a')] },
+          ],
+        }),
+      });
+
+      expect(nodeOf(res.body, 'a')).toMatchObject({ missing: ['a'] });
+      expect(res.body.next.instructions).toEqual([
+        { case_id: res.body.id, node_id: null, text: 'No end.' },
+      ]);
+    });
+
+    test('refuses a caller that may not read what is missing, and creates nothing', async () => {
+      const actorId = await newActor();
+      const refused = await open({ actorId, token: creatorToken });
+      expect(refused.status).toBe(403);
+      expect(refused.body.error.code).toBe('FORBIDDEN');
+      expect(await casesOf(actorId)).toEqual([]);
+
+      const allowed = await open({
+        actorId,
+        token: creatorToken,
+        body: { view: 'case' },
+      });
+      expect(allowed.status).toBe(201);
+    });
+
+    test('refuses an existing case a policy denies the missing read of', async () => {
+      const actorId = await newActor();
+      const created = await open({ actorId });
+      const admin = authenticatedTestClient(adminToken);
+      const policy = await admin.post('/api/v1/policies').send({
+        document: {
+          statement: [
+            {
+              effect: 'Allow',
+              action: [
+                'playbooks:CreatePlaybookCase',
+                'playbooks:GetPlaybookCaseMissing',
+              ],
+              resource: [`srn:project/${projectId}`],
+            },
+            {
+              effect: 'Deny',
+              action: ['playbooks:GetPlaybookCaseMissing'],
+              resource: [created.body.srn],
+            },
+          ],
+        },
+      });
+      expect(policy.status).toBe(201);
+      const user = await admin
+        .post('/api/v1/users')
+        .send({ username: 'casedenied', password: 'casedeniedpass' });
+      const attached = await admin
+        .put(`/api/v1/users/${user.body.id}/policies`)
+        .send({ policy_ids: [policy.body.id] });
+      expect(attached.status).toBeLessThan(300);
+      const token = await loginAs('casedenied', 'casedeniedpass');
+
+      const refused = await open({ actorId, token });
+      expect(refused.status).toBe(403);
+      expect(refused.body.nodes).toBeUndefined();
+
+      const other = await open({ actorId: await newActor(), token });
+      expect(other.status).toBe(201);
+    });
+
+    test('returns 400 for another view', async () => {
+      const actorId = await newActor();
+      const res = await open({ actorId, body: { view: 'all' } });
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_FAILED');
+      expect(await casesOf(actorId)).toEqual([]);
+    });
+
+    test('returns 401 without a token', async () => {
+      const res = await createPlaybookCase({
+        client: testClient,
+        playbookId,
+        body: { subject: 'entry', view: 'changes' },
+      });
+      expect(res.status).toBe(401);
+    });
+
+    test('without view, answers every node with its values', async () => {
+      const actorId = await newActor();
+      const caseId = (await open({ actorId })).body.id;
+      await write({
+        caseId,
+        inputs: [['petition', 'text', TEXT, null]],
+        token: adminToken,
+      });
+      await flushPlaybookExecutions();
+      const res = await open({ actorId, body: { view: undefined } });
+
+      expect(res.status).toBe(200);
+      expect(res.body.next).toBeUndefined();
+      expect(res.body).toEqual((await read(caseId, '', adminToken)).body);
+      expect(timesIn(res.body, TEXT)).toBe(6);
     });
   });
 

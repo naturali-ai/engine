@@ -2,6 +2,7 @@ import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
 import { writingGenerationOf } from 'src/lib/onBehalfOf';
 import { AUTOMATION_STATUSES } from 'src/lib/playbookCaseAutomation';
+import { createPlaybookCase } from 'src/lib/playbookCaseCreate';
 import {
   parseInputWrites,
   writePlaybookCaseInputs,
@@ -15,7 +16,6 @@ import {
   listPlaybookCaseEntries,
 } from 'src/lib/playbookCaseReads';
 import {
-  createPlaybookCase,
   deletePlaybookCase,
   getPlaybookCase,
   listPlaybookCases,
@@ -42,6 +42,8 @@ import { LIST_IDS_MAX, parseIdListQuery } from './idListQuery';
 import { playbookCaseKnowledgeAccess } from './knowledgeSearchAccess';
 import { resolveListScope } from './listScope';
 import {
+  authorizeCaseView,
+  authorizeReusedCaseView,
   caseListActor,
   caseReadableBy,
   playbookCaseAccess,
@@ -71,6 +73,10 @@ playbookCasesRouter.post(
       action: 'playbooks:CreatePlaybookCase',
     });
     const body = ctx.request.body as Record<string, unknown>;
+    const view = await authorizeCaseView({
+      ctx,
+      authorizeWrite: playbookCaseCollectionAccess.authorizeWrite,
+    });
 
     const { created, playbookCase } = await createPlaybookCase({
       projectIds,
@@ -80,7 +86,11 @@ playbookCasesRouter.post(
       upstreams: body.upstreams,
       canReadCase: caseReadableBy(ctx),
       reuseExisting: body.reuse_existing,
+      view,
     });
+    if (!created) {
+      await authorizeReusedCaseView({ ctx, id: playbookCase.id, view });
+    }
     await recordSessionCase({
       generationId: ctx.authUser ? writingGenerationOf(ctx.authUser) : null,
       casePublicId: playbookCase.id,
@@ -179,14 +189,10 @@ playbookCasesRouter.post(
     });
     requireAuth(ctx);
     const body = ctx.request.body as Record<string, unknown>;
-    const view = body.view === 'changes' ? 'changes' : 'case';
-    if (view === 'changes') {
-      // `next` answers what the missing read does, so it takes its action too.
-      await playbookCaseAccess.authorizeWrite({
-        ctx,
-        action: 'playbooks:GetPlaybookCaseMissing',
-      });
-    }
+    const view = await authorizeCaseView({
+      ctx,
+      authorizeWrite: playbookCaseAccess.authorizeWrite,
+    });
 
     ctx.body = await writePlaybookCaseInputs({
       projectIds,

@@ -1,12 +1,15 @@
 import { DomainError } from '../errors';
 import type { PlaybookDefinition, PlaybookNode } from './playbookDefinition';
-import { nodesByKey } from './playbookGraph';
+import { endNodes, nodesByKey } from './playbookGraph';
 import type { PlaybookNodeRun } from './playbookNodeRuns';
 import {
   type PlaybookCaseSnapshot,
   type PlaybookNodeView,
   samePlaybookBasis,
 } from './playbookState';
+
+/** What a call answers: the whole case, or the nodes to tell of and `next`. */
+export type PlaybookCaseView = 'case' | 'changes';
 
 /** Everything a case answer reads of its nodes, from one read of the case. */
 export type PlaybookCaseNodesRead = {
@@ -211,5 +214,45 @@ export const changedCaseNodes = (args: {
       ),
       values: false,
     };
+  };
+};
+
+/** Unfinished, and not merely behind another node or an input of the case. */
+const holdsCase = (args: {
+  view: PlaybookNodeView;
+  views: PlaybookCaseNodesRead['views'];
+}): boolean => {
+  const { state, missing, blockedBy } = args.view;
+  if (state === 'done') return false;
+  if (state !== 'blocked') return true;
+  return (
+    missing.length === 0 &&
+    !blockedBy.some((id) => {
+      return args.views.has(id);
+    })
+  );
+};
+
+/**
+ * Where a case stands, for an answer that opens it: the nodes it ends at, and
+ * those holding it, such as one running, failed or awaiting a decision.
+ */
+export const standingCaseNodes: SelectPlaybookCaseNodes = ({
+  definition,
+  views,
+}) => {
+  const holding = [...views].filter(([, view]) => {
+    return holdsCase({ view, views });
+  });
+  return {
+    nodes: new Set([
+      ...endNodes({ definition }).map((node) => {
+        return node.id;
+      }),
+      ...holding.map(([id]) => {
+        return id;
+      }),
+    ]),
+    values: false,
   };
 };
