@@ -237,6 +237,7 @@ const ROLES = {
     'Actor.systemTags',
     'Actor.tags',
     'AiProvider.systemTags',
+    'ActorGroup.memberPolicyIds',
     'ActorGroup.policyIds',
     'ActorToken.policyIds',
     'Agent.policyIds',

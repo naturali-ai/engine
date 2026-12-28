@@ -3,6 +3,11 @@ import createDebug from 'debug';
 import type { AuthUser } from '../Context';
 import { DomainError } from '../errors';
 import {
+  actorGroupRoleAllows,
+  type GroupActionCheck,
+} from './actorGroupContext';
+import { withoutCallerContext } from './callerContext';
+import {
   findActionResourceTypes,
   findOrganizationActionResourceTypes,
 } from './iamRegistrations';
@@ -172,15 +177,51 @@ const readActionKeys = (args: {
   return keys;
 };
 
+type CheckingUser = Pick<
+  AuthUser,
+  | 'actor'
+  | 'callerContext'
+  | 'getSrnLinks'
+  | 'isAllowed'
+  | 'isAllowedOnOrganization'
+>;
+
+/**
+ * A deployment's own action on an actor group, by a request serving an actor,
+ * is also held to the actor's role there; an action on every group is no
+ * role's to allow.
+ */
+const roleAllows = async (args: {
+  authUser: CheckingUser;
+  name: CheckedName;
+  check: GroupActionCheck;
+}): Promise<boolean> => {
+  const { authUser, check } = args;
+  const leaf = args.name.steps[args.name.steps.length - 1];
+  if (!authUser.actor || leaf.type !== 'actor_group') return true;
+  if (leaf.id === undefined) return false;
+  return actorGroupRoleAllows({
+    context: { group: leaf.id, actor: authUser.actor },
+    getSrnLinks: authUser.getSrnLinks,
+    check: {
+      ...check,
+      context: {
+        ...withoutCallerContext(check.context),
+        ...authUser.callerContext,
+      },
+    },
+  });
+};
+
 /**
  * Whether the caller's own policies allow a deployment-registered or built-in
  * action on a name, through the same `isAllowed` the runtime's routes call,
- * with one tag bag per tagged node of the name. It evaluates policies only:
+ * with one tag bag per tagged node of the name, and the served actor's role
+ * allows it on an actor group ({@link roleAllows}). It evaluates policies only:
  * it neither reads nor asserts that the resource exists.
  */
 export const checkIamPermission = async (args: {
-  isAllowed: AuthUser['isAllowed'];
-  isAllowedOnOrganization: AuthUser['isAllowedOnOrganization'];
+  authUser: CheckingUser;
   action: unknown;
   resource: unknown;
   tags: unknown;
@@ -200,7 +241,7 @@ export const checkIamPermission = async (args: {
   const tagBags = readTagBags({ name, tags: args.tags });
   if (groupTypes) {
     return checkOrganizationPermission({
-      ...args,
+      isAllowedOnOrganization: args.authUser.isAllowedOnOrganization,
       action: args.action,
       types: groupTypes,
       name,
@@ -219,13 +260,17 @@ export const checkIamPermission = async (args: {
       `resource type '${type}' is not one module '${module}' ${checkable.registered ? 'registered' : 'checks its actions on'}`
     );
   }
-  const allowed = await args.isAllowed({
+  const check = {
     projectPublicId: name.rootId,
     action: args.action,
     resource,
     tagBags,
     context: checkedKeys({ name, sent }),
-  });
+  };
+  const allowed =
+    (await args.authUser.isAllowed(check)) &&
+    (!checkable.registered ||
+      (await roleAllows({ authUser: args.authUser, name, check })));
   log(
     'checkIamPermission: action=%s resource=%s allowed=%s',
     args.action,

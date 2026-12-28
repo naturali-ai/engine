@@ -60,6 +60,10 @@ export class ActorGroup extends Model {
   @Column({ type: DataType.JSONB, allowNull: false, defaultValue: [] })
   declare policyIds: string[];
 
+  // Public ids of the policies granting its `member` role; queried by policy.
+  @Column({ type: DataType.JSONB, allowNull: false, defaultValue: [] })
+  declare memberPolicyIds: string[];
+
   @Column({ type: DataType.DATE })
   declare createdAt: Date;
 

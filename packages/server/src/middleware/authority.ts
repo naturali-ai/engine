@@ -127,6 +127,30 @@ export const boundSets = async (args: {
 };
 
 /**
+ * Whether one bound allows `check` by itself, for a rule that adds to a
+ * request's authority and never stands for it.
+ */
+export const boundAllows = async (args: {
+  principal: DeniedPrincipal;
+  bound: Bound;
+  check: Parameters<ReturnType<typeof createPolicySetsIsAllowed>>[0];
+  getSrnLinks: (name: string) => Promise<SrnLink[]>;
+}): Promise<boolean> => {
+  const { principal, bound, check } = args;
+  return createPolicySetsIsAllowed({
+    principal,
+    projectPublicId: check.projectPublicId,
+    getSets: async () => {
+      const pinned = pinnedOwner(check.projectPublicId);
+      return [{ principal, sets: await boundSets({ bound, pinned }) }];
+    },
+    loadLinks: ({ name }) => {
+      return args.getSrnLinks(name);
+    },
+  })(check);
+};
+
+/**
  * The sets every check and list filter reads: the grant's, then each cap that
  * narrows. Never empty: the grant always contributes a set.
  */
