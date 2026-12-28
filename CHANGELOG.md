@@ -3,6 +3,24 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.221.0](https://github.com/naturali-ai/engine/compare/v0.220.0...v0.221.0) (2026-12-28)
+
+### ⚠ BREAKING CHANGES
+
+* **actor-auth:** a link code asked for without `bring_cases` moves the chat's cases and memories to the account; send `bring_cases: false` to have them erased.
+
+### Features
+
+* **actor-auth:** the app chooses whether linking a chat brings its cases ([#2979](https://github.com/naturali-ai/engine/issues/2979)) ([c3f1b51](https://github.com/naturali-ai/engine/commit/c3f1b51276be38f55005657a6692996c5cdbf57a))
+* **actor-groups:** a role decides who takes a deployment's actions on the group ([#2987](https://github.com/naturali-ai/engine/issues/2987)) ([7223589](https://github.com/naturali-ai/engine/commit/722358906906c16cf21ddd35f4268df483c1bdce))
+* **channels:** a person unlinks their chat by writing in it ([#2969](https://github.com/naturali-ai/engine/issues/2969)) ([e58f810](https://github.com/naturali-ai/engine/commit/e58f8104476ddd6795366fde6c60c255d34840e5))
+* **server:** join an actor into another of the same person ([#2974](https://github.com/naturali-ai/engine/issues/2974)) ([de3ffdc](https://github.com/naturali-ai/engine/commit/de3ffdc1ba4e6bf2565b4b8d7d97e4929345eb82))
+
+### Bug Fixes
+
+* **formations:** a template declares a quota scoped to an actor group ([#2982](https://github.com/naturali-ai/engine/issues/2982)) ([9fa99c4](https://github.com/naturali-ai/engine/commit/9fa99c4b57f4ab65cff51c9962919160294af025))
+* **server:** a session turn whose process died before storing its reply gets it stored ([#2981](https://github.com/naturali-ai/engine/issues/2981)) ([a5b48f4](https://github.com/naturali-ai/engine/commit/a5b48f4e19a5abc086348615128d620c0d61e9e2))
+
 ## [0.220.0](https://github.com/naturali-ai/engine/compare/v0.219.0...v0.220.0) (2026-12-28)
 
 ### ⚠ BREAKING CHANGES
