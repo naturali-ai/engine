@@ -108,6 +108,30 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
     expect(JSON.stringify(flow.modelRequests)).not.toContain(code);
   });
 
+  test('asks and answers in the language the app states, over the channel’s own', async () => {
+    const { channelId, write } = await flow.connect({
+      driver,
+      default: { language: 'es' },
+    });
+    const own = nextPerson();
+    const text = await link.codeFor({
+      actorId: await link.createActor({ name: 'Ana Souza' }),
+      channelId,
+      language: 'pt-BR',
+    });
+
+    await write({ text, person: own });
+    await settledOutcomes({ channelId, events: 1 });
+    await write({ text: 'sim', person: own });
+    await settledOutcomes({ channelId, events: 2 });
+
+    const [question, answer] = flow.posts(driver);
+    expect(question.text).toContain('Responda SIM');
+    expect(answer.text).toBe(
+      'Pronto. Esta conversa está vinculada a “Ana Souza”. Para desvincular, escreva DESVINCULAR aqui.'
+    );
+  });
+
   test('takes no yes written before the question, however late it arrives', async () => {
     const { account, channelId, write } = await flow.connect({ driver });
     const sentAt = Date.now() - 60_000;
@@ -237,6 +261,26 @@ describe('POST /actor-auth/link/channel-code', () => {
     expect(operator.status).toBe(403);
     expect(operator.body.error.code).toBe('SERVED_ACTOR_REQUIRED');
   });
+
+  test.each([7, ['pt'], { tag: 'pt' }])(
+    'is 400 for the language %j, as a channel’s action is',
+    async (language) => {
+      const { channelId } = await flow.connect({ driver: telegram });
+      const asked = await link.askCode({
+        actorId: await link.createActor(),
+        channelId,
+        language,
+      });
+      const set = await flow.project.admin
+        .patch(`/api/v1/channels/${channelId}`)
+        .send({ default: { language } });
+
+      for (const res of [asked, set]) {
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('VALIDATION_FAILED');
+      }
+    }
+  );
 
   test('takes no other actor’s name', async () => {
     const { channelId } = await flow.connect({ driver: telegram });
@@ -760,23 +804,105 @@ describe('the confirmation', () => {
     expect(question).toContain(shown);
     expect(question).not.toContain(hidden);
   });
+});
 
-  test('is in the language of what answers the channel', async () => {
-    const { channelId, write } = await flow.connect({
-      driver: telegram,
-      default: { language: 'pt-BR' },
-    });
-    const own = nextPerson();
-    await write({
-      text: await link.codeFor({
+describe('the language of a link', () => {
+  const QUESTION = {
+    en: 'Reply YES',
+    pt: 'Responda SIM',
+    es: 'Responde SÍ',
+  };
+
+  test.each([
+    { channel: undefined, stated: undefined, read: 'en' },
+    { channel: 'pt-BR', stated: undefined, read: 'pt' },
+    { channel: 'pt-BR', stated: null, read: 'pt' },
+    { channel: undefined, stated: 'pt-BR', read: 'pt' },
+    { channel: 'en', stated: 'PT', read: 'pt' },
+    { channel: 'pt-BR', stated: 'en-US', read: 'en' },
+    { channel: 'pt-BR', stated: 'fr', read: 'en' },
+    { channel: 'fr', stated: undefined, read: 'en' },
+  ] as const)(
+    'is $read when the channel sets $channel and the app states $stated',
+    async ({ channel, stated, read }) => {
+      const chat = await link.startChat({ language: channel });
+      const { body } = await link.askCode({
         actorId: await link.createActor(),
-        channelId,
-      }),
-      person: own,
-    });
-    await settledOutcomes({ channelId, events: 1 });
+        channelId: chat.channelId,
+        language: stated,
+      });
 
-    expect(flow.posts(telegram)[0].text).toContain('Responda SIM');
+      expect((await chat.say(body.code))[0]).toContain(QUESTION[read]);
+    }
+  );
+
+  const inPortuguese = async () => {
+    const chat = await link.startChat({ language: 'es' });
+    const { channelId } = chat;
+    const actorId = await link.createActor({ name: 'Ana' });
+    const code = await link.codeFor({ actorId, channelId, language: 'pt' });
+    return { ...chat, actorId, code };
+  };
+
+  const boundTo = async (args: { identifier: string; actorId: string }) => {
+    const { id } = await link.addressOf(args.identifier);
+    const res = await flow.project.admin
+      .patch(`/api/v1/addresses/${id}`)
+      .send({ actor_id: args.actorId });
+    expect(res.status).toBe(200);
+  };
+
+  test('is kept by an answer that links nothing', async () => {
+    const chat = await inPortuguese();
+    await chat.say(chat.code);
+
+    expect(await chat.say('não')).toEqual([
+      'Nada foi vinculado. Para vincular esta conversa, peça um novo código no app.',
+    ]);
+  });
+
+  test('is kept for an address already linked, to its account or another', async () => {
+    const chat = await inPortuguese();
+    await chat.say('hola');
+    await boundTo({ identifier: chat.identifier, actorId: chat.actorId });
+    expect(await chat.say(chat.code)).toEqual([
+      'Esta conversa já está vinculada a “Ana”. Para desvincular, escreva DESVINCULAR aqui.',
+    ]);
+
+    const other = await link.codeFor({
+      actorId: await link.createActor(),
+      channelId: chat.channelId,
+      language: 'pt',
+    });
+    expect((await chat.say(other))[0]).toContain(
+      'já está vinculada a outra conta'
+    );
+  });
+
+  test('is kept for a code written where others read it', async () => {
+    const chat = await inPortuguese();
+    const { texts } = await chat.sayRaw({
+      text: chat.code,
+      person: nextPerson(),
+      fields: GROUP_MENTION,
+    });
+
+    expect(texts[0]).toContain('onde outras pessoas podem ler');
+  });
+
+  test('ends with the link: what else the channel says is in its own', async () => {
+    const chat = await inPortuguese();
+    await chat.say(chat.code);
+    await chat.say('sim');
+
+    expect((await chat.say(chat.code))[0]).toContain('Este código no funciona');
+    const next = await link.codeFor({
+      actorId: chat.actorId,
+      channelId: chat.channelId,
+    });
+    expect(await chat.say(next)).toEqual([
+      'Este chat ya está vinculado a “Ana”. Para desvincularlo, escribe DESVINCULAR aquí.',
+    ]);
   });
 });
 

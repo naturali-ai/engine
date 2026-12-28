@@ -7891,5 +7891,319 @@
       "code": "reserved",
       "at": "/reasons/closed"
     }
+  },
+  {
+    "name": "a circle of the clock through a state that rests",
+    "kind": "restock",
+    "set": {
+      "/machine/states/blind/timeout/to": "normal"
+    },
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/blind"
+    }
+  },
+  {
+    "name": "a call that the clock takes back for want of evidence",
+    "kind": "restock",
+    "set": {
+      "/machine/states/review_silent/on/tick/on_missing/to": "blind"
+    },
+    "remove": ["/machine/states/review_silent/on/resolve"],
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/review_silent"
+    }
+  },
+  {
+    "name": "a call that a clock without evidence takes back",
+    "kind": "restock",
+    "set": {
+      "/machine/states/review_silent/on/tick": {
+        "needs": [],
+        "rows": [
+          {
+            "id": "o",
+            "when": true,
+            "status": "WAIT",
+            "reason": "in_review",
+            "to": "blind"
+          }
+        ]
+      }
+    },
+    "remove": ["/machine/states/review_silent/on/resolve"],
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/review_silent"
+    }
+  },
+  {
+    "name": "a call that a person ends, taken back before they may",
+    "kind": "restock",
+    "set": {
+      "/machine/states/review_silent/on/tick/on_missing/to": "blind"
+    },
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/blind"
+    }
+  },
+  {
+    "name": "two states that restart the deadline of each other by evidence",
+    "kind": "restock",
+    "set": {
+      "/machine/states/pa": {
+        "meaning": "waits",
+        "timeout": {
+          "after": 60,
+          "status": "REVIEW",
+          "reason": "sensor_silent",
+          "to": "normal"
+        },
+        "confirm": [
+          {
+            "id": "c",
+            "when": {
+              "==": [1, 1]
+            },
+            "status": "WAIT",
+            "reason": "in_review",
+            "to": "pb"
+          }
+        ],
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          }
+        }
+      },
+      "/machine/states/pb": {
+        "meaning": "waits",
+        "timeout": {
+          "after": 60,
+          "status": "REVIEW",
+          "reason": "sensor_silent",
+          "to": "normal"
+        },
+        "confirm": [
+          {
+            "id": "c",
+            "when": {
+              "==": [1, 1]
+            },
+            "status": "WAIT",
+            "reason": "in_review",
+            "to": "pa"
+          }
+        ],
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/pa"
+    }
+  },
+  {
+    "name": "a confirm that stays, without a deadline",
+    "kind": "restock",
+    "set": {
+      "/machine/states/review_silent/confirm/0/to": "review_silent"
+    },
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/review_silent/confirm/0/to"
+    }
+  },
+  {
+    "name": "a state that does not decide the clock",
+    "kind": "restock",
+    "remove": ["/machine/states/normal/on/tick"],
+    "problem": {
+      "code": "handler_missing",
+      "at": "/machine/states/normal/on/tick"
+    }
+  },
+  {
+    "name": "the status of the end",
+    "kind": "restock",
+    "set": {
+      "/statuses": ["OK", "ACT", "WAIT", "REVIEW", "CLOSED"]
+    },
+    "problem": {
+      "code": "reserved",
+      "at": "/statuses/4"
+    }
+  },
+  {
+    "name": "an action that only evidence brings to who settles it",
+    "kind": "restock",
+    "set": {
+      "/events/buy": {},
+      "/machine/default/buy": {
+        "rows": [
+          {
+            "id": "o",
+            "when": true,
+            "status": "WAIT",
+            "reason": "in_review"
+          }
+        ]
+      },
+      "/roles/reviewer/events": ["settle", "resolve", "buy"],
+      "/machine/states/normal/on/buy": {
+        "rows": [
+          {
+            "id": "buy",
+            "when": true,
+            "status": "WAIT",
+            "reason": "in_review",
+            "to": "o2",
+            "action": {
+              "order_up_to": 5
+            }
+          }
+        ]
+      },
+      "/machine/states/o2": {
+        "meaning": "waits",
+        "timeout": {
+          "after": 60,
+          "status": "REVIEW",
+          "reason": "sensor_silent",
+          "to": "r2"
+        },
+        "confirm": [
+          {
+            "id": "c",
+            "when": {
+              "==": [1, 1]
+            },
+            "status": "WAIT",
+            "reason": "in_review",
+            "to": "review_overdue"
+          }
+        ],
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          }
+        }
+      },
+      "/machine/states/r2": {
+        "meaning": "calls",
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          },
+          "resolve": {
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review",
+                "to": "o2"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "problem": {
+      "code": "bad_settle",
+      "at": "/machine/states/o2"
+    }
+  },
+  {
+    "name": "a call that a person ends, taken back at once by a clock without evidence",
+    "kind": "restock",
+    "set": {
+      "/machine/states/review_silent/on/tick": {
+        "needs": [],
+        "rows": [
+          {
+            "id": "o",
+            "when": true,
+            "status": "WAIT",
+            "reason": "in_review",
+            "to": "blind"
+          }
+        ]
+      }
+    },
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/blind"
+    }
+  },
+  {
+    "name": "two states that rest in turns without their evidence",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/on_missing/to": "pa",
+      "/machine/states/pa": {
+        "meaning": "rests",
+        "on": {
+          "tick": {
+            "needs": ["level"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "no_reading",
+              "to": "normal"
+            },
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/normal"
+    }
   }
 ]

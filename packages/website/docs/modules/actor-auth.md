@@ -139,7 +139,9 @@ The app reads the outcome in [`GET /api/v1/addresses?actor_id=`](/docs/api/addre
 
 An address is the project's, so linking it covers the person's chats on every channel that names them the same. It erases what they held before, as changing `actor_id` does: the conversations and the actor created for the address, with that actor's cases, memories and connections. Cases started before linking are not carried over. The yes binds the address and ends those conversations at once: no later message continues one. Their data is [deleted right after](./addresses.md#when-the-data-is-deleted), whatever happens to the channel or the account meanwhile.
 
-No agent reads a code, the question or its answer, and no event, session or delivery stores a code. It works the same on every channel kind, in the language of the [action](./channels.md#actions) that answers the channel (English, Portuguese or Spanish).
+No agent reads a code, the question or its answer, and no event, session or delivery stores a code. It works the same on every channel kind.
+
+The app states the language the person reads it in as `language`, a tag such as `pt-BR`. From a code that works on, the chat asks and answers about the link in it, whatever the channel's [action](./channels.md#actions) sets. Without it the action's `language` applies, and without either the chat reads English. English, Portuguese and Spanish are written; any other language reads English. A code that does not work, and everything else the channel says, keep the action's language.
 
 | What is sent | What happens |
 | --- | --- |
@@ -169,6 +171,8 @@ The person of a linked chat releases it without the account or an operator. The 
 3. Only a yes, as the next message of the same address on the same channel and within 10 minutes, releases the [address](./addresses.md#the-actor-an-address-speaks-as), on every channel at once.
 
 It releases an address as `actor_id: null` does, whoever bound it: a code or [`PATCH /api/v1/addresses/{address_id}`](/docs/api/addresses/update-address). Cases, memories and connections stay in the account, those that came from the chat included. The next message is a new contact's, and the address can be linked again. No agent reads the word, the question or its answer.
+
+The chat asks and answers in the `language` the app stated for the link. A link's request is kept for two days: after them, and for an address bound another way, it is the language of the channel's [action](./channels.md#actions).
 
 | What is sent | What happens |
 | --- | --- |
@@ -345,7 +349,9 @@ Called with the person's actor access token. Show `url` as a link or a QR code.
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-naturali-engine create-actor-channel-link-code --channel-id chan_V1StGXR8Z5jdHi6B
+naturali-engine create-actor-channel-link-code \
+  --channel-id chan_V1StGXR8Z5jdHi6B \
+  --language pt-BR
 ```
 
 </TabItem>
@@ -359,7 +365,7 @@ const actorClient = new NaturaliEngineClient({
 
 const { data, error } =
   await actorClient.actorAuth.createActorChannelLinkCode({
-    body: { channel_id: 'chan_V1StGXR8Z5jdHi6B' },
+    body: { channel_id: 'chan_V1StGXR8Z5jdHi6B', language: 'pt-BR' },
   });
 if (error) throw new Error(JSON.stringify(error));
 console.log(data.url ?? data.code);
@@ -372,7 +378,7 @@ console.log(data.url ?? data.code);
 curl -X POST https://api.example.com/api/v1/actor-auth/link/channel-code \
   -H "Authorization: Bearer <actor access token>" \
   -H "Content-Type: application/json" \
-  -d '{ "channel_id": "chan_V1StGXR8Z5jdHi6B" }'
+  -d '{ "channel_id": "chan_V1StGXR8Z5jdHi6B", "language": "pt-BR" }'
 ```
 
 </TabItem>

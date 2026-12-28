@@ -1,4 +1,5 @@
 import { db } from 'src/db';
+import { purgeChannelLinks } from 'src/lib/channelLinks';
 import { purgeUnlinkQuestions } from 'src/lib/channelUnlinking';
 import { UNLINK_WORDS } from 'src/lib/channelUnlinkWord';
 
@@ -253,6 +254,50 @@ describe('the request', () => {
     expect(unlinked.text).not.toMatch(/Done|linked/);
     const identifier = telegram.identifier({ account, person });
     expect(await actorOf(identifier)).toBeNull();
+  });
+});
+
+describe('the language', () => {
+  /** A chat of an English channel, linked by an app that stated Portuguese. */
+  const linkedInPortuguese = async () => {
+    const chat = await link.startChat({ language: 'en' });
+    const { channelId } = chat;
+    const actorId = await link.createActor({ name: 'Ana' });
+    await chat.say(
+      await link.codeFor({ actorId, channelId, language: 'pt-BR' })
+    );
+    expect(await chat.say('sim')).toEqual([
+      'Pronto. Esta conversa está vinculada a “Ana”. Para desvincular, escreva DESVINCULAR aqui.',
+    ]);
+    return chat;
+  };
+
+  test('is the one the app stated for the link', async () => {
+    const chat = await linkedInPortuguese();
+
+    const [question] = await chat.say('DESVINCULAR');
+    expect(question).toMatch(/^Desvincular este contato de “Ana”\?/);
+    expect(await chat.say('não')).toEqual([
+      'Nada foi desvinculado. Para desvincular esta conversa, escreva DESVINCULAR e depois responda SIM.',
+    ]);
+    await chat.say('DESVINCULAR');
+    expect((await chat.say('sim'))[0]).toMatch(/^Pronto\. Esta conversa não/);
+  });
+
+  test('is the channel’s once the link’s request is purged', async () => {
+    const chat = await linkedInPortuguese();
+    await purgeChannelLinks({ now: new Date(Date.now() + 49 * HOUR_MS) });
+
+    expect(await chat.say('DESVINCULAR')).toEqual([QUESTION]);
+    expect(await chat.say('sim')).toEqual([UNLINKED]);
+  });
+
+  test('is the channel’s for an address another account was given since', async () => {
+    const chat = await linkedInPortuguese();
+    const actorId = await link.createActor({ name: 'Ana' });
+    await patchActor({ identifier: chat.identifier, actorId });
+
+    expect(await chat.say('DESVINCULAR')).toEqual([QUESTION]);
   });
 });
 

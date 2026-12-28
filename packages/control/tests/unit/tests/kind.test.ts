@@ -332,6 +332,29 @@ describe('validateKind', () => {
     );
   });
 
+  test('a call whose answer is to wait again', () => {
+    const at = '/machine/states/review_silent/on/resolve/rows/0/to';
+    accepted(change({ kind: 'restock', set: { [at]: 'blind' } }));
+  });
+
+  test('two states that rest in turns', () => {
+    const states = '/machine/states';
+    const state = (to: string) => {
+      const said = { status: 'OK', reason: 'level_ok' };
+      return {
+        meaning: 'rests',
+        timeout: { ...said, after: 60, to },
+        on: { tick: { needs: [], rows: [{ ...said, id: 'o', when: true }] } },
+      };
+    };
+    accepted(
+      change({
+        kind: 'restock',
+        set: { [`${states}/pa`]: state('pb'), [`${states}/pb`]: state('pa') },
+      })
+    );
+  });
+
   test('a wait that a person leads to where a deadline calls', () => {
     const row = { id: 'o', when: true, status: 'WAIT', reason: 'in_review' };
     const state = (to: string) => {

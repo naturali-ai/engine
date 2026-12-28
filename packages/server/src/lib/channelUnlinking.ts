@@ -59,6 +59,22 @@ const lockAddress = (args: {
   });
 };
 
+/** The routing in the language of the link that gave the address its actor. */
+const unlinkingOf = async (
+  routing: Routing & { address: AddressRow; actorDbId: number }
+): Promise<Unlinking> => {
+  const { actorDbId, address, ...rest } = routing;
+  const link = await db.ActorChannelLink.findOne({
+    where: {
+      channelId: routing.row.channelId,
+      identifier: routing.identifier,
+      actorId: actorDbId,
+    },
+    order: [['id', 'DESC']],
+  });
+  return { ...(await withLanguage({ ...rest, address, link })), address };
+};
+
 /** Asks once: the question replaces any the address left unanswered. */
 const ask = async (args: Unlinking): Promise<void> => {
   const { identifier, language, row } = args;
@@ -136,8 +152,11 @@ export const takeUnlinkMessage = async (
 ): Promise<Routing | null> => {
   const { address, message, surface } = routing;
   if (surface.audience === 'many' || !address) return routing;
-  if (isUnlinkRequest(message.text) && linkedActorOf(address) !== null) {
-    await ask({ ...(await withLanguage(routing)), address });
+  const linkedActor = linkedActorOf(address);
+  if (isUnlinkRequest(message.text) && linkedActor !== null) {
+    await ask(
+      await unlinkingOf({ ...routing, address, actorDbId: linkedActor })
+    );
     return null;
   }
   const question = await db.ChannelUnlinkQuestion.findOne({
@@ -149,7 +168,11 @@ export const takeUnlinkMessage = async (
     await question.destroy();
     return routing;
   }
-  await answer({ ...(await withLanguage(routing)), address, question });
+  const actorDbId = question.actorId;
+  await answer({
+    ...(await unlinkingOf({ ...routing, address, actorDbId })),
+    question,
+  });
   return null;
 };
 
