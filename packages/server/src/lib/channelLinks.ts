@@ -21,6 +21,10 @@ export const languageOfLink = (args: {
   return args.link?.language ?? args.channelLanguage;
 };
 
+export const isOver = (question: { expiresAt: Date }): boolean => {
+  return question.expiresAt.getTime() <= Date.now();
+};
+
 /** How long a code may be sent, and then how long its question may be answered. */
 export const LINK_TTL_MS = 10 * 60 * 1000;
 
@@ -69,6 +73,7 @@ export const issueChannelLinkCode = async (args: {
   actorPublicId: string;
   channelPublicId: string;
   language: string | null;
+  bringCases: boolean;
 }) => {
   log('issueChannelLinkCode: actor=%s', args.actorPublicId);
   const { projectId } = args;
@@ -123,6 +128,7 @@ export const issueChannelLinkCode = async (args: {
         actorId: actorDbId,
         codeHash: hashLinkCode({ projectId, code }),
         language: args.language,
+        bringCases: args.bringCases,
         expiresAt,
       },
       { transaction }
@@ -143,32 +149,48 @@ export const claimLinkCode = async (args: {
   channelDbId: number;
   identifier: string;
   code: string;
-  askedInboundId: number;
   transaction: Transaction;
 }): Promise<ChannelLinkRow | null> => {
   const { projectId, transaction } = args;
   const codeHash = hashLinkCode({ projectId, code: args.code });
-  const now = Date.now();
   const [claimed] = await db.ActorChannelLink.update(
-    {
-      status: 'confirming',
-      identifier: args.identifier,
-      askedInboundId: args.askedInboundId,
-      expiresAt: new Date(now + LINK_TTL_MS),
-    },
+    { status: 'confirming', identifier: args.identifier },
     {
       where: {
         projectId,
         channelId: args.channelDbId,
         codeHash,
         status: 'issued',
-        expiresAt: { [Op.gt]: new Date(now) },
+        expiresAt: { [Op.gt]: new Date() },
       },
       transaction,
     }
   );
   if (claimed === 0) return null;
   return db.ActorChannelLink.findOne({ where: { codeHash }, transaction });
+};
+
+/** What of a chat its question speaks of: what a yes moves or erases. */
+export type Stated = { cases: boolean; connections: boolean };
+
+/** Records the question a claimed code is asked, from when it may be answered. */
+export const recordQuestion = async (args: {
+  link: ChannelLinkRow;
+  askedInboundId: number;
+  stated: Stated;
+  transaction: Transaction;
+}): Promise<void> => {
+  const { askedInboundId, stated, transaction } = args;
+  const expiresAt = new Date(Date.now() + LINK_TTL_MS);
+  await args.link.update(
+    {
+      askedInboundId,
+      casesStated: stated.cases,
+      connectionsStated: stated.connections,
+      expiresAt,
+    },
+    { transaction }
+  );
 };
 
 /**

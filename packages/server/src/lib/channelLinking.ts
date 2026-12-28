@@ -2,11 +2,17 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { ensureAddress } from './channelConversations';
-import { detachAddress } from './channelErasure';
 import { answerWithText } from './channelFixedText';
 import { accountLabelOf } from './channelLinkAccount';
+import {
+  bindAddress,
+  CasesNotMoved,
+  heldByAnother,
+  holdingsOf,
+  mintedActorOf,
+} from './channelLinkBinding';
 import { isYes, linkCodeIn } from './channelLinkCode';
-import { accountLine, linkLine } from './channelLinkLines';
+import { accountLine, linkLine, questionLine } from './channelLinkLines';
 import { queueLinkNotice } from './channelLinkNotice';
 import {
   burnLinkCode,
@@ -14,22 +20,21 @@ import {
   claimLinkCode,
   closeQuestions,
   guessedTooOften,
+  isOver,
   languageOfLink,
   openQuestionOf,
+  recordQuestion,
 } from './channelLinks';
 import { resolveChannelAction } from './channelResolver';
-import {
-  isReportedBefore,
-  leaveUnanswered,
-  type Routing,
-} from './channelRoutingSteps';
+import { leaveUnanswered, type Routing } from './channelRoutingSteps';
 import { type AddressRow, senderIdentifierOf } from './channelTurnRecord';
 import type { Transaction } from './dbTransaction';
 
 /**
  * Linking an address to a signed-in actor, for every kind. The person sends a
- * code of the actor's from the address, the chat names the account, and only a
- * yes from the same address binds it. No message here reaches an agent.
+ * code of the actor's from the address, the chat asks one question, which says
+ * what a yes does to what the chat holds, and only a yes from the same address
+ * does it (`channelLinkBinding.ts`). No message here reaches an agent.
  */
 
 const log = createDebug('naturali-engine:channel-links');
@@ -83,14 +88,29 @@ export const say = (
   });
 };
 
-/** Whether a person bound the address to someone else, who alone releases it. */
-const heldByAnother = (args: {
-  address: AddressRow | null;
-  actorDbId: number;
-}): boolean => {
-  const { address } = args;
-  if (!address || address.actorId === null || !address.actorBound) return false;
-  return address.actorId !== args.actorDbId;
+/**
+ * Asks about a claimed link, saying what becomes of what the chat holds. The
+ * link keeps what was said, for the yes to do no more than that.
+ */
+const askQuestion = async (
+  args: Linking & { link: ChannelLinkRow; transaction: Transaction }
+): Promise<string> => {
+  const { language, link, transaction } = args;
+  const contact = await mintedActorOf(args);
+  const stated = await holdingsOf({ contact, transaction });
+  await recordQuestion({
+    link,
+    askedInboundId: args.row.id as number,
+    stated,
+    transaction,
+  });
+  const chosen = link.bringCases ? 'bring' : 'erase';
+  return questionLine({
+    outcome: stated.cases ? chosen : 'none',
+    disconnects: stated.connections,
+    account: await accountLabelOf({ actorDbId: link.actorId, transaction }),
+    language,
+  });
 };
 
 /** What a code earns the address that sent it: the question, or why none. */
@@ -107,7 +127,6 @@ const askToConfirm = async (
     ...place,
     code,
     projectId: row.channel.projectId,
-    askedInboundId: row.id as number,
     transaction,
   });
   if (!link) {
@@ -123,12 +142,12 @@ const askToConfirm = async (
     await link.update({ status: 'spent' }, { transaction });
     return linkLine({ line: 'held', language });
   }
-  const account = await accountLabelOf({ actorDbId, transaction });
   if (address?.actorId === actorDbId) {
     await link.update({ status: 'spent' }, { transaction });
+    const account = await accountLabelOf({ actorDbId, transaction });
     return accountLine({ line: 'already', account, language });
   }
-  return accountLine({ line: 'question', account, language });
+  return askQuestion({ ...args, link, language });
 };
 
 /** A code where others read it is over: anyone could send it from their own chat. */
@@ -148,10 +167,6 @@ const refuseExposed = async (
     ...linking,
     text: linkLine({ line: 'exposed', language: linking.language }),
   });
-};
-
-export const isOver = (question: { expiresAt: Date }): boolean => {
-  return question.expiresAt.getTime() <= Date.now();
 };
 
 /** A question the chat was asked, by the event it answers. */
@@ -196,42 +211,6 @@ export const agreesTo = async (
   return answersTheQuestion({ asked, row, sentAt });
 };
 
-/**
- * Gives the address the link's actor, with nothing of what it said before,
- * unless the actor, the link or the address moved on, or the yes is a message
- * already handled, told again as another event.
- */
-const bindAddress = async (
-  args: Routing & {
-    link: ChannelLinkRow;
-    address: AddressRow;
-    transaction: Transaction;
-  }
-): Promise<'linked' | 'held' | 'gone'> => {
-  const { link, transaction } = args;
-  const { KEY_SHARE, NO_KEY_UPDATE } = transaction.LOCK;
-  const actor = await db.Actor.findByPk(link.actorId, {
-    transaction,
-    lock: KEY_SHARE,
-  });
-  if (!actor) return 'gone';
-  await link.reload({ transaction, lock: true });
-  if (link.status !== 'confirming' || isOver(link)) return 'gone';
-  if (await isReportedBefore(args)) return 'gone';
-  const address = await db.Address.findByPk(args.address.id as number, {
-    transaction,
-    lock: NO_KEY_UPDATE,
-    rejectOnEmpty: true,
-  });
-  const { actorId } = link;
-  if (heldByAnother({ address, actorDbId: actorId })) return 'held';
-  if (address.actorId !== actorId)
-    await detachAddress({ address, transaction });
-  await address.update({ actorId, actorBound: true }, { transaction });
-  log('bindAddress: link=%d address=%s', link.id, address.publicId);
-  return 'linked';
-};
-
 const decline = async (args: Linking): Promise<void> => {
   return say({
     ...args,
@@ -242,33 +221,63 @@ const decline = async (args: Linking): Promise<void> => {
   });
 };
 
-/** The answer, the binding, its notice and the end of the question commit together. */
+/** Ends the question of a link whose cases could not be moved. */
+const refuse = async (args: Linking): Promise<void> => {
+  return say({
+    ...args,
+    text: async (transaction) => {
+      await closeQuestions({ ...placeOfLink(args), transaction });
+      return linkLine({ line: 'refused', language: args.language });
+    },
+  });
+};
+
+type Agreed = Linking & { link: ChannelLinkRow; address: AddressRow };
+
+/**
+ * The answer, the binding, what becomes of the chat's cases, its notice and the
+ * end of the question, which commit together.
+ */
+const linkAddress = async (
+  args: Agreed & { transaction: Transaction }
+): Promise<string> => {
+  const { language, link, transaction } = args;
+  const outcome = await bindAddress(args);
+  if (outcome === 'unstated') return askQuestion(args);
+  await closeQuestions({ ...placeOfLink(args), transaction });
+  if (outcome !== 'linked') {
+    const line = outcome === 'held' ? 'held' : 'declined';
+    return linkLine({ line, language });
+  }
+  const actorDbId = link.actorId;
+  await queueLinkNotice({ ...args, actorDbId, transaction });
+  const account = await accountLabelOf({ actorDbId, transaction });
+  return accountLine({ line: 'linked', account, language });
+};
+
 const confirm = async (
   args: Linking & { link: ChannelLinkRow }
 ): Promise<void> => {
-  const { identifier, language, link, message, row } = args;
+  const { identifier, link, message, row } = args;
   if (!(await agreesTo({ ...args, asked: link }))) return decline(args);
   const address = await ensureAddress({
     channel: row.channel,
     identifier,
     displayName: message.author.displayName,
   });
-  return say({
-    ...args,
-    address,
-    text: async (transaction) => {
-      const outcome = await bindAddress({ ...args, address, transaction });
-      await closeQuestions({ ...placeOfLink(args), transaction });
-      if (outcome !== 'linked') {
-        const line = outcome === 'held' ? 'held' : 'declined';
-        return linkLine({ line, language });
-      }
-      const actorDbId = link.actorId;
-      await queueLinkNotice({ ...args, actorDbId, transaction });
-      const account = await accountLabelOf({ actorDbId, transaction });
-      return accountLine({ line: 'linked', account, language });
-    },
-  });
+  const agreed = { ...args, address };
+  try {
+    await say({
+      ...agreed,
+      text: (transaction) => {
+        return linkAddress({ ...agreed, transaction });
+      },
+    });
+  } catch (error) {
+    // Thrown out of the transaction, so nothing of the link was written.
+    if (!(error instanceof CasesNotMoved)) throw error;
+    await refuse(agreed);
+  }
 };
 
 /** The message as an agent may read it: a quoted code is never passed on. */

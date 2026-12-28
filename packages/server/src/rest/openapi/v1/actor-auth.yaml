@@ -532,9 +532,11 @@ paths:
         project credential with an On-Behalf-Of assertion naming it): issues a
         code that links an address of the channel, such as a WhatsApp number,
         to that actor. The person sends the code to the channel in a direct
-        message, the chat names the account and asks for a yes, and only a yes
-        from the same address binds it, as `PATCH /api/v1/addresses/{address_id}`
-        does. No agent reads those messages. A code works once, for ten
+        message, the chat names the account, says what linking does and asks
+        for a yes, and only a yes from the same address binds it. The same yes
+        moves the chat's cases and memories to the actor, or erases them with
+        `bring_cases: false`; when they cannot be moved nothing changes, and the
+        chat says so. No agent reads those messages. A code works once, for ten
         minutes, on its channel; the actor's next code for the channel
         replaces it. An address bound to another actor is never moved: its
         person releases it from the chat first. An actor gets twenty codes a
@@ -589,6 +591,16 @@ paths:
                     `null`. English, Portuguese and Spanish are written; any
                     other reads English.
                   example: pt-BR
+                bring_cases:
+                  type: boolean
+                  default: true
+                  description: >-
+                    What the person chose in the app for the playbook cases and
+                    memories saved in the chat before it is linked: `true` moves
+                    them to this actor, which cannot be undone, and `false`
+                    erases them. The chat's question says which. What was said
+                    in the chat is erased either way.
+                  example: true
       responses:
         '201':
           description: The code, answered only here

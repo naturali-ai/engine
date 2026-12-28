@@ -118,7 +118,13 @@ describe('an address', () => {
     );
     expect(memoryStore).toBe(200);
     const actorId = await link.createActor();
-    await chat.say(await link.codeFor({ actorId, channelId: chat.channelId }));
+    await chat.say(
+      await link.codeFor({
+        actorId,
+        channelId: chat.channelId,
+        bringCases: false,
+      })
+    );
     expect(await link.statusOf(`/api/v1/sessions/${session.publicId}`)).toBe(
       200
     );
@@ -141,7 +147,13 @@ describe('an address', () => {
     await chat.say('hello');
     const minted = (await link.addressOf(chat.identifier)).actor_id;
     const actorId = await link.createActor({ name: 'Ana' });
-    await chat.say(await link.codeFor({ actorId, channelId: chat.channelId }));
+    await chat.say(
+      await link.codeFor({
+        actorId,
+        channelId: chat.channelId,
+        bringCases: false,
+      })
+    );
     const write = db.ChannelDelivery.bulkCreate.bind(db.ChannelDelivery);
     const boundTo: string[] = [];
     const create = jest
@@ -226,7 +238,13 @@ describe('a link whose process died right after the yes', () => {
     );
     const documents = await Promise.all(sessions.map(documentsOf));
     const actorId = await link.createActor({ name: 'Ana' });
-    await chat.say(await link.codeFor({ actorId, channelId: chat.channelId }));
+    await chat.say(
+      await link.codeFor({
+        actorId,
+        channelId: chat.channelId,
+        bringCases: false,
+      })
+    );
     expect(await chat.say('yes')).toEqual([
       'Done. This chat is linked to “Ana”. To unlink it, write UNLINK here.',
     ]);

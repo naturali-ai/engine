@@ -5,14 +5,8 @@ import { db } from '../db';
 import { detachAddress } from './channelErasure';
 import { accountLabelOf } from './channelLinkAccount';
 import { isYes, linkCodeIn } from './channelLinkCode';
-import {
-  agreesTo,
-  isOver,
-  type Linking,
-  say,
-  withLanguage,
-} from './channelLinking';
-import { closeQuestions, LINK_TTL_MS } from './channelLinks';
+import { agreesTo, type Linking, say, withLanguage } from './channelLinking';
+import { closeQuestions, isOver, LINK_TTL_MS } from './channelLinks';
 import { isReportedBefore, type Routing } from './channelRoutingSteps';
 import type { AddressRow } from './channelTurnRecord';
 import { unlinkLine, unlinkQuestion } from './channelUnlinkLines';

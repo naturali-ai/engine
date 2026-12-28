@@ -131,14 +131,71 @@ A link code never signs in, and a sign-in code never links. An OAuth provider ac
 
 A signed-in person links the chat they write from, so their [playbook](./playbooks.md) cases, memories and sessions are the same there and in the app. Whoever holds the chat proves it, and nobody else can bind it.
 
-1. The app calls [`POST /api/v1/actor-auth/link/channel-code`](/docs/api/actor-auth/create-actor-channel-link-code) for the actor the request serves, as the other [link routes](#linking-an-address) do, and shows `url` or `code`. The body names no actor: a person asks only for themselves.
+1. The app calls [`POST /api/v1/actor-auth/link/channel-code`](/docs/api/actor-auth/create-actor-channel-link-code) for the actor the request serves, as the other [link routes](#linking-an-address) do, and shows `url` or `code`. The body names no actor: a person asks only for themselves. `bring_cases` carries what the person chose for [what the chat holds](#what-happens-to-what-the-chat-holds).
 2. The person sends the code to the channel in a direct message.
-3. The chat answers with the account's name in quotes and part of an email it proved, says what linking does and asks for a yes. Nothing is bound yet. An email written in the name is left out.
+3. The chat answers with the account's name in quotes and part of an email it proved, says what linking does, to the chat's cases included, and asks for a yes. Nothing is bound yet. An email written in the name is left out.
 4. Only `yes`, `sim`, `sí` or `si`, as the next message of the same address and within 10 minutes, binds the [address](./addresses.md#the-actor-an-address-speaks-as) to the actor.
 
 The app reads the outcome in [`GET /api/v1/addresses?actor_id=`](/docs/api/addresses/list-addresses). The person unlinks [from the chat](#unlinking-from-the-chat), or the app with [`PATCH /api/v1/addresses/{address_id}`](/docs/api/addresses/update-address) and `actor_id: null`: the chat's conversations are erased, the account keeps its cases, and the next message is a new contact's.
 
-An address is the project's, so linking it covers the person's chats on every channel that names them the same. It erases what they held before, as changing `actor_id` does: the conversations and the actor created for the address, with that actor's cases, memories and connections. Cases started before linking are not carried over. The yes binds the address and ends those conversations at once: no later message continues one. Their data is [deleted right after](./addresses.md#when-the-data-is-deleted), whatever happens to the channel or the account meanwhile.
+An address is the project's, so linking it covers the person's chats on every channel that names them the same.
+
+#### What happens to what the chat holds
+
+Ask the person in your application, before you ask for the code, whether to bring the chat's cases, and send the answer as `bring_cases`:
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine create-actor-channel-link-code \
+  --channel-id channel_ABC \
+  --language pt-BR \
+  --bring-cases true
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+import { NaturaliEngineClient } from '@naturali/engine-sdk';
+const naturaliEngine = new NaturaliEngineClient({
+  baseUrl: 'https://api.example.com',
+  token: '<actor token>',
+});
+
+const { data, error } = await naturaliEngine.actorAuth.createActorChannelLinkCode({
+  body: { channel_id: 'channel_ABC', language: 'pt-BR', bring_cases: true },
+});
+if (error) throw new Error(JSON.stringify(error));
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -X POST https://api.example.com/api/v1/actor-auth/link/channel-code \
+  -H "Authorization: Bearer <actor token>" \
+  -H "Content-Type: application/json" \
+  -d '{ "channel_id": "channel_ABC", "language": "pt-BR", "bring_cases": true }'
+```
+
+</TabItem>
+</Tabs>
+
+| Held by the actor created for the address | `bring_cases: true`, the default | `bring_cases: false` |
+| --- | --- | --- |
+| Playbook cases and memories | Move to the account, which cannot be undone | Erased |
+| Conversations, sessions and OAuth connections | Erased | Erased |
+| The actor | [Joined](./actors.md#joined-actors) into the account: its id answers the account | Erased |
+
+The chat asks once, and its question says which of the two a yes does. With neither a case nor a memory it speaks only of the conversations, and with an OAuth connection it adds that the connected accounts are disconnected. A yes does everything at once or nothing:
+
+- A case begun after the question follows the choice. When the question spoke of no case or no connection and the chat has one by then, the yes links nothing and the chat asks again, saying what becomes of it.
+- When the cases cannot be moved, such as while a [policy](./policies.md) names the chat's actor, nothing is linked, moved or erased. The chat says so, and that the person may try again or choose in your application not to bring them.
+- An actor of your own that the address speaks as keeps everything: only what was created for the address moves or is erased.
+
+The yes ends the conversations: no later message continues one. What is erased is [deleted right after](./addresses.md#when-the-data-is-deleted), whatever happens to the channel or the account meanwhile.
 
 No agent reads a code, the question or its answer, and no event, session or delivery stores a code. It works the same on every channel kind.
 
@@ -153,6 +210,8 @@ The app states the language the person reads it in as `language`, a tag such as 
 | Anything but a yes after the question | Nothing is bound, and a later yes binds nothing |
 | A yes from another address, in a group, written before the question arrived or told twice by the provider | Nothing is bound |
 | A yes after the actor was deleted | Nothing is bound |
+| A yes when the cases to bring cannot be moved | Nothing is bound, moved or erased, and the code is spent |
+| A yes when the chat got its first case, memory or connection after the question | Nothing is bound yet: the chat asks again, for another 10 minutes |
 
 | Refusal of the route | When |
 | --- | --- |

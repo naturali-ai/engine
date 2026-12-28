@@ -160,7 +160,11 @@ const caseBuilders = (args: { turn: Turn; created: Create }) => {
   return { playbook, openCase };
 };
 
-const oauthBuilders = async (args: { turn: Turn; created: Create }) => {
+/** A provider an actor connects an account of. */
+export const oauthBuilders = async (args: {
+  turn: Pick<Turn, 'projectId' | 'unique'>;
+  created: Create;
+}) => {
   const { created, turn } = args;
   const { projectId, unique } = turn;
   const oauth = await startFakeOauthProvider();

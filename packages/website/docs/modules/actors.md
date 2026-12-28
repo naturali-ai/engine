@@ -154,7 +154,7 @@ The answer is `200` with the actor's `id` and `removed`, a count per kind. Recor
 
 ### Joined actors
 
-The server may join an actor into another of the same person, such as a chat's contact into the person's account. No route does, and it cannot be undone. The actor that goes keeps its id and nothing else:
+The server may join an actor into another of the same person, such as a chat's contact into the person's account when [the chat is linked](./actor-auth.md#what-happens-to-what-the-chat-holds). No route does it by itself, and it cannot be undone. The actor that goes keeps its id and nothing else:
 
 - Its id names the actor that stays: in a path, in `actor_id`, in a quota's `scope_ref` and as a case's `subject`. Permissions are checked on the actor that stays.
 - `DELETE` with its id is `409 ACTOR_JOINED` and deletes nothing; `meta.actor_id` names the actor that stays, to a caller who may delete it. A [formation](./formations.md) holding it is refused the same way: set `deletion_policy: retain` to let go of it. Deleting the actor that stays deletes every id that leads to it.

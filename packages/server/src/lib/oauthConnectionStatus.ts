@@ -84,3 +84,15 @@ export const markOauthConnectionDisconnected = async (args: {
     ? write(args.transaction)
     : db.sequelize.transaction(write));
 };
+
+/** Whether the actor has an account connected at some provider. */
+export const hasConnectedAccount = async (args: {
+  actorDbId: number;
+  transaction: Transaction;
+}): Promise<boolean> => {
+  const connected = await db.OauthConnection.count({
+    where: { actorId: args.actorDbId, status: 'connected' },
+    transaction: args.transaction,
+  });
+  return connected > 0;
+};

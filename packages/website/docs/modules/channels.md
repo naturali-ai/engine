@@ -250,7 +250,7 @@ A kind is a `ChannelDefinition` (`packages/server/src/lib/channelDefinition.ts`)
 | `surfaces[].prepare` | The provider requests of one part, stored before the first is sent: a resend posts the same ones. `target.beside` says the answer is to one message and joins no dialogue |
 | `surfaces[].post` | Sends one request. It passes `idempotencyKey` on where the provider takes one, and throws `postRefused` (`channelPost.ts`) with the provider's status and `Retry-After` |
 
-[Linking an address](./actor-auth.md#linking-a-channel-address) and [unlinking it](./actor-auth.md#unlinking-from-the-chat) run in the shared flow for every kind. The definition answers what they need, and each answer is required:
+[Linking an address](./actor-auth.md#linking-a-channel-address) and [unlinking it](./actor-auth.md#unlinking-from-the-chat) run in the shared flow for every kind, [what becomes of the chat's cases](./actor-auth.md#what-happens-to-what-the-chat-holds) included. The definition answers what they need, and each answer is required:
 
 | Field | What they do with it |
 | --- | --- |

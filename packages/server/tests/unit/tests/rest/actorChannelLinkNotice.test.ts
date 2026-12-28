@@ -15,6 +15,7 @@ import {
   startLinkFlow,
   telegram,
 } from '../../fixtures/channels/linkFlow';
+import { startHoldings } from '../../fixtures/channels/linkHoldings';
 import {
   DELIVERY_SECRET,
   startCodeReceiver,
@@ -258,6 +259,40 @@ describe('the notice', () => {
     expect(await chat.say('no')).toEqual([DECLINED]);
     expect(await queued()).toEqual([]);
     expect(receiver.notices()).toEqual([]);
+  });
+
+  test('is not sent when the cases of the chat cannot be moved', async () => {
+    const holdings = await startHoldings(link);
+    const chat = await link.startChat();
+    await chat.say('hello');
+    const { actor_id: contact } = await link.addressOf(chat.identifier);
+    await holdings.openCase(contact);
+    await holdings.nameInPolicy(contact);
+    const actorId = await link.createActor({
+      external_id: `email:${newEmail()}`,
+    });
+    await chat.say(await link.codeFor({ actorId, channelId: chat.channelId }));
+
+    expect((await chat.say('yes'))[0]).toContain('could not be linked');
+    expect(await queued()).toEqual([]);
+    expect(receiver.notices()).toEqual([]);
+  });
+
+  test('is sent once for a chat asked again, on the yes that links it', async () => {
+    const holdings = await startHoldings(link);
+    const chat = await link.startChat();
+    await chat.say('hello');
+    const { actor_id: contact } = await link.addressOf(chat.identifier);
+    const actorId = await link.createActor({
+      external_id: `email:${newEmail()}`,
+    });
+    await chat.say(await link.codeFor({ actorId, channelId: chat.channelId }));
+    await holdings.openCase(contact);
+
+    expect((await chat.say('yes'))[0]).toContain('Link this contact');
+    expect(await queued()).toEqual([]);
+    expect((await chat.say('yes'))[0]).toContain('Done.');
+    expect(await sentNotices()).toHaveLength(1);
   });
 
   test('the URL does not take is sent again as it was, and the link stands meanwhile', async () => {
