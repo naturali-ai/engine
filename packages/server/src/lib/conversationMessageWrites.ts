@@ -120,6 +120,58 @@ const messageColumns = (args: InsertMessageArgs) => {
   };
 };
 
+type MessageRowValues = Parameters<
+  (typeof db)['ConversationMessage']['bulkCreate']
+>[0][number] & { documentId: number };
+
+/**
+ * The one statement that writes message rows. It holds every document the rows
+ * name FOR KEY SHARE until they commit, so a delete waits for them;
+ * `documentGone` answers a row whose document a delete committed since it was
+ * read: `omit` drops the row, a function's error refuses the write.
+ */
+export const writeMessageRows = async (args: {
+  rows: MessageRowValues[];
+  transaction: Transaction;
+  documentGone: 'omit' | ((documentId: number) => Error);
+}): Promise<MessageRow[]> => {
+  if (args.rows.length === 0) return [];
+  const documentIds = [
+    ...new Set(
+      args.rows.map((row) => {
+        return row.documentId;
+      })
+    ),
+  ];
+  const held = await db.Document.findAll({
+    attributes: ['id'],
+    where: { id: documentIds },
+    // One lock order across writers, so two never deadlock on each other.
+    order: [['id', 'ASC']],
+    lock: args.transaction.LOCK.KEY_SHARE,
+    transaction: args.transaction,
+  });
+  const heldIds = new Set(
+    held.map((document) => {
+      return document.id as number;
+    })
+  );
+  const gone = documentIds.filter((id) => {
+    return !heldIds.has(id);
+  });
+  if (gone.length > 0) {
+    log('writeMessageRows: documents gone=%o', gone);
+    if (args.documentGone !== 'omit') throw args.documentGone(gone[0]);
+  }
+
+  const rows = args.rows.filter((row) => {
+    return heldIds.has(row.documentId);
+  });
+  return db.ConversationMessage.bulkCreate(rows, {
+    transaction: args.transaction,
+  });
+};
+
 /**
  * The one writer of a conversation's message rows. Writes to one conversation
  * hold its lock while they resolve and take a `position`, so concurrent writes
@@ -148,27 +200,19 @@ export const insertMessage = async <T>(
         id: args.conversationId,
       });
 
-      // Holds the document against a delete until the message commits, and
-      // answers one that committed since it was read.
-      const document = await db.Document.findByPk(args.document.id, {
-        attributes: ['id'],
-        lock: t.LOCK.KEY_SHARE,
-        transaction: t,
-      });
-      if (!document) {
-        throw notFound({ noun: 'Document', id: args.document.publicId });
-      }
-
       const position = await resolveMessagePosition({
         conversationId: args.conversationId,
         position: args.position,
         transaction: t,
       });
 
-      const message = await db.ConversationMessage.create(
-        { ...messageColumns(args), position },
-        { transaction: t }
-      );
+      const [message] = await writeMessageRows({
+        rows: [{ ...messageColumns(args), position }],
+        transaction: t,
+        documentGone: () => {
+          return notFound({ noun: 'Document', id: args.document.publicId });
+        },
+      });
       await args.within?.(t);
       return args.announce({ message, transaction: t });
     });

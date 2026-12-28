@@ -233,7 +233,7 @@ curl -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/sessions/$SESSION_ID/fork" \
 | `name`, `tags`     | —                  | Set on the new session                                                               |
 | `tool_context`     | inherited          | Overrides the parent's [tool context](#tool-context) on the fork                     |
 
-**Fork by reference, not by copy.** The fork gets its own [conversation](./conversations.md) whose messages point at the **same [Document](./documents.md) rows** as the parent; only the ordering is duplicated. One stored copy of the content means a retention purge erases it from parent and fork together, and the inherited turns belong to the parent: deleting the parent, or removing one of its turns, removes them from the fork too.
+**Fork by reference, not by copy.** The fork gets its own [conversation](./conversations.md) whose messages point at the **same [Document](./documents.md) rows** as the parent; only the ordering is duplicated. One stored copy of the content means a retention purge erases it from parent and fork together, and the inherited turns belong to the parent: deleting the parent, or removing one of its turns, removes them from the fork too. A turn deleted while the fork is being created is not copied into it.
 
 **Replay, never re-invoke.** Recorded tool calls and their results ride along on the copied messages, with the [vendor options](./generations.md#vendor-options) stored beside them, and are replayed as model input on the fork's next turn. Forking never calls a tool, so a fork cannot send an email or charge a card a second time; a forked turn sees the tool data **as it was**, which suits comparison, not resuming a session for real.
 
