@@ -81,6 +81,13 @@ const ask = async (args: Unlinking): Promise<void> => {
   return say({
     ...args,
     text: async (transaction) => {
+      // The question names the actor, so its row is locked too: before the
+      // address, as whatever changes an actor and its addresses locks them.
+      await db.Actor.findByPk(args.address.actorId as number, {
+        attributes: ['id'],
+        transaction,
+        lock: transaction.LOCK.KEY_SHARE,
+      });
       const address = await lockAddress({ ...args, transaction });
       const actorId = address && linkedActorOf(address);
       if (actorId === null) return unlinkLine({ line: 'gone', language });

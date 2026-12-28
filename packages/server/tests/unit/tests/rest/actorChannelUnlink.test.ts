@@ -14,6 +14,7 @@ import {
 } from '../../fixtures/channels/linkFlow';
 import { createPlaybookCase } from '../../fixtures/playbookCase';
 import { collect, manual } from '../../fixtures/playbooks';
+import { pollUntil } from '../../fixtures/poll';
 
 /**
  * Unlinking a chat from the chat: the linked person writes the word, the chat
@@ -255,6 +256,45 @@ describe('the request', () => {
     const identifier = telegram.identifier({ account, person });
     expect(await actorOf(identifier)).toBeNull();
   });
+});
+
+/** How many connections wait for a row another holds. */
+const lockWaiters = async (): Promise<number> => {
+  const [[{ waiting }]] = (await db.sequelize.query(
+    `SELECT count(*)::int AS waiting FROM pg_stat_activity
+      WHERE datname = current_database() AND wait_event_type = 'Lock'`
+  )) as [[{ waiting: number }], unknown];
+  return waiting;
+};
+
+test('the word waits for the account without holding the address, which work on the account locks after it', async () => {
+  const chat = await linkedChat();
+  const { id } = await link.addressOf(chat.identifier);
+  const transaction = await db.sequelize.transaction();
+  const lock = transaction.LOCK.UPDATE;
+  let asked: Promise<string[]> | null = null;
+  try {
+    const publicId = chat.actorId;
+    await db.Actor.findOne({ where: { publicId }, lock, transaction });
+    asked = chat.say('UNLINK');
+    await pollUntil({
+      read: lockWaiters,
+      done: (waiting) => {
+        return waiting > 0;
+      },
+    });
+    const address = await db.Address.findOne({
+      where: { publicId: id },
+      lock,
+      skipLocked: true,
+      transaction,
+    });
+    expect(address).not.toBeNull();
+  } finally {
+    await transaction.rollback();
+    await asked;
+  }
+  expect(await asked).toEqual([QUESTION]);
 });
 
 describe('the language', () => {
