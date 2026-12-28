@@ -12,7 +12,6 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { isAdmissionRefusal } from './admission';
 import { openRunProbeGate } from './evaluationProbeRuns';
 import {
   countPendingEvalItemTasks,
@@ -39,6 +38,7 @@ import { loggableError } from './loggableError';
 import { drainQueue, kickQueue, registerQueue } from './queue';
 import { agentReferences } from './resourceReferences';
 import { createScheduler } from './scheduler';
+import { isStepRefusal } from './stepRefusal';
 import {
   INTERNAL_FAILURE,
   type OwnStoredError,
@@ -222,7 +222,7 @@ const markRunUnderWay = async (args: {
 };
 
 /**
- * Admission's refusal of an item's step stops the run: it fails with the
+ * A refusal of an item's step (`stepRefusal.ts`) stops the run: it fails with the
  * refusal, and its other items drop as they are claimed.
  */
 const stopOnRefusal = async (
@@ -232,7 +232,7 @@ const stopOnRefusal = async (
   try {
     await fn();
   } catch (error) {
-    if (!isAdmissionRefusal(error)) throw error;
+    if (!isStepRefusal(error)) throw error;
     await args.run.reload();
     if (!isLiveRunStatus(args.run.status)) return;
     log('stopOnRefusal: run=%s refused', args.run.publicId);

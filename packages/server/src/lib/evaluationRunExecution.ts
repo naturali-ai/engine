@@ -14,7 +14,6 @@
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { isAdmissionRefusal } from './admission';
 import { createGeneration } from './agentGeneration';
 import type { GenerationResult } from './agentGenerationTypes';
 import { embedForProject } from './embeddings';
@@ -38,6 +37,7 @@ import { runToolScorerCall, SCORER_USAGE_SOURCE } from './evaluationToolScorer';
 import { runVerdict } from './evaluationVerdict';
 import type { GenerationInputMessage } from './generationInputMessages';
 import { principalOfAuthority } from './principals';
+import { isStepRefusal } from './stepRefusal';
 import { type StoredError, toStoredErrorKeepingMessage } from './storedError';
 import type { WorkAuthority } from './workAuthority';
 
@@ -240,8 +240,8 @@ export const runEvalItem = async (args: {
       toolContext: args.toolContext,
     });
   } catch (error) {
-    // Admission's refusal stops the run, rather than erroring every item left.
-    if (isAdmissionRefusal(error)) throw error;
+    // A step's refusal stops the run, rather than erroring every item left.
+    if (isStepRefusal(error)) throw error;
     return erroredOutcome(generationFailure(error), null);
   }
 
@@ -279,7 +279,7 @@ export const runEvalItem = async (args: {
       ...buildScorerRunners(args),
     });
   } catch (error) {
-    if (isAdmissionRefusal(error)) throw error;
+    if (isStepRefusal(error)) throw error;
     // An ungraded answer is an item error, not a 0 — recording 0 would
     // fabricate a regression. The generation and output are kept: they happened
     // and cost money, and the output is what the failed scorer was looking at.

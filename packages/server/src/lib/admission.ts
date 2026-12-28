@@ -24,6 +24,7 @@ import { listWriteActions } from './openapiSpec';
 import type { RequestPrincipal } from './principals';
 import { PROTOCOL_ANSWER_MAX_BYTES } from './requestBounds';
 import type { SrnStep } from './srn';
+import { markStepRefusal } from './stepRefusal';
 import { isTimeoutError } from './timeoutError';
 
 const log = createDebug('naturali-engine:admission');
@@ -332,9 +333,6 @@ export const assertAdmitted = async (
   await askService({ request, handler: registration.handler });
 };
 
-/** The refusals `assertWorkAdmitted` threw, as opposed to a REST or `builtin` write's. */
-const stepRefusals = new WeakSet<DomainError>();
-
 /**
  * Asks about a step of work the runtime takes on its own (a generation, a
  * tool call, a start, an embedding write), unless the request it runs in
@@ -361,21 +359,7 @@ export const assertWorkAdmitted = async (
       log('assertWorkAdmitted: unanswered, allowed action=%s', request.action);
       return;
     }
-    if (error instanceof DomainError) stepRefusals.add(error);
+    if (error instanceof DomainError) throw markStepRefusal(error);
     throw error;
   }
-};
-
-/** The reason a refusal leaves on the work it pauses, within the `pause_reason` column. */
-export const refusalPauseReason = (error: DomainError): string => {
-  return `${error.wireCode}: ${error.message}`.slice(0, 256);
-};
-
-/**
- * Whether `error` is admission's refusal of a step of work, which pauses or
- * stops that work. A write a `builtin` call makes is refused as a REST call
- * and fails like any other tool call.
- */
-export const isAdmissionRefusal = (error: unknown): error is DomainError => {
-  return error instanceof DomainError && stepRefusals.has(error);
 };

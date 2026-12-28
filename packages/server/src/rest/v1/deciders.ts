@@ -311,6 +311,7 @@ decidersRouter.post('/deciders/:decider_id/decisions', async (ctx: Context) => {
     authority: captureAuthority({ authUser: ctx.authUser }),
     caller: ctx.authUser,
     source: DECIDER_USAGE_SOURCE,
+    onStepRefusal: 'record',
     personAnswers: 'wait',
     askedBy: ctx.authUser?.fromGeneration ?? null,
   });
@@ -344,6 +345,7 @@ decidersRouter.post('/decisions', async (ctx: Context) => {
     expiresIn: body.expires_in,
     authority: captureAuthority({ authUser: ctx.authUser }),
     source: DECIDER_USAGE_SOURCE,
+    onStepRefusal: 'record',
     askedBy: ctx.authUser.fromGeneration ?? null,
   });
 });

@@ -2,7 +2,6 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import type { DomainError } from '../errors';
-import { isAdmissionRefusal } from './admission';
 import type { Transaction } from './dbTransaction';
 import { mapRunWithIncludes } from './orchestrationRunHelpers';
 import { advancePlaybookCase } from './playbookCascade';
@@ -20,6 +19,7 @@ import {
 } from './playbookExecutors';
 import { type PlaybookBasis, samePlaybookBasis } from './playbookState';
 import { stableDigest } from './stableDigest';
+import { isStepRefusal } from './stepRefusal';
 import {
   INTERNAL_FAILURE,
   type StoredError,
@@ -201,8 +201,9 @@ type PendingOutcome = Extract<ExecutorOutcome, { kind: 'pending' }>;
 export type ExecutionProgress = 'settled' | 'parked' | 'requeued';
 
 /**
- * Admission refused the executor's start: the execution goes back to `queued`,
- * the refusal as its `error`, and its case pauses, so resuming the case runs it.
+ * The executor's start was refused, by admission or by its payer: the execution
+ * goes back to `queued`, the refusal as its `error`, and its case pauses, so
+ * resuming the case runs it.
  */
 const parkRefusedExecution = async (args: {
   execution: ExecutionRow;
@@ -245,7 +246,7 @@ const settleUnlessPending = async (args: {
   try {
     outcome = await args.outcome();
   } catch (error) {
-    if (isAdmissionRefusal(error)) {
+    if (isStepRefusal(error)) {
       await parkRefusedExecution({ execution: args.execution, error });
       return 'requeued';
     }

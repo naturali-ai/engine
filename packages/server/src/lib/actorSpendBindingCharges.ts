@@ -1,7 +1,7 @@
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { DomainError } from '../errors';
+import type { DomainError } from '../errors';
 import { findActorSpendBinding } from './actorSpendBindings';
 import type { CallSubject, SubjectActor } from './callSubject';
 import type { Transaction } from './dbTransaction';
@@ -14,6 +14,7 @@ import {
 } from './ledgerInternal';
 import { loggableError } from './loggableError';
 import { unpayable } from './spendBindingCharges';
+import { spendRefusal } from './stepRefusal';
 
 /**
  * Where an actor spend binding meets the meter: each priced row attributed to
@@ -123,19 +124,19 @@ const refusal = (args: {
   floor: AccountFloor | null;
 }): DomainError => {
   const { floor, actor } = args;
-  return new DomainError(
-    'ACTOR_SPEND_UNPAYABLE',
-    floor
+  return spendRefusal({
+    code: 'ACTOR_SPEND_UNPAYABLE',
+    message: floor
       ? `Actor '${actor.publicId}' cannot pay for new spend: its account is at its floor.`
       : `Actor '${actor.publicId}' cannot pay for new spend: it has no account in the binding's ledger.`,
-    {
+    meta: {
       actor_id: actor.publicId,
       account_key: actor.accountKey,
       balance: floor && formatFloorAmount({ floor, minor: floor.balance }),
       min_balance:
         floor && formatFloorAmount({ floor, minor: floor.minBalance }),
-    }
-  );
+    },
+  });
 };
 
 /**

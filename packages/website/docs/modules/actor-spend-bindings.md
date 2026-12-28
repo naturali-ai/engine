@@ -65,6 +65,8 @@ Before new work an actor pays for starts in a bound project, the actor's account
 
 An actor with no account in the ledger, or a frozen one, is refused too; an unbounded account (`min_balance: null`) never is. The refusal is `402 ACTOR_SPEND_UNPAYABLE`, with `meta.actor_id`, `meta.account_key`, `meta.balance` and `meta.min_balance` (`null` for a missing account). Work with no actor is never refused by the binding.
 
+A request is answered the refusal. Work the runtime runs for the actor pauses: a [playbook case](./playbooks.md#pausing-a-case) whose node is refused pauses, the node's execution `queued` with the refusal as its `error`, and runs it on resume once the account is credited. What each kind of work does is in [steps of internal work](./iam.md#steps-of-internal-work).
+
 ## Access Rules
 
 - A project member creates, reads, updates and deletes the project's binding with the `actor-spend-bindings:*` actions on `srn:project/<project>/actor_spend_binding/<id>`.

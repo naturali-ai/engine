@@ -173,6 +173,7 @@ const openStep = async (args: {
     caller: undefined,
     source: DECIDER_USAGE_SOURCE,
     personAnswers: 'wait',
+    onStepRefusal: 'record',
     held: {
       proposedAction: call.proposedAction,
       reasoning: call.reasoning,

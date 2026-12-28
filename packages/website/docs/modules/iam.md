@@ -447,7 +447,7 @@ It is asked where the write is decided, so every way in is covered: a REST call,
 
 Each step work takes on its own is asked too, after the check that authorizes it: a generation (`agents:CreateAgentGeneration`, or `agents:SendSessionMessage` in a session), a tool call (`tools:CallTool`) and a start (`orchestrations:StartRun`, `evaluations:RunEval`, `deciders:CreateDecision`, `tasks:CreateTask`), whether a trigger firing, an orchestration node, a task's automation, a playbook node, an eval item or a generation's own tool call takes it. The question carries `body: null` and names the principal the work acts as. A step the request itself was asked about ([`POST /api/v1/agents/{agent_id}/generate`](/docs/api/agents/create-agent-generation) and the turn it starts) is not asked again.
 
-A refused step stops what took it:
+A refused step stops what took it. A step whose payer refuses its spend, an [actor spend binding](./actor-spend-bindings.md#refusing-spend) or a [spend binding](./spend-bindings.md#refusing-spend), stops it the same way, whether or not the deployment registers admission:
 
 | Work                   | On a refusal                                                                                                      |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -458,7 +458,7 @@ A refused step stops what took it:
 | Eval run               | Fails with the refusal as `error`; its other items do not run                                                     |
 | Generation's tool call | The call's result carries the refusal, as for any failed call                                                     |
 
-Resuming is the caller's, through the work's own resume route ([`POST /api/v1/orchestration-runs/{orchestration_run_id}/resume`](/docs/api/orchestrations/resume-orchestration-run), [`POST /api/v1/tasks/{task_id}/resume`](/docs/api/tasks/resume-task), [`POST /api/v1/playbook-cases/{case_id}/resume`](/docs/api/playbooks/resume-playbook-case)): the step is asked again when it runs.
+Resuming is the caller's, through the work's own resume route ([`POST /api/v1/orchestration-runs/{orchestration_run_id}/resume`](/docs/api/orchestrations/resume-orchestration-run), [`POST /api/v1/tasks/{task_id}/resume`](/docs/api/tasks/resume-task), [`POST /api/v1/playbook-cases/{case_id}/resume`](/docs/api/playbooks/resume-playbook-case)): the step is asked again when it runs, and work still refused pauses again.
 
 A step's ask left unanswered is refused with `ADMISSION_UNAVAILABLE`, unless the registration sets `on_unavailable: "allow"`, which passes it. REST calls, `builtin` calls and formations are refused whatever `on_unavailable` says.
 

@@ -1,6 +1,7 @@
 import createDebug from 'debug';
 
 import { db } from '../db';
+import type { DomainError } from '../errors';
 import { checkAnswerEdits, type CheckedAnswers } from './approvalEdit';
 import { escalatedOutcome, type Escalation } from './deciderEscalation';
 import type { ProposedAction } from './decisionApprovals';
@@ -17,6 +18,7 @@ import {
   UNSETTLED_STATUSES,
 } from './decisionRecord';
 import { settleUnsettled } from './decisionWrites';
+import { isStepRefusal } from './stepRefusal';
 import {
   resolveAgentTraceContentMode,
   resolveTraceContentModeForAgent,
@@ -55,9 +57,13 @@ type EvaluationArgs = {
   onStart?: () => Promise<void>;
 };
 
-const outcomeOf = async (
-  args: EvaluationArgs
-): Promise<DecisionOutcome<CheckedAnswers>> => {
+type Evaluated = {
+  outcome: DecisionOutcome<CheckedAnswers>;
+  /** The step refusal behind a failed outcome. */
+  refusal: DomainError | null;
+};
+
+const evaluated = async (args: EvaluationArgs): Promise<Evaluated> => {
   const { request } = args;
   let notStarted: { error: unknown } | undefined;
   try {
@@ -72,36 +78,42 @@ const outcomeOf = async (
         }
       },
     });
-    if (answered.status !== 'completed') return answered;
-    return {
-      ...answered,
-      answers: await checkAnswerEdits({
-        answers: answered.answers,
-        proposedAction: args.proposedAction,
-        projectId: request.projectId,
-      }),
-    };
+    if (answered.status !== 'completed') {
+      return { outcome: answered, refusal: null };
+    }
+    const answers = await checkAnswerEdits({
+      answers: answered.answers,
+      proposedAction: args.proposedAction,
+      projectId: request.projectId,
+    });
+    return { outcome: { ...answered, answers }, refusal: null };
   } catch (error) {
     if (notStarted) throw notStarted.error;
-    return failedOutcome({ error, opaque: opaqueFailureOf(request) });
+    return {
+      outcome: failedOutcome({ error, opaque: opaqueFailureOf(request) }),
+      refusal: isStepRefusal(error) ? error : null,
+    };
   }
 };
 
 /**
  * Runs the backend and settles the decision, unless it settled already (a
  * caller cancelled it). A failure after admission is recorded on the decision,
- * since a background caller has no request left to receive it.
+ * since a background caller has no request left to receive it. Answers the step
+ * refusal it failed on, for work that waits; an escalated one waits on a person.
  */
-export const evaluateDecision = async (args: EvaluationArgs): Promise<void> => {
+export const evaluateDecision = async (
+  args: EvaluationArgs
+): Promise<DomainError | null> => {
   const { decisionDbId, escalation } = args;
   log('evaluateDecision: id=%d', decisionDbId);
   const [open] = await db.Decision.update(
     { status: 'running', leaseExpiresAt: decisionLeaseExpiry() },
     { where: { id: decisionDbId, status: UNSETTLED_STATUSES } }
   );
-  if (open === 0) return;
+  if (open === 0) return null;
 
-  const outcome = await outcomeOf(args);
+  const { outcome, refusal } = await evaluated(args);
   const written = await settleUnsettled({
     decisionDbId,
     write: escalation
@@ -111,4 +123,5 @@ export const evaluateDecision = async (args: EvaluationArgs): Promise<void> => {
         : { status: 'failed', error: outcome.error },
   });
   if (written) await announceDecision({ decisionDbId });
+  return escalation ? null : refusal;
 };
