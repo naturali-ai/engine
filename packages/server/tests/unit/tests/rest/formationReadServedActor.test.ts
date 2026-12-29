@@ -284,6 +284,39 @@ describe('A formation a request serving an actor reads', () => {
     holdsNothingOfOthers(res.body, formation);
   });
 
+  test('leaves out what a stored template says or reads of them', async () => {
+    const formation = await deployed();
+    const template = theirTemplate();
+    const row = await db.Formation.findOne({
+      where: { publicId: formation.id },
+    });
+    await row!.update({
+      template: {
+        ...template,
+        resources: {
+          ...template.resources,
+          Theirs: session({ actor_id: actorB, [`${THEIRS}_1`]: 'x' }),
+          Mine: session({ actor_id: actorA, unknown_of_mine: 'x' }),
+        },
+        outputs: { Attr: { ref_attr: 'Theirs.name' }, Mine: { ref: 'Mine' } },
+      },
+      outputs: { Attr: THEIRS, Mine: 'kept' },
+    });
+    const errorsOf = async (client: ReturnType<typeof asActor>) => {
+      const res = await client.get(`/api/v1/formations/${formation.id}`);
+      return {
+        outputs: res.body.outputs,
+        paths: JSON.stringify(res.body.template_errors),
+      };
+    };
+    const whole = await errorsOf(turn.api());
+    expect(whole.paths).toContain('resources.Theirs');
+    const read = await errorsOf(asActor());
+    expect(read.paths).not.toContain('resources.Theirs');
+    expect(read.paths).toContain('resources.Mine');
+    expect(read.outputs).toEqual({ Mine: 'kept' });
+  });
+
   test('is sent back as read, changing its own item only', async () => {
     const formation = await deployed();
     const read = await asActor().get(`/api/v1/formations/${formation.id}`);
