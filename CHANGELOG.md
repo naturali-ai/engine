@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.228.0](https://github.com/naturali-ai/engine/compare/v0.227.0...v0.228.0) (2026-12-29)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** a guardrail's context tool runs under the gated call's authority ([#3043](https://github.com/naturali-ai/engine/issues/3043))
+
+### Bug Fixes
+
+* **server:** a guardrail's context tool runs under the gated call's authority ([#3043](https://github.com/naturali-ai/engine/issues/3043)) ([82c7343](https://github.com/naturali-ai/engine/commit/82c734339f8dfbcc27760f55457e3cdaf0197ead))
+
 ## [0.227.0](https://github.com/naturali-ai/engine/compare/v0.226.0...v0.227.0) (2026-12-29)
 
 ### ⚠ BREAKING CHANGES
