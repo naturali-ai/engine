@@ -20,7 +20,7 @@
  * That one rule is what the edge depends on: naturali.ai's viewer function
  * maps an `Accept` preferring `text/markdown` onto `<page>.md` without being
  * able to test whether the file exists. `scripts/markdownTwins.test.ts` fails
- * on a built page with no twin that `HTML_ONLY_PAGES` does not name.
+ * on a built page with no twin.
  */
 
 import * as fs from 'node:fs';
@@ -41,14 +41,6 @@ export type MarkdownTwin = {
  * page directory (`index.html` at the root, …) and therefore has no
  * `<page>.md` sibling. `404.html` is the one special case — see below.
  */
-/**
- * Pages with no Markdown twin. naturali.ai's viewer function names the same
- * pages under `/engine` (`ENGINE_HTML_ONLY` in naturali-ai/naturali.ai
- * `landing/cloudfront/viewerRequest.js`) and refuses them to a Markdown-only
- * client.
- */
-export const HTML_ONLY_PAGES = ['/benchmark'];
-
 export const markdownTwinOf = (args: {
   htmlRelativePath: string;
 }): MarkdownTwin | null => {
@@ -122,8 +114,8 @@ const redirectTwin = (args: { target: string }): string => {
 /**
  * Makes `<page>.md` the Markdown twin of every page that has one: copying the
  * file the llms plugin wrote elsewhere, or writing the twin of a redirect stub.
- * A page with no Markdown anywhere — an interactive React page — is left
- * without one, and is named in `HTML_ONLY_PAGES`.
+ * A page with no Markdown anywhere is left without one, which
+ * `scripts/markdownTwins.test.ts` refuses.
  */
 export const ensureMarkdownTwins = (args: {
   outDir: string;

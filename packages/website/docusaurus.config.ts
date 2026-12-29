@@ -286,7 +286,7 @@ const config: Config = {
           label: 'Reference',
         },
         {
-          to: '/benchmark',
+          href: 'https://naturali.ai/benchmark',
           label: 'Benchmark',
           position: 'left',
         },

@@ -61,7 +61,7 @@ The site is served at `https://naturali.ai/engine/` (`SITE_ORIGIN` and `BASE_URL
 
 A directory URL answers only with its own `index.html`, so a URL prefix with pages beneath it needs a page or a redirect at its root (`/docs` redirects to `/docs/introduction`). `pnpm check-directory-indexes` fails the build on a prefix without one; `INDEXLESS_PREFIXES` in `scripts/directoryIndexes.ts` lists the prefixes still without one, and fails on an entry that no longer matches.
 
-Negotiation follows the [acceptmarkdown.com](https://acceptmarkdown.com) criteria: `Accept: text/markdown` on a page URL returns that page's `.md` twin (`/agents.md` for the home), an `Accept` that accepts neither `text/html` nor `text/markdown` gets a `406`, and q-values order the two. The edge cannot test whether a twin exists, so the build owes one for every page: `scripts/markdownTwins.test.ts` fails on a built page with no twin that `HTML_ONLY_PAGES` (`scripts/advertiseMarkdownTwins.ts`) does not name, and the viewer function names the same pages. Discovery (the `<link rel="alternate">` tag on every page) is `scripts/advertiseMarkdownTwins.ts`.
+Negotiation follows the [acceptmarkdown.com](https://acceptmarkdown.com) criteria: `Accept: text/markdown` on a page URL returns that page's `.md` twin (`/agents.md` for the home), an `Accept` that accepts neither `text/html` nor `text/markdown` gets a `406`, and q-values order the two. The edge cannot test whether a twin exists, so the build owes one for every page: `scripts/markdownTwins.test.ts` fails on a built page with no twin. Discovery (the `<link rel="alternate">` tag on every page) is `scripts/advertiseMarkdownTwins.ts`.
 
 ### Verifying a deploy
 
