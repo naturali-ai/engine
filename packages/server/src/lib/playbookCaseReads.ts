@@ -13,7 +13,7 @@ import {
   upstreamCaseStates,
 } from './playbookCaseUpstreams';
 import type { PlaybookDefinition } from './playbookDefinition';
-import { nodesByKey, upstreamOf } from './playbookGraph';
+import { endNodes, nodesByKey, upstreamOf } from './playbookGraph';
 import {
   type PlaybookMissingInput,
   playbookMissingInputs,
@@ -96,7 +96,7 @@ const missingAcrossCases = async (args: {
  * agent asks for the first wave first, since only its required inputs hold the
  * next one back.
  * Each names its case: a bound upstream case's inputs are listed too. Without
- * `node`, one entry per final node: final nodes can need different inputs.
+ * `node`, one entry per end node (`endNodes`): they can need different inputs.
  * Beside the waves, the instructions of the cases and nodes they list.
  */
 export const getPlaybookCaseMissing = async (args: {
@@ -139,11 +139,8 @@ export const getPlaybookCaseMissing = async (args: {
     };
   }
 
-  const finals = [...byKey.values()].filter((node) => {
-    return node.final;
-  });
   const nodes = await Promise.all(
-    finals.map(async (node) => {
+    endNodes({ definition }).map(async (node) => {
       return { node_id: node.id, ...(await missingAt(node.id)) };
     })
   );
@@ -178,20 +175,18 @@ const awaitingDecision = (states: CaseStates): PlaybookFrontierNode[] => {
 };
 
 /**
- * The one answer to what a case can take now, nothing later: toward each final
- * node, across bound upstream cases, the missing inputs of every wave through
- * the first with a required one, each once, and the decisions awaited.
+ * The one answer to what a case can take now, nothing later: toward each end
+ * node (`endNodes`), across bound upstream cases, the missing inputs of every
+ * wave through the first with a required one, each once, and the decisions
+ * awaited.
  */
 const caseNeeds = async (args: { caseDbId: number }) => {
   const states = await caseStates(args);
   const definitions: Definitions = new Map([
     [states.publicId, states.definition],
   ]);
-  const finals = states.definition.nodes.filter((node) => {
-    return node.final;
-  });
   const reachable = await Promise.all(
-    finals.map(async (node) => {
+    endNodes({ definition: states.definition }).map(async (node) => {
       return throughFirstRequired(
         await missingAcrossCases({ states, definitions, node: node.id })
       );
