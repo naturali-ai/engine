@@ -1,7 +1,7 @@
 import createDebug from 'debug';
 
 import type { AuthUser, Context } from '../Context';
-import { projectSubject } from '../lib/callSubject';
+import { type CallSubject, projectSubject } from '../lib/callSubject';
 import { loggableError } from '../lib/loggableError';
 import { wrapIsAllowed } from '../lib/permissions';
 import {
@@ -14,6 +14,35 @@ import { incrementRequestCount } from '../lib/usageRequests';
 const log = createDebug('naturali-engine:quotas');
 
 type Next = () => Promise<void>;
+
+/**
+ * Counts one request in the `requests` quotas `resolve` names, throwing the
+ * refusal of a breached `enforce` one with its `Retry-After`.
+ *
+ * Fails **open** on infrastructure error: a count that errors is logged and the
+ * request proceeds. "Fail closed" refers to breach semantics, not DB errors — a
+ * quota is cost control, not authorization.
+ */
+const admitRequest = async (args: {
+  ctx: Context;
+  resolve: () => Promise<{
+    subject: CallSubject;
+    organizationOnly: boolean;
+  } | null>;
+}): Promise<void> => {
+  const count = async () => {
+    const counted = await args.resolve();
+    return counted ? evaluateRequestQuotas(counted) : null;
+  };
+  const breach = await count().catch((error: unknown) => {
+    log('admitRequest: failing open %O', loggableError(error));
+    return null;
+  });
+  if (breach) {
+    args.ctx.set('Retry-After', String(breach.retryAfter));
+    throw quotaBreachError(breach);
+  }
+};
 
 /**
  * Attributes one served request to a project: meters it (`api_request` usage)
@@ -35,10 +64,6 @@ type Next = () => Promise<void>;
  *
  * Idempotent per request: the first call wins, so a handler that authorizes
  * twice is counted once.
- *
- * Fails **open** on infrastructure error: a counter write that errors is logged
- * and the request proceeds. "Fail closed" refers to breach semantics, not DB
- * errors — a quota is cost control, not authorization.
  */
 export const attributeRequestToProject = async (args: {
   ctx: Context;
@@ -59,44 +84,43 @@ export const attributeRequestToProject = async (args: {
     });
   }
 
-  const breach = await evaluateRequestQuotas({
-    subject: projectSubject({
-      projectId: args.projectId,
-      apiKeyPublicId: args.apiKeyPublicId,
-    }),
-  }).catch((error: unknown) => {
-    // Fail open — never let a counter write failure take down live traffic.
-    log(
-      'attributeRequestToProject: failing open on counter error %O',
-      loggableError(error)
-    );
-    return null;
+  await admitRequest({
+    ctx,
+    resolve: async () => {
+      return {
+        subject: projectSubject({
+          projectId: args.projectId,
+          apiKeyPublicId: args.apiKeyPublicId,
+        }),
+        organizationOnly: false,
+      };
+    },
   });
-
-  if (breach) {
-    ctx.set('Retry-After', String(breach.retryAfter));
-    throw quotaBreachError(breach);
-  }
 };
 
 /**
- * Measures an actor token's request in its organization's `requests` quota and
- * nowhere else: a project's quotas would refuse it and the meter would bill it.
- * Fails open, as {@link attributeRequestToProject} does.
+ * Counts an actor token's request in its organization's `requests` quota, which
+ * may refuse it, and nowhere else: a project's own quotas cap its credentials,
+ * and the meter would bill the request.
  */
-const measureActorRequest = async (args: {
+const admitActorRequest = async (args: {
+  ctx: Context;
   projectPublicId: string;
 }): Promise<void> => {
-  try {
-    const project = await findRequestProject(args.projectPublicId);
-    if (!project?.organization) return;
-    await evaluateRequestQuotas({
-      subject: projectSubject({ projectId: project.id, apiKeyPublicId: null }),
-      organizationOnly: true,
-    });
-  } catch (error) {
-    log('measureActorRequest: failing open %O', loggableError(error));
-  }
+  await admitRequest({
+    ctx: args.ctx,
+    resolve: async () => {
+      const project = await findRequestProject(args.projectPublicId);
+      if (!project?.organization) return null;
+      return {
+        subject: projectSubject({
+          projectId: project.id,
+          apiKeyPublicId: null,
+        }),
+        organizationOnly: true,
+      };
+    },
+  });
 };
 
 /**
@@ -190,7 +214,7 @@ const deferAttributionUntilAuthorized = (args: {
  * request is recorded even when a quota then rejects it).
  *
  * Counts **API-key-authenticated requests**, and an actor token's in its
- * organization's quota alone ({@link measureActorRequest}). JWT-user requests
+ * organization's quota alone ({@link admitActorRequest}). JWT-user requests
  * are never counted or blocked — interactive users are not the runaway surface,
  * and exempting them removes the admin-lockout hazard.
  *
@@ -233,7 +257,7 @@ export const requestAttributionMiddleware = async (
   const { apiKeyPublicId, terms } = authUser;
   if (apiKeyPublicId == null) {
     if (terms.principal.type === 'actor' && terms.pinned !== null) {
-      await measureActorRequest({ projectPublicId: terms.pinned });
+      await admitActorRequest({ ctx, projectPublicId: terms.pinned });
     }
   } else if (authUser.apiKeyProjectId != null) {
     await attributeRequestToProject({

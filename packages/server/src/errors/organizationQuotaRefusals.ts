@@ -1,13 +1,13 @@
 /**
  * The refusal an organization's quota or spend binding answers with, as a
  * deployment registers it in the IAM registrations file
- * (`organization_storage_refusal`, `organization_runs_refusal`,
- * `organization_cost_refusal`, `organization_triggers_refusal`,
+ * (`organization_storage_refusal`, `organization_requests_refusal`,
+ * `organization_runs_refusal`, `organization_cost_refusal`, `organization_triggers_refusal`,
  * `organization_channels_refusal`, `organization_wallet_refusal`,
  * `organization_spend_limit_refusal`):
  * `{ code, status, hint, meta? }`. Unregistered, a storage breach is
- * `409 QUOTA_STORAGE_EXCEEDED`, a runs, cost, triggers or channels breach
- * `429 QUOTA_EXCEEDED`, an unpayable spend
+ * `409 QUOTA_STORAGE_EXCEEDED`, a requests, runs, cost, triggers or channels
+ * breach `429 QUOTA_EXCEEDED`, an unpayable spend
  * `402 SPEND_UNPAYABLE` and a reached monthly limit `429 SPEND_LIMIT_REACHED`.
  */
 import { ERROR_CODES } from './codes';
@@ -20,6 +20,7 @@ const BREACH_META_KEYS = ['used', 'limit', 'metric', 'balance', 'min_balance'];
 /** The registrations file key each organization metric's refusal is read from. */
 export const ORGANIZATION_REFUSAL_KEYS = {
   storage_bytes: 'organization_storage_refusal',
+  requests: 'organization_requests_refusal',
   runs: 'organization_runs_refusal',
   cost_usd: 'organization_cost_refusal',
   triggers: 'organization_triggers_refusal',
@@ -43,6 +44,7 @@ export type OrganizationQuotaRefusals = Readonly<
 
 const NONE: OrganizationQuotaRefusals = {
   storage_bytes: null,
+  requests: null,
   runs: null,
   cost_usd: null,
   triggers: null,
@@ -124,6 +126,10 @@ export const parseOrganizationQuotaRefusals = (args: {
     storage_bytes: parseRefusal({
       ...args,
       key: ORGANIZATION_REFUSAL_KEYS.storage_bytes,
+    }),
+    requests: parseRefusal({
+      ...args,
+      key: ORGANIZATION_REFUSAL_KEYS.requests,
     }),
     runs: parseRefusal({ ...args, key: ORGANIZATION_REFUSAL_KEYS.runs }),
     cost_usd: parseRefusal({

@@ -1,4 +1,5 @@
 import { db } from 'src/db';
+import { declareOrganizationQuotaRefusals } from 'src/errors';
 import * as auditor from 'src/lib/auditor';
 import type { NaturaliEngineEvent } from 'src/lib/eventBus';
 import * as windowCounters from 'src/lib/quotaWindowCounters';
@@ -11,6 +12,7 @@ import {
 } from '../../fixtures/actorTokenEnv';
 import { setupProjectWithUsers, testGrant } from '../../fixtures/bootstrap';
 import { captureEvents } from '../../fixtures/eventCapture';
+import { pollUntil } from '../../fixtures/poll';
 import { stampedLastMonth } from '../../fixtures/requestClock';
 import { authenticatedTestClient } from '../../testClient';
 
@@ -83,14 +85,89 @@ describe("Quotas — an organization's requests, per project", () => {
       });
   };
 
-  /** An organization of `names.length` projects under one monitored quota. */
-  const monitored = async (...names: string[]) => {
+  /** An organization of `names.length` projects under one quota of `mode`. */
+  const withQuota = async (args: {
+    mode: 'enforce' | 'monitor';
+    names: string[];
+  }) => {
     const tenants: Tenant[] = [];
-    for (const name of names) tenants.push(await createTenant(name));
+    for (const name of args.names) tenants.push(await createTenant(name));
     const organizationId = await createOrganization(tenants);
-    const quota = await createOrganizationQuota({ organizationId });
+    const quota = await createOrganizationQuota({
+      organizationId,
+      body: { mode: args.mode },
+    });
     expect(quota.status).toBe(201);
     return { tenants, organizationId, quotaId: quota.body.id as string };
+  };
+
+  const monitored = (...names: string[]) => {
+    return withQuota({ mode: 'monitor', names });
+  };
+
+  const enforced = (...names: string[]) => {
+    return withQuota({ mode: 'enforce', names });
+  };
+
+  /** One request of a credential, whatever it is answered. */
+  const send = (token: string) => {
+    return authenticatedTestClient(token).get('/api/v1/quotas');
+  };
+
+  const mintActorToken = async (projectId: string): Promise<string> => {
+    const actor = await admin()
+      .post('/api/v1/actors')
+      .send({ project_id: projectId, name: 'or-actor' });
+    expect(actor.status).toBe(201);
+    const minted = await admin()
+      .post('/api/v1/actor-tokens')
+      .send({
+        actor_id: actor.body.id,
+        audience: ACTOR_TOKEN_TEST_AUDIENCE,
+        policy_ids: await testGrant({ token: adminToken }),
+      });
+    expect(minted.status).toBe(201);
+    return minted.body.access_token;
+  };
+
+  /** An active trigger that fires on each conversation created. */
+  const createConversationTrigger = async (
+    projectId: string
+  ): Promise<string> => {
+    const target = await admin()
+      .post('/api/v1/orchestrations')
+      .send({
+        project_id: projectId,
+        name: 'or-firing',
+        nodes: [{ id: 'done', type: 'transform', expression: { var: '' } }],
+        edges: [],
+      });
+    expect(target.status).toBe(201);
+    const trigger = await admin()
+      .post('/api/v1/triggers')
+      .send({
+        project_id: projectId,
+        name: 'or-firing',
+        type: 'event',
+        events: ['conversations.created'],
+        policy_ids: await testGrant({ token: adminToken }),
+        target_type: 'orchestration',
+        target_id: target.body.id,
+      });
+    expect(trigger.status).toBe(201);
+    return trigger.body.id;
+  };
+
+  const createConversations = async (args: {
+    projectId: string;
+    times: number;
+  }): Promise<void> => {
+    for (let i = 0; i < args.times; i += 1) {
+      const conversation = await admin()
+        .post('/api/v1/conversations')
+        .send({ project_id: args.projectId });
+      expect(conversation.status).toBe(201);
+    }
   };
 
   /** `times` requests of a project's key, each of which must be served. */
@@ -184,7 +261,7 @@ describe("Quotas — an organization's requests, per project", () => {
     });
 
     test.each([['enforce'], [undefined]])(
-      '400 for mode %s, naming monitor',
+      '201 in enforce mode for mode %s',
       async (mode) => {
         const organizationId = await createOrganization([
           await createTenant(`or-mode-${mode}`),
@@ -195,11 +272,8 @@ describe("Quotas — an organization's requests, per project", () => {
           body: { mode },
         });
 
-        expect(res.status).toBe(400);
-        expect(res.body.error.code).toBe('VALIDATION_FAILED');
-        expect(res.body.error.message).toBe(
-          'mode must be "monitor" for scope "organization" and metric "requests".'
-        );
+        expect(res.status).toBe(201);
+        expect(res.body.mode).toBe('enforce');
       }
     );
 
@@ -219,17 +293,209 @@ describe("Quotas — an organization's requests, per project", () => {
   });
 
   describe('PATCH /api/v1/quotas/{quota_id}', () => {
-    test('400 when switched to enforce, and it stays monitor', async () => {
-      const { quotaId } = await monitored('or-patch');
+    test('switched to enforce it refuses, and back to monitor it serves', async () => {
+      const { tenants, quotaId } = await monitored('or-patch');
+      await request(tenants[0], LIMIT + 1);
+      const setMode = async (mode: string) => {
+        const res = await admin()
+          .patch(`/api/v1/quotas/${quotaId}`)
+          .send({ mode });
+        expect(res.status).toBe(200);
+        expect(res.body.mode).toBe(mode);
+      };
 
-      const res = await admin()
-        .patch(`/api/v1/quotas/${quotaId}`)
-        .send({ mode: 'enforce' });
+      await setMode('enforce');
+      expect((await send(tenants[0].key)).status).toBe(429);
 
-      expect(res.status).toBe(400);
-      expect(res.body.error.message).toMatch(/"monitor"/);
-      const read = await admin().get(`/api/v1/quotas/${quotaId}`);
-      expect(read.body.mode).toBe('monitor');
+      await setMode('monitor');
+      await request(tenants[0], 1);
+    });
+  });
+
+  describe('enforcing', () => {
+    afterEach(() => {
+      declareOrganizationQuotaRefusals({ refusals: {} });
+    });
+
+    test("past the limit is 429 QUOTA_EXCEEDED, on the project's own count", async () => {
+      const { tenants } = await enforced('or-enforce-a', 'or-enforce-b');
+      const [a, b] = tenants;
+      await request(a, LIMIT);
+
+      const refused = await send(a.key);
+
+      expect(refused.status).toBe(429);
+      expect(refused.body.error.code).toBe('QUOTA_EXCEEDED');
+      expect(refused.body.error.message).toBe(
+        `The project has made its ${LIMIT} requests for this window.`
+      );
+      const { meta } = refused.body.error;
+      expect(meta).toEqual({
+        metric: 'requests',
+        limit: LIMIT,
+        used: LIMIT + 1,
+        window: COUNTED_WINDOW,
+        resets_at: expect.any(String),
+      });
+      const untilReset = (Date.parse(meta.resets_at) - Date.now()) / 1000;
+      const retryAfter = Number(refused.headers['retry-after']);
+      expect(Math.abs(retryAfter - untilReset)).toBeLessThan(5);
+
+      await request(b, LIMIT);
+    });
+
+    test('the refusal is the one the deployment registers', async () => {
+      const { tenants } = await enforced('or-registered');
+      declareOrganizationQuotaRefusals({
+        refusals: {
+          requests: {
+            code: 'PLAN_RATE_REACHED',
+            status: 429,
+            hint: 'Move to a plan with more requests.',
+            meta: { resource: 'requests' },
+          },
+        },
+      });
+      await request(tenants[0], LIMIT);
+
+      const refused = await send(tenants[0].key);
+
+      expect(refused.status).toBe(429);
+      expect(refused.body.error).toMatchObject({
+        code: 'PLAN_RATE_REACHED',
+        hint: 'Move to a plan with more requests.',
+        meta: { resource: 'requests', metric: 'requests', limit: LIMIT },
+      });
+      expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
+    });
+
+    test('the next window admits again', async () => {
+      const { tenants } = await enforced('or-next-window');
+      await stampedLastMonth(async () => {
+        await request(tenants[0], LIMIT);
+        expect((await send(tenants[0].key)).status).toBe(429);
+      });
+
+      await request(tenants[0], LIMIT);
+    });
+
+    test('concurrent requests are served exactly up to the limit', async () => {
+      const { tenants } = await enforced('or-exact');
+
+      const answers = await Promise.all(
+        Array.from({ length: 8 }, () => {
+          return send(tenants[0].key);
+        })
+      );
+
+      const served = answers.filter((answer) => {
+        return answer.status === 200;
+      });
+      expect(served).toHaveLength(LIMIT);
+    });
+
+    test('a breach gives one notice and no monitor audit entry', async () => {
+      const { tenants, quotaId } = await enforced('or-enforce-notice');
+
+      const fired = await breaches({
+        quotaId,
+        count: 1,
+        action: async () => {
+          await request(tenants[0], LIMIT);
+          await send(tenants[0].key);
+          await send(tenants[0].key);
+        },
+      });
+
+      expect(fired).toHaveLength(1);
+      expect(fired[0].projectPublicId).toBe(tenants[0].projectId);
+      expect(await outcomes(tenants[0].projectId)).toEqual([]);
+    });
+
+    test("a project's own breach answers before its organization's", async () => {
+      const { tenants } = await enforced('or-enforce-both');
+      const own = await createProjectQuota({ tenant: tenants[0] });
+      await request(tenants[0], LIMIT);
+
+      const refused = await send(tenants[0].key);
+
+      expect(refused.status).toBe(429);
+      expect(refused.body.error.meta.quota_id).toBe(own);
+    });
+
+    test("an actor token's requests are refused, a signed-in user's are not", async () => {
+      await withActorTokens(async () => {
+        const { tenants } = await enforced('or-enforce-actor');
+        const { projectId } = tenants[0];
+        const token = await mintActorToken(projectId);
+        const list = () => {
+          return authenticatedTestClient(token).get('/api/v1/sessions');
+        };
+        for (let i = 0; i < LIMIT; i += 1) {
+          expect((await list()).status).toBe(200);
+        }
+
+        const refused = await list();
+
+        expect(refused.status).toBe(429);
+        expect(refused.body.error.code).toBe('QUOTA_EXCEEDED');
+        expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
+        expect((await send(tenants[0].key)).status).toBe(429);
+        const signedIn = await admin().get(
+          `/api/v1/quotas?project_id=${projectId}`
+        );
+        expect(signedIn.status).toBe(200);
+      });
+    });
+
+    test('a request that cannot be counted is served', async () => {
+      await withActorTokens(async () => {
+        const { tenants } = await enforced('or-enforce-open');
+        const token = await mintActorToken(tenants[0].projectId);
+        await request(tenants[0], LIMIT);
+        expect((await send(tenants[0].key)).status).toBe(429);
+        // Sanctioned force-failure stub: no real write fails on demand.
+        const spy = jest
+          .spyOn(windowCounters, 'incrementCounter')
+          .mockRejectedValue(new Error('store down'));
+        try {
+          await request(tenants[0], 1);
+          const asActor =
+            await authenticatedTestClient(token).get('/api/v1/sessions');
+          expect(asActor.status).toBe(200);
+        } finally {
+          spy.mockRestore();
+        }
+      });
+    });
+
+    test('an event trigger firing past the limit is refused', async () => {
+      const { tenants } = await enforced('or-enforce-firing');
+      const { projectId } = tenants[0];
+      const triggerId = await createConversationTrigger(projectId);
+
+      await createConversations({ projectId, times: LIMIT + 1 });
+
+      const firings = await pollUntil<{ status: string; error: unknown }[]>({
+        read: async () => {
+          const res = await admin()
+            .get('/api/v1/trigger-firings')
+            .query({ trigger_id: triggerId });
+          expect(res.status).toBe(200);
+          return res.body.data;
+        },
+        done: (listed) => {
+          const settled = listed.filter((firing) => {
+            return ['completed', 'failed'].includes(firing.status);
+          });
+          return settled.length > LIMIT;
+        },
+      });
+      const refused = firings.filter((firing) => {
+        return firing.status === 'failed';
+      });
+      expect(refused).toHaveLength(1);
+      expect(refused[0].error).toMatchObject({ code: 'QUOTA_EXCEEDED' });
     });
   });
 
@@ -595,38 +861,13 @@ describe("Quotas — an organization's requests, per project", () => {
     test('an event trigger firing is counted', async () => {
       const { tenants, quotaId } = await monitored('or-firing');
       const { projectId } = tenants[0];
-      const target = await admin()
-        .post('/api/v1/orchestrations')
-        .send({
-          project_id: projectId,
-          name: 'or-firing',
-          nodes: [{ id: 'done', type: 'transform', expression: { var: '' } }],
-          edges: [],
-        });
-      expect(target.status).toBe(201);
-      const trigger = await admin()
-        .post('/api/v1/triggers')
-        .send({
-          project_id: projectId,
-          name: 'or-firing',
-          type: 'event',
-          events: ['conversations.created'],
-          policy_ids: await testGrant({ token: adminToken }),
-          target_type: 'orchestration',
-          target_id: target.body.id,
-        });
-      expect(trigger.status).toBe(201);
+      await createConversationTrigger(projectId);
 
       const fired = await breaches({
         quotaId,
         count: 1,
-        action: async () => {
-          for (let i = 0; i <= LIMIT; i += 1) {
-            const conversation = await admin()
-              .post('/api/v1/conversations')
-              .send({ project_id: projectId });
-            expect(conversation.status).toBe(201);
-          }
+        action: () => {
+          return createConversations({ projectId, times: LIMIT + 1 });
         },
       });
 
@@ -646,18 +887,7 @@ describe("Quotas — an organization's requests, per project", () => {
         tenant: tenants[0],
         body: { scope: 'api_key', limit: 1 },
       });
-      const actor = await admin()
-        .post('/api/v1/actors')
-        .send({ project_id: projectId, name: 'or-actor' });
-      expect(actor.status).toBe(201);
-      const minted = await admin()
-        .post('/api/v1/actor-tokens')
-        .send({
-          actor_id: actor.body.id,
-          audience: ACTOR_TOKEN_TEST_AUDIENCE,
-          policy_ids: await testGrant({ token: adminToken }),
-        });
-      expect(minted.status).toBe(201);
+      const token = await mintActorToken(projectId);
       await flushRequestCounters({ now: new Date() });
 
       const fired = await breaches({
@@ -665,9 +895,8 @@ describe("Quotas — an organization's requests, per project", () => {
         count: 1,
         action: async () => {
           for (let i = 0; i <= LIMIT; i += 1) {
-            const res = await authenticatedTestClient(
-              minted.body.access_token
-            ).get('/api/v1/sessions');
+            const res =
+              await authenticatedTestClient(token).get('/api/v1/sessions');
             expect(res.status).toBe(200);
           }
         },

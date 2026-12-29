@@ -78,7 +78,7 @@ A quota is accepted only for a scope the metric can be aggregated by; anything e
 
 | Metric | Valid scopes |
 | --- | --- |
-| `requests` | `project`, `api_key`, `organization` (`monitor` only) |
+| `requests` | `project`, `api_key`, `organization` |
 | `tokens` | `project`, `agent`, `actor`, `actor_group` |
 | `cost_usd` | `project`, `agent`, `actor`, `actor_group`, `organization`, `ai_provider` |
 | `storage_bytes` | `project`, `organization` |
@@ -92,11 +92,12 @@ Each metric is scoped by what measures it: the request middleware sees API key a
 
 ### Organization request quota
 
-A `requests` quota with `scope: organization` applies its `limit` to **each project** of the [organization](./organizations.md) `scope_ref` names, separately; the projects are never summed. It measures and never refuses.
+A `requests` quota with `scope: organization` applies its `limit` to **each project** of the [organization](./organizations.md) `scope_ref` names, separately; the projects are never summed. A project past `limit` in the window is refused on its own count, while the organization's other projects go on.
 
-- **Always `monitor`**: `mode: enforce`, the default when `mode` is omitted, is `400`, on create and on update.
-- **What it counts**: every request [a project's own `requests` quota counts](#which-project-a-request-counts-against), [event trigger firings](./triggers.md) included, plus every request made with an [actor access token](./actor-tokens.md), counted against the token's project on arrival. An actor token's request counts in no `project` or `api_key` quota and in no [API-request meter](./usage.md#api-request-metering). A signed-in user's request is not counted.
-- **One notice per project and window**: the first request past `limit` fires `quotas.exceeded` and writes the `quotas:MonitorBreach` audit entry in its project; the envelope's `project_id` names it and `observed_value` is the project's count. A notice that cannot be stored fires on the project's next request past `limit`; one cut short by a crash or an outage may be lost for that window.
+- **`enforce`**, the default, refuses the request that pushes the project's count past `limit` and those after it until the window resets, before it writes anything. **`monitor`** counts the same requests and refuses none. `PATCH` switches between them.
+- **The refusal is the deployment's.** Unregistered, it is `429 QUOTA_EXCEEDED`. A deployment registers `organization_requests_refusal` in the IAM registrations file, in the shape of [`organization_storage_refusal`](#organization-storage-quota). Either way it carries `Retry-After`, the seconds until the window resets, and `meta` carries `used`, `limit`, `metric`, `window` and `resets_at`, and names no quota. A project's own `requests` breach answers first.
+- **What it counts**: every request [a project's own `requests` quota counts](#which-project-a-request-counts-against), [event trigger firings](./triggers.md) included, plus every request made with an [actor access token](./actor-tokens.md), counted against the token's project on arrival. An actor token's request counts in no `project` or `api_key` quota and in no [API-request meter](./usage.md#api-request-metering). A signed-in user's request is neither counted nor refused. A request that cannot be counted is let through.
+- **One notice per project and window**: the first request past `limit` fires `quotas.exceeded` in its project, in both modes, and in `monitor` writes the `quotas:MonitorBreach` audit entry there; the envelope's `project_id` names it and `observed_value` is the project's count. A notice that cannot be stored fires on the project's next request past `limit`; one cut short by a crash or an outage may be lost for that window.
 - **`current_usage` is `null`**: there is no single count.
 - Only an unrestricted credential writes one, as for the [organization storage quota](#organization-storage-quota).
 
@@ -443,7 +444,7 @@ A `storage_bytes` quota's `window_key` is the **snapshot's own UTC day**: one re
 
 ### Monitor mode
 
-`mode: monitor` observes without blocking: a breach fires `quotas.exceeded` and lets the request, generation or corpus write through. Dry-run a cap, then flip `mode` to `enforce` via `PATCH` (refused for an [organization's `requests`](#organization-request-quota)); the next breaching request is blocked. `enforce` quotas fire the same webhook beside the `429`.
+`mode: monitor` observes without blocking: a breach fires `quotas.exceeded` and lets the request, generation or corpus write through. Dry-run a cap, then flip `mode` to `enforce` via `PATCH`; the next breaching request is blocked. `enforce` quotas fire the same webhook beside the `429`.
 
 A monitor breach leaves no trace on the request, so it also writes an [audit-log](./audit-log.md) entry with [each notice](#quotasexceeded-webhook): `action: quotas:MonitorBreach` (`principal_type`/`principal_id` null), the quota as resource, `detail.kind` `quota_monitor_breach` with metric, meter scope, window, limit and observed value. `enforce` breaches need none: the audit log records the `429`.
 
