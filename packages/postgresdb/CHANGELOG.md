@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.226.0](https://github.com/naturali-ai/engine/compare/v0.225.0...v0.226.0) (2026-12-29)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** a request serving an actor reaches only that actor's items ([#3030](https://github.com/naturali-ai/engine/issues/3030))
+
+### Bug Fixes
+
+* **postgresdb:** build an index new on an existing table concurrently ([#3035](https://github.com/naturali-ai/engine/issues/3035)) ([dd8b199](https://github.com/naturali-ai/engine/commit/dd8b199427fa9613ed870ddeff137a4bc6eefef7))
+* **server:** a request serving an actor reaches only that actor's items ([#3030](https://github.com/naturali-ai/engine/issues/3030)) ([9a0881a](https://github.com/naturali-ai/engine/commit/9a0881a7a0773dec1ca59b8764e7e2055779463a))
+
 ## [0.225.0](https://github.com/naturali-ai/engine/compare/v0.224.1...v0.225.0) (2026-12-29)
 
 **Note:** Version bump only for package @naturali/engine-postgresdb
