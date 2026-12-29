@@ -1,5 +1,6 @@
 import { db } from 'src/db';
 import { postRefused } from 'src/lib/channelPost';
+import { storedChannelDefinition } from 'src/lib/channelRegistry';
 
 import {
   repliedEvents,
@@ -66,6 +67,24 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
       session_id: session.publicId,
     });
     expect(JSON.stringify(received.data)).not.toContain('Hi there');
+  });
+
+  test('writes the answer’s markdown in the marks its provider reads', async () => {
+    const { channelId, write } = await connect();
+
+    await write({ text: 'the **starter** plan' });
+
+    await settledOutcomes({ channelId, events: 1 });
+    const starter = {
+      markdown: '**starter**',
+      plain: 'starter',
+      html: '<b>starter</b>',
+      mrkdwn: '*starter*',
+      whatsapp_markup: '*starter*',
+    }[storedChannelDefinition(driver.kind).formatting];
+    expect(posts()).toEqual([
+      { person: '42', text: `You said: the ${starter} plan` },
+    ]);
   });
 
   test('starts nothing for a redelivered event', async () => {

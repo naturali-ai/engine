@@ -280,6 +280,10 @@ export type MessageHandling =
       oneshot?: OneshotReply;
     };
 
+/** The markup a provider reads in a text; `channelFormatting.ts` writes each. */
+export type ChannelFormatting =
+  'markdown' | 'plain' | 'html' | 'mrkdwn' | 'whatsapp_markup';
+
 /**
  * Everything one kind of channel is. A kind is one of these and its line in
  * `channelRegistry.ts`; nothing else names a kind. It states how to verify,
@@ -297,12 +301,13 @@ export type ChannelDefinition = {
   isAvailable?: () => boolean;
   /** The longest text one message takes; the shared flow splits a longer answer. */
   textLimit: number;
-  /** The answer as this kind writes it, its citations included; as is when absent. */
+  /** The answer with its citations, still in markdown; as is when absent. */
   render?: (args: {
     text: string;
     citations: readonly AnswerCitation[];
   }) => string;
-  formatting: 'markdown' | 'plain' | 'html' | 'mrkdwn' | 'whatsapp_markup';
+  /** What the shared flow turns the answer's markdown into. */
+  formatting: ChannelFormatting;
   surfaces: readonly [ChannelSurface, ...ChannelSurface[]];
   /** What its routes match on, beside the predicates every kind has. */
   predicates: readonly ChannelPredicate[];
