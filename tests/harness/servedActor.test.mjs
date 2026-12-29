@@ -179,13 +179,6 @@ const NOT_ACTOR_ITEMS = {
     "the provider's redirect, with no credential",
 };
 
-/**
- * Operations on items that name an actor and reach every actor's items of the
- * project from a request serving an actor.
- */
-const UNCONFINED = [
-];
-
 const LIST_ACTOR =
   /\b(servedListActor|caseListActor|memoryListActor|knowledgeOwner|decisionListActor|usageNarrowings)\(/;
 
@@ -233,11 +226,10 @@ const definition = (file, name) => {
 };
 
 /**
- * A request serving an actor reaches that actor's sessions, conversations,
- * memories, playbook cases, addresses, generations, traces, exceptions, actor
- * tokens and the decisions their work holds only. Every route of those modules
- * confines through one call per kind, and each call reads the served actor only through `servedActor.ts`, so no route
- * answers the confinement its own way. An operation whose answer names an
+ * A request serving an actor reaches that actor's items of the modules above
+ * only. Every route of them confines through one call per kind, and each call
+ * reads the served actor only through `servedActor.ts`, so no route answers the
+ * confinement its own way. An operation whose answer names an
  * actor belongs to one of those modules, unless listed below.
  */
 describe('served actor confinement', () => {
@@ -401,7 +393,7 @@ describe('served actor coverage', () => {
     const outside = actorNamingOperations().filter((route) => {
       return !ownedBy(route) && !(route in NOT_ACTOR_ITEMS);
     });
-    assert.deepEqual(outside, UNCONFINED);
+    assert.deepEqual(outside, []);
   });
 
   test('a request serving an actor binds no address to one', () => {

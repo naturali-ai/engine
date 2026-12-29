@@ -44,7 +44,7 @@ Keys are prefixed `sk_` with a `key_` public ID, always scoped to a single proje
 
 ### Actor Access Tokens
 
-An [actor token](./actor-tokens.md)'s access token authenticates a request as its [actor](./actors.md), principal `{ "type": "actor", "id": "actor_…" }`, hard-locked to the actor's project. Its grant is its actor token's [`policy_ids`](./actor-tokens.md#the-token-grant), capped by the project's [`actor_policy_ids`](./projects.md#project-actor-cap), both with `${iam:ActorId}` bound to the actor. It is verified against the actor's project issuer: a token another project issued, an expired one, or one whose actor or actor token is gone is `401`. The request serves the actor, so it reaches only that actor's sessions, conversations, memories, playbook cases and addresses (see [Actor tokens](./actor-tokens.md#calling-the-api-as-the-actor)).
+An [actor token](./actor-tokens.md)'s access token authenticates a request as its [actor](./actors.md), principal `{ "type": "actor", "id": "actor_…" }`, hard-locked to the actor's project. Its grant is its actor token's [`policy_ids`](./actor-tokens.md#the-token-grant), capped by the project's [`actor_policy_ids`](./projects.md#project-actor-cap), both with `${iam:ActorId}` bound to the actor. It is verified against the actor's project issuer: a token another project issued, an expired one, or one whose actor or actor token is gone is `401`. The request serves the actor, so it reaches only that actor's items (see [Actor tokens](./actor-tokens.md#calling-the-api-as-the-actor)).
 
 ### IAM Tokens
 
