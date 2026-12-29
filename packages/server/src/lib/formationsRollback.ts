@@ -70,6 +70,7 @@ const deleteTolerant = async (
     await applyDeleteResource({
       resourceType: args.resourceRow.resourceType,
       physicalResourceId: args.physicalResourceId,
+      createdHere: true,
       projectId: args.projectId,
       actor: args.actor,
       logicalId: args.resourceRow.logicalId,

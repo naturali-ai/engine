@@ -75,6 +75,7 @@ The request serves the actor, so it reaches that actor's items only:
 - Creating an actor token is [`403 CREDENTIAL_NARROWED`](#the-token-grant).
 - Any other create must name the actor in `actor_id`; naming another actor, or none, is `400 ACTOR_MISMATCH`.
 - Work it starts (a [tool call](./tools.md#calling-a-tool-directly), an [orchestration run](./orchestrations.md#the-actor-a-run-serves), a [document ingest](./documents.md#ingesting-for-an-end-user), a session message's turn) runs for the actor; an `actor_id` naming another is `400 ACTOR_MISMATCH`.
+- A [formation](./formations.md#a-deploy-that-serves-an-actor) plan is held to the same items; deploying one takes a user's credential, so it is `403 FORBIDDEN`.
 - An address is created, and its `actor_id` set, only through [a link code](./actor-auth.md#linking-a-channel-address): either is `403 ADDRESS_LINK_REQUIRED`.
 - An operation that reads across the project's people is `403 SERVED_ACTOR_REFUSED`, whatever the policies grant: the [activity log](./activity.md), the [audit log](./audit-log.md), [webhook deliveries](./webhooks.md), [trigger firings](./triggers.md), [static sign-in codes](./actor-auth.md), the other [users](./users.md), and [`POST /api/v1/iam/principal-revocations`](/docs/api/iam/revoke-iam-principal).
 

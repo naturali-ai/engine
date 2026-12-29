@@ -13,6 +13,7 @@ import {
   deleteActorGroup,
   getActorGroup,
   listActorGroups,
+  refuseGroupPolicies,
   updateActorGroup,
 } from 'src/lib/actorGroups';
 import { readsShowing } from 'src/lib/permissionCatalog';
@@ -79,25 +80,6 @@ type GroupBody = {
   member_policy_ids?: string[] | null;
 };
 
-const POLICY_FIELDS = ['policy_ids', 'member_policy_ids'] as const;
-
-/** The app decides what each role may do, so no actor sets a group's policies. */
-const refuseServedPolicies = (args: {
-  ctx: Context;
-  body: GroupBody;
-}): void => {
-  if (servedActor(args.ctx) === null) return;
-  const field = POLICY_FIELDS.find((name) => {
-    return args.body[name] !== undefined;
-  });
-  if (field === undefined) return;
-  throw new DomainError(
-    'ACTOR_GROUP_POLICIES_FORBIDDEN',
-    `A request serving an actor cannot set ${field} of an actor group.`,
-    { field }
-  );
-};
-
 actorGroupsRouter.get('/actor-groups', async (ctx: Context) => {
   requireAuth(ctx);
   const { projectIds, actorId } = await resolveListScope({
@@ -126,7 +108,7 @@ actorGroupsRouter.post('/actor-groups', async (ctx: Context) => {
     action: 'actor-groups:CreateActorGroup',
     resourceType: 'actor_group',
   });
-  refuseServedPolicies({ ctx, body });
+  if (servedActor(ctx) !== null) refuseGroupPolicies(body);
   ctx.status = 201;
   ctx.body = await createActorGroup({
     projectId: Number(projectId),
@@ -160,7 +142,7 @@ actorGroupsRouter.patch(
       needs: 'admin',
     });
     const body = ctx.request.body as GroupBody;
-    refuseServedPolicies({ ctx, body });
+    if (servedActor(ctx) !== null) refuseGroupPolicies(body);
     ctx.body = await updateActorGroup({
       projectIds,
       id: ctx.params.actor_group_id,

@@ -9,12 +9,17 @@ import {
 } from './formationsAuthorization';
 import { findUnchangedResources } from './formationsChange';
 import { applyFormationConditions } from './formationsConditions';
+import {
+  assertServedApply,
+  type DeploySource,
+} from './formationsServedPreflight';
 import type { FormationAuthorizer, FormationTemplate } from './formationsTypes';
 import { findProjectPublicId } from './projects';
 
 type Asked = {
   authorize: FormationAuthorizer;
-  template: FormationTemplate;
+  source: DeploySource;
+  projectId: number;
   existingResources: InstanceType<(typeof db)['FormationResource']>[];
   unchanged: ReadonlySet<string>;
 };
@@ -27,11 +32,13 @@ type Asked = {
 export const authorizeFormationApply = async (
   args: Asked
 ): Promise<AssertUpdateAsked> => {
-  const { authorize, template, existingResources, unchanged } = args;
+  const { authorize, existingResources, unchanged } = args;
+  const { template } = applyFormationConditions(args.source);
   await assertResourceActionsAuthorized({
     authorize,
-    requests: await collectApplyAuthorizationRequests(args),
+    requests: await collectApplyAuthorizationRequests({ ...args, template }),
   });
+  await assertServedApply({ ...args, serves: authorize.serves });
   return async (logicalId) => {
     if (!unchanged.has(logicalId)) return;
     await assertResourceActionsAuthorized({
@@ -59,11 +66,12 @@ export const authorizeFormationUpdate = async (args: {
   const { formation, existingResources } = args;
   return authorizeFormationApply({
     authorize: args.authorize,
-    template: applyFormationConditions({
+    source: {
       template: args.template,
       parameters: args.parameters,
       previous: formation.resolvedParameters,
-    }).template,
+    },
+    projectId: formation.projectId,
     existingResources,
     unchanged: await findUnchangedResources({
       formation,

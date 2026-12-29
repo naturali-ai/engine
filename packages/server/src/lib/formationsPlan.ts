@@ -16,6 +16,7 @@ import {
 } from './formationsPlanHelpers';
 import { findFormationResources } from './formationsResources';
 import { redactPlanChanges } from './formationsSensitive';
+import { assertServedApply } from './formationsServedPreflight';
 import { storedTemplateErrors } from './formationsStoredTemplate';
 import type {
   FormationActor,
@@ -60,6 +61,7 @@ const planDeclaredChanges = (args: {
   template: FormationTemplate;
   parameters?: Record<string, string>;
   state: Awaited<ReturnType<typeof deployedStateOf>>;
+  serves: string | null;
 }): Promise<PlanChange[]> => {
   const { template, projectPublicId } = args;
   const { existingMap, lastAppliedMap, deployedFormation } = args.state;
@@ -86,6 +88,7 @@ const planDeclaredChanges = (args: {
         template,
         physicalResourceId: existingMap.get(logicalId),
         projectId: args.projectId,
+        serves: args.serves,
         resolvedParams,
         resolvedIds,
         srnOf,
@@ -124,9 +127,31 @@ export const planFormation = async (args: {
   });
   const template = conditioned.template;
   const templateResourceKeys = new Set(Object.keys(template.resources));
+  const unchanged = deployedFormation
+    ? await findUnchangedResources({
+        formation: deployedFormation,
+        template: args.template,
+        parameters: args.parameters,
+        existingResources,
+        projectPublicId: args.projectPublicId,
+      })
+    : new Set<string>();
+  const { serves } = args.authorize;
+  await assertServedApply({
+    ...args,
+    serves,
+    source: {
+      template: args.template,
+      parameters: args.parameters,
+      previous: deployedFormation?.resolvedParameters,
+    },
+    existingResources,
+    unchanged,
+  });
   const changes = await planDeclaredChanges({
     ...args,
     template,
+    serves,
     state: {
       existingMap,
       lastAppliedMap,
@@ -143,15 +168,7 @@ export const planFormation = async (args: {
     requests: await collectApplyAuthorizationRequests({
       template,
       existingResources,
-      unchanged: deployedFormation
-        ? await findUnchangedResources({
-            formation: deployedFormation,
-            template: args.template,
-            parameters: args.parameters,
-            existingResources,
-            projectPublicId: args.projectPublicId,
-          })
-        : new Set(),
+      unchanged,
     }),
   });
 

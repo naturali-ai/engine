@@ -34,6 +34,13 @@ export const memoriesFormationModule = defineFormationModule({
     update: 'memories:UpdateMemory',
     delete: 'memories:DeleteMemory',
   },
+  actorOwned: {
+    namesActor: true,
+    ownerOf: async ({ id }) => {
+      return (await getMemory({ id }))?.actor_id;
+    },
+  },
+
   propertiesLabel: 'Memory',
 
   create: async ({ properties, projectId, actor }) => {

@@ -43,6 +43,7 @@ export const handleOrphanedDeletes = async (args: {
         await applyDeleteResource({
           resourceType: resource.resourceType,
           physicalResourceId,
+          createdHere: false,
           projectId: args.projectId,
           actor: args.actor,
           logicalId: resource.logicalId,

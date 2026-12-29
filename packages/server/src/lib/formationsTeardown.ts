@@ -29,6 +29,7 @@ import {
   applyDeleteResource,
   findResourceDeletionBlocker,
 } from './formationsResourceHandlers';
+import { assertServedTeardown } from './formationsServedPreflight';
 import {
   buildFormationError,
   type FormationActor,
@@ -163,6 +164,7 @@ export const performResourceDeletions = async (args: {
         await applyDeleteResource({
           resourceType: resource.resourceType,
           physicalResourceId: resource.physicalResourceId,
+          createdHere: false,
           projectId: args.projectId,
           actor: args.actor,
           logicalId: resource.logicalId,
@@ -270,6 +272,11 @@ const prepareTeardown = async (args: {
     requests: await collectTeardownAuthorizationRequests({
       existingResources: args.existingResources,
     }),
+  });
+
+  await assertServedTeardown({
+    serves: args.authorize.serves,
+    resources: args.existingResources,
   });
 
   // Before anything is destroyed: teardown is ordered and not transactional, so

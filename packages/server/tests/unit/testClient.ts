@@ -150,7 +150,7 @@ export const workRequest = (args: {
     body: args.body,
     as: {
       authority: args.authority,
-      actor: null,
+      actor: args.authority.actor,
       generation: args.generation ?? null,
     },
   });

@@ -789,6 +789,23 @@ The check runs over the whole template **before anything is applied**: no format
 - An update asks the update action only of the resources it writes: one whose properties resolve to what the last deploy applied needs none. The action is still asked when a value it reads is known only during the deploy (the id of a resource being created, or of a custom type's resource being changed, or an attribute of any resource being changed), and when its `deletion_policy` changes. An action on a resource its properties name, such as `secrets:UseSecret`, is asked either way. An update that turns out to be needed only during the deploy is asked then, and a refusal fails the deploy and [rolls it back](#rollback-on-a-failed-deploy).
 - A [custom resource type](#custom-resource-types) has no naturali engine action, so it is gated on the request's `formations:*` action alone.
 
+### A deploy that serves an actor
+
+A deploy, plan or teardown by a request that [serves an actor](./actors.md#work-an-actors-turn-starts) reaches the items that actor's own calls reach, whatever the policies:
+
+| Resource                  | Create                                                                                                                          | Plan, update, remove, delete                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `session`, `conversation` | `actor_id` must name the actor                                                                                                  | The actor's own                                                       |
+| `memory`                  | Refused: a template declares it of no actor                                                                                     | Refused, unless it belongs to the actor                               |
+| `actor`                   | A new actor; an `external_id` any actor holds is `IDENTITY_ALREADY_LINKED`                                                      | The served actor                                                      |
+| `actor_group`             | The actor becomes its [`admin`](./actor-groups.md); `policy_ids` or `member_policy_ids` is `403 ACTOR_GROUP_POLICIES_FORBIDDEN` | A group the actor is an `admin` of; its policies stay as they are set |
+
+- Anything else is `400 ACTOR_MISMATCH`, checked over the whole template before anything is applied; `error.meta` holds the served `actor_id`, `logical_id` and `resource_type`. A plan answers it too.
+- A `param`, `ref` or `ref_attr` in `actor_id` is resolved first. One that names a resource the deploy has yet to write names another actor. A value that changes during the deploy fails that resource with `ACTOR_MISMATCH`, and the [rollback](#rollback-on-a-failed-deploy) runs.
+- A resource the deploy leaves unchanged is not held to the actor, and a plan reads nothing of one it may not reach: its `current` and `drifted` are `null`.
+- A type whose own routes are closed to such a request, `actor_auth_static_code`, is `403 SERVED_ACTOR_REFUSED` to declare, plan, change, remove or delete.
+- Every other type belongs to the project, and is deployed as by any other caller.
+
 ### System tags
 
 A formation carries `system_tags` ([IAM — System tags](./iam.md#system-tags)): `{}` until an unrestricted credential writes keys under the deployment's prefix through [`PUT`](/docs/api/formations/replace-formation-system-tags) or [`PATCH /api/v1/formations/{formation_id}/system-tags`](/docs/api/formations/merge-formation-system-tags). A create or update body naming `system_tags` is `400 VALIDATION_FAILED`, and so is a template declaring it on a resource. Reading, updating, deleting a formation and listing its events read the bag as `iam:SystemTag/<key>`; an organization's [control policies](./organizations.md) do not cap the unrestricted credential, which still writes a stamped formation.

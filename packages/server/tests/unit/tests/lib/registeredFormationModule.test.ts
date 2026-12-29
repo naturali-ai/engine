@@ -72,6 +72,7 @@ beforeAll(async () => {
       principal: { type: 'user', id: setup.userId },
     },
     keyPolicyBoundary: undefined,
+    serves: null,
     narrowed: false,
     unrestricted: false,
     recordRefusal: () => {},

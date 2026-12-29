@@ -53,6 +53,26 @@ const readName = (name: unknown): string => {
   return name;
 };
 
+const POLICY_FIELDS = ['policy_ids', 'member_policy_ids'] as const;
+
+/**
+ * Refuses a request serving an actor that names a group's policies: the app
+ * decides what each role may do.
+ */
+export const refuseGroupPolicies = (
+  written: Partial<Record<(typeof POLICY_FIELDS)[number], unknown>>
+): void => {
+  const field = POLICY_FIELDS.find((name) => {
+    return written[name] !== undefined;
+  });
+  if (field === undefined) return;
+  throw new DomainError(
+    'ACTOR_GROUP_POLICIES_FORBIDDEN',
+    `A request serving an actor cannot set ${field} of an actor group.`,
+    { field }
+  );
+};
+
 /** One of the group's lists after the write, whose policies its writer holds. */
 const heldPolicyIds = async (args: {
   writer: Writer;

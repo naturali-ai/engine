@@ -10,6 +10,7 @@ import { readMaxContextMessages } from '../sessionContextWindow';
 import { createSession } from '../sessionCreate';
 import {
   deleteSession,
+  findSessionAccess,
   getSession,
   SESSION_STATUSES,
   updateSession,
@@ -79,6 +80,13 @@ export const sessionsFormationModule = defineFormationModule({
     create: 'agents:CreateSession',
     update: 'agents:UpdateSession',
     delete: 'agents:DeleteSession',
+  },
+
+  actorOwned: {
+    namesActor: true,
+    ownerOf: async ({ id }) => {
+      return (await findSessionAccess({ sessionId: id }))?.actorPublicId;
+    },
   },
 
   extraChecks: (args) => {

@@ -78,6 +78,8 @@ export type FormationModuleDefinition<TResource> = {
    * permission applying it needs.
    */
   authorization: FormationActionAuthorization;
+  /** See `FormationModule.actorOwned`. */
+  actorOwned?: FormationModule['actorOwned'];
   /**
    * Noun used in the "Unknown <label> field" message. Defaults to
    * `resourceType`; declare it only where the prose differs (`ingestion rule`).
@@ -424,6 +426,7 @@ const buildOptionalMembers = <TResource>(
     exactProperties,
   } = definition;
   return {
+    ...(definition.actorOwned ? { actorOwned: definition.actorOwned } : {}),
     ...(deletionBlocker ? { findDeletionBlocker: deletionBlocker } : {}),
     ...(warnChecks
       ? {

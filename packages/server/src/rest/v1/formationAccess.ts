@@ -18,6 +18,7 @@ import {
   resolveWriteProjectPublicId,
 } from './helpers';
 import { requireAllowed } from './resourceAccess';
+import { servedActor } from './servedActor';
 
 /**
  * The formation `id` names, once the caller may take `action` on it: its
@@ -48,6 +49,15 @@ export const authorizeFormation = async (args: {
   return formation;
 };
 
+/** Who the request is to a supervision a template declares. */
+export const formationSenderOf = (
+  ctx: Context & { authUser: AuthUser }
+): FormationActor['sender'] => {
+  return () => {
+    return senderOf(ctx.authUser);
+  };
+};
+
 /**
  * The deploying caller: the account it acts for and the credential itself.
  * A credential with no user is refused naming `action`, the route's own.
@@ -59,10 +69,9 @@ export const formationActorOf = (args: {
   const { ctx } = args;
   return {
     userId: requireCallerUser(ctx, args.action).id,
+    serves: servedActor(ctx),
     author: requestPrincipalFromCtx(ctx),
-    sender: () => {
-      return senderOf(ctx.authUser);
-    },
+    sender: formationSenderOf(ctx),
     isAllowed: ctx.authUser.isAllowed,
     getPolicies: ctx.authUser.getPolicies,
     getLabeledPolicies: ctx.authUser.getLabeledPolicies,
