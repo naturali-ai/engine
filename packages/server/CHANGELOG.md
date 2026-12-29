@@ -3,6 +3,22 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.227.0](https://github.com/naturali-ai/engine/compare/v0.226.0...v0.227.0) (2026-12-29)
+
+### ⚠ BREAKING CHANGES
+
+* **formations:** a deploy serving an actor reaches that actor's items only ([#3039](https://github.com/naturali-ai/engine/issues/3039))
+* **server:** an operation stating no confinement is closed to a request serving an actor ([#3037](https://github.com/naturali-ai/engine/issues/3037))
+
+### Features
+
+* **server:** an operation stating no confinement is closed to a request serving an actor ([#3037](https://github.com/naturali-ai/engine/issues/3037)) ([e51e97a](https://github.com/naturali-ai/engine/commit/e51e97ae644bd1cdaa242d2b90caa4f7aaac13c1))
+
+### Bug Fixes
+
+* **formations:** a deploy serving an actor reaches that actor's items only ([#3039](https://github.com/naturali-ai/engine/issues/3039)) ([510c289](https://github.com/naturali-ai/engine/commit/510c289a6851683641a877b92b982cc5ffcdb926))
+* **server:** confine engine-written files and documents to the served actor ([#3040](https://github.com/naturali-ai/engine/issues/3040)) ([dea9703](https://github.com/naturali-ai/engine/commit/dea9703d8b79e399f5e6df58529f3e792ed0bb1f))
+
 ## [0.226.0](https://github.com/naturali-ai/engine/compare/v0.225.0...v0.226.0) (2026-12-29)
 
 ### ⚠ BREAKING CHANGES
