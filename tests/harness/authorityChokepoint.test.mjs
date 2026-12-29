@@ -63,7 +63,7 @@ describe('effective authority chokepoint', () => {
     ]);
     assert.deepEqual(filesMatching(/\.wouldAuthorize\b/), [
       'rest/v1/decisionAccess.ts',
-      'rest/v1/decisionServedActor.ts',
+      'rest/v1/servedActorAccess.ts',
     ]);
   });
 

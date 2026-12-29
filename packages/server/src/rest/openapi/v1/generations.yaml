@@ -44,6 +44,7 @@ paths:
         alongside the run's other attribution columns.
       operationId: listGenerations
       x-raises:
+        - ACTOR_MISMATCH
         - AGENT_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
@@ -91,7 +92,8 @@ paths:
           description: >
             Return only the generations one end user started, across every
             session they appear in. An actor that does not exist in scope
-            yields an empty page.
+            yields an empty page. For a request serving an actor it is always
+            that actor; naming another is `400 ACTOR_MISMATCH`.
           schema:
             type: string
         - name: initiator_generation_id

@@ -11,6 +11,7 @@ import { servedPrincipal } from './principals';
 import { projectScopeWhere } from './projectScope';
 import { makeResourceAccessor, scopedWhere } from './resourceAccessor';
 import { rowSrn } from './srnNames';
+import { ownedTracesWhere, type TraceOwner } from './traceActor';
 
 // The write path lives in its own module; re-exported here so `saveTrace` and
 // friends keep their long-standing import site.
@@ -111,6 +112,7 @@ export const listTraces = async (args: {
   projectIds?: number[];
   parentTraceId?: string;
   actorId?: string;
+  owner: TraceOwner;
   limit?: number;
   cursor?: string;
 }): Promise<Page<Trace>> => {
@@ -136,6 +138,8 @@ export const listTraces = async (args: {
     where.id = ofActor;
   }
 
+  Object.assign(where, await ownedTracesWhere(args.owner));
+
   return paginatedList({
     limit: args.limit,
     cursor: args.cursor,
@@ -143,6 +147,7 @@ export const listTraces = async (args: {
       projectIds: args.projectIds,
       parentTraceId: args.parentTraceId,
       actorId: args.actorId,
+      owner: args.owner,
     },
     where: Object.keys(where).length > 0 ? where : undefined,
     order: [['createdAt', 'DESC']],
@@ -187,22 +192,29 @@ export const getTrace = async (args: {
   );
 };
 
-const buildTraceTree = (traces: Trace[]): TraceTreeNode | undefined => {
+/** The tree `from` belongs to, from its topmost ancestor among `traces`. */
+const buildTraceTree = (args: {
+  traces: Trace[];
+  from: string;
+}): TraceTreeNode | undefined => {
+  const { traces } = args;
   const nodeMap = new Map<string, TraceTreeNode>();
   for (const trace of traces) {
     nodeMap.set(trace.id, { ...trace, children: [] });
   }
 
-  let root: TraceTreeNode | undefined;
+  const parentOf = (node: TraceTreeNode | undefined) => {
+    return node?.parent_trace_id
+      ? nodeMap.get(node.parent_trace_id)
+      : undefined;
+  };
   for (const node of nodeMap.values()) {
-    if (!node.parent_trace_id) {
-      root = node;
-    } else {
-      const parent = nodeMap.get(node.parent_trace_id);
-      if (parent) {
-        parent.children.push(node);
-      }
-    }
+    parentOf(node)?.children.push(node);
+  }
+
+  let root = nodeMap.get(args.from);
+  for (let parent = parentOf(root); parent; parent = parentOf(parent)) {
+    root = parent;
   }
   return root;
 };
@@ -217,8 +229,12 @@ const buildTraceTree = (traces: Trace[]): TraceTreeNode | undefined => {
  * 3. Query all traces that share the same root (rootTraceId = rootPublicId)
  *    plus the root itself.
  * 4. Build the tree in memory from the flat list.
+ *
+ * An actor's own tree starts at the topmost of its ancestors that is the
+ * actor's, and leaves out any other actor's trace.
  */
 export const getTraceTree = async (args: {
+  owner: TraceOwner;
   projectIds?: number[];
   traceId: string;
 }): Promise<TraceTreeNode> => {
@@ -239,6 +255,7 @@ export const getTraceTree = async (args: {
     [Op.or]: [{ id: rootTraceDbId }, { rootTraceId: rootTraceDbId }],
   };
   Object.assign(treeWhere, projectScopeWhere({ projectIds: args.projectIds }));
+  Object.assign(treeWhere, await ownedTracesWhere(args.owner));
 
   const allRows = await db.Trace.findAll({
     where: treeWhere,
@@ -253,7 +270,7 @@ export const getTraceTree = async (args: {
   });
 
   const allTraces = allRows.map(mapTrace);
-  const tree = buildTraceTree(allTraces);
+  const tree = buildTraceTree({ traces: allTraces, from: args.traceId });
   if (!tree) throw notFound({ noun: 'Trace tree for', id: args.traceId });
 
   return tree;

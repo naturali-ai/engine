@@ -35,6 +35,7 @@ paths:
       description: Returns a paginated list of execution traces for the project.
       operationId: listTraces
       x-raises:
+        - ACTOR_MISMATCH
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - INVALID_CURSOR
@@ -67,7 +68,9 @@ paths:
           description: >-
             Only the traces with a generation one end user started, nested
             generations included. An actor that does not exist in scope yields
-            an empty page.
+            an empty page. A request serving an actor lists only the traces
+            whose every generation is that actor's; naming another actor is
+            `400 ACTOR_MISMATCH`.
         - $ref: './pagination.yaml#/components/parameters/Limit'
         - $ref: './pagination.yaml#/components/parameters/Cursor'
       responses:

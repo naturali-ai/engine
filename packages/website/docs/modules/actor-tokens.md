@@ -62,6 +62,7 @@ The request serves the actor, so it reaches that actor's items only:
 
 - A [session](./sessions.md), [conversation](./conversations.md), [memory](./memories.md), [playbook case](./playbooks.md) or [address](./addresses.md) of another actor, or of no actor, is `404`.
 - A [decision](./deciders.md#whose-decision-it-is) is the actor's whose work it holds; another actor's, or one opened through the API, is `404` and left out of a listing.
+- A [generation](./generations.md#who-may-act-on-a-generation) or [trace](./traces.md#who-may-act-on-a-trace) of another actor, or of no actor, is `404`.
 - A listing of them returns the actor's own; an `actor_id` naming another actor is `400 ACTOR_MISMATCH`.
 - A create must name the actor in `actor_id`; naming another actor, or none, is `400 ACTOR_MISMATCH`.
 - An address is created, and its `actor_id` set, only through [a link code](./actor-auth.md#linking-a-channel-address): either is `403 ADDRESS_LINK_REQUIRED`.

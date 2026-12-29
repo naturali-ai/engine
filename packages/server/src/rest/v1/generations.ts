@@ -2,6 +2,7 @@ import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
 import { DomainError } from 'src/errors';
 import { purgeGenerationContent } from 'src/lib/contentPurge';
+import { isActorsGeneration } from 'src/lib/generationActor';
 import { listGenerationEvents } from 'src/lib/generationEventFeed';
 import { getGenerationMemoryAssertions } from 'src/lib/generationMemoryAssertions';
 import { updateGenerationMetadata } from 'src/lib/generationMetadata';
@@ -28,22 +29,63 @@ import {
 } from './helpers';
 import { resolveListScope } from './listScope';
 import { parseStringQuery } from './queryParams';
-import { authorizeResource, makeItemRouteAuthorizer } from './resourceAccess';
+import {
+  authorizeResource,
+  makeItemRouteAuthorizer,
+  type ResourceAccess,
+} from './resourceAccess';
+import { servedListActor } from './servedActor';
+import { assertServedActorOwns, servedActorAccess } from './servedActorAccess';
 
 export const generationsRouter = new Router<Context>();
 
 /**
  * Every `/generations/:generation_id` route authorizes against the generation's
  * own SRN rather than the project wildcard a statement naming one generation can
- * never match.
+ * never match, and a request serving an actor reaches only that actor's.
  */
-const generationAccess = makeItemRouteAuthorizer({
-  findScope: generations.findScope,
-  resourceType: 'generation',
-  shownBy: readsShowing({ module: 'generations', noun: 'Generation' }),
+const generationAccess = servedActorAccess({
+  access: makeItemRouteAuthorizer({
+    findScope: generations.findScope,
+    resourceType: 'generation',
+    shownBy: readsShowing({ module: 'generations', noun: 'Generation' }),
+    param: 'generation_id',
+    label: 'Generation',
+  }),
   param: 'generation_id',
-  label: 'Generation',
+  noun: 'Generation',
+  belongs: isActorsGeneration,
 });
+
+/**
+ * Acting on a generation another resource's route names: its own `action` on
+ * the generation's SRN, confined to the served actor as its own routes are.
+ */
+export const authorizeNamedGeneration = async (args: {
+  ctx: Context;
+  generationId: string;
+  action: string;
+}): Promise<ResourceAccess> => {
+  const access = await authorizeResource({
+    ctx: args.ctx,
+    scope: await generations.findScope({ id: args.generationId }),
+    resourceType: 'generation',
+    shownBy: readsShowing({ module: 'generations', noun: 'Generation' }),
+    resourceId: args.generationId,
+    label: 'Generation',
+    errorCode: 'GENERATION_NOT_FOUND',
+    action: args.action,
+    onDenied: 'refuse',
+  });
+  await assertServedActorOwns({
+    ctx: args.ctx,
+    id: args.generationId,
+    belongs: isActorsGeneration,
+    noun: 'Generation',
+    code: 'GENERATION_NOT_FOUND',
+  });
+  return access;
+};
 
 /**
  * Resuming a paused generation needs `generations:ResumeGeneration` on the
@@ -54,16 +96,9 @@ export const authorizeGenerationResume = async (args: {
   ctx: Context;
   generationId: string;
 }): Promise<void> => {
-  await authorizeResource({
-    ctx: args.ctx,
-    scope: await generations.findScope({ id: args.generationId }),
-    resourceType: 'generation',
-    shownBy: readsShowing({ module: 'generations', noun: 'Generation' }),
-    resourceId: args.generationId,
-    label: 'Generation',
-    errorCode: 'GENERATION_NOT_FOUND',
+  await authorizeNamedGeneration({
+    ...args,
     action: 'generations:ResumeGeneration',
-    onDenied: 'refuse',
   });
 };
 
@@ -90,7 +125,10 @@ generationsRouter.get('/generations', async (ctx: Context) => {
   const traceId = parseStringQuery({ ctx, name: 'trace_id' });
   const sessionId = parseStringQuery({ ctx, name: 'session_id' });
   const originSessionId = parseStringQuery({ ctx, name: 'origin_session_id' });
-  const actorId = parseStringQuery({ ctx, name: 'actor_id' });
+  const actorId = servedListActor({
+    ctx,
+    actorId: parseStringQuery({ ctx, name: 'actor_id' }),
+  });
   const initiatorGenerationId = parseStringQuery({
     ctx,
     name: 'initiator_generation_id',
