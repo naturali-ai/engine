@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.223.1](https://github.com/naturali-ai/engine/compare/v0.223.0...v0.223.1) (2026-12-29)
+
+### Bug Fixes
+
+* **addresses:** an actor's token reads and changes only its own addresses ([#3005](https://github.com/naturali-ai/engine/issues/3005)) ([1100d45](https://github.com/naturali-ai/engine/commit/1100d451f201e520242615113168bd6771de91b9))
+* **server:** the losing writer of a turn's reply leaves no document ([#3004](https://github.com/naturali-ai/engine/issues/3004)) ([b641c1b](https://github.com/naturali-ai/engine/commit/b641c1beabee41de9ac0f66f96a6330f911903b7))
+
 ## [0.223.0](https://github.com/naturali-ai/engine/compare/v0.222.0...v0.223.0) (2026-12-28)
 
 ### ⚠ BREAKING CHANGES
