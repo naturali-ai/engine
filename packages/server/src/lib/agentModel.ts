@@ -47,6 +47,7 @@ import {
 } from './linkedProviderSecret';
 import { bedrockModelCaches, withoutBedrockCachePoints } from './promptCaching';
 import { throughShare } from './sharedProviderModel';
+import { offeringVendorToolNames } from './vendorToolNames';
 import { withAwsWorkloadIdentity } from './vertexAwsCredentials';
 
 type BuildModelArgs = {
@@ -381,7 +382,7 @@ const buildVendorModel = (args: {
   });
   return askingForForcedTool({
     model: servingFromCache({
-      model,
+      model: offeringVendorToolNames({ model, vendorModel }),
       provider: endpoint.provider,
       vendorModel,
     }),
