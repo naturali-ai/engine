@@ -17,6 +17,7 @@ import { startConversationMessage } from 'src/lib/conversationTurnStart';
 import { mapGeneratedTurn } from 'src/lib/generatedTurn';
 import { NO_PROVENANCE } from 'src/lib/generationProvenance';
 import { readNullableMetadataBag } from 'src/lib/metadataBag';
+import { assertNamesServedActor } from 'src/lib/servedActorNaming';
 import { projectSrn } from 'src/lib/srnNames';
 import { assertAllowedUnder } from 'src/lib/turnAuthority';
 import { captureAuthority } from 'src/lib/workAuthority';
@@ -102,6 +103,11 @@ conversationSubResourcesRouter.post(
       }),
     });
 
+    const authority = captureAuthority({ authUser: ctx.authUser });
+    if (body.actor_id) {
+      await assertNamesServedActor({ authority, actorId: body.actor_id });
+    }
+
     const message = await addConversationMessage({
       conversationId: ctx.params.conversation_id,
       message: body.message,
@@ -112,7 +118,7 @@ conversationSubResourcesRouter.post(
       files: body.file_ids?.length
         ? {
             ids: body.file_ids,
-            authority: captureAuthority({ authUser: ctx.authUser }),
+            authority,
             authUser: ctx.authUser,
           }
         : undefined,

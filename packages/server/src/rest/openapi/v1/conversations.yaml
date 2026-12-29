@@ -477,6 +477,7 @@ paths:
       description: Creates a document from the message text and attaches it to the conversation at the given position. If position is omitted, it is appended at the end.
       operationId: addConversationMessage
       x-raises:
+        - ACTOR_MISMATCH
         - ADMISSION_REFUSED
         - ADMISSION_UNAVAILABLE
         - AGENT_NOT_FOUND
@@ -530,7 +531,7 @@ paths:
                   x-naturali-engine-ref: actors
                   type: string
                   nullable: true
-                  description: Optional actor ID to associate with this message (user identity)
+                  description: Optional actor ID to associate with this message (user identity). A request serving an actor names no other; another is `400 ACTOR_MISMATCH`.
                   example: 'actor_V1StGXR8Z5jdHi6B'
                 position:
                   type: integer

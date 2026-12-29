@@ -54,6 +54,17 @@ describe('The actor a request serving one names for work', () => {
     return id;
   };
 
+  /** An actor whose id leads to actor A. */
+  const joinedIntoA = async (): Promise<string> => {
+    const joined = await createActor();
+    const own = await db.Actor.findOne({ where: { publicId: actorA } });
+    await db.Actor.update(
+      { mergedIntoId: own!.id },
+      { where: { publicId: joined } }
+    );
+    return joined;
+  };
+
   /** Connects the actor and answers the bearer its connection sends. */
   const connect = async (actorId: string): Promise<string> => {
     const started = await created('oauth-connections', {
@@ -148,6 +159,7 @@ describe('The actor a request serving one names for work', () => {
       actions: [
         'actors:GetActor',
         'agents:*',
+        'conversations:*',
         'oauth-connections:*',
         'orchestrations:*',
         'tools:CallTool',
@@ -211,12 +223,7 @@ describe('The actor a request serving one names for work', () => {
     });
 
     test('an id leading to the served actor names it', async () => {
-      const joined = await createActor();
-      const own = await db.Actor.findOne({ where: { publicId: actorA } });
-      await db.Actor.update(
-        { mergedIntoId: own!.id },
-        { where: { publicId: joined } }
-      );
+      const joined = await joinedIntoA();
       const { res, sent } = await callTool(asActor(), { actor_id: joined });
       expect(res.status).toBe(200);
       expect(sent).toEqual([bearerA]);
@@ -272,6 +279,57 @@ describe('The actor a request serving one names for work', () => {
       });
       expect(res.body.status).toBe('completed');
       expect([...sent].sort()).toEqual([bearerA, bearerB].sort());
+    });
+  });
+
+  describe('POST /api/v1/conversations/:conversation_id/messages', () => {
+    let route: string;
+
+    beforeEach(async () => {
+      const { id } = await created('conversations', {
+        project_id: turn.projectId,
+        actor_id: actorA,
+      });
+      route = `/api/v1/conversations/${id}/messages`;
+    });
+
+    const write = (client: ReturnType<typeof asActor>, author: object) => {
+      return client
+        .post(route)
+        .send({ role: 'user', message: 'I agree', ...author });
+    };
+
+    const authors = async (): Promise<(string | null)[]> => {
+      const res = await turn.api().get(route);
+      expect(res.status).toBe(200);
+      return res.body.data.map((message: { actor_id: string | null }) => {
+        return message.actor_id;
+      });
+    };
+
+    test('naming another actor as the author stores nothing', async () => {
+      const res = await write(asActor(), { actor_id: actorB });
+      expect(await authors()).toEqual([]);
+      mismatch(res);
+    });
+
+    test('naming the served actor, an id leading to it or nobody stores it', async () => {
+      for (const author of [
+        { actor_id: actorA },
+        { actor_id: await joinedIntoA() },
+        { actor_id: null },
+        {},
+      ]) {
+        const res = await write(asActor(), author);
+        expect(res.status).toBe(201);
+      }
+      expect(await authors()).toEqual([actorA, actorA, null, null]);
+    });
+
+    test('a project credential names any author', async () => {
+      const res = await write(turn.api(), { actor_id: actorB });
+      expect(res.status).toBe(201);
+      expect(await authors()).toEqual([actorB]);
     });
   });
 

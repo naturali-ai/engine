@@ -27,13 +27,18 @@ const RUNS_WORK = {
   'POST /tools/:tool_id/call': 'requireCallerActor',
 };
 
+/** Operations storing what the `actor_id` their body names is said to write. */
+const NAMES_AUTHOR = {
+  'POST /conversations/:conversation_id/messages':
+    'rest/v1/conversationSubResources.ts',
+};
+
 /** Operations whose `actor_id` runs nothing: it owns, narrows or signs in. */
 const RUNS_NOTHING = [
   'PATCH /addresses/:address_id',
   'POST /actor-tokens',
   'POST /addresses',
   'POST /conversations',
-  'POST /conversations/:conversation_id/messages',
   'POST /knowledge/search',
   'POST /memories',
   'POST /oauth-connections',
@@ -54,10 +59,14 @@ const definition = (file, name) => {
  * `actor_id` to run work for checks it against that authority.
  */
 describe('the actor work is named for', () => {
-  test('every operation taking an actor_id says whether it runs work', () => {
+  test('every operation taking an actor_id says what it names it for', () => {
     assert.deepEqual(
       actorTakingOperations(),
-      [...Object.keys(RUNS_WORK), ...RUNS_NOTHING].sort()
+      [
+        ...Object.keys(RUNS_WORK),
+        ...Object.keys(NAMES_AUTHOR),
+        ...RUNS_NOTHING,
+      ].sort()
     );
   });
 
@@ -72,6 +81,22 @@ describe('the actor work is named for', () => {
       code('lib/generationAttribution.ts'),
       /const requireCallerSession = [\s\S]*?\bmayRunForActor\(/
     );
+  });
+
+  test('each author named is held to the actor served', () => {
+    for (const [operation, file] of Object.entries(NAMES_AUTHOR)) {
+      const [method, route] = operation.split(' ');
+      const source = code(file);
+      const start = source.search(
+        new RegExp(`\\.${method.toLowerCase()}\\(\\s*'${route}'`)
+      );
+      assert.notEqual(start, -1, `${operation} is not in ${file}`);
+      assert.match(
+        source.slice(start, source.indexOf('\n);', start)),
+        /\bassertNamesServedActor\(/,
+        operation
+      );
+    }
   });
 
   test('each entry point names its actor through a check', () => {
