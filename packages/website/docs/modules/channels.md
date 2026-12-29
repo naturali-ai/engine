@@ -99,6 +99,25 @@ Work a stopped server left is taken over by another:
 
 A [link code](./actor-auth.md#linking-a-channel-address), the word that [unlinks a chat](./actor-auth.md#unlinking-from-the-chat) and the answers to their questions are taken before step 2: no route, address action or agent reads them. The chat answers in the language the app stated for the link, else in the action's.
 
+### Formatting
+
+An answer is read as markdown, whether an agent wrote it or it is a fixed text such as `message` or `on_error_text`. Each kind sends it in what its provider shows:
+
+| In the answer | Discord | WhatsApp | X |
+| --- | --- | --- | --- |
+| `**bold**` | As written | `*bold*` | `bold` |
+| `*italic*` | As written | `_italic_` | `italic` |
+| `~~strikethrough~~` | As written | `~strikethrough~` | `strikethrough` |
+| `` `code` `` and blocks of code | As written | The same marks, with no language | The code alone |
+| `## Heading` | As written | `*Heading*` | `Heading` |
+| `[label](url)` | As written | `label (url)` | `label (url)` |
+| Lists and quotes | As written | `- `, `1. ` and `> ` | `- `, `1. ` and `> ` |
+
+- Text inside code, an unpaired mark, HTML and a table's bars stay as written. Write `\*` for an asterisk that marks nothing.
+- Since the text is markdown, `*text*` is italic on every kind, WhatsApp included.
+- WhatsApp shows no mark inside a word, so `un**believ**able` is sent as `unbelievable`.
+- An answer over the provider's limit is split as it is sent. A mark the split divides is closed in one message and opened again in the next, and a link goes whole to one of them.
+
 ### When no answer comes
 
 | Reason | What the contact reads | Event |
@@ -205,6 +224,7 @@ One process at a time holds a channel's connection to Discord, under a lease. Wh
 - Connecting reads the number with the token, subscribes the token's app to the business account and, for `embedded_signup`, registers the number. Only the token is stored. An update that sends `config` or `credentials` does the same, so a [formation](./formations.md) sends `access_token`, never a `code`.
 - Deleting the last channel of an `embedded_signup` account unsubscribes the app from it.
 - Citations are numbered footnotes at the end of the answer.
+- Bold, italic, strikethrough and code are written in [WhatsApp's own marks](#formatting).
 - A video, a sticker, a location or a contact card is answered as [media](#media) nobody reads. A reaction gets no answer.
 
 In the Meta app, set the webhook's callback URL to `https://<your deployment>/hooks/channels/whatsapp`, its verify token to `WHATSAPP_VERIFY_TOKEN`, and subscribe it to `messages`. One URL serves every channel.
@@ -246,7 +266,8 @@ A kind is a `ChannelDefinition` (`packages/server/src/lib/channelDefinition.ts`)
 | `handle` | What its own `config` keys make of a message: ignore it, answer a text, or change what the agent reads, its tool context and how a `oneshot` replies. The tool context is stored in plain JSON until the turn settles, so it holds no credential |
 | `downloadMedia` | Reads one attachment, and stops at `maxBytes` by itself, before the bytes are in memory |
 | `surfaces[].conversation.start` | Opens a thread. It may run twice for one message, so it answers the thread already there where the provider can tell |
-| `render` | The answer in the kind's markup, with its citations; the flow then splits it at `textLimit` |
+| `render` | The answer with its citations, still in markdown |
+| `formatting` | The markup the provider reads. The flow turns the answer's markdown into it and splits the result at `textLimit`; a new markup is an entry of `channelMarkup.ts` |
 | `surfaces[].prepare` | The provider requests of one part, stored before the first is sent: a resend posts the same ones. `target.beside` says the answer is to one message and joins no dialogue |
 | `surfaces[].post` | Sends one request. It passes `idempotencyKey` on where the provider takes one, and throws `postRefused` (`channelPost.ts`) with the provider's status and `Retry-After` |
 

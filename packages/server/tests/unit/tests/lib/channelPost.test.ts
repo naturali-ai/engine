@@ -92,28 +92,35 @@ describe('the wait before a resend', () => {
 });
 
 describe('splitText', () => {
+  const split = (args: { text: string; limit: number }) => {
+    return splitText({
+      marked: { text: args.text, spans: [], atoms: [] },
+      limit: args.limit,
+    });
+  };
+
   test('leaves a text within the limit whole, and a blank one empty', () => {
-    expect(splitText({ text: ' hi ', limit: 10 })).toEqual(['hi']);
-    expect(splitText({ text: ' \n', limit: 10 })).toEqual([]);
+    expect(split({ text: ' hi ', limit: 10 })).toEqual(['hi']);
+    expect(split({ text: ' \n', limit: 10 })).toEqual([]);
   });
 
   test('cuts at a paragraph, then a line, then a word', () => {
-    expect(splitText({ text: 'aaaa bb\n\ncccc', limit: 10 })).toEqual([
+    expect(split({ text: 'aaaa bb\n\ncccc', limit: 10 })).toEqual([
       'aaaa bb',
       'cccc',
     ]);
-    expect(splitText({ text: 'aaaa bb\ncccc', limit: 10 })).toEqual([
+    expect(split({ text: 'aaaa bb\ncccc', limit: 10 })).toEqual([
       'aaaa bb',
       'cccc',
     ]);
-    expect(splitText({ text: 'aaaa bbb cccc', limit: 10 })).toEqual([
+    expect(split({ text: 'aaaa bbb cccc', limit: 10 })).toEqual([
       'aaaa bbb',
       'cccc',
     ]);
   });
 
   test('cuts an unbroken text at the limit, never inside a character', () => {
-    const parts = splitText({ text: 'a😀😀😀', limit: 4 });
+    const parts = split({ text: 'a😀😀😀', limit: 4 });
 
     expect(parts).toEqual(['a😀', '😀😀']);
   });
