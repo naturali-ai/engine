@@ -5,7 +5,12 @@ import path from 'node:path';
 import { Op } from '@ttoss/postgresdb';
 import { db } from 'src/db';
 import * as documentDeletion from 'src/lib/documentDeletion';
-import { fileReleaseQueue } from 'src/lib/fileRelease';
+import {
+  fieldsOf,
+  fileReleaseQueue,
+  listOf,
+  RELEASE_BATCH,
+} from 'src/lib/fileRelease';
 import { enqueue } from 'src/lib/queue';
 import { startQueueWorker, stopQueueWorker } from 'src/lib/queues';
 import { saveTrace } from 'src/lib/traces';
@@ -216,6 +221,63 @@ test('killed purging a trace, its step objects go', async () => {
 
   await finishedByAnother(async () => {
     return (await stepFiles()).length + storedBytes(storagePaths);
+  });
+});
+
+test('killed force-deleting a project, its stored objects are queued in bounded items and go', async () => {
+  const project = await setupProjectWithUsers({
+    prefix: 'relproj',
+    policyActions: [],
+  });
+  const client = authenticatedTestClient(project.adminToken);
+  const uploads = await Promise.all(
+    Array.from({ length: RELEASE_BATCH + 1 }, (_, index) => {
+      return client.post('/api/v1/files/upload/base64').send({
+        project_id: project.projectId,
+        filename: `object-${index}.txt`,
+        content: Buffer.from(`object ${index}`).toString('base64'),
+        content_type: 'text/plain',
+      });
+    })
+  );
+  const files = await db.File.findAll({
+    where: {
+      publicId: uploads.map((res) => {
+        expect(res.status).toBe(201);
+        return res.body.id as string;
+      }),
+    },
+  });
+  const storagePaths = files.map((file) => {
+    return file.storagePath;
+  });
+  expect(storedBytes(storagePaths)).toBe(RELEASE_BATCH + 1);
+
+  await killedDeleting(`project:${project.projectId}`);
+
+  const items = await db.QueueItem.findAll({
+    where: { queue: fileReleaseQueue.name },
+  });
+  const queued = items
+    .map((item) => {
+      return listOf(fieldsOf(fieldsOf(item.payload).args).objects).map(
+        (object) => {
+          return String(fieldsOf(object).storagePath);
+        }
+      );
+    })
+    .filter((paths) => {
+      return paths.some((storagePath) => {
+        return storagePaths.includes(storagePath);
+      });
+    });
+  for (const paths of queued) {
+    expect(paths.length).toBeLessThanOrEqual(RELEASE_BATCH);
+  }
+  expect(queued.flat().sort()).toEqual([...storagePaths].sort());
+
+  await finishedByAnother(async () => {
+    return storedBytes(storagePaths);
   });
 });
 

@@ -7,6 +7,7 @@ import { db, initializeDatabase } from 'src/db';
 import { purgeTraceContent } from 'src/lib/contentPurge';
 import { destroyConversation } from 'src/lib/conversationTurnDocuments';
 import { deleteDocument } from 'src/lib/documentDeletion';
+import { deleteProject } from 'src/lib/projects';
 
 type HookOptions = {
   transaction?: { afterCommit: (fn: () => void) => void } | null;
@@ -39,6 +40,7 @@ const start = async (): Promise<void> => {
       dieOnCommit(null, options);
     });
     await purgeTraceContent({
+      owner: 'any',
       traceId: id,
       principal: {
         principalType: 'system',
@@ -46,6 +48,8 @@ const start = async (): Promise<void> => {
         actsFor: null,
       },
     });
+  } else if (kind === 'project') {
+    await deleteProject({ id, force: true });
   }
   process.exit(0);
 };

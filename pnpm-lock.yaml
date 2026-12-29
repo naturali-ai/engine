@@ -574,6 +574,21 @@ importers:
       json-logic-engine:
         specifier: ^5.0.11
         version: 5.0.11
+      mdast-util-from-markdown:
+        specifier: ^2.1.0
+        version: 2.1.0(supports-color@8.1.1)
+      mdast-util-gfm-autolink-literal:
+        specifier: ^2.1.2
+        version: 2.1.2
+      mdast-util-gfm-strikethrough:
+        specifier: ^2.0.1
+        version: 2.0.1(supports-color@8.1.1)
+      micromark-extension-gfm-autolink-literal:
+        specifier: ^2.1.0
+        version: 2.1.0
+      micromark-extension-gfm-strikethrough:
+        specifier: ^2.1.0
+        version: 2.1.0
       pg:
         specifier: ^8.23.1
         version: 8.23.1
@@ -605,6 +620,9 @@ importers:
       '@types/jest':
         specifier: ^30.0.0
         version: 30.0.0
+      '@types/mdast':
+        specifier: ^4.0.4
+        version: 4.0.4
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12

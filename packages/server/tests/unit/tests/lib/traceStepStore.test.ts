@@ -125,6 +125,7 @@ describe('traceStepStore', () => {
     });
 
     await purgeTraceContent({
+      owner: 'any',
       traceId,
       principal: {
         principalType: 'system',
@@ -158,6 +159,7 @@ describe('traceStepStore', () => {
         });
       }),
       purgeTraceContent({
+        owner: 'any',
         traceId,
         principal: {
           principalType: 'system',

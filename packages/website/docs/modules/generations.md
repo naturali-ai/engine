@@ -663,6 +663,8 @@ The [transcript](#transcript) projects the generation **and** its [trace](./trac
 
 Refusals keep the shapes [IAM](./iam.md#what-a-denial-looks-like) defines: a read the caller may not perform, and sees through no other read it holds, is `404` (a generation it may not see does not announce itself), a write is `403`. A resource outside a scoped credential's project is `404` to it on every route, and `403 API_KEY_PROJECT_SCOPE` only answers a request that names another project. A write on a resource in a project none of the caller's policies name is `404` too — the same answer their read would get, so a refusal never confirms existence across a tenant boundary. The trace half of a transcript is `403` rather than `404`: the generation read has already succeeded by then, so there is nothing left to conceal.
 
+A request that [serves an actor](./actors.md#work-an-actors-turn-starts) reaches that actor's generations only: one whose `actor_id` is another actor, or `null`, is `404` on every `/generations/{generation_id}` route and `404 GENERATION_NOT_FOUND` where another route names it (submitting tool outputs, curating a [dataset item](./evaluations.md)). A listing returns the actor's own, and an `actor_id` naming another actor is `400 ACTOR_MISMATCH`.
+
 Listing generations stays project-scoped: [`GET /api/v1/generations`](/docs/api/generations/list-generations) asks whether the caller may list generations in a project at all, so a policy that names individual generations grants no listing.
 
 ## Examples

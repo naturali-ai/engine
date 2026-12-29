@@ -57,8 +57,16 @@ const grantsIdentity = (permissions) => {
   );
 };
 
+/**
+ * Secrets that publish nothing: `DOCKERHUB_PULL_TOKEN` is a read-only Docker
+ * Hub token. Any other mention of `secrets` is a publishing credential.
+ */
+const PULL_ONLY_SECRETS = /\bsecrets\.DOCKERHUB_PULL_TOKEN\b/gi;
+
 const namesSecret = (value) => {
-  return /\bsecrets\b/i.test(JSON.stringify(value));
+  return /\bsecrets\b/i.test(
+    JSON.stringify(value).replace(PULL_ONLY_SECRETS, '')
+  );
 };
 
 const publishing = jobs.filter(({ job }) => {
@@ -167,6 +175,23 @@ describe('publishing credentials', () => {
       }),
       []
     );
+  });
+
+  test('only the read-only pull token is not a publishing credential', () => {
+    const job = (password) => {
+      return { steps: [{ with: { password } }] };
+    };
+
+    assert.equal(
+      namesSecret(job('${{ secrets.DOCKERHUB_PULL_TOKEN }}')),
+      false
+    );
+    assert.equal(namesSecret(job('${{ secrets.DOCKERHUB_TOKEN }}')), true);
+    assert.equal(
+      namesSecret(job('${{ secrets.DOCKERHUB_PULL_TOKEN_RW }}')),
+      true
+    );
+    assert.equal(namesSecret(job('${{ toJSON(secrets) }}')), true);
   });
 
   test('only release and publish-docker hold a publishing credential', () => {

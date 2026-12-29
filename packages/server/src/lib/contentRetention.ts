@@ -115,6 +115,7 @@ const sweepProject = async (args: {
       await purgeTraceContent({
         traceId: trace.publicId,
         projectIds: [args.projectDbId],
+        owner: 'any',
         principal: RETENTION_PRINCIPAL,
       });
       purged += 1;

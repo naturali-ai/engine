@@ -10,6 +10,7 @@ import type {
   ConnectedChannel,
 } from './channelDefinition';
 import { emitChannelEvent } from './channelEvents';
+import { formatAnswer } from './channelFormatting';
 import { isFinalRefusal, postFailure, resendDelayMs } from './channelPost';
 import {
   channelIncludes,
@@ -17,7 +18,6 @@ import {
   connectedChannel,
   definitionOf,
 } from './channelRecords';
-import { splitText } from './channelText';
 import { sessionIdOf } from './channelTurnEvents';
 import { surfaceNamed } from './channelTurnRecord';
 import type { Citation } from './citationVerification';
@@ -125,7 +125,11 @@ const requestsOf = async (
       })
     : content.text;
   const requests: object[] = [];
-  const parts = splitText({ text, limit: definition.textLimit });
+  const parts = formatAnswer({
+    text,
+    formatting: definition.formatting,
+    limit: definition.textLimit,
+  });
   for (const [index, part] of parts.entries()) {
     requests.push(
       ...(await surface.prepare({

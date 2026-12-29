@@ -144,7 +144,7 @@ const refuseFiring = async (args: {
  *
  * Keyless (`apiKeyPublicId: null`) — the firing arrived on the bus, on no
  * credential — so no `api_key`-scope quota applies: the project's do, and its
- * organization's counts it without refusing. Returns the breach error to
+ * organization's. Returns the breach error to
  * record, or `null` when admitted.
  */
 const admitFiring = async (args: {

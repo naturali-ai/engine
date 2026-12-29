@@ -101,6 +101,22 @@ const MODULES = [
   },
   {
     owns: (route) => {
+      return / \/generations(\/|$)/.test(route);
+    },
+    create: null,
+    list: ['GET /generations'],
+    item: /\bgenerationAccess\.authorize(Read|Write)\(/,
+  },
+  {
+    owns: (route) => {
+      return / \/traces(\/|$)/.test(route);
+    },
+    create: null,
+    list: ['GET /traces'],
+    item: /\btraceAccess\.authorize(Read|Write)\(/,
+  },
+  {
+    owns: (route) => {
       return route === 'POST /knowledge/search';
     },
     create: null,
@@ -128,16 +144,12 @@ const NOT_ACTOR_ITEMS = {
  * project from a request serving an actor.
  */
 const UNCONFINED = [
-  'DELETE /generations/:generation_id/content',
   'GET /actor-tokens',
   'GET /exceptions',
   'GET /exceptions/:exception_id',
-  'GET /generations',
-  'GET /generations/:generation_id',
   'GET /oauth-connections',
   'GET /oauth-connections/:oauth_connection_id',
   'GET /usage/events',
-  'PATCH /generations/:generation_id',
   'POST /actor-tokens',
   'POST /exceptions/:exception_id/acknowledge',
   'POST /exceptions/:exception_id/resolve',
@@ -192,8 +204,8 @@ const definition = (file, name) => {
 
 /**
  * A request serving an actor reaches that actor's sessions, conversations,
- * memories, playbook cases, addresses and the decisions their work holds
- * only. Every route of those modules confines through one call per kind, and
+ * memories, playbook cases, addresses, generations, traces and the decisions
+ * their work holds only. Every route of those modules confines through one call per kind, and
  * each call reads the served actor only through `servedActor.ts`, so no route
  * answers the confinement its own way. An operation whose answer names an
  * actor belongs to one of those modules, unless listed below.
@@ -218,14 +230,16 @@ describe('served actor confinement', () => {
       });
     assert.deepEqual(unconfined, []);
   });
+});
 
+/** The call each module confines through does confine. */
+describe('served actor gates', () => {
   test('each item gate refuses an item outside the served actor', () => {
     for (const [file, name] of [
       ['sessions.ts', 'checkSessionAccess'],
       ['conversationHelpers.ts', 'requireConversationAccess'],
       ['memoryEntryAccess.ts', 'resolveEntryForAction'],
       ['playbookAccess.ts', 'pinnedCase'],
-      ['decisionServedActor.ts', 'confined'],
       ['addresses.ts', 'servedAddress'],
     ]) {
       assert.match(
@@ -234,6 +248,37 @@ describe('served actor confinement', () => {
         `${name} does not refuse an item outside the served actor`
       );
     }
+  });
+
+  test('each item owned through other rows is gated by servedActorAccess', () => {
+    for (const [file, name] of [
+      ['decisionAccess.ts', 'decisionAccess'],
+      ['generations.ts', 'generationAccess'],
+      ['traces.ts', 'traceAccess'],
+    ]) {
+      assert.match(
+        code(file),
+        new RegExp(`const ${name} = servedActorAccess\\(`)
+      );
+    }
+    assert.match(
+      definition('servedActorAccess.ts', 'servedActorAccess'),
+      /confined\(access\.authorizeRead\)[\s\S]*confined\(access\.authorizeWrite\)/
+    );
+  });
+
+  test('a generation another route names is confined too', () => {
+    assert.match(
+      definition('generations.ts', 'authorizeNamedGeneration'),
+      /\bassertServedActorOwns\(/
+    );
+    const readers = restFiles.filter((file) => {
+      return (
+        file !== 'generations.ts' &&
+        /\bgenerations\.findScope\b/.test(code(file))
+      );
+    });
+    assert.deepEqual(readers, []);
   });
 
   test('the actor-group gate reads the served actor and its membership', () => {

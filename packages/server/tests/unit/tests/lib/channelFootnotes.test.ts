@@ -52,6 +52,25 @@ test.each<[string, string, AnswerCitation[], string]>([
   ],
   // An emoji is one code point and two UTF-16 units.
   ['a span after an emoji', '👋 A.', [cite(2, 3)], '👋 A¹.\n\n¹ Bula, p. 12'],
+  [
+    'a span that ends after a closing mark, inside it',
+    '**40 mg.** e',
+    [cite(0, 10)],
+    '**40 mg.¹** e\n\n¹ Bula, p. 12',
+  ],
+  ['a span of code after it', '`a` b', [cite(0, 3)], '`a`¹ b\n\n¹ Bula, p. 12'],
+  [
+    'a block of code under its fence',
+    '```\na\n```\nb',
+    [cite(0, 9)],
+    '```\na\n```\n¹\nb\n\n¹ Bula, p. 12',
+  ],
+  [
+    'a source whose name reads as markdown',
+    'A',
+    [cite(0, 1, { sourceName: '__a__.md', page: null })],
+    'A¹\n\n¹ \\_\\_a\\_\\_.md',
+  ],
   ['a span outside the text', 'A', [cite(0, 9), cite(-1, 1)], 'A'],
 ])('marks %s', (_, text, citations, expected) => {
   expect(withFootnotes({ text, citations })).toBe(expected);

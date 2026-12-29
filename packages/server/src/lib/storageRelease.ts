@@ -44,12 +44,10 @@ export const releaseStorageObjects = async (args: {
   const objects = args.objects.flatMap(({ storagePath, storageType }) => {
     return storagePath ? [{ storagePath, storageType }] : [];
   });
-  if (objects.length === 0) {
-    return async () => {};
-  }
   return queueRelease({
     release: storageObjects,
-    args: { objects },
+    args: {},
+    batched: { field: 'objects', list: objects },
     transaction: args.transaction,
   });
 };
