@@ -3,6 +3,26 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.223.0](https://github.com/naturali-ai/engine/compare/v0.222.0...v0.223.0) (2026-12-28)
+
+### ⚠ BREAKING CHANGES
+
+* **supervisions:** trace_content_retention_days also erases, for good, the content
+  of supervisions and observations older than the window, in a project that
+  already sets it. Clear it, or make a legal hold, to keep them.
+
+### Features
+
+* **formations:** declare supervision kinds and supervisions ([#2999](https://github.com/naturali-ai/engine/issues/2999)) ([693767e](https://github.com/naturali-ai/engine/commit/693767e408b1cd8d9c44821d56917306077c8626))
+* **supervisions:** age out supervisions and observations by the project's retention window ([#2998](https://github.com/naturali-ai/engine/issues/2998)) ([afd4328](https://github.com/naturali-ai/engine/commit/afd43280c06cdc228347b2ee80061123e88a0b3b))
+
+### Bug Fixes
+
+* **authorization:** a FORBIDDEN's hint points at the set that refused ([#3001](https://github.com/naturali-ai/engine/issues/3001)) ([3896367](https://github.com/naturali-ai/engine/commit/389636725b825b954f7005213ae79cdf6f8ccd60))
+* **files:** a deletion's file and byte releases commit with the delete ([#2996](https://github.com/naturali-ai/engine/issues/2996)) ([ab39048](https://github.com/naturali-ai/engine/commit/ab39048096e0770f32fca4821c6b6e1ff57f9113))
+* **sessions:** a failed turn clears its pending reply, and the pending-reply index builds concurrently ([#3002](https://github.com/naturali-ai/engine/issues/3002)) ([4f4174a](https://github.com/naturali-ai/engine/commit/4f4174ac7cf037e732ae7ed5cfcc67c476af1d63))
+* **sessions:** the generation sweep stores a reply a dead process left pending ([#2997](https://github.com/naturali-ai/engine/issues/2997)) ([1dd14cb](https://github.com/naturali-ai/engine/commit/1dd14cb6f1fb620cffcd2846d62a6234e5ae25fc))
+
 ## [0.222.0](https://github.com/naturali-ai/engine/compare/v0.221.0...v0.222.0) (2026-12-28)
 
 ### ⚠ BREAKING CHANGES
