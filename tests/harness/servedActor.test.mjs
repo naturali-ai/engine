@@ -325,6 +325,22 @@ describe('served actor gates', () => {
   });
 });
 
+describe('served actor trace ids', () => {
+  test('a trace id a request body names is read by callerTraceIds alone', () => {
+    const readers = restFiles.filter((file) => {
+      return (
+        file !== 'callerTraceIds.ts' &&
+        /\bbody\)?\??\.(\w+_)?trace_id\b/.test(code(file))
+      );
+    });
+    assert.deepEqual(readers, []);
+    assert.match(
+      definition('callerTraceIds.ts', 'callerTraceIds'),
+      /\bassertServedActorOwns\(/
+    );
+  });
+});
+
 /** Every operation whose answer names an actor, and the address binding. */
 describe('served actor coverage', () => {
   test('every operation whose items name an actor is confined', () => {
