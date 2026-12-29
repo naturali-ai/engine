@@ -1,7 +1,7 @@
 import type { LanguageModelMiddleware } from 'ai';
 import createDebug from 'debug';
 
-import { readEngineNote } from './vendorOptions';
+import { isTurnReasoning } from './vendorOptions';
 
 const log = createDebug('naturali-engine:model-input');
 
@@ -48,18 +48,6 @@ const flattenAssistantPart = (part: AssistantPart): AssistantPart => {
   );
 };
 
-/**
- * The turn's own reasoning was issued under its tools and tool calls, which
- * this call sends neither of, so a vendor that binds reasoning refuses it. A
- * finished turn's is left to `boundReasoning.ts`, which compares its prompt.
- */
-const isTurnReasoning = (part: AssistantPart): boolean => {
-  return (
-    part.type === 'reasoning' &&
-    readEngineNote(part.providerOptions).finished !== true
-  );
-};
-
 // An assistant message of the turn always holds a tool call besides its
 // reasoning: a step without one ends the turn.
 const flattenMessage = (message: PromptMessage): PromptMessage => {
@@ -71,6 +59,9 @@ const flattenMessage = (message: PromptMessage): PromptMessage => {
   }
   if (message.role !== 'assistant') return message;
   const content = message.content.flatMap((part) => {
+    // The turn's own reasoning was issued under the tools this call drops, so
+    // a vendor that binds reasoning refuses it; `boundReasoning.ts` decides a
+    // finished turn's.
     return isTurnReasoning(part) ? [] : [flattenAssistantPart(part)];
   });
   return { ...message, content };
