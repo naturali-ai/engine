@@ -701,7 +701,7 @@ A request's authority is its **grant** ∩ every **cap**, inside the project its
 
 An **unrestricted** credential holds the unrestricted grant with no cap and no pin: a login token, or an `admin`'s key with no `project_id` and no `policy_ids`. Only it lists every project unfiltered, passes the instance-wide admin gates and manages other users' keys.
 
-A request narrowed beyond its key's own `policy_ids` (any token, a token with no bound included, or `On-Behalf-Of`) creates no API key, and only a credential no cap narrows consents to an OAuth client: `403 CREDENTIAL_NARROWED`. A credential never outlives the narrowing it was made under.
+A request narrowed beyond its key's own `policy_ids` (any token, a token with no bound included, or `On-Behalf-Of`) creates no API key, and only a credential no cap narrows consents to an OAuth client: `403 CREDENTIAL_NARROWED`. So is [creating an actor token](./actor-tokens.md#the-token-grant), for a request serving an actor alone. A credential never outlives the narrowing it was made under.
 
 ### Derived grants
 

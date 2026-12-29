@@ -9,13 +9,14 @@ import {
   listActorTokens,
   refreshActorToken,
 } from 'src/lib/actorTokens';
+import { recordAuthorizationDecision } from 'src/middleware/audit';
 
 import { mintActorToken } from './actorTokenMint';
 import { parsePagination, requireAuth, resolveWriteProjectId } from './helpers';
 import { resolveListScope } from './listScope';
 import {
   assertServedActorItem,
-  servedCreateActor,
+  servedActor,
   servedListActor,
 } from './servedActor';
 
@@ -50,6 +51,22 @@ actorTokensRouter.get('/actor-tokens', async (ctx: Context) => {
 });
 
 /**
+ * On the explicit mint alone, never in `mintActorToken`: a sign-in proves the
+ * person by its code, whatever request carries it.
+ */
+const assertServesNoActor = (ctx: Context): void => {
+  if (servedActor(ctx) === null) return;
+  recordAuthorizationDecision(ctx, {
+    action: 'actors:CreateActorToken',
+    allowed: false,
+  });
+  throw new DomainError(
+    'CREDENTIAL_NARROWED',
+    'A request serving an actor creates no actor token: the token would outlive the access the request was given.'
+  );
+};
+
+/**
  * @openapi
  * /api/v1/actor-tokens:
  *   post:
@@ -57,6 +74,7 @@ actorTokensRouter.get('/actor-tokens', async (ctx: Context) => {
  */
 actorTokensRouter.post('/actor-tokens', async (ctx: Context) => {
   requireAuth(ctx);
+  assertServesNoActor(ctx);
   const body = ctx.request.body as {
     actor_id?: unknown;
     audience?: unknown;
@@ -71,7 +89,7 @@ actorTokensRouter.post('/actor-tokens', async (ctx: Context) => {
   ctx.status = 201;
   ctx.body = await mintActorToken({
     ctx,
-    actorId: servedCreateActor({ ctx, actorId: body.actor_id }),
+    actorId: body.actor_id,
     audience: body.audience,
     policyIds: body.policy_ids,
     actorGroupId: body.actor_group_id ?? null,

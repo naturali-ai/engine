@@ -166,43 +166,38 @@ describe('Actor tokens a request serving an actor reaches', () => {
   });
 
   describe('POST /api/v1/actor-tokens', () => {
-    test(
-      'naming another actor is 400 ACTOR_MISMATCH and mints nothing',
-      inDeployment(async () => {
-        const res = await mint({ client: asActor(), actorId: actorB });
-        expect(res.status).toBe(400);
-        expect(res.body.error.code).toBe('ACTOR_MISMATCH');
-        expect(await tokensOf(actorB)).toEqual([theirs.id]);
-      })
-    );
+    const named: [string, () => string][] = [
+      [
+        'the actor',
+        () => {
+          return actorA;
+        },
+      ],
+      [
+        'another actor',
+        () => {
+          return actorB;
+        },
+      ],
+      [
+        'an actor that does not exist',
+        () => {
+          return 'actor_doesnotexist';
+        },
+      ],
+    ];
 
-    test(
-      'an actor that does not exist answers as another one does',
-      inDeployment(async () => {
-        const res = await mint({
-          client: asActor(),
-          actorId: 'actor_doesnotexist',
-        });
-        expect(res.status).toBe(400);
-        expect(res.body.error.code).toBe('ACTOR_MISMATCH');
-      })
-    );
-
-    test(
-      'naming the actor mints under policies its token holds, no wider',
-      inDeployment(async () => {
-        const held = await mint({ client: asActor(), actorId: actorA });
-        expect(held.status).toBe(201);
-        expect(held.body.actor_id).toBe(actorA);
-
-        const wider = await mint({
-          client: asActor(),
-          actorId: actorA,
-          policyIds: [await createPolicy(['agents:ListSessions'])],
-        });
-        expect(wider.status).toBe(403);
-        expect(wider.body.error.code).toBe('POLICY_GRANT_NOT_HELD');
-      })
+    test.each(named)(
+      'naming %s is 403 CREDENTIAL_NARROWED and mints nothing',
+      async (_label, actorId) => {
+        await inDeployment(async () => {
+          const res = await mint({ client: asActor(), actorId: actorId() });
+          expect(res.status).toBe(403);
+          expect(res.body.error.code).toBe('CREDENTIAL_NARROWED');
+          expect(await tokensOf(actorA)).toEqual([mine.id]);
+          expect(await tokensOf(actorB)).toEqual([theirs.id]);
+        })();
+      }
     );
   });
 

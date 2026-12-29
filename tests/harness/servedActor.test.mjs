@@ -290,6 +290,13 @@ describe('served actor coverage', () => {
     );
   });
 
+  test('a request serving an actor creates no actor token', () => {
+    assert.match(
+      definition('actorTokens.ts', 'assertServesNoActor'),
+      /\bservedActor\(ctx\) === null\) return;[\s\S]*\bthrow /
+    );
+  });
+
   test('a request serving an actor binds no address to one', () => {
     const route = ownedRoutes().find(({ route }) => {
       return route === 'PATCH /addresses/:address_id';

@@ -368,7 +368,7 @@
     },
     "CREDENTIAL_NARROWED": {
       "http_status": 403,
-      "hint": "Write the key, or consent, with a user token or an API key and no `On-Behalf-Of` header; to consent, use a key with no `policy_ids` of its own.",
+      "hint": "Write the key, or consent, with a user token or an API key and no `On-Behalf-Of` header; to consent, use a key with no `policy_ids` of its own. Create an actor token from your server, with a project credential serving no actor.",
       "routes": []
     },
     "DATABASE_UNAVAILABLE": {

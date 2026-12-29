@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 
 import { db } from '../../../../src/db';
+import { actorTokenAudience } from '../../../../src/lib/actorIssuer';
 import {
   eventBus,
   type NaturaliEngineEvent,
@@ -319,6 +320,44 @@ describe('Actor auth', () => {
       expect(res.status).toBe(201);
       expect(res.body.actor_id).toBe(actor.body.id);
       expect(res.body.created).toBe(false);
+    });
+
+    test("a request carrying another person's actor token signs the person in", async () => {
+      const actions = [
+        'actor-auth:VerifyActorSignInCode',
+        'actors:CreateActor',
+        'actors:CreateActorToken',
+        'actors:RefreshActorToken',
+      ];
+      const admin = api(setup.adminToken);
+      const granted = await admin.post('/api/v1/policies').send({
+        project_id: setup.projectId,
+        document: { statement: [{ effect: 'Allow', action: actions }] },
+      });
+      expect(granted.status).toBe(201);
+      const other = await admin
+        .post('/api/v1/actors')
+        .send({ project_id: setup.projectId, name: 'signed in before' });
+      const carried = await admin.post('/api/v1/actor-tokens').send({
+        actor_id: other.body.id,
+        audience: actorTokenAudience(),
+        policy_ids: [granted.body.id],
+      });
+      expect(carried.status).toBe(201);
+      const email = address();
+
+      const res = await verify(
+        {
+          email,
+          code: await codeFor(email),
+          policy_ids: [granted.body.id],
+        },
+        carried.body.access_token
+      );
+
+      expect(res.status).toBe(201);
+      expect(res.body.created).toBe(true);
+      expect(res.body.actor_id).not.toBe(other.body.id);
     });
 
     test('a code is single-use', async () => {
