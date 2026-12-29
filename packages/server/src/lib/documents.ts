@@ -51,7 +51,8 @@ import {
   compileStructuredWhere,
   type StructuredFilter,
 } from './structuredFilter';
-import { liveDocumentWhere, nonSystemPathWhere } from './systemPathScope';
+import type { ContentReader } from './systemPathOwner';
+import { collectionPathConditions, liveDocumentWhere } from './systemPathScope';
 import { applyTagFilter, type SystemTags } from './tags';
 import type { VersionedWrite } from './writePrecondition';
 
@@ -87,7 +88,7 @@ const DOCUMENT_METADATA_COLUMN = 'Document.metadata';
  * Shared with the export so a listing and a file of the same project never
  * disagree about which documents exist.
  */
-export const buildDocumentQueryOptions = (args: {
+export const buildDocumentQueryOptions = async (args: {
   projectIds?: number[];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   policyWhere?: Record<string, any>;
@@ -97,6 +98,8 @@ export const buildDocumentQueryOptions = (args: {
   tags?: Record<string, string>;
   metadataWhere: unknown[];
   includeWithdrawn?: boolean;
+  /** Whom the read serves (`systemPathOwner.ts`). */
+  reader: ContentReader;
 }) => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const topLevelWhere: Record<string, any> = hasPolicyConstraints(
@@ -108,15 +111,14 @@ export const buildDocumentQueryOptions = (args: {
   if (args.relatedRowIds !== undefined) topLevelWhere.id = args.relatedRowIds;
   applyTagFilter({ where: topLevelWhere, tags: args.tags });
   applyFilterWhere({ where: topLevelWhere, fragments: args.metadataWhere });
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const file: Record<string, any> = {};
-  Object.assign(file, projectScopeWhere({ projectIds: args.projectIds }));
-  if (args.pathPrefix !== undefined) {
-    file.path = { [Op.like]: pathPrefixPattern(args.pathPrefix) };
-  } else {
-    Object.assign(file, nonSystemPathWhere());
-  }
-  const fileWhere = Reflect.ownKeys(file).length > 0 ? file : undefined;
+  const names = args.pathPrefix !== undefined;
+  const fileWhere = {
+    ...projectScopeWhere({ projectIds: args.projectIds }),
+    ...(args.pathPrefix === undefined
+      ? {}
+      : { path: { [Op.like]: pathPrefixPattern(args.pathPrefix) } }),
+    [Op.and]: await collectionPathConditions({ names, reader: args.reader }),
+  };
   return {
     topLevelWhere,
     fileWhere,
@@ -137,6 +139,7 @@ export const listDocuments = async (args: {
   metadata?: StructuredFilter;
   /** Withdrawn documents are left out unless the request asks for them. */
   includeWithdrawn?: boolean;
+  reader: ContentReader;
   limit?: number;
   cursor?: string;
 }) => {
@@ -149,15 +152,17 @@ export const listDocuments = async (args: {
     column: DOCUMENT_METADATA_COLUMN,
   });
 
-  const { topLevelWhere, fileWhere, subQuery } = buildDocumentQueryOptions({
-    projectIds: args.projectIds,
-    policyWhere: args.policyWhere,
-    pathPrefix: args.pathPrefix,
-    relatedRowIds: args.relatedRowIds,
-    tags: args.tags,
-    metadataWhere,
-    includeWithdrawn: args.includeWithdrawn,
-  });
+  const { topLevelWhere, fileWhere, subQuery } =
+    await buildDocumentQueryOptions({
+      projectIds: args.projectIds,
+      policyWhere: args.policyWhere,
+      pathPrefix: args.pathPrefix,
+      relatedRowIds: args.relatedRowIds,
+      tags: args.tags,
+      metadataWhere,
+      includeWithdrawn: args.includeWithdrawn,
+      reader: args.reader,
+    });
 
   return paginatedList({
     limit: args.limit,

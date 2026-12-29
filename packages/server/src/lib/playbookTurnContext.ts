@@ -3,7 +3,7 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { servedMemoryOwner } from './actorOwnership';
+import { servedKnowledge } from './actorOwnership';
 import { currentActorId } from './actorResolution';
 import type { TypedAgent } from './agentGenerationTypes';
 import {
@@ -393,7 +393,7 @@ export const buildPlaybookCaseContext = async (args: {
         query,
         ...scope,
         alsoScopes,
-        owner: servedMemoryOwner(actorId),
+        ...servedKnowledge(actorId),
         minSimilarity: turnMinScore(allConfigs),
         limit: turnLimit(allConfigs),
       })

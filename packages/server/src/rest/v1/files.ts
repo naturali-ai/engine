@@ -12,6 +12,7 @@ import { parseMetadataBag, parseMetadataBagField } from 'src/lib/metadataBag';
 import { emptyPage } from 'src/lib/pagination';
 import { getUploadMaxBytes } from 'src/lib/requestBounds';
 import { bufferBody, fileBody, requestBody } from 'src/lib/storageBody';
+import { contentReader } from 'src/lib/systemPathOwner';
 import { readTagQuery } from 'src/lib/tags';
 import { consumeUploadToken, createPresignedUrl } from 'src/lib/uploadTokens';
 
@@ -21,6 +22,7 @@ import { resolveListScope } from './listScope';
 import { resolvePathWriteProjectId } from './pathWriteAccess';
 import { parseStringQuery } from './queryParams';
 import { compileReadPolicy } from './readPolicy';
+import { servedListOwner } from './servedActor';
 import { readBodySystemTags } from './tagRoutes';
 
 type Next = () => Promise<unknown>;
@@ -66,12 +68,12 @@ filesRouter.get('/files', async (ctx: Context) => {
   const tags = readTagQuery(ctx.query.tags);
   const { limit, cursor } = parsePagination(ctx);
 
-  const { projectIds, projectPublicId } = await resolveListScope({
+  const { projectIds, projectPublicId, actorId } = await resolveListScope({
     ctx,
     action: 'files:GetFile',
     resourceType: 'file',
     projectSelector: 'optional',
-    owner: 'nobody',
+    owner: servedListOwner(ctx),
   });
 
   const { where: policyWhere, hasAccess } = await compileReadPolicy({
@@ -91,6 +93,7 @@ filesRouter.get('/files', async (ctx: Context) => {
     policyWhere,
     pathPrefix,
     tags,
+    reader: contentReader(actorId),
     limit,
     cursor,
   });

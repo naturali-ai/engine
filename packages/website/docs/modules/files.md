@@ -146,6 +146,25 @@ platform-written rows only when `path_prefix` names a directory inside it, and
 A read by `id` always returns one. Listing a trace's step files names its
 directory: see [Debug Session, Generation, and Trace History - Step 6 (Download raw trace steps)](/docs/tutorials/debug-session-generation-trace-history#step-6---download-raw-trace-steps).
 
+#### Whose platform-written content it is
+
+A [request serving an actor](./actor-tokens.md#calling-the-api-as-the-actor) reaches, inside
+the root, only what the platform wrote for that actor, whatever its policies
+allow:
+
+| Directory                                   | Whose it is                                             |
+| ------------------------------------------- | ------------------------------------------------------- |
+| `/.system/channels/{channel_id}/`           | Nobody's                                                |
+| `/.system/conversations/{conversation_id}/` | The conversation's actor                                |
+| `/.system/playbooks/{case_id}/`             | The case's actor                                        |
+| `/.system/traces/{trace_id}/`               | The [trace's actor](./traces.md#who-may-act-on-a-trace) |
+
+Anything else there, another actor's or no actor's, is
+`404 RESOURCE_NOT_FOUND` on every route of a file or document, and is left out
+of a listing, an export and a knowledge search. Files and documents outside the
+root are read under the request's policies alone, and a request serving no
+actor reads the root under them too.
+
 ### Path-Based SRNs
 
 Policies can target files by `path`; with a `path` set, **both** the id-based and path-based SRN are evaluated:

@@ -2,7 +2,8 @@ import { Op } from '@ttoss/postgresdb';
 
 import { db } from '../db';
 import { projectScopeWhere } from './projectScope';
-import { nonSystemPathWhere } from './systemPathScope';
+import type { ContentReader } from './systemPathOwner';
+import { collectionPathConditions } from './systemPathScope';
 
 /**
  * Which documents a knowledge search may reach: the projects in scope, the
@@ -22,8 +23,10 @@ export type KnowledgeFileInclude = {
   include: Array<{ model: (typeof db)['Project']; as: string }>;
 };
 
-export const buildFileInclude = (args: {
+export const buildFileInclude = async (args: {
   projectIds?: number[];
+  /** Whom the search serves (`systemPathOwner.ts`). */
+  reader: ContentReader;
   paths?: string[];
   /** A search naming documents by id reaches them wherever they are filed. */
   namesDocuments?: boolean;
@@ -32,15 +35,18 @@ export const buildFileInclude = (args: {
    * wants, so it reaches the reserved root a bare query is kept out of.
    */
   namesSystemTags?: boolean;
-}): KnowledgeFileInclude => {
+}): Promise<KnowledgeFileInclude> => {
   const conditions: unknown[] = [];
   if (args.projectIds !== undefined) {
     conditions.push(projectScopeWhere({ projectIds: args.projectIds }));
   }
   const namesPaths = Boolean(args.paths && args.paths.length > 0);
-  if (!namesPaths && !args.namesDocuments && !args.namesSystemTags) {
-    conditions.push(nonSystemPathWhere());
-  }
+  conditions.push(
+    ...(await collectionPathConditions({
+      names: Boolean(namesPaths || args.namesDocuments || args.namesSystemTags),
+      reader: args.reader,
+    }))
+  );
   if (namesPaths) {
     conditions.push({
       [Op.or]: args.paths!.map((p) => {

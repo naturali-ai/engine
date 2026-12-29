@@ -42,7 +42,7 @@ const NOT_ACTOR_ITEMS = {
 };
 
 const LIST_ACTOR =
-  /\b(servedListActor|memoryListActor|knowledgeOwner)\(|\bresolveListScope\(\{[^;]*\bowner: (named|served)ListOwner\(/;
+  /\b(servedListActor|memoryListActor|knowledgeScope)\(|\bresolveListScope\(\{[^;]*\bowner: (named|served)ListOwner\(/;
 
 const ownedBy = (route) => {
   return MODULES.find((module) => {
@@ -200,7 +200,7 @@ describe('served actor gates', () => {
   test('each listing narrows through servedListActor', () => {
     for (const [file, name] of [
       ['memoryPins.ts', 'memoryListActor'],
-      ['knowledge.ts', 'knowledgeOwner'],
+      ['knowledge.ts', 'knowledgeScope'],
     ]) {
       assert.match(definition(file, name), /\bservedListActor\(/);
     }

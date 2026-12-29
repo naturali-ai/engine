@@ -2,7 +2,7 @@ import createDebug from 'debug';
 
 import { DomainError } from '../errors';
 import { emitActivityEntry } from './activity';
-import { servedMemoryOwner } from './actorOwnership';
+import { servedKnowledge } from './actorOwnership';
 import { createGeneration } from './agentGeneration';
 import type { EmbeddingBilling } from './embedding';
 import { applyInputMapping, evaluateLogic } from './jsonLogicMapping';
@@ -333,7 +333,7 @@ export const executeKnowledgeNode = async (args: {
       ? (inputs['memoryStoreIds'] as string[])
       : undefined,
     tags: isStringRecord(inputs['tags']) ? inputs['tags'] : undefined,
-    owner: servedMemoryOwner(args.actorId),
+    ...servedKnowledge(args.actorId),
   });
 
   return { kind: 'artifact', artifact: { results } };

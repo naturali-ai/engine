@@ -14,6 +14,7 @@ import { callerDenied } from './authorizationDenial';
 import { principalFromAuthUser } from './principals';
 import type { SrnStep } from './srn';
 import { srnChain } from './srnNames';
+import { type ContentReader, contentReader } from './systemPathOwner';
 import {
   agentGrant,
   type AuthorityCap,
@@ -91,6 +92,17 @@ export const callerNamedAuthority = (args: {
     authority,
     by: { grant: authority.grant, caps: projectCaps(agentAuthority) },
   });
+};
+
+/**
+ * Whom a document or file named in a message is read for: the actor the
+ * request naming it serves, else the one its work does.
+ */
+export const namedContentReader = (args: {
+  authority: WorkAuthority | null;
+  authUser?: AuthUser;
+}): ContentReader => {
+  return contentReader(args.authUser?.actor ?? args.authority?.actor);
 };
 
 /** The evaluator for `authority`; undefined when it holds none. */

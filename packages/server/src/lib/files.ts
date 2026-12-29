@@ -40,7 +40,8 @@ import {
 import { projectScopeWhere } from './projectScope';
 import { assertStorageQuota } from './quotaStorage';
 import { bufferBody, type StorageBody } from './storageBody';
-import { nonSystemPathWhere } from './systemPathScope';
+import type { ContentReader } from './systemPathOwner';
+import { collectionPathConditions } from './systemPathScope';
 import { applyTagFilter, type SystemTags } from './tags';
 
 export type { CompiledPolicy };
@@ -62,6 +63,8 @@ export const listFiles = async (args: {
   /** Only files under this directory (see `pathPrefixPattern`). */
   pathPrefix?: string;
   tags?: Record<string, string>;
+  /** Whom the listing serves (`systemPathOwner.ts`). */
+  reader: ContentReader;
   limit?: number;
   cursor?: string;
 }) => {
@@ -77,13 +80,16 @@ export const listFiles = async (args: {
 
   if (args.pathPrefix !== undefined) {
     where.path = { [Op.like]: pathPrefixPattern(args.pathPrefix) };
-  } else {
-    Object.assign(where, nonSystemPathWhere());
   }
-
-  if (hasPolicyConstraints(args.policyWhere)) {
-    Object.assign(where, args.policyWhere);
-  }
+  // Each in its own clause: a policy's own `path` or `or` replaces none.
+  const conditions = [
+    ...(Reflect.ownKeys(where).length > 0 ? [where] : []),
+    ...(await collectionPathConditions({
+      names: args.pathPrefix !== undefined,
+      reader: args.reader,
+    })),
+    ...(hasPolicyConstraints(args.policyWhere) ? [args.policyWhere] : []),
+  ];
 
   return paginatedList({
     limit: args.limit,
@@ -93,7 +99,7 @@ export const listFiles = async (args: {
       pathPrefix: args.pathPrefix,
       tags: args.tags,
     },
-    where: hasPolicyConstraints(where) ? where : undefined,
+    where: conditions.length > 0 ? { [Op.and]: conditions } : undefined,
     order: [['createdAt', 'ASC']],
     model: db.File,
     query: ({ where: pageWhere, limit, order }) => {

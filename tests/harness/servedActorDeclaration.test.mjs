@@ -4,7 +4,11 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { actorNamingOperations, takesActor } from './actorNamingOperations.mjs';
+import {
+  actorNamingOperations,
+  namesStoredContent,
+  takesActor,
+} from './actorNamingOperations.mjs';
 import {
   SERVED_ACTOR_EXTENSION,
   specOperations,
@@ -39,14 +43,30 @@ const MODEL_OF = {
 /** Resource types that name no stored row. */
 const NO_MODEL = ['embedding', 'iam_principal', 'iam_token'];
 
-/**
- * Shared operations whose rows name an actor. The turns of a conversation are
- * documents under `/.system/conversations/`: the grant on documents, and no
- * confinement, decides who reads those.
- */
+/** Shared operations on rows naming an actor, or on stored content. */
 const NAMES_AN_ACTOR = {
-  actor: 'GET /actor-issuer answers how the project signs for its actors',
-  document: '`pending_actor_id` is whom an ingest in progress is metered to',
+  'GET /actor-issuer': 'answers how the project signs for its actors',
+};
+const WRITES_CONTENT =
+  "writes the project's own content, never under `/.system/`";
+const STORED_CONTENT = {
+  'POST /documents': WRITES_CONTENT,
+  'POST /files': WRITES_CONTENT,
+  'POST /files/presigned-url': WRITES_CONTENT,
+  'POST /files/upload': WRITES_CONTENT,
+  'POST /files/upload/base64': WRITES_CONTENT,
+};
+
+const CONFIGURES =
+  'stores the ids; a turn or a search reads them for whom it serves';
+/** Shared operations whose body names a stored document or file. */
+const NAMES_STORED_CONTENT = {
+  'PATCH /agents/:agent_id': CONFIGURES,
+  'PATCH /playbooks/:playbook_id': CONFIGURES,
+  'POST /agents': CONFIGURES,
+  'POST /playbooks': CONFIGURES,
+  'POST /playbooks/validate': CONFIGURES,
+  'PUT /agents/:agent_id': CONFIGURES,
 };
 
 const models = 'packages/postgresdb/src/models';
@@ -75,6 +95,11 @@ const modelReachesActor = ({ operation, route }) => {
   );
 };
 
+/** Whether it acts on files or documents: the engine writes people's there. */
+const isStoredContent = ({ operation }) => {
+  return ['document', 'file'].includes(operation['x-iam-resource-type']);
+};
+
 const routesOf = (found) => {
   return found
     .map(({ route }) => {
@@ -85,7 +110,8 @@ const routesOf = (found) => {
 
 /**
  * Every operation states how it confines a request serving an actor, in
- * `x-naturali-engine-served-actor`: `own` (that actor's items only), `shared`
+ * `x-naturali-engine-served-actor`: `own` (of people's items, that actor's
+ * only), `shared`
  * (project configuration, no person's data) or `refused`
  * (`middleware/servedActor.ts` answers `403`).
  */
@@ -106,17 +132,20 @@ describe('served actor declaration', () => {
   });
 
   test('no shared operation acts on rows naming an actor', () => {
-    const found = declared('shared').filter(modelReachesActor);
-    const types = found.map(({ operation }) => {
-      return operation['x-iam-resource-type'];
+    const found = declared('shared').filter((each) => {
+      return !isStoredContent(each) && modelReachesActor(each);
     });
-    assert.deepEqual([...new Set(types)].sort(), Object.keys(NAMES_AN_ACTOR));
-    assert.deepEqual(
-      routesOf(found).filter((route) => {
-        return !/ \/documents(\/|$)/.test(route);
-      }),
-      ['GET /actor-issuer']
-    );
+    assert.deepEqual(routesOf(found), Object.keys(NAMES_AN_ACTOR));
+  });
+
+  test('no shared operation reads a stored file or document', () => {
+    const found = declared('shared').filter(isStoredContent);
+    assert.deepEqual(routesOf(found), Object.keys(STORED_CONTENT));
+  });
+
+  test('no shared operation answers the content of what its body names', () => {
+    const found = declared('shared').filter(namesStoredContent);
+    assert.deepEqual(routesOf(found), Object.keys(NAMES_STORED_CONTENT));
   });
 });
 

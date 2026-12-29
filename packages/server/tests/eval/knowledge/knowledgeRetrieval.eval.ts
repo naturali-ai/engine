@@ -66,6 +66,7 @@ const runGoldenQueries = async (args: {
       query: query.query,
       tags: CORPUS_TAGS,
       owner: 'any',
+      reader: 'any',
       limit: RESULT_LIMIT,
     });
 

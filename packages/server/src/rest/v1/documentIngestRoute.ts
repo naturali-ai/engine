@@ -10,6 +10,7 @@ import { captureAuthority } from 'src/lib/workAuthority';
 
 import { requireAuth, resolveWriteProjectPublicId } from './helpers';
 import { resolvePathWriteProjectId } from './pathWriteAccess';
+import { servedReader } from './servedContent';
 import { declareBodyTags } from './tagRoutes';
 
 /**
@@ -45,6 +46,7 @@ export const registerDocumentIngestRoute = (args: {
         ctx,
         projectPublicId: body.project_id,
       }),
+      reader: servedReader(ctx),
     });
     const targetProjectId = await resolvePathWriteProjectId({
       ctx,

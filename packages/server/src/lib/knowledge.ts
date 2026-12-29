@@ -30,6 +30,7 @@ import {
   hasStructuredFilter,
   type StructuredFilter,
 } from './structuredFilter';
+import type { ContentReader } from './systemPathOwner';
 import { hasTagFilter } from './tags';
 
 /**
@@ -112,6 +113,11 @@ type SearchKnowledgeArgs = {
    * scope's.
    */
   owner: MemoryOwner;
+  /**
+   * Whom the document half serves, in every scope: an actor's search reaches
+   * none of another's engine-written documents (`systemPathOwner.ts`).
+   */
+  reader: ContentReader;
   /**
    * Key-value pairs a result's own `tags` must all contain. One filter for
    * both stores: it narrows documents and memories alike, and is the
@@ -315,6 +321,7 @@ const dedupeByKey = (results: KnowledgeResult[]): KnowledgeResult[] => {
 const collectScope = async (args: {
   scope: KnowledgeScope;
   owner: MemoryOwner;
+  reader: ContentReader;
   projectIds?: number[];
   probe: SearchProbe | undefined;
   similarTo?: SimilaritySource;
@@ -338,6 +345,7 @@ const collectScope = async (args: {
     hasDocumentSearch
       ? resolveDocumentSearchLists({
           projectIds: args.projectIds,
+          reader: args.reader,
           probe,
           policyWhere: scope.policyWhere?.document,
           config: {
@@ -456,6 +464,7 @@ export async function searchKnowledge(
       return collectScope({
         scope,
         owner: args.owner,
+        reader: args.reader,
         projectIds: args.projectIds,
         probe,
         similarTo: args.similarTo,

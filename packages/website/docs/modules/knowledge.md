@@ -136,6 +136,12 @@ the knowledge a project deliberately uploaded. It does not: a search leaves
 { "query": "refund policy", "document_paths": ["/.system/conversations/"] }
 ```
 
+A search serving an actor finds only that actor's own turns, whether the
+request, an agent's `knowledge_config` or a playbook names the directory or the
+documents: see
+[whose platform-written content it is](./files.md#whose-platform-written-content-it-is).
+The project's own documents stay in every such search.
+
 Turns reach the vector channel only when their conversation's
 [`retrieval`](./conversations.md#retrieval) is `embed`; otherwise they are
 still matched by the full-text channel.

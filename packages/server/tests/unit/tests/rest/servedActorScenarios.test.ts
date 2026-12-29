@@ -108,6 +108,7 @@ describe('Operations a request serving an actor reaches its own items on', () =>
       .send({ project_id: projectId, name: 'served-scenarios' });
     return {
       project_id: projectId,
+      ai_provider_id: provider,
       agent_id: await create('/api/v1/agents', {
         project_id: projectId,
         ai_provider_id: provider,
@@ -118,6 +119,7 @@ describe('Operations a request serving an actor reaches its own items on', () =>
         project_id: projectId,
         name: 'served-scenarios',
         definition: {
+          knowledge: { document_paths: ['/.system/conversations/'] },
           nodes: [
             {
               id: 'revenue',
@@ -240,6 +242,9 @@ describe('Operations a request serving an actor reaches its own items on', () =>
       .post(`/api/v1/conversations/${conversation}/messages`)
       .send({ message: `hello from ${name}`, role: 'user' });
     expect(message.status).toBe(201);
+    const document = await admin().get(
+      `/api/v1/documents/${message.body.document_id}`
+    );
     const group = await create('/api/v1/actor-groups', {
       project_id: projectId,
       name: `group of ${name}`,
@@ -268,6 +273,7 @@ describe('Operations a request serving an actor reaches its own items on', () =>
       session_id: session,
       conversation_id: conversation,
       document_id: message.body.document_id,
+      file_id: document.body.file_id,
       case_id: created.body.id,
       decision_id: decision.id,
       ...turn,
@@ -321,7 +327,11 @@ describe('Operations a request serving an actor reaches its own items on', () =>
 
   /** The path naming B's item, and the id of the item it is refused by. */
   const pathOf = (template: string): { path: string; item: string | null } => {
-    const ids: Record<string, string> = { ...project, ...theirs };
+    const ids: Record<string, string> = {
+      ...project,
+      ...theirs,
+      version: '1',
+    };
     const names = [...template.matchAll(/\{(\w+)\}/g)].map((match) => {
       return match[1];
     });

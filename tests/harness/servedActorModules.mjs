@@ -150,4 +150,24 @@ export const MODULES = [
     list: ['GET /orchestration-runs'],
     item: /\bauthorizeRun(Read|Write)\(/,
   },
+  {
+    owns: (route) => {
+      return (
+        /^GET \/documents(\/export)?$/.test(route) ||
+        (/ \/documents\/:document_id(\/|$)/.test(route) &&
+          !route.endsWith('/ingestion-callback'))
+      );
+    },
+    create: null,
+    list: ['GET /documents', 'GET /documents/export'],
+    item: /\b(assertDocumentPermission|gateDocument|requireDocument)\(/,
+  },
+  {
+    owns: (route) => {
+      return route === 'GET /files' || / \/files\/:file_id(\/|$)/.test(route);
+    },
+    create: null,
+    list: ['GET /files'],
+    item: /\b(ensureAllowed|ensureDownloadAuthorized)\(/,
+  },
 ];

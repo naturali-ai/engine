@@ -32,7 +32,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: files:GetFile
       x-iam-resource-type: file
       parameters:
@@ -54,7 +54,8 @@ paths:
             `reports`, `/reports` and `/reports/` are the same filter. `%` and
             `_` are literal characters, not wildcards. Naming a directory under
             `/.system/` is what includes platform-written files, which a list
-            without this parameter leaves out.
+            without this parameter leaves out. A request serving an actor gets
+            only those written for that actor.
           schema:
             type: string
             example: '/reports/'
@@ -676,7 +677,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: files:GetFile
       x-iam-resource-type: file
       parameters:
@@ -729,7 +730,7 @@ paths:
         - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: files:DeleteFile
       x-iam-resource-type: file
       parameters:
@@ -789,7 +790,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: files:DownloadFile
       x-iam-resource-type: file
       # Not a tool: a tool result is a JSON value, and this route's is a stream
@@ -856,7 +857,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: files:UpdateFileMetadata
       x-iam-resource-type: file
       parameters:
@@ -951,7 +952,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: files:DownloadFile
       x-iam-resource-type: file
       parameters:
@@ -1019,7 +1020,7 @@ paths:
         - INTERNAL_ERROR
         - RESERVED_PATH
         - VALIDATION_FAILED
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: files:GetFile
       x-iam-resource-type: file
       parameters:
@@ -1064,7 +1065,7 @@ paths:
         - INTERNAL_ERROR
         - RESERVED_PATH
         - VALIDATION_FAILED
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: files:UpdateFileMetadata
       x-iam-resource-type: file
       parameters:
@@ -1121,7 +1122,7 @@ paths:
         - INTERNAL_ERROR
         - RESERVED_PATH
         - VALIDATION_FAILED
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: files:UpdateFileMetadata
       x-iam-resource-type: file
       parameters:
@@ -1182,7 +1183,7 @@ paths:
         - INTERNAL_ERROR
         - RESERVED_PATH
         - VALIDATION_FAILED
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: files:UpdateFileSystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: file
@@ -1242,7 +1243,7 @@ paths:
         - INTERNAL_ERROR
         - RESERVED_PATH
         - VALIDATION_FAILED
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: files:UpdateFileSystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: file

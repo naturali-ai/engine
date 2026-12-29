@@ -38,6 +38,7 @@ import {
   type GenerationEndUser,
 } from './generationAttribution';
 import { principalOfAuthority } from './principals';
+import { contentReader } from './systemPathOwner';
 import { isUniqueViolation } from './uniqueViolation';
 import type { WorkAuthority } from './workAuthority';
 
@@ -194,8 +195,8 @@ export const enqueueDocumentIngestion = async (args: {
   );
 
   const file = await loadIngestibleFile({
-    fileId: args.fileId,
-    projectId: args.projectId,
+    ...args,
+    reader: contentReader(args.authority?.actor),
   });
 
   if (!runAsync) {

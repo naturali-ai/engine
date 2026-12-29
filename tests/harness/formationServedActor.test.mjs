@@ -23,6 +23,9 @@ const code = (file) => {
 /** Types an `own` and a `shared` operation both write, each with the reason. */
 const WRITTEN_BOTH_WAYS = {
   dataset_item: "`from-generation` reads a generation, which is an actor's",
+  document:
+    'a deploy writes the documents it created, and `/.system/` is refused on a write',
+  file: 'a deploy writes the files it created, and `/.system/` is refused on a write',
 };
 
 const confinementsOf = (action) => {

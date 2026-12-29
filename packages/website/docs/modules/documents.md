@@ -88,7 +88,9 @@ The one document the platform writes on your behalf is a
 It is read-only: `PATCH`, a path move, a tag write and a
 [withdrawal](#withdrawal) are refused with `400 RESERVED_PATH`. A read by `id`
 returns it as normal, but a list or a [knowledge search](./knowledge.md) leaves
-it out unless the request names a directory inside the root.
+it out unless the request names a directory inside the root. A request serving
+an actor reaches only the turns of that actor's conversations: see
+[whose platform-written content it is](./files.md#whose-platform-written-content-it-is).
 
 Deleting it is served: [`DELETE /api/v1/documents/{document_id}`](/docs/api/documents/delete-document)
 deletes it with every message naming it, in every conversation, and answers

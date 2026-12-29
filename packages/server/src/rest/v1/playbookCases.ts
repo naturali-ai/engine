@@ -255,7 +255,7 @@ playbookCasesRouter.post(
       projectIds,
       id: ctx.params.case_id,
       ask,
-      access: playbookCaseKnowledgeAccess({ query: ask.query }),
+      access: playbookCaseKnowledgeAccess({ ctx, query: ask.query }),
     });
   }
 );

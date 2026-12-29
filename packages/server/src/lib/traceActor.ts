@@ -16,10 +16,21 @@ export type TraceOwner = { actorId: string } | 'any';
 export type OwnedTracesWhere = { id?: object };
 
 /**
- * An actor's own traces: every generation on them is the actor's. A caller
- * may group a turn under any `trace_id`, so holding one of the actor's
- * generations does not make a trace the actor's.
+ * The row ids of an actor's own traces: every generation on them is the
+ * actor's. A caller may group a turn under any `trace_id`, so holding one of
+ * the actor's generations does not make a trace the actor's. `actorDbId` is an
+ * integer from the actor row, never caller text.
  */
+export const ownTraceRowIdsSql = (actorDbId: number): string => {
+  return `SELECT g.trace_id FROM generations g
+           WHERE g.started_by_actor_id = ${actorDbId}
+             AND NOT EXISTS (
+               SELECT 1 FROM generations o
+                WHERE o.trace_id = g.trace_id
+                  AND o.started_by_actor_id IS DISTINCT FROM ${actorDbId})`;
+};
+
+/** The `where` narrowing traces to `owner`'s ({@link ownTraceRowIdsSql}). */
 export const ownedTracesWhere = async (
   owner: TraceOwner
 ): Promise<OwnedTracesWhere> => {
@@ -30,18 +41,9 @@ export const ownedTracesWhere = async (
     attributes: ['id'],
   });
   if (!actor) return { id: { [Op.in]: [] } };
-  // Integer from the actor row, never caller text.
-  const actorDbId = Number(actor.id);
   return {
     id: {
-      [Op.in]: db.sequelize.literal(
-        `(SELECT g.trace_id FROM generations g
-           WHERE g.started_by_actor_id = ${actorDbId}
-             AND NOT EXISTS (
-               SELECT 1 FROM generations o
-                WHERE o.trace_id = g.trace_id
-                  AND o.started_by_actor_id IS DISTINCT FROM ${actorDbId}))`
-      ),
+      [Op.in]: db.sequelize.literal(`(${ownTraceRowIdsSql(Number(actor.id))})`),
     },
   };
 };

@@ -5,6 +5,7 @@ import { mapDocument } from './documentMapper';
 import { buildDocumentQueryOptions } from './documents';
 import { EXPORT_ORDER, streamNdjson, whereAfterCursor } from './ndjsonExport';
 import type { ProjectScope } from './projectScope';
+import type { ContentReader } from './systemPathOwner';
 
 const log = createDebug('naturali-engine:documents');
 
@@ -22,6 +23,8 @@ export const streamDocumentsNdjson = (args: {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   policyWhere?: Record<string, any>;
   pathPrefix?: string;
+  /** Whom the export serves (`systemPathOwner.ts`). */
+  reader: ContentReader;
 }): AsyncGenerator<string> => {
   log(
     'streamDocumentsNdjson: projectIds=%o pathPrefix=%s',
@@ -30,13 +33,15 @@ export const streamDocumentsNdjson = (args: {
   );
 
   return streamNdjson({
-    findBatch: ({ after, limit }) => {
-      const { topLevelWhere, fileWhere, subQuery } = buildDocumentQueryOptions({
-        projectIds: args.projectIds,
-        policyWhere: args.policyWhere,
-        pathPrefix: args.pathPrefix,
-        metadataWhere: [],
-      });
+    findBatch: async ({ after, limit }) => {
+      const { topLevelWhere, fileWhere, subQuery } =
+        await buildDocumentQueryOptions({
+          projectIds: args.projectIds,
+          policyWhere: args.policyWhere,
+          pathPrefix: args.pathPrefix,
+          metadataWhere: [],
+          reader: args.reader,
+        });
 
       return db.Document.findAll({
         where: whereAfterCursor({ where: topLevelWhere, after }),

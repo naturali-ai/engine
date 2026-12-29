@@ -1,6 +1,11 @@
 import { Op } from '@ttoss/postgresdb';
 
 import { SYSTEM_ROOT } from './filePaths';
+import {
+  type ContentReader,
+  type PathCondition,
+  readerPathConditions,
+} from './systemPathOwner';
 
 /**
  * The reserved root's read default: a collection read leaves out what the
@@ -17,10 +22,24 @@ const SYSTEM_PATH_PATTERN = `${SYSTEM_ROOT}/%`;
  * Matches every row the runtime did not write. A null path is a caller
  * document that was created without one, so it stays in.
  */
-export const nonSystemPathWhere = (): Record<symbol, unknown> => {
+const nonSystemPathWhere = (): PathCondition => {
   return {
     [Op.or]: [{ path: null }, { path: { [Op.notLike]: SYSTEM_PATH_PATTERN } }],
   };
+};
+
+/**
+ * The `File` conditions every collection read carries: nothing under the
+ * reserved root unless the request `names` something that may be there, and
+ * then only what `reader` reaches (`systemPathOwner.ts`).
+ */
+export const collectionPathConditions = async (args: {
+  names: boolean;
+  reader: ContentReader;
+}): Promise<PathCondition[]> => {
+  return args.names
+    ? readerPathConditions(args.reader)
+    : [nonSystemPathWhere()];
 };
 
 /**
