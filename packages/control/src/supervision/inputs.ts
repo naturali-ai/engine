@@ -1,6 +1,7 @@
 import { evaluate } from '../expr/evaluate';
 import type { JsonObject, JsonValue } from '../json';
 import { CLOSE } from '../kind/authorize';
+import { secondsOf } from '../kind/deadline';
 import type { ReadingField } from '../kind/expressions';
 import { own } from '../kind/machine';
 import { hasRole, type Holder, holdersOf } from '../kind/roles';
@@ -192,22 +193,26 @@ const arrivalOf = ({ observed_at, recorded_at }: Observation): string => {
 
 const deadlineOf = (
   input: KindInput,
-  observation: Observation
+  observation: Observation,
+  config: JsonObject
 ): string | null => {
-  const { max_age: seconds } = input;
+  const { max_age } = input;
   const { observed_at: time, valid_until } = observation;
   const aged =
-    seconds === undefined ? undefined : addSeconds({ time, seconds });
+    max_age === undefined
+      ? undefined
+      : addSeconds({ time, seconds: secondsOf(max_age, config) });
   return earliest([valid_until, aged]);
 };
 
 const readingOf = (args: {
   input: KindInput;
   observation: Observation;
+  config: JsonObject;
   now: string;
 }): Reading => {
-  const { input, observation, now } = args;
-  const deadline = deadlineOf(input, observation);
+  const { input, observation, config, now } = args;
+  const deadline = deadlineOf(input, observation, config);
   const statusOf = (): InputStatus => {
     if (observation.withdrawn_by !== null) return 'withdrawn';
     return deadline !== null && now >= deadline ? 'expired' : 'ok';
@@ -339,7 +344,8 @@ const resolve = (
       return arrivalOf(observation) <= now;
     })
     .map((observation) => {
-      return readingOf({ input, observation, now });
+      const { config } = supervision;
+      return readingOf({ input, observation, config, now });
     });
   const future = candidates.filter((observation) => {
     return arrivalOf(observation) > now;

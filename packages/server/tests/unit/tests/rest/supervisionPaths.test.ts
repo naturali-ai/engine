@@ -44,23 +44,24 @@ const ACTIONS = [
 type Principal = { type: string; id: string };
 type Roles = Record<string, Principal[]>;
 
-/** The kind and the config, where each time lasts as many of these seconds. */
+/** The config, where each time of the kind lasts as many of these seconds. */
 const stretched = (kind: Kind, config: JsonObject) => {
-  const inputs = kind.inputs.map((input) => {
-    const { max_age } = input;
-    return max_age ? { ...input, max_age: Number(max_age) * SECOND } : input;
-  });
-  const times = Object.values(kind.machine.states).flatMap(({ timeout }) => {
-    const { var: at } = (timeout?.after ?? {}) as { var?: string };
+  const deadlines = [
+    ...kind.inputs.map(({ max_age }) => {
+      return max_age;
+    }),
+    ...Object.values(kind.machine.states).map(({ timeout }) => {
+      return timeout?.after;
+    }),
+  ];
+  const times = deadlines.flatMap((deadline) => {
+    const { var: at } = Object(deadline) as { var?: string };
     return at ? [at.replace('config.', '')] : [];
   });
   const longer = [...new Set(times)].map((time) => {
     return [time, Number(config[time]) * SECOND];
   });
-  return {
-    content: { ...kind, inputs },
-    config: { ...config, ...Object.fromEntries(longer) },
-  };
+  return { ...config, ...Object.fromEntries(longer) };
 };
 
 describe('the API decides as the core explored', () => {
@@ -209,7 +210,7 @@ describe('the API decides as the core explored', () => {
     key: string = kind.key
   ) => {
     const longer = stretched(kind, config);
-    const content = { ...longer.content, key };
+    const content = { ...kind, key };
     const scope = { project_id: projectId };
     await post('/supervision-kinds', { ...scope, content });
     const published = { key, version: kind.version };
@@ -217,13 +218,13 @@ describe('the API decides as the core explored', () => {
     const ends: Record<string, object> = {};
     for (const [decision, steps] of Object.entries(paths)) {
       const subject = `${key}:${decision}`;
-      const own = { ...longer.config, subject, roles };
+      const own = { ...longer, subject, roles };
       ends[decision] = await repeat(steps, published, own);
     }
     return ends;
   };
 
-  test.each(['restock', 'evolution-line'])(
+  test.each(['level', 'evolution-line'])(
     'every decision of %s, by a shortest path',
     async (name) => {
       const published = conformancePaths(name);
@@ -236,15 +237,15 @@ describe('the API decides as the core explored', () => {
   );
 
   test('a host that reads another count is found out', async () => {
-    const { paths, ...published } = conformancePaths('restock');
-    const decision = 'normal > below_min > ordered';
+    const { paths, ...published } = conformancePaths('level');
+    const decision = 'normal > limit_reached > correcting';
     const steps = paths[decision].map((step) => {
       const { observes } = step;
-      const value = { qty: Number(observes?.value.qty) + 1 };
+      const value = { level: Number(observes?.value.level) - 1 };
       return observes ? { ...step, observes: { ...observes, value } } : step;
     });
     const spoiled = { ...published, paths: { [decision]: steps } };
-    expect(await repeatAll(spoiled, 'restock-spoiled')).toEqual({
+    expect(await repeatAll(spoiled, 'level-spoiled')).toEqual({
       [decision]: { step: 1, reason: 'level_ok', state: 'normal' },
     });
   });

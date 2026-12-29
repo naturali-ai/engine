@@ -12,7 +12,7 @@ import {
   closeSupervisions,
   conformanceKind,
   createServiceKey,
-  restockConfig,
+  levelConfig,
   wake,
 } from '../../fixtures/supervisions';
 import { authenticatedTestClient } from '../../testClient';
@@ -57,26 +57,26 @@ describe('what holds the actions of a project', () => {
     return data.at(-1).record;
   };
 
-  const level = async (subject: string, qty: number) => {
+  const level = async (subject: string, count: number) => {
     const observed_at = new Date().toISOString();
-    const reading = { subject, name: 'stock.level', value: { qty } };
+    const reading = { subject, name: 'level', value: { level: count } };
     const body = { project_id: projectId, observed_at, ...reading };
     return post('/observations', body, meterKey);
   };
 
-  /** A supervision that already decided once, by `qty`. */
-  const restock = async (qty: number) => {
+  /** A supervision that already decided once, by `count`. */
+  const shelf = async (count: number) => {
     seq += 1;
     const id = String(decodeJwtClaims(adminToken).publicId);
     const { id: supervision, subject } = await post('/supervisions', {
       project_id: projectId,
-      kind: { key: 'restock', version: 1 },
-      config: restockConfig({
+      kind: { key: 'level', version: 1 },
+      config: levelConfig({
         subject: `held:${seq}`,
         person: { type: 'user', id },
       }),
     });
-    await level(subject, qty);
+    await level(subject, count);
     await wake(supervision);
     return { id: supervision, subject };
   };
@@ -265,7 +265,7 @@ describe('what holds the actions of a project', () => {
     });
     projectRow = project.id;
     for (const content of [
-      conformanceKind('restock'),
+      conformanceKind('level'),
       conformanceKind('four-eyes'),
     ]) {
       await post('/supervision-kinds', { project_id: projectId, content });
@@ -273,10 +273,10 @@ describe('what holds the actions of a project', () => {
   }, 60_000);
 
   test('a pause holds every action, and a resume hands back what it held', async () => {
-    const ordered = await restock(LOW);
+    const ordered = await shelf(LOW);
     const { pending_action } = await read(ordered.id);
-    expect(pending_action).toMatchObject({ action: { order_up_to: 20 } });
-    const { id, subject } = await restock(ENOUGH);
+    expect(pending_action).toMatchObject({ action: { reach: 20 } });
+    const { id, subject } = await shelf(ENOUGH);
     await quiet();
 
     await pause();
@@ -323,7 +323,7 @@ describe('what holds the actions of a project', () => {
   });
 
   test('of a pause and a stop, each holds until its own end', async () => {
-    const { id, subject } = await restock(ENOUGH);
+    const { id, subject } = await shelf(ENOUGH);
     await quiet();
     const stop = await post('/action-stops', {
       project_id: projectId,
@@ -338,7 +338,7 @@ describe('what holds the actions of a project', () => {
     expect(await findDue({ limit: 1000 })).toEqual([]);
     await resume();
     await quiet();
-    expect(await read(id)).toMatchObject({ state: 'ordered' });
+    expect(await read(id)).toMatchObject({ state: 'correcting' });
   });
 
   test('a pause holds at once, and answers after the decision under way', async () => {
@@ -374,7 +374,7 @@ describe('what holds the actions of a project', () => {
   });
 
   test('a stop ends what is pending at once, and answers after the decision under way', async () => {
-    const { id: ordered } = await restock(LOW);
+    const { id: ordered } = await shelf(LOW);
     expect(await pendingOf(ordered)).not.toBeNull();
     let stopping: ReturnType<typeof stop> | undefined;
     let answered = false;
@@ -423,7 +423,7 @@ describe('what holds the actions of a project', () => {
   });
 
   test('what holds is read only once no other can precede it', async () => {
-    const { id, subject } = await restock(ENOUGH);
+    const { id, subject } = await shelf(ENOUGH);
     await level(subject, LOW);
     const query = db.sequelize.query.bind(db.sequelize);
     const reading = jest.spyOn(db.sequelize, 'query');
@@ -446,7 +446,7 @@ describe('what holds the actions of a project', () => {
   });
 
   test('a stop does not wait for a pause that cannot be written', async () => {
-    const { id } = await restock(LOW);
+    const { id } = await shelf(LOW);
     let pausing: Promise<unknown> | undefined;
     await db.sequelize.transaction(async (transaction) => {
       await db.Project.findByPk(projectRow, {
@@ -489,7 +489,7 @@ describe('what holds the actions of a project', () => {
   });
 
   test('a stop dated ahead, before the clock went back, hides no later action', async () => {
-    const { id: before } = await restock(LOW);
+    const { id: before } = await shelf(LOW);
     const made = await stop();
     await release(made);
     await db.sequelize.transaction(async (transaction) => {
@@ -501,7 +501,7 @@ describe('what holds the actions of a project', () => {
         { replacements: { id: made.id }, transaction }
       );
     });
-    const { id: after } = await restock(LOW);
+    const { id: after } = await shelf(LOW);
     expect(await pendingOf(after)).not.toBeNull();
     expect(await pendingOf(before)).toBeNull();
     await release(await stop());
@@ -509,7 +509,7 @@ describe('what holds the actions of a project', () => {
   });
 
   test('an action that does not say which stops it saw is not pending', async () => {
-    const { id } = await restock(LOW);
+    const { id } = await shelf(LOW);
     await db.sequelize.transaction(async (transaction) => {
       await db.sequelize.query(
         `SET LOCAL session_replication_role = replica;
@@ -525,7 +525,7 @@ describe('what holds the actions of a project', () => {
   });
 
   test('the clock decides nothing while a stop or a pause is made', async () => {
-    const { id, subject } = await restock(ENOUGH);
+    const { id, subject } = await shelf(ENOUGH);
     await level(subject, LOW);
     const { generation } = await read(id);
     await db.sequelize.transaction(async (transaction) => {
@@ -536,6 +536,6 @@ describe('what holds the actions of a project', () => {
     });
     expect(await read(id)).toMatchObject({ generation });
     await quiet();
-    expect(await read(id)).toMatchObject({ state: 'ordered' });
+    expect(await read(id)).toMatchObject({ state: 'correcting' });
   });
 });

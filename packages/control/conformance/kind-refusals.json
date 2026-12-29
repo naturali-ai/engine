@@ -1,7 +1,7 @@
 [
   {
     "name": "a key outside the format",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/priority": 1
     },
@@ -12,7 +12,7 @@
   },
   {
     "name": "a row key outside the format",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/rows/0/color": "red"
     },
@@ -23,7 +23,7 @@
   },
   {
     "name": "another format",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/format": "kind/2"
     },
@@ -34,7 +34,7 @@
   },
   {
     "name": "another evaluator",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/evaluator": "control/2"
     },
@@ -45,9 +45,9 @@
   },
   {
     "name": "a key that is not kebab-case",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/key": "Restock_1"
+      "/key": "Level_1"
     },
     "problem": {
       "code": "bad_format",
@@ -56,7 +56,7 @@
   },
   {
     "name": "a version below one",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/version": 0
     },
@@ -67,7 +67,7 @@
   },
   {
     "name": "a missing machine",
-    "kind": "restock",
+    "kind": "level",
     "remove": ["/machine"],
     "problem": {
       "code": "bad_format",
@@ -76,7 +76,7 @@
   },
   {
     "name": "a reason without a description",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/reasons/level_ok": ""
     },
@@ -87,31 +87,31 @@
   },
   {
     "name": "a confirm that acts",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/ordered/confirm/0/action": {
-        "order_up_to": 1
+      "/machine/states/correcting/confirm/0/action": {
+        "reach": 1
       }
     },
     "problem": {
       "code": "bad_format",
-      "at": "/machine/states/ordered/confirm/0/action"
+      "at": "/machine/states/correcting/confirm/0/action"
     }
   },
   {
     "name": "a confirm that sets memory",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/ordered/confirm/0/set": {}
+      "/machine/states/correcting/confirm/0/set": {}
     },
     "problem": {
       "code": "bad_format",
-      "at": "/machine/states/ordered/confirm/0/set"
+      "at": "/machine/states/correcting/confirm/0/set"
     }
   },
   {
     "name": "memory above the limit",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/memory/max_bytes": 65537
     },
@@ -122,7 +122,7 @@
   },
   {
     "name": "an actor without events",
-    "kind": "restock",
+    "kind": "level",
     "remove": ["/roles/reviewer/events"],
     "problem": {
       "code": "bad_format",
@@ -131,7 +131,7 @@
   },
   {
     "name": "an observer with events",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/roles/meter/events": ["resolve"]
     },
@@ -142,7 +142,7 @@
   },
   {
     "name": "a role that sends one event twice",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/roles/reviewer/events": ["resolve", "settle", "resolve"]
     },
@@ -153,7 +153,7 @@
   },
   {
     "name": "the reserved event",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/events/close": {}
     },
@@ -164,7 +164,7 @@
   },
   {
     "name": "the clock declared",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/events/tick": {}
     },
@@ -175,7 +175,7 @@
   },
   {
     "name": "a schema keyword outside the subset",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/config/properties/subject/pattern": "^a"
     },
@@ -186,7 +186,7 @@
   },
   {
     "name": "a config without roles",
-    "kind": "restock",
+    "kind": "level",
     "remove": ["/config/properties/roles"],
     "problem": {
       "code": "bad_format",
@@ -195,7 +195,7 @@
   },
   {
     "name": "an unknown destination",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/rows/0/to": "nowhere"
     },
@@ -206,7 +206,7 @@
   },
   {
     "name": "an unknown initial state",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/initial": "nowhere"
     },
@@ -217,29 +217,29 @@
   },
   {
     "name": "a status not declared",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/normal/on/tick/rows/1/status": "FINE"
+      "/machine/states/normal/on/tick/rows/2/status": "FINE"
     },
     "problem": {
       "code": "undeclared",
-      "at": "/machine/states/normal/on/tick/rows/1/status"
+      "at": "/machine/states/normal/on/tick/rows/2/status"
     }
   },
   {
     "name": "a reason not declared",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/normal/on/tick/rows/1/reason": "fine"
+      "/machine/states/normal/on/tick/rows/2/reason": "fine"
     },
     "problem": {
       "code": "undeclared",
-      "at": "/machine/states/normal/on/tick/rows/1/reason"
+      "at": "/machine/states/normal/on/tick/rows/2/reason"
     }
   },
   {
     "name": "an observer role not declared",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/inputs/0/observer": "nobody"
     },
@@ -250,7 +250,7 @@
   },
   {
     "name": "an input not declared",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/needs": ["weight"]
     },
@@ -261,7 +261,7 @@
   },
   {
     "name": "a role event not declared",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/roles/reviewer/events/0": "approve"
     },
@@ -272,7 +272,7 @@
   },
   {
     "name": "a handled event not declared",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/later": {
         "rows": [
@@ -292,20 +292,20 @@
   },
   {
     "name": "a memory key not declared",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/normal/on/tick/rows/1/set": {
+      "/machine/states/normal/on/tick/rows/2/set": {
         "count": 1
       }
     },
     "problem": {
       "code": "undeclared",
-      "at": "/machine/states/normal/on/tick/rows/1/set/count"
+      "at": "/machine/states/normal/on/tick/rows/2/set/count"
     }
   },
   {
     "name": "a name every object has",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/rows/0/to": "constructor"
     },
@@ -316,7 +316,7 @@
   },
   {
     "name": "a reserved status",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/statuses/0": "CONTROL_INVALID"
     },
@@ -327,7 +327,7 @@
   },
   {
     "name": "a reserved reason",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/reasons/candidates_exceeded": "x"
     },
@@ -338,7 +338,7 @@
   },
   {
     "name": "a reserved memory key declared",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/memory/schema/properties/state": {
         "type": "string"
@@ -351,20 +351,20 @@
   },
   {
     "name": "a reserved memory key written",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/normal/on/tick/rows/1/set": {
+      "/machine/states/normal/on/tick/rows/2/set": {
         "open_action": 0
       }
     },
     "problem": {
       "code": "reserved",
-      "at": "/machine/states/normal/on/tick/rows/1/set/open_action"
+      "at": "/machine/states/normal/on/tick/rows/2/set/open_action"
     }
   },
   {
     "name": "an input observed by a role that acts",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/inputs/0/observer": "reviewer"
     },
@@ -375,7 +375,7 @@
   },
   {
     "name": "an actor that sends the clock",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/roles/reviewer/events/0": "tick"
     },
@@ -386,8 +386,8 @@
   },
   {
     "name": "an action with no executor",
-    "kind": "restock",
-    "remove": ["/roles/buyer"],
+    "kind": "level",
+    "remove": ["/roles/executor"],
     "problem": {
       "code": "bad_role",
       "at": "/roles"
@@ -395,7 +395,7 @@
   },
   {
     "name": "two executors",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/roles/second": {
         "class": "executor"
@@ -408,7 +408,7 @@
   },
   {
     "name": "no provisioner",
-    "kind": "restock",
+    "kind": "level",
     "remove": ["/roles/provisioner"],
     "problem": {
       "code": "bad_role",
@@ -428,34 +428,34 @@
   },
   {
     "name": "a repeated id",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/normal/on/tick/rows/1/id": "below-min"
+      "/machine/states/normal/on/tick/rows/2/id": "reached"
     },
     "problem": {
       "code": "repeated_id",
-      "at": "/machine/states/normal/on/tick/rows/1/id"
+      "at": "/machine/states/normal/on/tick/rows/2/id"
     }
   },
   {
     "name": "a confirm id repeated in the handler",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/ordered/on/tick/rows/0/id": "restocked"
+      "/machine/states/correcting/on/tick/rows/0/id": "back"
     },
     "problem": {
       "code": "repeated_id",
-      "at": "/machine/states/ordered/on/tick/rows/0/id"
+      "at": "/machine/states/correcting/on/tick/rows/0/id"
     }
   },
   {
     "name": "a repeated input",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/inputs/1": {
         "observation": {
           "subject": "a",
-          "name": "stock.level"
+          "name": "level"
         },
         "name": "level",
         "observer": "meter",
@@ -470,7 +470,7 @@
   },
   {
     "name": "an unconditional row before the end",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/rows/0/when": true
     },
@@ -481,20 +481,20 @@
   },
   {
     "name": "a last row with a condition",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/normal/on/tick/rows/1/when": {
+      "/machine/states/normal/on/tick/rows/2/when": {
         "==": [1, 1]
       }
     },
     "problem": {
       "code": "bad_rows",
-      "at": "/machine/states/normal/on/tick/rows/1/when"
+      "at": "/machine/states/normal/on/tick/rows/2/when"
     }
   },
   {
     "name": "a clock handler that names no needs",
-    "kind": "restock",
+    "kind": "level",
     "remove": ["/machine/states/blind/on/tick/needs"],
     "problem": {
       "code": "needs_missing",
@@ -503,7 +503,7 @@
   },
   {
     "name": "needs without on_missing",
-    "kind": "restock",
+    "kind": "level",
     "remove": ["/machine/states/blind/on/tick/on_missing"],
     "problem": {
       "code": "needs_missing",
@@ -512,7 +512,7 @@
   },
   {
     "name": "a need named twice",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/needs": ["level", "level"]
     },
@@ -523,7 +523,7 @@
   },
   {
     "name": "an event with no handler",
-    "kind": "restock",
+    "kind": "level",
     "remove": ["/machine/default/settle"],
     "problem": {
       "code": "handler_missing",
@@ -532,29 +532,29 @@
   },
   {
     "name": "a confirm that stays",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/ordered/confirm/0/to": "ordered"
+      "/machine/states/correcting/confirm/0/to": "correcting"
     },
     "problem": {
       "code": "no_exit",
-      "at": "/machine/states/ordered/confirm/0/to"
+      "at": "/machine/states/correcting/confirm/0/to"
     }
   },
   {
     "name": "a timeout that stays",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/ordered/timeout/to": "ordered"
+      "/machine/states/correcting/timeout/to": "correcting"
     },
     "problem": {
       "code": "no_exit",
-      "at": "/machine/states/ordered/timeout/to"
+      "at": "/machine/states/correcting/timeout/to"
     }
   },
   {
     "name": "a wait with only evidence to leave",
-    "kind": "restock",
+    "kind": "level",
     "remove": ["/machine/states/blind/timeout"],
     "problem": {
       "code": "no_exit",
@@ -563,7 +563,7 @@
   },
   {
     "name": "an action that stays",
-    "kind": "restock",
+    "kind": "level",
     "remove": ["/machine/states/normal/on/tick/rows/0/to"],
     "problem": {
       "code": "bad_action",
@@ -572,7 +572,7 @@
   },
   {
     "name": "an action to a state with no deadline",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/rows/0/to": "review_overdue"
     },
@@ -583,21 +583,21 @@
   },
   {
     "name": "an action while another is open",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/ordered/on/tick/rows/0/action": {
-        "order_up_to": 1
+      "/machine/states/correcting/on/tick/rows/0/action": {
+        "reach": 1
       },
-      "/machine/states/ordered/on/tick/rows/0/to": "blind"
+      "/machine/states/correcting/on/tick/rows/0/to": "blind"
     },
     "problem": {
       "code": "bad_action",
-      "at": "/machine/states/ordered/on/tick/rows/0/action"
+      "at": "/machine/states/correcting/on/tick/rows/0/action"
     }
   },
   {
     "name": "a settle no person sends",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/review_overdue/on/tick/rows/0/settle": true
     },
@@ -608,7 +608,7 @@
   },
   {
     "name": "a settle an agent may send",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/roles/reviewer/principal_kind": ["human", "agent"]
     },
@@ -619,7 +619,7 @@
   },
   {
     "name": "a settle without its outcome",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/events/settle/input/required": ["note"]
     },
@@ -630,7 +630,7 @@
   },
   {
     "name": "a settle with nothing open",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/default/settle/rows/0/settle": true
     },
@@ -641,7 +641,7 @@
   },
   {
     "name": "an open action nobody can settle",
-    "kind": "restock",
+    "kind": "level",
     "remove": ["/machine/states/review_overdue/on/settle/rows/0/settle"],
     "problem": {
       "code": "bad_settle",
@@ -650,12 +650,12 @@
   },
   {
     "name": "a path not declared",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/rows/0/when": {
         "<": [
           {
-            "var": "inputs.level.value.qty"
+            "var": "inputs.level.value.level"
           },
           {
             "var": "config.minimum"
@@ -670,7 +670,7 @@
   },
   {
     "name": "an input not declared in a path",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/rows/0/when": {
         "is_null": [
@@ -687,7 +687,7 @@
   },
   {
     "name": "the input of another event",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/rows/0/when": {
         "is_null": [
@@ -704,7 +704,7 @@
   },
   {
     "name": "an unknown operator",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/rows/0/when": {
         "like": ["a", "b"]
@@ -717,20 +717,20 @@
   },
   {
     "name": "a deadline that reads an input",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/ordered/timeout/after": {
+      "/machine/states/correcting/timeout/after": {
         "var": "inputs.level.value.days"
       }
     },
     "problem": {
       "code": "bad_path",
-      "at": "/machine/states/ordered/timeout/after"
+      "at": "/machine/states/correcting/timeout/after"
     }
   },
   {
     "name": "an invariant that reads memory",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/config_invariants/0": {
         "is_null": [
@@ -747,7 +747,7 @@
   },
   {
     "name": "a subject that reads the evidence",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/inputs/0/observation/subject": {
         "var": "inputs.level.value.x"
@@ -760,7 +760,7 @@
   },
   {
     "name": "an initial memory that is not declared",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/memory/initial/count": 0
     },
@@ -771,7 +771,7 @@
   },
   {
     "name": "a config schema that is not an object",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/config/type": "string"
     },
@@ -782,7 +782,7 @@
   },
   {
     "name": "a row that acts and settles",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/rows/0/settle": true
     },
@@ -793,7 +793,7 @@
   },
   {
     "name": "a name that is not plain",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/a b": {
         "meaning": "rests",
@@ -807,7 +807,7 @@
   },
   {
     "name": "the status of a stopped supervision",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/statuses/0": "HELD"
     },
@@ -818,32 +818,32 @@
   },
   {
     "name": "a confirm with no condition",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/ordered/confirm/0/when": true
+      "/machine/states/correcting/confirm/0/when": true
     },
     "problem": {
       "code": "bad_rows",
-      "at": "/machine/states/ordered/confirm/0/when"
+      "at": "/machine/states/correcting/confirm/0/when"
     }
   },
   {
     "name": "an open action whose settle only a rule reaches",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/ordered/timeout/to": "review_silent"
+      "/machine/states/correcting/timeout/to": "review_silent"
     },
     "problem": {
       "code": "bad_settle",
-      "at": "/machine/states/ordered"
+      "at": "/machine/states/correcting"
     }
   },
   {
     "name": "a settle no person sends, in an event named rows",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/events/rows": {},
-      "/roles/buyer-agent": {
+      "/roles/executor-agent": {
         "class": "actor",
         "principal_kind": ["agent"],
         "events": ["rows"]
@@ -867,7 +867,7 @@
   },
   {
     "name": "a schema that compares every item with every other",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/config/properties/list": {
         "type": "array",
@@ -881,7 +881,7 @@
   },
   {
     "name": "a settle that waits for the evidence that is missing",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/review_overdue/on/settle/needs": ["level"],
       "/machine/states/review_overdue/on/settle/on_missing": {
@@ -896,7 +896,7 @@
   },
   {
     "name": "a person who leaves only with evidence",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/review_silent/on/resolve/needs": ["level"],
       "/machine/states/review_silent/on/resolve/on_missing": {
@@ -911,9 +911,9 @@
   },
   {
     "name": "a confirm that takes the word of the sender",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/ordered/confirm": [
+      "/machine/states/correcting/confirm": [
         {
           "id": "said",
           "when": {
@@ -925,87 +925,87 @@
             ]
           },
           "status": "OK",
-          "reason": "restocked",
+          "reason": "back",
           "to": "normal"
         }
       ]
     },
     "problem": {
       "code": "bad_path",
-      "at": "/machine/states/ordered/confirm/0/when/==/0"
+      "at": "/machine/states/correcting/confirm/0/when/==/0"
     }
   },
   {
     "name": "a deadline that is text",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/ordered/timeout/after": "x"
+      "/machine/states/correcting/timeout/after": "x"
     },
     "problem": {
       "code": "bad_deadline",
-      "at": "/machine/states/ordered/timeout/after"
+      "at": "/machine/states/correcting/timeout/after"
     }
   },
   {
     "name": "a deadline that is a fraction",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/ordered/timeout/after": 1.5
+      "/machine/states/correcting/timeout/after": 1.5
     },
     "problem": {
       "code": "bad_deadline",
-      "at": "/machine/states/ordered/timeout/after"
+      "at": "/machine/states/correcting/timeout/after"
     }
   },
   {
     "name": "a deadline that is zero",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/ordered/timeout/after": 0
+      "/machine/states/correcting/timeout/after": 0
     },
     "problem": {
       "code": "bad_deadline",
-      "at": "/machine/states/ordered/timeout/after"
+      "at": "/machine/states/correcting/timeout/after"
     }
   },
   {
     "name": "a deadline that is a condition",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/ordered/timeout/after": {
+      "/machine/states/correcting/timeout/after": {
         "is_null": [1]
       }
     },
     "problem": {
       "code": "bad_deadline",
-      "at": "/machine/states/ordered/timeout/after"
+      "at": "/machine/states/correcting/timeout/after"
     }
   },
   {
     "name": "a deadline that is nothing",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/ordered/timeout/after": null
+      "/machine/states/correcting/timeout/after": null
     },
     "problem": {
       "code": "bad_deadline",
-      "at": "/machine/states/ordered/timeout/after"
+      "at": "/machine/states/correcting/timeout/after"
     }
   },
   {
     "name": "a deadline that is centuries",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/ordered/timeout/after": 1000000000000
+      "/machine/states/correcting/timeout/after": 1000000000000
     },
     "problem": {
       "code": "bad_deadline",
-      "at": "/machine/states/ordered/timeout/after"
+      "at": "/machine/states/correcting/timeout/after"
     }
   },
   {
     "name": "an outcome with another ending",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/events/settle/input/properties/outcome/enum": [
         "done",
@@ -1020,7 +1020,7 @@
   },
   {
     "name": "an outcome no input can have",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/events/settle/input/properties/outcome/type": "integer"
     },
@@ -1031,7 +1031,7 @@
   },
   {
     "name": "an outcome that is an object",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/events/settle/input/properties/outcome/enum": [
         {
@@ -1047,7 +1047,7 @@
   },
   {
     "name": "a constant that is an object",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/config/properties/x": {
         "const": {
@@ -1062,7 +1062,7 @@
   },
   {
     "name": "a kind of principal that is an object",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/roles/meter/principal_kind": [
         {
@@ -1080,7 +1080,7 @@
   },
   {
     "name": "an event that agents may also send",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/roles/other": {
         "class": "actor",
@@ -1095,7 +1095,7 @@
   },
   {
     "name": "a wait that only an agent ends",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/roles/reviewer/principal_kind": ["agent"]
     },
@@ -1106,7 +1106,7 @@
   },
   {
     "name": "two states that wait for each other",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/blind/on/tick/on_missing/to": "review_silent",
       "/machine/states/review_silent/on/tick/on_missing/to": "blind"
@@ -1122,15 +1122,15 @@
   },
   {
     "name": "an action that reads what nobody declared",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/normal/on/tick/rows/0/action/order_up_to": {
+      "/machine/states/normal/on/tick/rows/0/action/reach": {
         "var": "config.nothing"
       }
     },
     "problem": {
       "code": "bad_path",
-      "at": "/machine/states/normal/on/tick/rows/0/action/order_up_to"
+      "at": "/machine/states/normal/on/tick/rows/0/action/reach"
     }
   },
   {
@@ -1148,7 +1148,7 @@
   },
   {
     "name": "a default handler with a reason not declared",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/default/settle/rows/0/reason": "nope"
     },
@@ -1159,7 +1159,7 @@
   },
   {
     "name": "a default handler that reads what nobody declared",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/memory/schema/properties/x": {
         "type": "integer"
@@ -1177,7 +1177,7 @@
   },
   {
     "name": "an event that is only inherited",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/events/constructor": {}
     },
@@ -1188,7 +1188,7 @@
   },
   {
     "name": "the reason of a stopped supervision",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/reasons/stopped": "x"
     },
@@ -1199,31 +1199,31 @@
   },
   {
     "name": "two wrong places at once",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/rows/0/status": "BAD",
-      "/machine/states/normal/on/tick/rows/1/status": "BAD"
+      "/machine/states/normal/on/tick/rows/2/status": "BAD"
     },
     "problem": {
       "code": "undeclared",
-      "at": "/machine/states/normal/on/tick/rows/1/status"
+      "at": "/machine/states/normal/on/tick/rows/2/status"
     }
   },
   {
     "name": "two reasons nobody declared at once",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/blind/timeout/reason": "nope",
-      "/machine/states/ordered/timeout/reason": "nope"
+      "/machine/states/correcting/timeout/reason": "nope"
     },
     "problem": {
       "code": "undeclared",
-      "at": "/machine/states/ordered/timeout/reason"
+      "at": "/machine/states/correcting/timeout/reason"
     }
   },
   {
     "name": "a nested iterator",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/config_invariants": [
         {
@@ -1243,7 +1243,7 @@
   },
   {
     "name": "an operator with too few arguments",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/config_invariants": [
         {
@@ -1258,7 +1258,7 @@
   },
   {
     "name": "a text literal that is too long",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/config_invariants": [
         {
@@ -1275,7 +1275,7 @@
   },
   {
     "name": "an expression that is too deep",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/config_invariants": [
         [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
@@ -1288,7 +1288,7 @@
   },
   {
     "name": "a comparison of whole lists for each item",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/config_invariants": [
         {
@@ -1317,7 +1317,7 @@
   },
   {
     "name": "a key with a slash",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/config/a~1b~0c": 1
     },
@@ -1328,7 +1328,7 @@
   },
   {
     "name": "a settle that nobody sends",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/roles/reviewer/events": ["resolve"]
     },
@@ -1339,7 +1339,7 @@
   },
   {
     "name": "an on_missing with nothing to miss",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/review_overdue/on/settle/on_missing": {
         "status": "OK",
@@ -1354,7 +1354,7 @@
   },
   {
     "name": "two states that wait for each other by evidence",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/pa": {
         "meaning": "waits",
@@ -1418,31 +1418,66 @@
   },
   {
     "name": "a deadline that has no answer",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/ordered/timeout/after": {
+      "/machine/states/correcting/timeout/after": {
         "+": ["a", 1]
       }
     },
     "problem": {
       "code": "bad_deadline",
-      "at": "/machine/states/ordered/timeout/after"
+      "at": "/machine/states/correcting/timeout/after"
     }
   },
   {
     "name": "a deadline one second too long",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/ordered/timeout/after": 1000000001
+      "/machine/states/correcting/timeout/after": 1000000001
     },
     "problem": {
       "code": "bad_deadline",
-      "at": "/machine/states/ordered/timeout/after"
+      "at": "/machine/states/correcting/timeout/after"
+    }
+  },
+  {
+    "name": "an age that is zero",
+    "kind": "level",
+    "set": {
+      "/inputs/0/max_age": 0
+    },
+    "problem": {
+      "code": "bad_deadline",
+      "at": "/inputs/0/max_age"
+    }
+  },
+  {
+    "name": "an age one second too long",
+    "kind": "level",
+    "set": {
+      "/inputs/0/max_age": 1000000001
+    },
+    "problem": {
+      "code": "bad_deadline",
+      "at": "/inputs/0/max_age"
+    }
+  },
+  {
+    "name": "an age that reads the memory",
+    "kind": "level",
+    "set": {
+      "/inputs/0/max_age": {
+        "var": "memory.aim_at"
+      }
+    },
+    "problem": {
+      "code": "bad_path",
+      "at": "/inputs/0/max_age"
     }
   },
   {
     "name": "a query that reads the time",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/inputs/0/observation/subject": {
         "var": "now"
@@ -1455,7 +1490,7 @@
   },
   {
     "name": "the time of a list of readings",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/inputs/0/pick": "all",
       "/machine/states/normal/on/tick/rows/0/when": {
@@ -1473,13 +1508,13 @@
   },
   {
     "name": "a path inside a scalar",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/config_invariants": [
         {
           "is_null": [
             {
-              "var": "config.min.x"
+              "var": "config.act_at.x"
             }
           ]
         }
@@ -1492,7 +1527,7 @@
   },
   {
     "name": "a role of no kind of principal",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/roles/meter/principal_kind": []
     },
@@ -1503,7 +1538,7 @@
   },
   {
     "name": "the reason action_too_large of the core",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/reasons/action_too_large": "x"
     },
@@ -1514,7 +1549,7 @@
   },
   {
     "name": "the reason evaluation_failed of the core",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/reasons/evaluation_failed": "x"
     },
@@ -1525,7 +1560,7 @@
   },
   {
     "name": "the reason memory_invalid of the core",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/reasons/memory_invalid": "x"
     },
@@ -1536,7 +1571,7 @@
   },
   {
     "name": "the reason memory_too_large of the core",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/reasons/memory_too_large": "x"
     },
@@ -1547,7 +1582,7 @@
   },
   {
     "name": "deadlines that compare too many lists together",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/blind/timeout/after": {
         "len": [
@@ -1582,7 +1617,7 @@
           ]
         ]
       },
-      "/machine/states/ordered/timeout/after": {
+      "/machine/states/correcting/timeout/after": {
         "len": [
           [
             {
@@ -1623,7 +1658,7 @@
   },
   {
     "name": "seconds in two states that compare too many lists together",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/rows/0/when": {
         "and": [
@@ -1757,7 +1792,7 @@
           }
         ]
       },
-      "/machine/states/ordered/confirm/0/when": {
+      "/machine/states/correcting/confirm/0/when": {
         "and": [
           {
             "is_null": [
@@ -1897,7 +1932,7 @@
   },
   {
     "name": "two states whose deadlines wait for each other",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/pa": {
         "meaning": "waits",
@@ -1951,7 +1986,7 @@
   },
   {
     "name": "an invariant and a deadline that compare too many lists together",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/config_invariants": [
         {
@@ -1993,7 +2028,7 @@
           ]
         }
       ],
-      "/machine/states/ordered/timeout/after": {
+      "/machine/states/correcting/timeout/after": {
         "len": [
           [
             {
@@ -2034,14 +2069,14 @@
   },
   {
     "name": "two waits that restart the deadline of each other",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/pa": {
         "meaning": "waits",
         "timeout": {
           "after": 60,
           "status": "REVIEW",
-          "reason": "sensor_silent",
+          "reason": "meter_silent",
           "to": "normal"
         },
         "on": {
@@ -2064,7 +2099,7 @@
         "timeout": {
           "after": 60,
           "status": "REVIEW",
-          "reason": "sensor_silent",
+          "reason": "meter_silent",
           "to": "normal"
         },
         "on": {
@@ -2090,14 +2125,14 @@
   },
   {
     "name": "two waits without evidence that restart the deadline of each other",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/pa": {
         "meaning": "waits",
         "timeout": {
           "after": 60,
           "status": "REVIEW",
-          "reason": "sensor_silent",
+          "reason": "meter_silent",
           "to": "normal"
         },
         "on": {
@@ -2124,7 +2159,7 @@
         "timeout": {
           "after": 60,
           "status": "REVIEW",
-          "reason": "sensor_silent",
+          "reason": "meter_silent",
           "to": "normal"
         },
         "on": {
@@ -2154,7 +2189,7 @@
   },
   {
     "name": "a schema with too many parts",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/config/properties/x": {
         "type": "array",
@@ -4220,7 +4255,7 @@
   },
   {
     "name": "a schema of an input with too many parts",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/events/settle/input/properties/x": {
         "type": "object",
@@ -5515,7 +5550,7 @@
   },
   {
     "name": "a schema of the memory with too many parts",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/memory/schema/properties/x": {
         "type": "object",
@@ -6810,7 +6845,7 @@
   },
   {
     "name": "an initial memory that reads the memory",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/memory/schema/properties/x": {},
       "/memory/initial/x": {
@@ -6824,20 +6859,20 @@
   },
   {
     "name": "a deadline that reads the time",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/ordered/timeout/after": {
+      "/machine/states/correcting/timeout/after": {
         "var": "now"
       }
     },
     "problem": {
       "code": "bad_path",
-      "at": "/machine/states/ordered/timeout/after"
+      "at": "/machine/states/correcting/timeout/after"
     }
   },
   {
     "name": "an initial memory and an invariant that compare too many lists together",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/config_invariants": [
         {
@@ -6921,7 +6956,7 @@
   },
   {
     "name": "a clock that reads the time in no comparison",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/rows/0/when": {
         "==": [
@@ -6939,7 +6974,7 @@
   },
   {
     "name": "a clock that computes with the time",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/rows/0/when": {
         ">": [
@@ -6964,7 +6999,7 @@
   },
   {
     "name": "a clock that compares the time with each item",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/rows/0/when": {
         ">": [
@@ -6998,7 +7033,7 @@
   },
   {
     "name": "a clock that compares the time with itself",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/rows/0/when": {
         "<": [
@@ -7018,7 +7053,7 @@
   },
   {
     "name": "a clock that reads the time in a proof",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/blind/confirm/0/when": {
         "==": [
@@ -7084,7 +7119,7 @@
   },
   {
     "name": "a clock that compares the time with one that each record changes",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/rows/0/when": {
         ">": [
@@ -7111,7 +7146,7 @@
   },
   {
     "name": "a clock that compares the time with what the event says",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/rows/0/when": {
         ">": [
@@ -7131,11 +7166,11 @@
   },
   {
     "name": "a clock that keeps an answer about the time nobody knows when changes",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/memory/schema/properties/late": {},
       "/memory/initial/late": false,
-      "/machine/states/normal/on/tick/rows/1/set": {
+      "/machine/states/normal/on/tick/rows/2/set": {
         "late": {
           "==": [
             {
@@ -7148,12 +7183,12 @@
     },
     "problem": {
       "code": "bad_now",
-      "at": "/machine/states/normal/on/tick/rows/1/set/late"
+      "at": "/machine/states/normal/on/tick/rows/2/set/late"
     }
   },
   {
     "name": "a settle that a measurement may stop",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/review_overdue/on/settle/rows": [
         {
@@ -7161,7 +7196,7 @@
           "when": {
             "<": [
               {
-                "var": "inputs.level.value.qty"
+                "var": "inputs.level.value.level"
               },
               1
             ]
@@ -7186,7 +7221,7 @@
   },
   {
     "name": "a settle that keeps a measurement",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/memory/schema/properties/q": {},
       "/memory/initial/q": 0,
@@ -7194,7 +7229,7 @@
         "q": {
           "-": [
             {
-              "var": "inputs.level.value.qty"
+              "var": "inputs.level.value.level"
             },
             1
           ]
@@ -7208,7 +7243,7 @@
   },
   {
     "name": "a clock that compares the time with one that moves with it",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/rows/0/when": {
         ">": [
@@ -7233,11 +7268,11 @@
   },
   {
     "name": "a clock that keeps a delay from the time",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/memory/schema/properties/until": {},
       "/memory/initial/until": "",
-      "/machine/states/normal/on/tick/rows/1/set": {
+      "/machine/states/normal/on/tick/rows/2/set": {
         "until": {
           "time_add": [
             {
@@ -7250,12 +7285,12 @@
     },
     "problem": {
       "code": "bad_now",
-      "at": "/machine/states/normal/on/tick/rows/1/set/until"
+      "at": "/machine/states/normal/on/tick/rows/2/set/until"
     }
   },
   {
     "name": "an operator that is not in the closed list: all",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/config_invariants": [
         {
@@ -7270,7 +7305,7 @@
   },
   {
     "name": "an operator that is not in the closed list: some",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/config_invariants": [
         {
@@ -7285,7 +7320,7 @@
   },
   {
     "name": "an operator that is not in the closed list: map",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/config_invariants": [
         {
@@ -7300,7 +7335,7 @@
   },
   {
     "name": "an operator that is not in the closed list: first_of",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/config_invariants": [
         {
@@ -7315,7 +7350,7 @@
   },
   {
     "name": "an operator that is not in the closed list: keys",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/config_invariants": [
         {
@@ -7330,7 +7365,7 @@
   },
   {
     "name": "a time moved by centuries",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/rows/0/when": {
         "<": [
@@ -7355,7 +7390,7 @@
   },
   {
     "name": "seconds that always fail",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/rows/0/when": {
         "<": [
@@ -7382,7 +7417,7 @@
   },
   {
     "name": "a list whose items require what they do not let in",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/memory/schema/properties/listed": {
         "items": {
@@ -7398,7 +7433,7 @@
   },
   {
     "name": "seconds that are never there",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/rows/0/when": {
         "<": [
@@ -7423,7 +7458,7 @@
   },
   {
     "name": "a name every object inherits, required and not let in",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/memory/schema/properties/listed": {
         "required": ["constructor"],
@@ -7437,7 +7472,7 @@
   },
   {
     "name": "an input that requires what it does not let in",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/events/settle/input/required": ["outcome", "ghost"]
     },
@@ -7448,7 +7483,7 @@
   },
   {
     "name": "a map of statuses",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/statuses": {
         "OK": "answers"
@@ -7461,7 +7496,7 @@
   },
   {
     "name": "a state with a meaning of its own",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/meaning": "pauses"
     },
@@ -7472,7 +7507,7 @@
   },
   {
     "name": "a state that says no meaning",
-    "kind": "restock",
+    "kind": "level",
     "remove": ["/machine/states/normal/meaning"],
     "problem": {
       "code": "bad_format",
@@ -7481,7 +7516,7 @@
   },
   {
     "name": "a state that rests without its evidence",
-    "kind": "restock",
+    "kind": "level",
     "remove": ["/machine/states/normal/on/tick/on_missing/to"],
     "problem": {
       "code": "no_exit",
@@ -7490,15 +7525,15 @@
   },
   {
     "name": "a confirm by event",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/ordered/confirm": {
+      "/machine/states/correcting/confirm": {
         "tick": []
       }
     },
     "problem": {
       "code": "bad_format",
-      "at": "/machine/states/ordered/confirm"
+      "at": "/machine/states/correcting/confirm"
     }
   },
   {
@@ -7514,7 +7549,7 @@
   },
   {
     "name": "a confirm id repeated in what a person sends",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/review_overdue/confirm": [
         {
@@ -7528,7 +7563,7 @@
             ]
           },
           "status": "OK",
-          "reason": "restocked",
+          "reason": "back",
           "to": "normal"
         }
       ]
@@ -7540,7 +7575,7 @@
   },
   {
     "name": "a confirm over an input the sender chooses",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/inputs/0/observation/revision": {
         "var": "event.input.outcome"
@@ -7579,24 +7614,24 @@
   },
   {
     "name": "a row that names its own state under a deadline",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/ordered/on/tick/rows/0/to": "ordered"
+      "/machine/states/correcting/on/tick/rows/0/to": "correcting"
     },
     "problem": {
       "code": "no_exit",
-      "at": "/machine/states/ordered/on/tick/rows/0/to"
+      "at": "/machine/states/correcting/on/tick/rows/0/to"
     }
   },
   {
     "name": "missing evidence that names its own state under a deadline",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/ordered/on/tick/on_missing/to": "ordered"
+      "/machine/states/correcting/on/tick/on_missing/to": "correcting"
     },
     "problem": {
       "code": "no_exit",
-      "at": "/machine/states/ordered/on/tick/on_missing/to"
+      "at": "/machine/states/correcting/on/tick/on_missing/to"
     }
   },
   {
@@ -7612,7 +7647,7 @@
   },
   {
     "name": "a person who only goes round a circle of waits",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/pa": {
         "meaning": "waits",
@@ -7688,7 +7723,7 @@
   },
   {
     "name": "a person's wait that the clock takes back",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/pa": {
         "meaning": "waits",
@@ -7742,18 +7777,18 @@
   },
   {
     "name": "an executor with a kind of principal",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/roles/buyer/principal_kind": ["service"]
+      "/roles/executor/principal_kind": ["service"]
     },
     "problem": {
       "code": "bad_format",
-      "at": "/roles/buyer/principal_kind"
+      "at": "/roles/executor/principal_kind"
     }
   },
   {
     "name": "a key the format has not",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/x": {
         "any": [1]
@@ -7766,7 +7801,7 @@
   },
   {
     "name": "missing evidence with a status not declared",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/on_missing/status": "LOST"
     },
@@ -7777,7 +7812,7 @@
   },
   {
     "name": "a clock that reads the time inside a list",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/rows/0/when": {
         "is_null": [
@@ -7796,14 +7831,14 @@
   },
   {
     "name": "a person who leaves only by an action that reads the evidence",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/review_silent/on/resolve/rows/0/action": {
-        "order_up_to": {
-          "var": "inputs.level.value.qty"
+        "reach": {
+          "var": "inputs.level.value.level"
         }
       },
-      "/machine/states/review_silent/on/resolve/rows/0/to": "ordered"
+      "/machine/states/review_silent/on/resolve/rows/0/to": "correcting"
     },
     "problem": {
       "code": "no_exit",
@@ -7812,7 +7847,7 @@
   },
   {
     "name": "a value that may be none of a list",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/config/properties/x": {
         "enum": []
@@ -7843,7 +7878,7 @@
   },
   {
     "name": "a provisioner that does not say whom it takes",
-    "kind": "restock",
+    "kind": "level",
     "remove": ["/roles/provisioner/principal_kind"],
     "problem": {
       "code": "bad_format",
@@ -7852,7 +7887,7 @@
   },
   {
     "name": "a settle that only says it is done",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/events/settle/input/properties/outcome/enum": ["done"]
     },
@@ -7863,13 +7898,13 @@
   },
   {
     "name": "a confirm with a reason not declared",
-    "kind": "restock",
+    "kind": "level",
     "set": {
-      "/machine/states/ordered/confirm/0/reason": "nope"
+      "/machine/states/correcting/confirm/0/reason": "nope"
     },
     "problem": {
       "code": "undeclared",
-      "at": "/machine/states/ordered/confirm/0/reason"
+      "at": "/machine/states/correcting/confirm/0/reason"
     }
   },
   {
@@ -7883,7 +7918,7 @@
   },
   {
     "name": "the reason closed of the core",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/reasons/closed": "x"
     },
@@ -7894,7 +7929,7 @@
   },
   {
     "name": "a circle of the clock through a state that rests",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/blind/timeout/to": "normal"
     },
@@ -7905,7 +7940,7 @@
   },
   {
     "name": "a call that the clock takes back for want of evidence",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/review_silent/on/tick/on_missing/to": "blind"
     },
@@ -7917,7 +7952,7 @@
   },
   {
     "name": "a call that a clock without evidence takes back",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/review_silent/on/tick": {
         "needs": [],
@@ -7940,7 +7975,7 @@
   },
   {
     "name": "a call that a person ends, taken back before they may",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/review_silent/on/tick/on_missing/to": "blind"
     },
@@ -7951,14 +7986,14 @@
   },
   {
     "name": "two states that restart the deadline of each other by evidence",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/pa": {
         "meaning": "waits",
         "timeout": {
           "after": 60,
           "status": "REVIEW",
-          "reason": "sensor_silent",
+          "reason": "meter_silent",
           "to": "normal"
         },
         "confirm": [
@@ -7991,7 +8026,7 @@
         "timeout": {
           "after": 60,
           "status": "REVIEW",
-          "reason": "sensor_silent",
+          "reason": "meter_silent",
           "to": "normal"
         },
         "confirm": [
@@ -8027,7 +8062,7 @@
   },
   {
     "name": "a confirm that stays, without a deadline",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/review_silent/confirm/0/to": "review_silent"
     },
@@ -8038,7 +8073,7 @@
   },
   {
     "name": "a state that does not decide the clock",
-    "kind": "restock",
+    "kind": "level",
     "remove": ["/machine/states/normal/on/tick"],
     "problem": {
       "code": "handler_missing",
@@ -8047,7 +8082,7 @@
   },
   {
     "name": "the status of the end",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/statuses": ["OK", "ACT", "WAIT", "REVIEW", "CLOSED"]
     },
@@ -8058,7 +8093,7 @@
   },
   {
     "name": "an action that only evidence brings to who settles it",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/events/buy": {},
       "/machine/default/buy": {
@@ -8081,7 +8116,7 @@
             "reason": "in_review",
             "to": "o2",
             "action": {
-              "order_up_to": 5
+              "reach": 5
             }
           }
         ]
@@ -8091,7 +8126,7 @@
         "timeout": {
           "after": 60,
           "status": "REVIEW",
-          "reason": "sensor_silent",
+          "reason": "meter_silent",
           "to": "r2"
         },
         "confirm": [
@@ -8154,7 +8189,7 @@
   },
   {
     "name": "a call that a person ends, taken back at once by a clock without evidence",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/review_silent/on/tick": {
         "needs": [],
@@ -8176,7 +8211,7 @@
   },
   {
     "name": "two states that rest in turns without their evidence",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/normal/on/tick/on_missing/to": "pa",
       "/machine/states/pa": {
@@ -8208,7 +8243,7 @@
   },
   {
     "name": "a state that rests on the way of a call taken back",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/pa": {
         "meaning": "rests",
@@ -8272,7 +8307,7 @@
   },
   {
     "name": "two deadlines that go round, though missing evidence leads out",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/pa": {
         "meaning": "waits",
@@ -8347,7 +8382,7 @@
   },
   {
     "name": "a row that reads the evidence of a clock without needs",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/pa": {
         "meaning": "waits",
@@ -8409,7 +8444,7 @@
   },
   {
     "name": "two states that rest in turns, one without its evidence",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/pa": {
         "meaning": "rests",
@@ -8467,7 +8502,7 @@
   },
   {
     "name": "a state that rests on the way of a call that a clock without evidence takes back",
-    "kind": "restock",
+    "kind": "level",
     "set": {
       "/machine/states/pa": {
         "meaning": "rests",

@@ -71,13 +71,13 @@ export const enter = async () => {
     return { client: clientOf(key), principal: { type: 'api_key', id } };
   };
 
-  const names = ['ci', 'git', 'integrator', 'meter', 'buyer'];
-  const [ci, git, integrator, meter, buyer] = await Promise.all(
+  const names = ['ci', 'git', 'integrator', 'meter', 'executor'];
+  const [ci, git, integrator, meter, executor] = await Promise.all(
     names.map(service)
   );
   const owner = await person('owner');
   const agent = await agentOf(await person('author'));
-  return { project_id, owner, agent, ci, git, integrator, meter, buyer };
+  return { project_id, owner, agent, ci, git, integrator, meter, executor };
 };
 
 let sent = 0;

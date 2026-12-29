@@ -1,6 +1,5 @@
 import type { JsonObject } from '../json';
 import { compileSchema } from '../schema';
-import { MAX_SECONDS } from '../time';
 import type { KindProblem } from './problem';
 import { EVALUATOR, FORMAT, type Kind, PRINCIPAL_KINDS, WORDS } from './types';
 
@@ -158,7 +157,7 @@ const INPUT = record({
     observer: NAMED,
     since: { enum: [...WORDS.since] },
     causation: { const: true },
-    max_age: { type: 'integer', minimum: 1, maximum: MAX_SECONDS },
+    max_age: ANY,
     pick: { enum: [...WORDS.pick] },
   },
 });

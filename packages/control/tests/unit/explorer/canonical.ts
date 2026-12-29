@@ -1,10 +1,13 @@
 import { evaluate } from 'src/expr/evaluate';
 import {
+  type JsonObject,
   type JsonValue,
   type Kind,
   type Observation,
   type Supervision,
 } from 'src/index';
+import { secondsOf } from 'src/kind/deadline';
+import type { KindInput } from 'src/kind/types';
 
 import {
   type Exploring,
@@ -39,16 +42,26 @@ const isTime = (text: string): boolean => {
   return text.length === NOW.length && text.endsWith('Z');
 };
 
+const ageOf = (config: JsonObject, { max_age }: KindInput): number => {
+  return max_age === undefined ? 0 : secondsOf(max_age, config);
+};
+
+const longestOf = (config: JsonObject, inputs: KindInput[]): number => {
+  return Math.max(
+    0,
+    ...inputs.map((input) => {
+      return ageOf(config, input);
+    })
+  );
+};
+
 /** Seconds after which no deadline and no age tells one time from another. */
 const horizonOf = <W>({ kind, config, slack }: Exploring<W>): number => {
   const deadlines = Object.values(kind.machine.states).map(({ timeout }) => {
     if (!timeout) return 0;
     return Number(evaluate({ expression: timeout.after, scope: { config } }));
   });
-  const ages = kind.inputs.map(({ max_age }) => {
-    return max_age ?? 0;
-  });
-  return Math.max(...deadlines, ...ages) + slack + 2;
+  return Math.max(...deadlines, longestOf(config, kind.inputs)) + slack + 2;
 };
 
 /** Anchors only move forward: what came before one stays before it. */
@@ -87,13 +100,18 @@ const isDead = (
 };
 
 /** What the step answers for it no longer has a value. */
-const isSpent = (kind: Kind, reading: Observation): boolean => {
+const isSpent = (
+  { inputs }: Kind,
+  config: JsonObject,
+  reading: Observation
+): boolean => {
   return (
     reading.withdrawn_by !== null ||
-    kind.inputs.every(({ observation, max_age }) => {
+    inputs.every((input) => {
+      const age = ageOf(config, input);
       return (
-        observation.name !== reading.name ||
-        (max_age !== undefined && reading.observed_at <= before(NOW, max_age))
+        input.observation.name !== reading.name ||
+        (age > 0 && reading.observed_at <= before(NOW, age))
       );
     })
   );
@@ -101,6 +119,7 @@ const isSpent = (kind: Kind, reading: Observation): boolean => {
 
 const readable = (
   kind: Kind,
+  config: JsonObject,
   { supervision, readings }: Pick<State<never>, 'readings' | 'supervision'>
 ): Observation[] => {
   return readings
@@ -108,7 +127,9 @@ const readable = (
       return !isDead(kind, supervision, reading);
     })
     .map((reading) => {
-      return isSpent(kind, reading) ? { ...reading, value: null } : reading;
+      return isSpent(kind, config, reading)
+        ? { ...reading, value: null }
+        : reading;
     });
 };
 
@@ -252,15 +273,6 @@ const placeRecorded = (args: {
   });
 };
 
-const longestOf = (inputs: Kind['inputs']): number => {
-  return Math.max(
-    0,
-    ...inputs.map(({ max_age }) => {
-      return max_age ?? 0;
-    })
-  );
-};
-
 /**
  * Once too old for every input that reads it, how old it is tells nothing: it
  * goes to the last time that is as old, or before a settle it did not follow.
@@ -288,13 +300,14 @@ const observedIn = (held: unknown): string[] => {
 
 /** What the reduction asks of a kind and its config. */
 const readingOf = <W>(exploring: Exploring<W>) => {
-  const { kind } = exploring;
+  const { kind, config } = exploring;
   return {
+    config,
     oldest: before(NOW, horizonOf(exploring)),
     readsActions: readsSince(kind, 'last_action'),
     readsSettles: readsSince(kind, 'last_settle'),
     // The world names no input, so what it holds keeps the longest age.
-    longest: longestOf(kind.inputs),
+    longest: longestOf(config, kind.inputs),
   };
 };
 
@@ -310,14 +323,14 @@ const reduce = (args: {
 }): Held => {
   const { kind, asks, held, measured } = args;
   const { supervision } = held;
-  const { oldest, readsActions, readsSettles } = asks;
+  const { config, oldest, readsActions, readsSettles } = asks;
   const { memory } = supervision;
   const last_action = readsActions ? supervision.last_action : null;
   const last_settle = readsSettles ? supervision.last_settle : null;
   const settled = last_settle?.evaluated_at ?? '';
   const readings = placeRecorded({
     kind,
-    readings: readable(kind, held),
+    readings: readable(kind, config, held),
     anchors: [last_action, last_settle],
     oldest,
   }).map((reading) => {
@@ -326,7 +339,7 @@ const reduce = (args: {
     });
     const observed_at = placeObserved({
       time: reading.observed_at,
-      longest: longestOf(readers),
+      longest: longestOf(config, readers),
       settled,
     });
     return { ...reading, observed_at };

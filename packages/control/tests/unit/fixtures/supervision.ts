@@ -18,7 +18,7 @@ import { decisionsAt } from 'src/supervision/decide';
 import type { Evidence, SupervisionEvent } from 'src/supervision/types';
 import { soonAfter } from 'src/supervision/wake';
 
-import { accepted, kindJson, RESTOCK_CONFIG } from './kinds';
+import { accepted, kindJson, LEVEL_CONFIG } from './kinds';
 
 export const OPENED = '2026-01-01T10:00:00.000Z';
 
@@ -112,9 +112,9 @@ export const reading = (
     stream_id: 'stream_m',
     stream_seq: 1,
     subject: 'store:1',
-    name: 'stock.level',
+    name: 'level',
     revision: null,
-    value: { qty: 9 },
+    value: { level: 9 },
     observed_at: edit.recorded_at,
     valid_until: null,
     causation: null,
@@ -234,19 +234,19 @@ export const run = (args: {
   return result;
 };
 
-export const restock = accepted(kindJson('restock'));
+export const levelKind = accepted(kindJson('level'));
 
 export const fourEyes = accepted(kindJson('four-eyes'));
 
 export const opened = (): Supervision => {
-  return start({ kind: restock, config: RESTOCK_CONFIG });
+  return start({ kind: levelKind, config: LEVEL_CONFIG });
 };
 
-export const level = (seconds: number, qty: number, seq = 1) => {
+export const level = (seconds: number, level: number, seq = 1) => {
   return reading({
     recorded_at: at(seconds),
     stream_seq: seq,
-    value: { qty },
+    value: { level },
   });
 };
 
@@ -267,18 +267,18 @@ export const inState = (
  * Below the minimum at 10 s: the supervision orders, and waits for the
  * delivery.
  */
-export const ordered = (kind = restock): Supervision => {
+export const correcting = (kind = levelKind): Supervision => {
   const result = run({
     kind,
-    supervision: start({ kind, config: RESTOCK_CONFIG }),
+    supervision: start({ kind, config: LEVEL_CONFIG }),
     now: at(10),
     readings: [level(9, 2)],
   });
-  expect(result.action).toEqual({ order_up_to: 20 });
+  expect(result.action).toEqual({ reach: 20 });
   return result.supervision;
 };
 
 export const overdue = (): Supervision => {
-  return run({ kind: restock, supervision: ordered(), now: at(3610) })
+  return run({ kind: levelKind, supervision: correcting(), now: at(3610) })
     .supervision;
 };

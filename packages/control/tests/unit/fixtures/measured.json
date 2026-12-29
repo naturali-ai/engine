@@ -1,0 +1,268 @@
+[
+  {
+    "name": "files in import cycles of a service",
+    "hours": 248,
+    "changes": [
+      [0, 53],
+      [27, 54],
+      [28, 57],
+      [31, 58],
+      [40, 57],
+      [44, 54],
+      [46, 55],
+      [54, 52],
+      [82, 55],
+      [89, 57],
+      [96, 53],
+      [100, 54],
+      [111, 55],
+      [126, 51],
+      [180, 52],
+      [210, 55],
+      [212, 57],
+      [212, 58],
+      [219, 60],
+      [222, 80],
+      [230, 81],
+      [233, 83],
+      [240, 85]
+    ],
+    "told": ["day 9: limit_reached at 60"],
+    "told_with_gains": [
+      "day 2: gained at 52",
+      "day 5: gained at 51",
+      "day 8: limit_reached at 58"
+    ]
+  },
+  {
+    "name": "edges between parts of a service",
+    "hours": 248,
+    "changes": [
+      [0, 82],
+      [93, 83],
+      [94, 87],
+      [99, 89],
+      [112, 93],
+      [124, 91],
+      [126, 72],
+      [210, 76],
+      [216, 78],
+      [219, 82],
+      [232, 83],
+      [244, 87]
+    ],
+    "told": [
+      "day 4: limit_reached at 93",
+      "day 5: back at 72",
+      "day 8: held at 72"
+    ],
+    "told_with_gains": [
+      "day 4: limit_reached at 93",
+      "day 5: back at 72",
+      "day 8: held at 72",
+      "day 8: gained at 72",
+      "day 9: limit_reached at 82"
+    ]
+  },
+  {
+    "name": "parts in cycles of a service",
+    "hours": 248,
+    "changes": [
+      [0, 18],
+      [94, 19],
+      [99, 21],
+      [124, 20],
+      [126, 18],
+      [210, 19],
+      [219, 20],
+      [232, 22],
+      [244, 23]
+    ],
+    "told": [
+      "day 4: limit_reached at 21",
+      "day 5: back at 18",
+      "day 8: held at 18",
+      "day 9: limit_reached at 20"
+    ],
+    "told_with_gains": [
+      "day 4: limit_reached at 21",
+      "day 5: back at 18",
+      "day 8: held at 18",
+      "day 9: limit_reached at 20"
+    ]
+  },
+  {
+    "name": "parts of a service",
+    "hours": 248,
+    "changes": [
+      [0, 70],
+      [87, 72],
+      [94, 75],
+      [99, 76],
+      [112, 77],
+      [126, 72],
+      [157, 75],
+      [210, 76],
+      [216, 86],
+      [219, 87],
+      [232, 93],
+      [244, 94]
+    ],
+    "told": [
+      "day 4: limit_reached at 77",
+      "day 5: back at 72",
+      "day 8: held at 75",
+      "day 9: limit_reached at 86"
+    ],
+    "told_with_gains": [
+      "day 4: limit_reached at 77",
+      "day 5: back at 72",
+      "day 8: held at 75",
+      "day 9: limit_reached at 86"
+    ]
+  },
+  {
+    "name": "dependencies of a service",
+    "hours": 248,
+    "changes": [
+      [0, 151],
+      [64, 152],
+      [87, 158],
+      [89, 159],
+      [90, 160],
+      [93, 163],
+      [94, 162],
+      [113, 165],
+      [115, 166],
+      [126, 165],
+      [214, 167],
+      [216, 176],
+      [232, 177],
+      [233, 178],
+      [236, 180],
+      [239, 181]
+    ],
+    "told": ["day 8: limit_reached at 167"],
+    "told_with_gains": ["day 8: limit_reached at 167"]
+  },
+  {
+    "name": "files in import cycles of an engine",
+    "hours": 2371,
+    "changes": [
+      [0, 53],
+      [65, 60],
+      [123, 63],
+      [221, 69],
+      [571, 70],
+      [631, 84],
+      [674, 86],
+      [731, 88],
+      [982, 92],
+      [1063, 100],
+      [1224, 108],
+      [1259, 114],
+      [1309, 107],
+      [1352, 58],
+      [1402, 60],
+      [1446, 95],
+      [1546, 98],
+      [1573, 106],
+      [1593, 107],
+      [1643, 112],
+      [1693, 119],
+      [1758, 127],
+      [1853, 124],
+      [1902, 181],
+      [1915, 186],
+      [1962, 188],
+      [2008, 212],
+      [2087, 215],
+      [2120, 219],
+      [2178, 233],
+      [2211, 237],
+      [2224, 238],
+      [2234, 256],
+      [2249, 258],
+      [2270, 262],
+      [2291, 264],
+      [2312, 265],
+      [2343, 267],
+      [2360, 270],
+      [2371, 272]
+    ],
+    "told": ["day 2: limit_reached at 60", "day 16: correction_overdue at 69"],
+    "told_with_gains": [
+      "day 2: limit_reached at 60",
+      "day 16: correction_overdue at 69"
+    ]
+  },
+  {
+    "name": "edges between parts of an engine",
+    "hours": 2371,
+    "changes": [
+      [0, 65],
+      [631, 66],
+      [1259, 64],
+      [1693, 65],
+      [1758, 66],
+      [1853, 65],
+      [1902, 67],
+      [2224, 70],
+      [2234, 72],
+      [2249, 84],
+      [2270, 85],
+      [2291, 86],
+      [2371, 88]
+    ],
+    "told": ["day 93: limit_reached at 72"],
+    "told_with_gains": ["day 52: gained at 64", "day 93: limit_reached at 72"]
+  },
+  {
+    "name": "parts in cycles of an engine",
+    "hours": 2371,
+    "changes": [
+      [0, 8],
+      [1693, 9],
+      [2224, 10],
+      [2234, 12],
+      [2249, 15],
+      [2270, 17],
+      [2371, 18]
+    ],
+    "told": ["day 70: limit_reached at 9", "day 84: correction_overdue at 9"],
+    "told_with_gains": [
+      "day 70: limit_reached at 9",
+      "day 84: correction_overdue at 9"
+    ]
+  },
+  {
+    "name": "dependencies of an engine",
+    "hours": 2371,
+    "changes": [
+      [0, 141],
+      [65, 142],
+      [221, 150],
+      [879, 151],
+      [982, 152],
+      [1758, 153],
+      [1853, 154],
+      [1902, 159],
+      [1915, 156],
+      [2087, 155],
+      [2224, 151],
+      [2234, 162],
+      [2249, 163],
+      [2312, 165],
+      [2334, 166],
+      [2343, 167]
+    ],
+    "told": [
+      "day 79: limit_reached at 159",
+      "day 93: correction_overdue at 162"
+    ],
+    "told_with_gains": [
+      "day 79: limit_reached at 159",
+      "day 93: correction_overdue at 162"
+    ]
+  }
+]

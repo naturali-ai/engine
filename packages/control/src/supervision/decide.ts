@@ -7,6 +7,7 @@ import {
   measureJson,
 } from '../json';
 import { CLOSE } from '../kind/authorize';
+import { secondsOf } from '../kind/deadline';
 import {
   CLOCK,
   effectOf,
@@ -60,11 +61,8 @@ export const dueAt = (args: {
   const { kind, config, memory } = args;
   const { timeout } = kind.machine.states[memory.state];
   if (!timeout) return null;
-  const seconds = evaluate({ expression: timeout.after, scope: { config } });
-  const due =
-    typeof seconds === 'number'
-      ? addSeconds({ time: memory.entered_at, seconds })
-      : undefined;
+  const seconds = secondsOf(timeout.after, config);
+  const due = addSeconds({ time: memory.entered_at, seconds });
   if (due === undefined) throw new RangeError('the config was not validated');
   return due;
 };

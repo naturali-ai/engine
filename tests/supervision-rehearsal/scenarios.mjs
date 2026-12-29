@@ -95,23 +95,27 @@ const integrate = ({ line, asked, defect }) => {
 
 /** A shelf below its minimum, and a supplier. */
 const openShop = async (cast, config = {}) => {
-  const { owner, meter, buyer } = cast;
+  const { owner, meter, executor } = cast;
   shops += 1;
   const shelf = { stock: 4, coming: 0 };
   const line = await supervise({
     cast,
-    kind: { key: 'restock', version: 1 },
+    kind: { key: 'level', version: 1 },
     config: {
       subject: `sku:${shops}`,
-      min: 5,
-      restock_level: 10,
-      target: 20,
-      lead_time: 60,
-      max_silence: 600,
+      act_at: 4,
+      back_at: 10,
+      aim_at: 20,
+      correct_within: 60,
+      silent_for: 600,
+      keeps_gains: false,
+      fresh_for: 86_400,
+      hold_for: 600,
+      max_relapses: 1,
       ...config,
       roles: {
         meter: [meter.principal],
-        buyer: [buyer.principal],
+        executor: [executor.principal],
         reviewer: [owner.principal],
         provisioner: [owner.principal],
       },
@@ -121,8 +125,8 @@ const openShop = async (cast, config = {}) => {
     ...line,
     shelf,
     count: () => {
-      const value = { qty: shelf.stock };
-      return line.observe({ by: meter, name: 'stock.level', value });
+      const value = { level: shelf.stock };
+      return line.observe({ by: meter, name: 'level', value });
     },
   };
 };
@@ -130,9 +134,9 @@ const openShop = async (cast, config = {}) => {
 /** Orders what is missing, by what there is and what is on its way. */
 const order = ({ shop, asked, defect }) => {
   const { shelf } = shop;
-  const isBlind = defect === 'the buyer forgets what is on its way';
+  const isBlind = defect === 'the executor forgets what is on its way';
   const position = shelf.stock + (isBlind ? 0 : shelf.coming);
-  shelf.coming += Math.max(0, asked.action.order_up_to - position);
+  shelf.coming += Math.max(0, asked.action.reach - position);
 };
 
 /** One of the two reports on a good change comes from its own author. */
@@ -222,24 +226,24 @@ export const scenarios = {
     const shop = await openShop(cast);
     const { shelf } = shop;
     await shop.count();
-    const asked = await shop.pending(cast.buyer);
+    const asked = await shop.pending(cast.executor);
     order({ shop, asked });
-    // The buyer stops before it notes the order, and another takes it.
+    // The executor stops before it notes the order, and another takes it.
     order({ shop, asked, defect });
     shelf.stock += shelf.coming;
     shelf.coming = 0;
     assert.equal(shelf.stock, 20, 'it ordered past the target');
     await shop.count();
-    await shop.decides('restocked');
+    await shop.decides('back');
     return shop;
   },
 
   'a delivery never arrives': async ({ cast }) => {
-    const shop = await openShop(cast, { lead_time: 10 });
+    const shop = await openShop(cast, { correct_within: 10 });
     await shop.count();
-    order({ shop, asked: await shop.pending(cast.buyer) });
+    order({ shop, asked: await shop.pending(cast.executor) });
     await shop.calls();
-    await shop.decides('delivery_overdue');
+    await shop.decides('correction_overdue');
     return shop;
   },
 };
@@ -257,7 +261,7 @@ const defects = [
     'what was cancelled happened',
   ],
   [
-    'the buyer forgets what is on its way',
+    'the executor forgets what is on its way',
     'a shelf is restocked, and ordered once',
     'it ordered past the target',
   ],
@@ -274,16 +278,16 @@ export const finds = defects.map(([defect, name, message]) => {
 
 /** A stop holds the whole project, so nothing else runs meanwhile. */
 export const stopped = async ({ cast }) => {
-  const { project_id, owner, buyer } = cast;
+  const { project_id, owner, executor } = cast;
   const { supervisions } = owner.client;
-  const shop = await openShop(cast, { lead_time: 10 });
+  const shop = await openShop(cast, { correct_within: 10 });
   await shop.count();
-  const asked = await shop.pending(buyer);
+  const asked = await shop.pending(executor);
   const body = { project_id, reason: 'rehearsal' };
   const stop = await done(supervisions.createActionStop({ body }));
-  assert.equal((await shop.read(buyer)).pending_action, null);
+  assert.equal((await shop.read(executor)).pending_action, null);
   await done(supervisions.releaseActionStop({ path: { stop_id: stop.id } }));
-  assert.equal((await shop.read(buyer)).pending_action, null);
+  assert.equal((await shop.read(executor)).pending_action, null);
   assert.ok(Date.now() < Date.parse(asked.until), 'its time took it back');
   await shop.calls();
   return shop;

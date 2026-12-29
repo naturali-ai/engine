@@ -10,7 +10,7 @@ import {
   closeSupervisions,
   conformanceKind,
   createServiceKey,
-  restockConfig,
+  levelConfig,
   setBehind,
 } from '../../fixtures/supervisions';
 import { authenticatedTestClient } from '../../testClient';
@@ -24,10 +24,7 @@ describe('the clock, while what it wakes waits', () => {
   let minutes = 0;
 
   /** Due at once, as every new one is. */
-  const create = async (
-    project_id: string,
-    key = 'restock'
-  ): Promise<string> => {
+  const create = async (project_id: string, key = 'level'): Promise<string> => {
     subjects += 1;
     const id = String(decodeJwtClaims(adminToken).publicId);
     const person = { type: 'user', id };
@@ -36,7 +33,7 @@ describe('the clock, while what it wakes waits', () => {
       .send({
         project_id,
         kind: { key, version: 1 },
-        config: restockConfig({ subject: `turn:${subjects}`, person }),
+        config: levelConfig({ subject: `turn:${subjects}`, person }),
       });
     expect(status).toBe(201);
     return body.id;
@@ -70,11 +67,11 @@ describe('the clock, while what it wakes waits', () => {
     ({ adminToken, projectId } = setup);
     otherProjectId = setup.otherProjectId as string;
     for (const [project_id, key] of [
-      [projectId, 'restock'],
-      [otherProjectId, 'restock'],
-      [otherProjectId, 'restock-next'],
+      [projectId, 'level'],
+      [otherProjectId, 'level'],
+      [otherProjectId, 'level-next'],
     ]) {
-      const content = { ...conformanceKind('restock'), key };
+      const content = { ...conformanceKind('level'), key };
       const { status } = await authenticatedTestClient(adminToken)
         .post('/api/v1/supervision-kinds')
         .send({ project_id, content });
@@ -190,8 +187,8 @@ describe('the clock, while what it wakes waits', () => {
       .send({
         project_id: projectId,
         subject,
-        name: 'stock.level',
-        value: { qty: 15 },
+        name: 'level',
+        value: { level: 15 },
         observed_at: new Date().toISOString(),
       });
     expect(status).toBe(201);
@@ -219,15 +216,15 @@ describe('the clock, while what it wakes waits', () => {
        UPDATE supervision_kind_versions
           SET content = replace(content::text, 'control/', 'control/9')::json,
               digest = reverse(digest)
-        WHERE key = 'restock-next'`
+        WHERE key = 'level-next'`
     );
   };
 
   /** Deleted last: it leaves no project to create the other in. */
   test.each([
-    ['closed', 'restock', close],
-    ['of a kind to come', 'restock-next', upgradeKind],
-    ['deleted', 'restock', deleteProject],
+    ['closed', 'level', close],
+    ['of a kind to come', 'level-next', upgradeKind],
+    ['deleted', 'level', deleteProject],
   ])('passes over one that is %s before its turn', async (_, key, end) => {
     const out = jest.spyOn(console, 'log').mockReturnValue();
     const err = jest.spyOn(console, 'error').mockReturnValue();

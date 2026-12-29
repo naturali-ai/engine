@@ -11,7 +11,7 @@ import { pollFor } from '../../fixtures/poll';
 import {
   conformanceKind,
   createServiceKey,
-  restockConfig,
+  levelConfig,
   sendAsHost,
 } from '../../fixtures/supervisions';
 import { authenticatedTestClient } from '../../testClient';
@@ -55,15 +55,15 @@ const kindOf = (args: {
   };
 };
 
-const ANY = kindOf({ name: 'restock', key: 'restock-any' });
+const ANY = kindOf({ name: 'level', key: 'level-any' });
 const PEOPLE = kindOf({
-  name: 'restock',
-  key: 'restock-people',
+  name: 'level',
+  key: 'level-people',
   takes: ['human'],
 });
 const REVISED = kindOf({
-  name: 'restock',
-  key: 'restock-revised',
+  name: 'level',
+  key: 'level-revised',
   revision: BASE,
 });
 const CAUSED = kindOf({
@@ -137,18 +137,18 @@ describe('what an input reads', () => {
     return post('/supervisions', { project_id: projectId, kind, config });
   };
 
-  /** Restocks below 5, by what `meters` say. */
-  const restock = async (
+  /** Fills a shelf below 5, by what `meters` say. */
+  const shelf = async (
     kind: JsonObject,
     meters: Named[],
     changes: JsonObject = {}
   ) => {
     const { id, subject } = await supervise(String(kind.key), {
-      ...restockConfig({ subject: unique('store'), meters, person: admin }),
+      ...levelConfig({ subject: unique('store'), meters, person: admin }),
       ...changes,
     });
-    const level = (token: string, qty: number, changes: object = {}) => {
-      const reading = { subject, name: 'stock.level', value: { qty } };
+    const level = (token: string, count: number, changes: object = {}) => {
+      const reading = { subject, name: 'level', value: { level: count } };
       return measure(token, { ...reading, ...changes });
     };
     return { id, level };
@@ -264,7 +264,7 @@ describe('what an input reads', () => {
   ])(
     'the last by its observer, %s, whatever another key of theirs says after',
     async (_, kind) => {
-      const { id, level } = await restock(kind, [bound.principal]);
+      const { id, level } = await shelf(kind, [bound.principal]);
       await level(bound.key, 8, { revision: BASE });
       const last = await level(bound.key, 9, { revision: BASE });
       await level(unbound.key, 1, { revision: BASE });
@@ -282,11 +282,11 @@ describe('what an input reads', () => {
       text
         .replaceAll(`inputs.${input}`, `inputs.${name}`)
         .replaceAll(`"needs":["${input}"]`, `"needs":["${name}"]`)
-        .replaceAll(`"name":"${input}"`, `"name":"${name}"`)
-        .replace('restock-any', `restock-${name}`)
+        .replace('level-any', `level-${name}`)
     );
+    content.inputs[0].name = name;
     await post('/supervision-kinds', { project_id: projectId, content });
-    const { id, level } = await restock(content, [bound.principal]);
+    const { id, level } = await shelf(content, [bound.principal]);
     const last = await level(bound.key, 9);
     expect(await decisionOf(id)).toEqual({
       reason: 'level_ok',
@@ -295,7 +295,7 @@ describe('what an input reads', () => {
   });
 
   test('no action on one observer while another, later, says otherwise', async () => {
-    const { id, level } = await restock(ANY, [approver.user, bound.principal]);
+    const { id, level } = await shelf(ANY, [approver.user, bound.principal]);
     await level(approver.token, 1);
     const last = await level(bound.key, 9);
     await level(unbound.key, 9);
@@ -306,7 +306,7 @@ describe('what an input reads', () => {
   });
 
   test('the last by a person, whatever an OAuth token of theirs says after', async () => {
-    const { id, level } = await restock(PEOPLE, [meter.user]);
+    const { id, level } = await shelf(PEOPLE, [meter.user]);
     const last = await level(meter.token, 9);
     const delegated = signToken({
       typ: 'oauth',
@@ -333,7 +333,7 @@ describe('what an input reads', () => {
       return (await post('/iam/tokens', { principal }, key)).token;
     };
     const user = { type: 'user', id: 'store 7' };
-    const { id, level } = await restock(ANY, [
+    const { id, level } = await shelf(ANY, [
       user,
       { type: 'oauth_grant store', id: '7' },
     ]);
@@ -346,14 +346,14 @@ describe('what an input reads', () => {
   });
 
   test('one of a subject longer than any reading has is not supervised', async () => {
-    const key = 'restock-depot';
-    const content = { ...conformanceKind('restock'), key } as unknown as Kind;
+    const key = 'level-depot';
+    const content = { ...conformanceKind('level'), key } as unknown as Kind;
     Object.assign(Object(content.config.properties), {
       depot: { type: 'string' },
     });
     content.inputs[0].observation.subject = { var: 'config.depot' };
     await post('/supervision-kinds', { project_id: projectId, content });
-    const shelf = restockConfig({ subject: unique('store'), person: admin });
+    const shelf = levelConfig({ subject: unique('store'), person: admin });
     const { status, body } = await authenticatedTestClient(adminToken)
       .post('/api/v1/supervisions')
       .send({
@@ -369,7 +369,7 @@ describe('what an input reads', () => {
   });
 
   test('more streams than an input holds are no reading, and are said to be', async () => {
-    const { id, level } = await restock(ANY, [bound.principal]);
+    const { id, level } = await shelf(ANY, [bound.principal]);
     await crowd(await level(bound.key, 1), new Date().toISOString());
     expect(await decisionOf(id)).toEqual({
       reason: 'candidates_exceeded',
@@ -378,7 +378,7 @@ describe('what an input reads', () => {
   });
 
   test('what was recorded before the opening crowds out nothing after it', async () => {
-    const { id, level } = await restock(ANY, [bound.principal]);
+    const { id, level } = await shelf(ANY, [bound.principal]);
     const last = await level(bound.key, 9);
     await crowd(last, '2020-01-01T00:00:00.000Z');
     expect(await decisionOf(id)).toEqual({
@@ -388,17 +388,19 @@ describe('what an input reads', () => {
   });
 
   test('what was observed before the last settle crowds out nothing after it', async () => {
-    const { id, level } = await restock(ANY, [bound.principal], {
-      lead_time: 1,
+    const { id, level } = await shelf(ANY, [bound.principal], {
+      correct_within: 1,
     });
     const before = await level(bound.key, 1);
-    expect((await decisionOf(id)).reason).toBe('below_min');
+    expect((await decisionOf(id)).reason).toBe('limit_reached');
     const expected_generation = await pollFor({
       read: async () => {
         return (await sendAsHost({ id })).record.record;
       },
       pick: ({ decision, generation }) => {
-        return decision.reason === 'delivery_overdue' ? generation : undefined;
+        return decision.reason === 'correction_overdue'
+          ? generation
+          : undefined;
       },
     });
     const input = { outcome: 'cancelled', note: 'the supplier closed' };
@@ -418,7 +420,7 @@ describe('what an input reads', () => {
   });
 
   test('a withdrawal by another key of the observer ends the reading', async () => {
-    const { id, level } = await restock(ANY, [bound.principal]);
+    const { id, level } = await shelf(ANY, [bound.principal]);
     const withdraws = await level(bound.key, 9);
     await level(unbound.key, 9, { value: undefined, withdraws });
     expect(await decisionOf(id)).toEqual({ reason: 'no_reading', chosen: [] });

@@ -5,9 +5,9 @@ import path from 'node:path';
 import { auditFile } from 'cli/auditFile';
 import type { AuditEntry, AuditHeader } from 'src/index';
 
-import { historyOf, restocked } from '../fixtures/history';
-import { accepted, RESTOCK_CONFIG } from '../fixtures/kinds';
-import { at, restock, sent } from '../fixtures/supervision';
+import { corrected, historyOf } from '../fixtures/history';
+import { accepted, LEVEL_CONFIG } from '../fixtures/kinds';
+import { at, levelKind, sent } from '../fixtures/supervision';
 
 describe('the CLI', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'control-audit-'));
@@ -35,7 +35,7 @@ describe('the CLI', () => {
   };
 
   test('exits 0 only when every decision was redone', async () => {
-    const history = restocked();
+    const history = corrected();
     expect(await auditLines(linesOf(history))).toEqual({
       code: 0,
       output: 'verified: 9 generations',
@@ -51,20 +51,20 @@ describe('the CLI', () => {
   test('the published history is the one this core writes', async () => {
     const file = path.join(
       __dirname,
-      '../../../conformance/supervisions/restock.jsonl'
+      '../../../conformance/supervisions/level.jsonl'
     );
     const published = fs.readFileSync(file, 'utf-8');
     // It holds its own kind: a later version of the kind does not change it.
     const kind = accepted(JSON.parse(published.split('\n')[0]).kind);
-    expect(published).toBe(`${linesOf(restocked(kind)).join('\n')}\n`);
+    expect(published).toBe(`${linesOf(corrected(kind)).join('\n')}\n`);
     expect((await auditFile(file)).code).toBe(0);
   });
 
   test('a line ends in a line feed, and in nothing else', async () => {
     const note = 'one\u2028two\u2029three\u0085four\rfive';
     const history = historyOf({
-      kind: restock,
-      config: RESTOCK_CONFIG,
+      kind: levelKind,
+      config: LEVEL_CONFIG,
       moves: [{ now: at(1), event: sent('resolve', { note }, 'r') }],
     });
     expect((await auditLines(linesOf(history))).code).toBe(0);
@@ -73,8 +73,8 @@ describe('the CLI', () => {
   test('reads a file of many blocks, with no line feed at the end', async () => {
     const event = sent('resolve', { note: 'é'.repeat(500) }, 'r');
     const history = historyOf({
-      kind: restock,
-      config: RESTOCK_CONFIG,
+      kind: levelKind,
+      config: LEVEL_CONFIG,
       moves: Array.from({ length: 80 }, (_, second) => {
         return { now: at(second + 1), event };
       }),
@@ -90,8 +90,8 @@ describe('the CLI', () => {
 
   test('lists the first generations of many', async () => {
     const history = historyOf({
-      kind: restock,
-      config: RESTOCK_CONFIG,
+      kind: levelKind,
+      config: LEVEL_CONFIG,
       moves: Array.from({ length: 22 }, (_, second) => {
         return { now: at(second + 1) };
       }),
@@ -111,7 +111,7 @@ describe('the CLI', () => {
   });
 
   test('exits 1 on a divergence', async () => {
-    const history = restocked();
+    const history = corrected();
     history.entries.splice(3, 1);
     expect(await auditLines(linesOf(history))).toEqual({
       code: 1,
@@ -120,7 +120,7 @@ describe('the CLI', () => {
   });
 
   test('exits 2 on a file it cannot read', async () => {
-    const [header, first] = linesOf(restocked());
+    const [header, first] = linesOf(corrected());
     for (const lines of [[], ['{'], ['{}'], [header, first, '{']]) {
       expect((await auditLines(lines)).code).toBe(2);
     }

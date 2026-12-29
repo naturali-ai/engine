@@ -14,14 +14,14 @@ import type { ObservationBody } from 'src/supervision/commitments';
 import { recordDigest } from 'src/supervision/record';
 import type { SupervisionEvent } from 'src/supervision/types';
 
-import { RESTOCK_CONFIG } from './kinds';
+import { LEVEL_CONFIG } from './kinds';
 import {
   at,
   COMMITTED_CREATOR,
   CREATOR,
   CREATOR_SALT,
   level,
-  restock,
+  levelKind,
   run,
   SALTS,
   sent,
@@ -213,15 +213,15 @@ export const withoutConfig = ({
   return header;
 };
 
-/** Orders, sees it arrive, orders again, runs late and a person settles. */
-export const restocked = (kind = restock) => {
+/** Acts, comes back, relapses, runs late, a person settles, and a stop holds. */
+export const corrected = (kind = levelKind) => {
   return historyOf({
     kind,
-    config: RESTOCK_CONFIG,
+    config: LEVEL_CONFIG,
     moves: [
       { now: at(10), readings: [level(9, 2)] },
       { now: at(20), readings: [level(19, 15, 2)] },
-      { now: at(30), readings: [level(29, 1, 3)], stop: { id: 'stop_1' } },
+      { now: at(30), readings: [level(29, 1, 3)] },
       { now: at(40), readings: [level(39, 1, 4)] },
       { now: at(3640), readings: [level(39, 1, 4)] },
       {
@@ -230,7 +230,7 @@ export const restocked = (kind = restock) => {
         readings: [level(39, 1, 4)],
       },
       { now: at(3710), readings: [level(39, 1, 4)] },
-      { now: at(3720), readings: [level(3715, 12, 5)] },
+      { now: at(3720), readings: [level(3715, 3, 5)], stop: { id: 'stop_1' } },
       { now: at(3730), event: sent('close', null, 'p') },
     ],
   });

@@ -8,7 +8,7 @@ import { pollFor } from '../../fixtures/poll';
 import {
   conformanceKind,
   createServiceKey,
-  restockConfig,
+  levelConfig,
   sendAsHost,
   wake,
 } from '../../fixtures/supervisions';
@@ -17,13 +17,13 @@ import { authenticatedTestClient } from '../../testClient';
 /** The server goes by what a kind declares, and never by the names it chose. */
 
 const renamed = (names: Record<string, string>): JsonObject => {
-  const content = JSON.stringify(conformanceKind('restock')).replace(
+  const content = JSON.stringify(conformanceKind('level')).replace(
     new RegExp(`"(${Object.keys(names).join('|')})"`, 'g'),
     (_, name: string) => {
       return `"${names[name]}"`;
     }
   );
-  return { ...JSON.parse(content), key: 'restock-renamed' };
+  return { ...JSON.parse(content), key: 'level-renamed' };
 };
 
 describe('the format of a kind', () => {
@@ -52,8 +52,8 @@ describe('the format of a kind', () => {
       {
         project_id: projectId,
         subject,
-        name: 'stock.level',
-        value: { qty: 15 },
+        name: 'level',
+        value: { level: 15 },
         observed_at: new Date().toISOString(),
       },
       token
@@ -63,7 +63,7 @@ describe('the format of a kind', () => {
   const create = (key: string, changes: object = {}) => {
     subjects += 1;
     const id = String(decodeJwtClaims(adminToken).publicId);
-    const config = restockConfig({
+    const config = levelConfig({
       subject: `format:${subjects}`,
       person: { type: 'user', id },
     });
@@ -96,14 +96,14 @@ describe('the format of a kind', () => {
     const content = renamed({ REVIEW: 'WAIT', WAIT: 'REVIEW', OK: 'HELP' });
     const { key } = content as { key: string };
     await post('/supervision-kinds', { project_id: projectId, content });
-    const { body: made } = await create(key, { lead_time: 1 });
+    const { body: made } = await create(key, { correct_within: 1 });
     await post(
       '/observations',
       {
         project_id: projectId,
         subject: made.subject,
-        name: 'stock.level',
-        value: { qty: 1 },
+        name: 'level',
+        value: { level: 1 },
         observed_at: new Date().toISOString(),
       },
       meterKey
@@ -149,9 +149,9 @@ describe('the format of a kind', () => {
   });
 
   test('a refusal names the field by its place in the request', async () => {
-    const content = conformanceKind('restock');
+    const content = conformanceKind('level');
     await post('/supervision-kinds', { project_id: projectId, content });
-    const { body: made } = await create('restock');
+    const { body: made } = await create('level');
     for (const [event, path] of [
       [{ type: 'none' }, '/event'],
       [
@@ -169,20 +169,20 @@ describe('the format of a kind', () => {
   });
 
   test('a subject or an observer too long is named where it is read, and an empty one is not read', async () => {
-    const restock = conformanceKind('restock');
-    const [first] = restock.inputs as JsonObject[];
+    const levelKind = conformanceKind('level');
+    const [first] = levelKind.inputs as JsonObject[];
     const observation = { subject: { var: 'config.twin' }, name: 'level' };
-    const config = restock.config as { properties: JsonObject };
+    const config = levelKind.config as { properties: JsonObject };
     const properties = { ...config.properties, twin: { type: 'string' } };
     const content = {
-      ...restock,
-      key: 'restock-twin',
+      ...levelKind,
+      key: 'level-twin',
       inputs: [first, { ...first, name: 'twin', observation }],
       config: { ...config, properties },
     };
     await post('/supervision-kinds', { project_id: projectId, content });
     const long = 'x'.repeat(513);
-    const { roles } = restockConfig({
+    const { roles } = levelConfig({
       subject: '',
       person: {
         type: 'user',
@@ -195,14 +195,14 @@ describe('the format of a kind', () => {
       [{ subject: long, twin: long }, '/subject'],
       [{ twin: long }, '/inputs/1/observation/subject'],
     ] as const) {
-      const { status, body } = await create('restock-twin', changes);
+      const { status, body } = await create('level-twin', changes);
       expect({ status, problems: body.error.meta.problems }).toEqual({
         status: 422,
         problems: [{ code: 'TOO_LONG', path, message: expect.any(String) }],
       });
     }
 
-    const { body: made } = await create('restock-twin', { twin: '' });
+    const { body: made } = await create('level-twin', { twin: '' });
     const watches = await db.SupervisionWatch.findAll({
       include: [
         {
@@ -220,20 +220,20 @@ describe('the format of a kind', () => {
   });
 
   test('whoever may observe a reading for any input wakes it', async () => {
-    const restock = conformanceKind('restock');
-    const [first] = restock.inputs as JsonObject[];
-    const roles = restock.roles as JsonObject;
+    const levelKind = conformanceKind('level');
+    const [first] = levelKind.inputs as JsonObject[];
+    const roles = levelKind.roles as JsonObject;
     const auditor = { class: 'observer', principal_kind: ['agent'] };
     const content = {
-      ...restock,
-      key: 'restock-watched',
+      ...levelKind,
+      key: 'level-watched',
       roles: { ...roles, auditor },
       inputs: [first, { ...first, name: 'twin', observer: 'auditor' }],
     };
     await post('/supervision-kinds', { project_id: projectId, content });
     const owner = String(decodeJwtClaims(adminToken).publicId);
     const person = { type: 'user', id: owner };
-    const { roles: held } = restockConfig({ subject: '', person });
+    const { roles: held } = levelConfig({ subject: '', person });
     const { body: key } = await post(
       '/api-keys',
       { project_id: projectId, name: 'auditor' },
@@ -248,7 +248,7 @@ describe('the format of a kind', () => {
       .patch(`/api/v1/api-keys/${kept.id}`)
       .send({ service: 'stock' });
     expect(status).toBe(200);
-    const { body: made } = await create('restock-watched', {
+    const { body: made } = await create('level-watched', {
       roles: {
         ...(held as JsonObject),
         auditor: [key, kept].map(({ id }) => {
@@ -310,8 +310,8 @@ describe('the format of a kind', () => {
   ])(
     'one %s decides nothing here, and stays due for who knows it',
     async (name, change, format) => {
-      const content = conformanceKind('restock');
-      const key = `restock-${name}`;
+      const content = conformanceKind('level');
+      const key = `level-${name}`;
       Object.assign(content, { key });
       const other = { ...content, ...change };
       await post('/supervision-kinds', { project_id: projectId, content });

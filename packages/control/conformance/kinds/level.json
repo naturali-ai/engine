@@ -1,0 +1,1138 @@
+{
+  "format": "kind/1",
+  "key": "level",
+  "version": 1,
+  "evaluator": "control/1",
+  "config": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "subject",
+      "act_at",
+      "back_at",
+      "aim_at",
+      "keeps_gains",
+      "fresh_for",
+      "silent_for",
+      "correct_within",
+      "hold_for",
+      "max_relapses",
+      "roles"
+    ],
+    "properties": {
+      "subject": {
+        "type": "string",
+        "minLength": 1
+      },
+      "act_at": {
+        "type": "number"
+      },
+      "back_at": {
+        "type": "number"
+      },
+      "aim_at": {
+        "type": "number"
+      },
+      "keeps_gains": {
+        "type": "boolean"
+      },
+      "fresh_for": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "silent_for": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "correct_within": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "hold_for": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "max_relapses": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "roles": {
+        "type": "object",
+        "required": ["meter", "executor", "reviewer", "provisioner"]
+      }
+    }
+  },
+  "config_invariants": [
+    {
+      "or": [
+        {
+          "and": [
+            {
+              "<": [
+                {
+                  "var": "config.back_at"
+                },
+                {
+                  "var": "config.act_at"
+                }
+              ]
+            },
+            {
+              "<=": [
+                {
+                  "var": "config.aim_at"
+                },
+                {
+                  "var": "config.back_at"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "and": [
+            {
+              ">": [
+                {
+                  "var": "config.back_at"
+                },
+                {
+                  "var": "config.act_at"
+                }
+              ]
+            },
+            {
+              ">=": [
+                {
+                  "var": "config.aim_at"
+                },
+                {
+                  "var": "config.back_at"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "roles": {
+    "meter": {
+      "class": "observer",
+      "principal_kind": ["service"]
+    },
+    "executor": {
+      "class": "executor"
+    },
+    "reviewer": {
+      "class": "actor",
+      "events": ["resolve", "settle", "adjust"],
+      "principal_kind": ["human"]
+    },
+    "provisioner": {
+      "class": "provisioner",
+      "principal_kind": ["agent", "human", "service"]
+    }
+  },
+  "events": {
+    "settle": {
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["outcome", "note"],
+        "properties": {
+          "outcome": {
+            "enum": ["done", "cancelled"]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 512
+          }
+        }
+      }
+    },
+    "resolve": {
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["note"],
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 512
+          }
+        }
+      }
+    },
+    "adjust": {
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["act_at", "back_at", "aim_at", "note"],
+        "properties": {
+          "act_at": {
+            "type": "number"
+          },
+          "back_at": {
+            "type": "number"
+          },
+          "aim_at": {
+            "type": "number"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 512
+          }
+        }
+      }
+    }
+  },
+  "statuses": ["OK", "ACT", "WAIT", "REVIEW"],
+  "reasons": {
+    "level_ok": "The level is within its limits",
+    "limit_reached": "The level reached the limit to act",
+    "gained": "The level passed what it aims at, and the limits moved with it",
+    "no_reading": "There is no valid reading of the level",
+    "awaiting_correction": "A correction was asked for, and is still on time",
+    "back": "The level came back",
+    "holding": "The level came back, and has yet to hold",
+    "held": "The level held",
+    "slipped": "The level reached the limit again, and what to do is decided next",
+    "relapsed": "The level reached the limit again before it held, and is corrected again",
+    "recovered": "The level came back by itself, and the time to hold starts again",
+    "does_not_hold": "The level came back and was lost more times than tolerated",
+    "correction_overdue": "The level did not come back in time",
+    "meter_silent": "The meter was silent for longer than tolerated",
+    "meter_back": "The meter is back and the level is within its limits",
+    "in_review": "Waiting for a person to decide",
+    "adjusted": "A person changed the limits",
+    "limits_disordered": "The limits to act, to come back and to aim at are not in order",
+    "resolved": "A person closed the review",
+    "nothing_to_resolve": "There is no open review",
+    "settled": "A person said how the correction ended",
+    "nothing_to_settle": "There is no overdue correction to settle"
+  },
+  "inputs": [
+    {
+      "name": "level",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "level"
+      },
+      "observer": "meter",
+      "since": "last_settle",
+      "max_age": {
+        "var": "config.fresh_for"
+      },
+      "pick": "latest"
+    }
+  ],
+  "memory": {
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["act_at", "back_at", "aim_at", "relapses"],
+      "properties": {
+        "act_at": {
+          "type": "number"
+        },
+        "back_at": {
+          "type": "number"
+        },
+        "aim_at": {
+          "type": "number"
+        },
+        "relapses": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "initial": {
+      "act_at": {
+        "var": "config.act_at"
+      },
+      "back_at": {
+        "var": "config.back_at"
+      },
+      "aim_at": {
+        "var": "config.aim_at"
+      },
+      "relapses": 0
+    },
+    "max_bytes": 1024
+  },
+  "machine": {
+    "initial": "normal",
+    "states": {
+      "normal": {
+        "meaning": "rests",
+        "on": {
+          "tick": {
+            "needs": ["level"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "no_reading",
+              "to": "blind"
+            },
+            "rows": [
+              {
+                "id": "reached",
+                "when": {
+                  "if": [
+                    {
+                      "<": [
+                        {
+                          "var": "memory.back_at"
+                        },
+                        {
+                          "var": "memory.act_at"
+                        }
+                      ]
+                    },
+                    {
+                      ">=": [
+                        {
+                          "var": "inputs.level.value.level"
+                        },
+                        {
+                          "var": "memory.act_at"
+                        }
+                      ]
+                    },
+                    {
+                      "<=": [
+                        {
+                          "var": "inputs.level.value.level"
+                        },
+                        {
+                          "var": "memory.act_at"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "ACT",
+                "reason": "limit_reached",
+                "to": "correcting",
+                "action": {
+                  "reach": {
+                    "var": "memory.aim_at"
+                  }
+                },
+                "set": {
+                  "relapses": 0
+                }
+              },
+              {
+                "id": "gained",
+                "when": {
+                  "and": [
+                    {
+                      "var": "config.keeps_gains"
+                    },
+                    {
+                      "if": [
+                        {
+                          "<": [
+                            {
+                              "var": "memory.back_at"
+                            },
+                            {
+                              "var": "memory.act_at"
+                            }
+                          ]
+                        },
+                        {
+                          "<": [
+                            {
+                              "var": "inputs.level.value.level"
+                            },
+                            {
+                              "var": "memory.aim_at"
+                            }
+                          ]
+                        },
+                        {
+                          ">": [
+                            {
+                              "var": "inputs.level.value.level"
+                            },
+                            {
+                              "var": "memory.aim_at"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "!=": [
+                        {
+                          "+": [
+                            {
+                              "var": "inputs.level.value.level"
+                            },
+                            {
+                              "-": [
+                                {
+                                  "var": "memory.act_at"
+                                },
+                                {
+                                  "var": "memory.aim_at"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "+": [
+                            {
+                              "var": "inputs.level.value.level"
+                            },
+                            {
+                              "-": [
+                                {
+                                  "var": "memory.back_at"
+                                },
+                                {
+                                  "var": "memory.aim_at"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "OK",
+                "reason": "gained",
+                "set": {
+                  "act_at": {
+                    "+": [
+                      {
+                        "var": "inputs.level.value.level"
+                      },
+                      {
+                        "-": [
+                          {
+                            "var": "memory.act_at"
+                          },
+                          {
+                            "var": "memory.aim_at"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "back_at": {
+                    "+": [
+                      {
+                        "var": "inputs.level.value.level"
+                      },
+                      {
+                        "-": [
+                          {
+                            "var": "memory.back_at"
+                          },
+                          {
+                            "var": "memory.aim_at"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "aim_at": {
+                    "var": "inputs.level.value.level"
+                  }
+                }
+              },
+              {
+                "id": "ok",
+                "when": true,
+                "status": "OK",
+                "reason": "level_ok"
+              }
+            ]
+          }
+        }
+      },
+      "blind": {
+        "meaning": "waits",
+        "confirm": [
+          {
+            "id": "measured",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "inputs.level.status"
+                    },
+                    "ok"
+                  ]
+                },
+                {
+                  "!": [
+                    {
+                      "if": [
+                        {
+                          "<": [
+                            {
+                              "var": "memory.back_at"
+                            },
+                            {
+                              "var": "memory.act_at"
+                            }
+                          ]
+                        },
+                        {
+                          ">=": [
+                            {
+                              "var": "inputs.level.value.level"
+                            },
+                            {
+                              "var": "memory.act_at"
+                            }
+                          ]
+                        },
+                        {
+                          "<=": [
+                            {
+                              "var": "inputs.level.value.level"
+                            },
+                            {
+                              "var": "memory.act_at"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "status": "OK",
+            "reason": "level_ok",
+            "to": "normal"
+          }
+        ],
+        "timeout": {
+          "after": {
+            "var": "config.silent_for"
+          },
+          "status": "REVIEW",
+          "reason": "meter_silent",
+          "to": "review_silent"
+        },
+        "on": {
+          "tick": {
+            "needs": ["level"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "no_reading"
+            },
+            "rows": [
+              {
+                "id": "reached",
+                "when": true,
+                "status": "ACT",
+                "reason": "limit_reached",
+                "to": "correcting",
+                "action": {
+                  "reach": {
+                    "var": "memory.aim_at"
+                  }
+                },
+                "set": {
+                  "relapses": 0
+                }
+              }
+            ]
+          }
+        }
+      },
+      "correcting": {
+        "meaning": "waits",
+        "confirm": [
+          {
+            "id": "back",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "inputs.level.status"
+                    },
+                    "ok"
+                  ]
+                },
+                {
+                  "if": [
+                    {
+                      "<": [
+                        {
+                          "var": "memory.back_at"
+                        },
+                        {
+                          "var": "memory.act_at"
+                        }
+                      ]
+                    },
+                    {
+                      "<=": [
+                        {
+                          "var": "inputs.level.value.level"
+                        },
+                        {
+                          "var": "memory.back_at"
+                        }
+                      ]
+                    },
+                    {
+                      ">=": [
+                        {
+                          "var": "inputs.level.value.level"
+                        },
+                        {
+                          "var": "memory.back_at"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "status": "OK",
+            "reason": "back",
+            "to": "holding"
+          }
+        ],
+        "timeout": {
+          "after": {
+            "var": "config.correct_within"
+          },
+          "status": "REVIEW",
+          "reason": "correction_overdue",
+          "to": "review_overdue"
+        },
+        "on": {
+          "tick": {
+            "needs": ["level"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "no_reading"
+            },
+            "rows": [
+              {
+                "id": "awaiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "awaiting_correction"
+              }
+            ]
+          }
+        }
+      },
+      "holding": {
+        "meaning": "rests",
+        "confirm": [
+          {
+            "id": "slipped",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "inputs.level.status"
+                    },
+                    "ok"
+                  ]
+                },
+                {
+                  "if": [
+                    {
+                      "<": [
+                        {
+                          "var": "memory.back_at"
+                        },
+                        {
+                          "var": "memory.act_at"
+                        }
+                      ]
+                    },
+                    {
+                      ">=": [
+                        {
+                          "var": "inputs.level.value.level"
+                        },
+                        {
+                          "var": "memory.act_at"
+                        }
+                      ]
+                    },
+                    {
+                      "<=": [
+                        {
+                          "var": "inputs.level.value.level"
+                        },
+                        {
+                          "var": "memory.act_at"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "status": "WAIT",
+            "reason": "slipped",
+            "to": "relapsed"
+          }
+        ],
+        "timeout": {
+          "after": {
+            "var": "config.hold_for"
+          },
+          "status": "OK",
+          "reason": "held",
+          "to": "normal"
+        },
+        "on": {
+          "tick": {
+            "needs": ["level"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "no_reading",
+              "to": "blind"
+            },
+            "rows": [
+              {
+                "id": "holding",
+                "when": true,
+                "status": "OK",
+                "reason": "holding"
+              }
+            ]
+          }
+        }
+      },
+      "relapsed": {
+        "meaning": "rests",
+        "on": {
+          "tick": {
+            "needs": ["level"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "no_reading",
+              "to": "blind"
+            },
+            "rows": [
+              {
+                "id": "unstable",
+                "when": {
+                  ">=": [
+                    {
+                      "var": "memory.relapses"
+                    },
+                    {
+                      "var": "config.max_relapses"
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "does_not_hold",
+                "to": "review_unstable"
+              },
+              {
+                "id": "relapsed",
+                "when": {
+                  "if": [
+                    {
+                      "<": [
+                        {
+                          "var": "memory.back_at"
+                        },
+                        {
+                          "var": "memory.act_at"
+                        }
+                      ]
+                    },
+                    {
+                      ">=": [
+                        {
+                          "var": "inputs.level.value.level"
+                        },
+                        {
+                          "var": "memory.act_at"
+                        }
+                      ]
+                    },
+                    {
+                      "<=": [
+                        {
+                          "var": "inputs.level.value.level"
+                        },
+                        {
+                          "var": "memory.act_at"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "ACT",
+                "reason": "relapsed",
+                "to": "correcting",
+                "action": {
+                  "reach": {
+                    "var": "memory.aim_at"
+                  }
+                },
+                "set": {
+                  "relapses": {
+                    "+": [
+                      {
+                        "var": "memory.relapses"
+                      },
+                      1
+                    ]
+                  }
+                }
+              },
+              {
+                "id": "recovered",
+                "when": true,
+                "status": "OK",
+                "reason": "recovered",
+                "to": "holding",
+                "set": {
+                  "relapses": {
+                    "+": [
+                      {
+                        "var": "memory.relapses"
+                      },
+                      1
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "review_overdue": {
+        "meaning": "calls",
+        "confirm": [
+          {
+            "id": "back",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "inputs.level.status"
+                    },
+                    "ok"
+                  ]
+                },
+                {
+                  "if": [
+                    {
+                      "<": [
+                        {
+                          "var": "memory.back_at"
+                        },
+                        {
+                          "var": "memory.act_at"
+                        }
+                      ]
+                    },
+                    {
+                      "<=": [
+                        {
+                          "var": "inputs.level.value.level"
+                        },
+                        {
+                          "var": "memory.back_at"
+                        }
+                      ]
+                    },
+                    {
+                      ">=": [
+                        {
+                          "var": "inputs.level.value.level"
+                        },
+                        {
+                          "var": "memory.back_at"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "status": "OK",
+            "reason": "back",
+            "to": "holding"
+          }
+        ],
+        "on": {
+          "tick": {
+            "needs": ["level"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "in_review"
+            },
+            "rows": [
+              {
+                "id": "in-review",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          },
+          "settle": {
+            "rows": [
+              {
+                "id": "settled",
+                "when": true,
+                "status": "OK",
+                "reason": "settled",
+                "to": "normal",
+                "settle": true
+              }
+            ]
+          }
+        }
+      },
+      "review_silent": {
+        "meaning": "calls",
+        "confirm": [
+          {
+            "id": "meter-back",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "inputs.level.status"
+                    },
+                    "ok"
+                  ]
+                },
+                {
+                  "!": [
+                    {
+                      "if": [
+                        {
+                          "<": [
+                            {
+                              "var": "memory.back_at"
+                            },
+                            {
+                              "var": "memory.act_at"
+                            }
+                          ]
+                        },
+                        {
+                          ">=": [
+                            {
+                              "var": "inputs.level.value.level"
+                            },
+                            {
+                              "var": "memory.act_at"
+                            }
+                          ]
+                        },
+                        {
+                          "<=": [
+                            {
+                              "var": "inputs.level.value.level"
+                            },
+                            {
+                              "var": "memory.act_at"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "status": "OK",
+            "reason": "meter_back",
+            "to": "normal"
+          }
+        ],
+        "on": {
+          "tick": {
+            "needs": ["level"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "in_review"
+            },
+            "rows": [
+              {
+                "id": "reached",
+                "when": true,
+                "status": "ACT",
+                "reason": "limit_reached",
+                "to": "correcting",
+                "action": {
+                  "reach": {
+                    "var": "memory.aim_at"
+                  }
+                },
+                "set": {
+                  "relapses": 0
+                }
+              }
+            ]
+          },
+          "resolve": {
+            "rows": [
+              {
+                "id": "resolved",
+                "when": true,
+                "status": "OK",
+                "reason": "resolved",
+                "to": "normal"
+              }
+            ]
+          }
+        }
+      },
+      "review_unstable": {
+        "meaning": "calls",
+        "on": {
+          "tick": {
+            "rows": [
+              {
+                "id": "in-review",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ],
+            "needs": []
+          },
+          "resolve": {
+            "rows": [
+              {
+                "id": "resolved",
+                "when": true,
+                "status": "OK",
+                "reason": "resolved",
+                "to": "normal"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "default": {
+      "settle": {
+        "rows": [
+          {
+            "id": "nothing",
+            "when": true,
+            "status": "WAIT",
+            "reason": "nothing_to_settle"
+          }
+        ]
+      },
+      "resolve": {
+        "rows": [
+          {
+            "id": "nothing",
+            "when": true,
+            "status": "WAIT",
+            "reason": "nothing_to_resolve"
+          }
+        ]
+      },
+      "adjust": {
+        "rows": [
+          {
+            "id": "adjusted",
+            "when": {
+              "or": [
+                {
+                  "and": [
+                    {
+                      "<": [
+                        {
+                          "var": "event.input.back_at"
+                        },
+                        {
+                          "var": "event.input.act_at"
+                        }
+                      ]
+                    },
+                    {
+                      "<=": [
+                        {
+                          "var": "event.input.aim_at"
+                        },
+                        {
+                          "var": "event.input.back_at"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "and": [
+                    {
+                      ">": [
+                        {
+                          "var": "event.input.back_at"
+                        },
+                        {
+                          "var": "event.input.act_at"
+                        }
+                      ]
+                    },
+                    {
+                      ">=": [
+                        {
+                          "var": "event.input.aim_at"
+                        },
+                        {
+                          "var": "event.input.back_at"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "status": "OK",
+            "reason": "adjusted",
+            "set": {
+              "act_at": {
+                "var": "event.input.act_at"
+              },
+              "back_at": {
+                "var": "event.input.back_at"
+              },
+              "aim_at": {
+                "var": "event.input.aim_at"
+              }
+            }
+          },
+          {
+            "id": "disordered",
+            "when": true,
+            "status": "WAIT",
+            "reason": "limits_disordered"
+          }
+        ]
+      }
+    }
+  }
+}

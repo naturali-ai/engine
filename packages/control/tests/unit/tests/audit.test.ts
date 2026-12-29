@@ -12,19 +12,19 @@ import {
 } from 'src/index';
 
 import { ALTERED, DENIED, OTHER } from '../fixtures/alterations';
-import { historyOf, rechain, restocked } from '../fixtures/history';
+import { corrected, historyOf, rechain } from '../fixtures/history';
 import {
   accepted,
   change,
   FOUR_EYES_CONFIG,
-  RESTOCK_CONFIG,
+  LEVEL_CONFIG,
 } from '../fixtures/kinds';
 import {
   at,
   fourEyes,
   level,
+  levelKind,
   reading,
-  restock,
   SALTS,
   sent,
   tick,
@@ -39,7 +39,7 @@ const VERIFIED = { verified: true, diverged: null, unverifiable: [] };
 const auditAfter = (
   touch: (entries: AuditEntry[], header: AuditHeader) => void
 ) => {
-  const { header, entries } = restocked();
+  const { header, entries } = corrected();
   touch(entries, header);
   return audit({ header, entries });
 };
@@ -68,7 +68,7 @@ const approved = () => {
 
 describe('audit', () => {
   test('redoes every decision of a supervision', async () => {
-    const { header, entries } = restocked();
+    const { header, entries } = corrected();
     expect(
       entries.map(({ record }) => {
         return record.decision.status;
@@ -76,12 +76,12 @@ describe('audit', () => {
     ).toEqual([
       'ACT',
       'OK',
-      'HELD',
+      'WAIT',
       'ACT',
       'REVIEW',
       'OK',
       'WAIT',
-      'OK',
+      'HELD',
       'CLOSED',
     ]);
     expect(await audit({ header, entries })).toEqual(VERIFIED);
@@ -89,8 +89,8 @@ describe('audit', () => {
 
   test('takes a supervision with no record, and its genesis as the head', async () => {
     const { header } = historyOf({
-      kind: restock,
-      config: RESTOCK_CONFIG,
+      kind: levelKind,
+      config: LEVEL_CONFIG,
       moves: [],
     });
     expect(await audit({ header, entries: [] })).toEqual(VERIFIED);
@@ -103,10 +103,10 @@ describe('audit', () => {
 
   test('redoes failures, readings of the future and lists', async () => {
     const failing = historyOf({
-      kind: restock,
-      config: RESTOCK_CONFIG,
+      kind: levelKind,
+      config: LEVEL_CONFIG,
       moves: [
-        { now: at(10), readings: [{ ...level(9, 1), value: { qty: 'x' } }] },
+        { now: at(10), readings: [{ ...level(9, 1), value: { level: 'x' } }] },
         { now: at(20), readings: [level(25, 1, 2)] },
         {
           now: at(26),
@@ -121,7 +121,7 @@ describe('audit', () => {
   });
 
   test.each([
-    ['action', { status: 'ACT', to: 'ordered' }],
+    ['action', { status: 'ACT', to: 'correcting' }],
     ['set', { status: 'OK' }],
   ])(
     'redoes a history by the same kind with its %s in another order',
@@ -131,20 +131,22 @@ describe('audit', () => {
         return { ...level(9, 2), observation_id: id, stream_id: id };
       });
       // Each fails for a reason of its own, which tells the one read first.
-      const crowded = { B: { var: 'inputs.level.value.qty' } };
+      const crowded = { B: { var: 'inputs.level.value.level' } };
       const mistyped = { a: { '+': [{ var: 'config.subject' }, 1] } };
       const historyWith = (entries: JsonObject) => {
         const tick = '/machine/states/normal/on/tick';
         const set = {
-          '/memory/schema/properties': { B: {}, a: {} },
-          '/memory/initial': { B: 0, a: 0 },
+          '/memory/schema/properties/B': {},
+          '/memory/schema/properties/a': {},
+          '/memory/initial/B': 0,
+          '/memory/initial/a': 0,
           [tick]: {
             needs: [],
             rows: [
               {
                 id: 'both',
                 when: true,
-                reason: 'below_min',
+                reason: 'limit_reached',
                 ...outcome,
                 [map]: entries,
               },
@@ -152,8 +154,8 @@ describe('audit', () => {
           },
         };
         return historyOf({
-          kind: accepted(change({ kind: 'restock', set })),
-          config: RESTOCK_CONFIG,
+          kind: accepted(change({ kind: 'level', set })),
+          config: LEVEL_CONFIG,
           moves: [{ now: at(10), readings }],
         });
       };
@@ -268,9 +270,9 @@ describe('audit', () => {
     [
       'the stop that held an action',
       (e) => {
-        e[2].record.stop = null;
+        e[7].record.stop = null;
       },
-      3,
+      8,
       'decision',
     ],
     [
@@ -308,8 +310,8 @@ describe('audit', () => {
 
   test('finds a record after the supervision was closed', async () => {
     const history = historyOf({
-      kind: restock,
-      config: RESTOCK_CONFIG,
+      kind: levelKind,
+      config: LEVEL_CONFIG,
       moves: [
         { now: at(1), event: sent('close', null, 'p') },
         { now: at(2), forged: { closed: false } },
@@ -322,7 +324,7 @@ describe('audit', () => {
   });
 
   test('an erased person leaves the chain whole and the nature known', async () => {
-    const { header, entries } = restocked();
+    const { header, entries } = corrected();
     delete entries[5].content.principal;
     delete entries[5].salts.principal;
     expect(await audit({ header, entries })).toEqual({
@@ -366,8 +368,8 @@ describe('audit', () => {
   ])('finds a decision taken %s', async (_, seconds, generation) => {
     const forged = () => {
       return historyOf({
-        kind: restock,
-        config: RESTOCK_CONFIG,
+        kind: levelKind,
+        config: LEVEL_CONFIG,
         moves: seconds.map((second) => {
           return { now: at(second), forged: { evaluated_at: at(-9) } };
         }),
@@ -382,8 +384,8 @@ describe('audit', () => {
 
   test('takes two decisions of one instant', async () => {
     const history = historyOf({
-      kind: restock,
-      config: RESTOCK_CONFIG,
+      kind: levelKind,
+      config: LEVEL_CONFIG,
       moves: [{ now: at(0) }, { now: at(0) }],
     });
     expect(await audit(history)).toEqual(VERIFIED);
@@ -416,7 +418,7 @@ describe('audit', () => {
   });
 
   test('an observation commits to what it withdraws', () => {
-    const [{ body }] = restocked().entries[0].observations;
+    const [{ body }] = corrected().entries[0].observations;
     if (!body) throw new Error('the history has no reading');
     const salt = new Uint8Array(16);
     expect(commitObservation({ body, salt })).not.toBe(
@@ -427,7 +429,7 @@ describe('audit', () => {
   test('redoes the longest record that a step writes', async () => {
     const historyWith = (cause: string) => {
       const moves = [{ now: at(1), event: { ...tick, cause } }];
-      return historyOf({ kind: restock, config: RESTOCK_CONFIG, moves });
+      return historyOf({ kind: levelKind, config: LEVEL_CONFIG, moves });
     };
     const { digest: _, ...body } = historyWith('').entries[0].record;
     const room = 2 ** 20 - canonicalJson(body).length;
@@ -452,7 +454,7 @@ describe('audit', () => {
   });
 
   test('needs no memory where it can redo it', async () => {
-    const { header, entries } = restocked();
+    const { header, entries } = corrected();
     for (const { content } of entries) delete content.memory;
     expect(await audit({ header, entries })).toEqual(VERIFIED);
   });
@@ -470,7 +472,7 @@ describe('audit', () => {
       const [honest] = e[1].observations;
       const { body } = honest;
       if (!body) return;
-      const forged = { ...honest, body: { ...body, value: { qty: 19 } } };
+      const forged = { ...honest, body: { ...body, value: { level: 19 } } };
       e[1].observations = [forged, honest];
     });
     expect(verdict.diverged).toEqual({ at: 2, reason: 'record' });
@@ -489,14 +491,14 @@ describe('audit', () => {
     [
       'a value, with who observed it erased',
       (stored) => {
-        if (stored.body) stored.body.value = { qty: 2 };
+        if (stored.body) stored.body.value = { level: 2 };
         delete stored.observer;
       },
     ],
     [
       'a value, with the salt of who observed it erased',
       (stored) => {
-        if (stored.body) stored.body.value = { qty: 2 };
+        if (stored.body) stored.body.value = { level: 2 };
         delete stored.observer_salt;
       },
     ],
@@ -661,8 +663,8 @@ describe('audit', () => {
         { now: at(3710), readings: [level(3700, 1, 4)], forged },
       ];
       const history = historyOf({
-        kind: restock,
-        config: RESTOCK_CONFIG,
+        kind: levelKind,
+        config: LEVEL_CONFIG,
         moves,
       });
       expect(history.entries[2].record.decision.reason).toBe('settled');
@@ -679,7 +681,7 @@ describe('audit', () => {
     const row = '/machine/states/review_overdue/on/settle/rows/0/set';
     const kind = accepted(
       change({
-        kind: 'restock',
+        kind: 'level',
         set: {
           '/memory/schema/properties/last': { type: 'string', maxLength: 1 },
           '/memory/initial/last': '',
@@ -690,7 +692,7 @@ describe('audit', () => {
     const readings = [level(20, 1, 2)];
     const history = historyOf({
       kind,
-      config: RESTOCK_CONFIG,
+      config: LEVEL_CONFIG,
       moves: [
         { now: at(10), readings: [level(9, 2)] },
         { now: at(3700), readings },
@@ -716,14 +718,14 @@ describe('audit', () => {
     ['a list', []],
     ['an empty record', { record: {} }],
   ])('an entry that is %s is no record', async (_, entry) => {
-    const { header, entries } = restocked();
+    const { header, entries } = corrected();
     expect(await audit({ header, entries: [entries[0], entry] })).toMatchObject(
       { diverged: { at: 2, reason: 'record' } }
     );
   });
 
   test('reads one entry at a time, and none after a divergence', async () => {
-    const { header, entries } = restocked();
+    const { header, entries } = corrected();
     entries[3].record.decision.status = 'OK';
     let read = 0;
     const stream = async function* () {
@@ -745,7 +747,7 @@ describe('audit', () => {
     ['a salt in upper case', { config_salt: 'A'.repeat(32) }],
     ['a time in another form', { created_at: '2026-01-01' }],
   ])('refuses a header with %s', async (_, edit) => {
-    const { header, entries } = restocked();
+    const { header, entries } = corrected();
     await expect(
       audit({ header: { ...header, ...edit }, entries })
     ).rejects.toThrow(RangeError);

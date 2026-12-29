@@ -6,8 +6,8 @@ import { decodeJwtClaims } from '../../fixtures/jwtClaims';
 import {
   conformanceKind,
   createServiceKey,
+  levelConfig,
   makeDue,
-  restockConfig,
   sendAsHost,
   setBehind,
   wake,
@@ -41,27 +41,27 @@ describe('GET /api/v1/supervisions', () => {
     return body;
   };
 
-  const level = (subject: string, qty: number) => {
+  const level = (subject: string, count: number) => {
     const reading = {
       project_id: projectId,
       subject,
-      name: 'stock.level',
-      value: { qty },
+      name: 'level',
+      value: { level: count },
       observed_at: new Date().toISOString(),
     };
     return post('/observations', reading, meterKey);
   };
 
-  const create = async (qty: number) => {
+  const create = async (count: number) => {
     seq += 1;
     const subject = `shelf:${seq}`;
     const id = String(decodeJwtClaims(adminToken).publicId);
     const { id: supervision } = await post('/supervisions', {
       project_id: projectId,
-      kind: { key: 'restock', version: 1 },
-      config: restockConfig({ subject, person: { type: 'user', id } }),
+      kind: { key: 'level', version: 1 },
+      config: levelConfig({ subject, person: { type: 'user', id } }),
     });
-    await level(subject, qty);
+    await level(subject, count);
     return { id: supervision as string, subject };
   };
 
@@ -117,7 +117,7 @@ describe('GET /api/v1/supervisions', () => {
       projectId,
       service: 'meter',
     }));
-    const content = conformanceKind('restock');
+    const content = conformanceKind('level');
     await post('/supervision-kinds', { project_id: projectId, content });
   }, 60_000);
 

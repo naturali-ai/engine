@@ -30,7 +30,7 @@ const firstRecord = async (evaluatedAt: unknown) => {
   const project = await models.Project.create({ name: `p${count}` });
   const kind = await models.SupervisionKindVersion.create({
     projectId: project.id,
-    key: 'restock',
+    key: 'level',
     version: 1,
     content: { evaluator: 'control/9', events: {} },
     digest: 'kind',
@@ -39,7 +39,7 @@ const firstRecord = async (evaluatedAt: unknown) => {
   const supervision = await models.Supervision.create({
     projectId: project.id,
     kindVersionId: kind.id,
-    kindKey: 'restock',
+    kindKey: 'level',
     subject: 'item',
     config: {},
     configSalt: 'salt',

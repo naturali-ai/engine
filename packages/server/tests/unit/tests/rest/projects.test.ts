@@ -1078,7 +1078,7 @@ describe('Projects', () => {
       });
       const kind = await db.SupervisionKindVersion.create({
         projectId,
-        key: 'restock',
+        key: 'level',
         version: 1,
         content: { evaluator: 'of-the-kind' },
         digest: 'kind',
@@ -1087,7 +1087,7 @@ describe('Projects', () => {
       const supervision = await db.Supervision.create({
         projectId,
         kindVersionId: kind.id,
-        kindKey: 'restock',
+        kindKey: 'level',
         subject: 'item:1',
         config: {},
         configSalt: 'salt',

@@ -9,7 +9,7 @@ type Stock = Flying & {
   /** Orders on their way. */
   coming: number[];
   /** A count that was taken, and is not recorded yet. */
-  counted: { qty: number; observed_at: string } | null;
+  counted: { level: number; observed_at: string } | null;
   /** Whether the last count recorded stands. */
   isTold: boolean;
 };
@@ -24,14 +24,14 @@ const sum = (all: number[]): number => {
 
 const bySupplier = <W extends Stock>(world: W): Move<W>[] => {
   const { stock, coming } = world;
-  return coming.flatMap((qty, index) => {
+  return coming.flatMap((level, index) => {
     const rest = coming.toSpliced(index, 1);
     return [
       {
-        label: `${qty} arrive`,
-        world: { ...world, stock: stock + qty, coming: rest },
+        label: `${level} arrive`,
+        world: { ...world, stock: stock + level, coming: rest },
       },
-      { label: `${qty} are lost`, world: { ...world, coming: rest } },
+      { label: `${level} are lost`, world: { ...world, coming: rest } },
     ];
   });
 };
@@ -50,7 +50,10 @@ const byMeter = (world: Stock, isStampedLate: boolean): Move<Stock>[] => {
     return [
       {
         label: `counts ${stock}`,
-        world: { ...world, counted: { qty: stock, observed_at: JUST_BEFORE } },
+        world: {
+          ...world,
+          counted: { level: stock, observed_at: JUST_BEFORE },
+        },
       },
       ...(world.isTold
         ? [
@@ -63,15 +66,15 @@ const byMeter = (world: Stock, isStampedLate: boolean): Move<Stock>[] => {
         : []),
     ];
   }
-  const { qty, observed_at } = counted;
+  const { level, observed_at } = counted;
   return [
     {
-      label: `records ${qty}`,
+      label: `records ${level}`,
       world: { ...world, counted: null, isTold: true },
       observes: {
         stream_id: METER,
-        name: 'stock.level',
-        value: { qty },
+        name: 'level',
+        value: { level },
         observed_at: isStampedLate ? JUST_BEFORE : observed_at,
       },
     },
@@ -79,7 +82,7 @@ const byMeter = (world: Stock, isStampedLate: boolean): Move<Stock>[] => {
 };
 
 const byReviewer = (world: Stock, state: string): Move<Stock>[] => {
-  if (state === 'review_silent') {
+  if (['review_silent', 'review_unstable'].includes(state)) {
     const sends = sent('resolve', { note: '' }, 'r');
     return [{ label: 'resolves', sends }];
   }
@@ -92,23 +95,28 @@ const byReviewer = (world: Stock, state: string): Move<Stock>[] => {
   ];
 };
 
-/** No shelf at all: any count at any time, and a person whenever they want. */
+/** Any count at any time, and a person whenever they want. */
+export const anyMoves = (counts: number[]): Move<never>[] => {
+  return [
+    ...counts.map((level) => {
+      const observes = { stream_id: METER, name: 'level', value: { level } };
+      return { label: `records ${level}`, observes };
+    }),
+    { label: 'the count is withdrawn', withdraws: { stream_id: METER } },
+    { label: 'resolves', sends: sent('resolve', { note: '' }, 'r') },
+    {
+      label: 'settles',
+      sends: sent('settle', { outcome: 'done', note: '' }, 'r'),
+    },
+  ];
+};
+
+/** No shelf at all. */
 export const anyCount = (counts: number[]): World<null> => {
   return {
     initial: null,
     moves: () => {
-      return [
-        ...counts.map((qty) => {
-          const observes = { stream_id: METER, value: { qty } };
-          return { label: `records ${qty}`, observes };
-        }),
-        { label: 'the count is withdrawn', withdraws: { stream_id: METER } },
-        { label: 'resolves', sends: sent('resolve', { note: '' }, 'r') },
-        {
-          label: 'settles',
-          sends: sent('settle', { outcome: 'done', note: '' }, 'r'),
-        },
-      ];
+      return anyMoves(counts);
     },
   };
 };
@@ -118,21 +126,21 @@ const order = (world: Stock, action: JsonObject): Stock => {
   const { stock, coming } = world;
   const position = sum([stock, ...coming]);
   // A planted defect asks for a quantity, whatever there is by now.
-  const qty = Number(action.order_qty ?? Number(action.order_up_to) - position);
+  const qty = Number(action.order_qty ?? Number(action.reach) - position);
   return qty > 0 ? { ...world, coming: [...coming, qty] } : world;
 };
 
 /** A shelf that sells, and a supplier that delivers late, or never. */
 export const stockWorld = (config: {
-  restock_level: number;
-  target: number;
+  back_at: number;
+  aim_at: number;
   /** A planted defect: the time of a count is the time it was recorded. */
   isStampedLate?: boolean;
 }): World<Stock> => {
-  const { restock_level, target, isStampedLate = false } = config;
+  const { back_at, aim_at, isStampedLate = false } = config;
   return {
     initial: {
-      stock: target,
+      stock: aim_at,
       coming: [],
       counted: null,
       isTold: false,
@@ -149,12 +157,12 @@ export const stockWorld = (config: {
     whenOverdue: grounded,
     broken: ({ world, pending }) => {
       const { stock, coming, flying } = world;
-      if (stock > target) return 'more stock than the target';
+      if (stock > aim_at) return 'more stock than the target';
       const alive = coming.length + flying.length + (pending ? 1 : 0);
       return alive > 1 ? 'two orders alive' : null;
     },
     isGood: ({ stock }) => {
-      return stock >= restock_level;
+      return stock >= back_at;
     },
   };
 };
@@ -166,12 +174,12 @@ type Hasty = Stock & { returns: number; isOver: boolean };
  * what was sold may come back. Orders may meet: none goes past the target.
  */
 export const hastyWorld = (config: {
-  restock_level: number;
-  target: number;
+  back_at: number;
+  aim_at: number;
   returns: number;
 }): World<Hasty> => {
-  const { restock_level, target } = config;
-  const initial = { ...stockWorld(config).initial, stock: restock_level };
+  const { back_at, aim_at } = config;
+  const initial = { ...stockWorld(config).initial, stock: back_at };
   return {
     initial: { ...initial, returns: config.returns, isOver: false },
     moves: ({ world, memory, pending }) => {
@@ -183,7 +191,7 @@ export const hastyWorld = (config: {
         ...atWarehouse(world),
         {
           label: `records ${stock}`,
-          observes: { stream_id: METER, value: { qty: stock } },
+          observes: { stream_id: METER, value: { level: stock } },
         },
         ...byExecutor({
           world,
@@ -191,11 +199,11 @@ export const hastyWorld = (config: {
           land: (before, action) => {
             const next = { ...before, ...order(before, action) };
             const isMore = next.coming.length > before.coming.length;
-            const isOver = isMore && sum([next.stock, ...next.coming]) > target;
+            const isOver = isMore && sum([next.stock, ...next.coming]) > aim_at;
             return { ...next, isOver };
           },
         }),
-        ...(memory.state === 'review_silent'
+        ...(['review_silent', 'review_unstable'].includes(memory.state)
           ? [{ label: 'resolves', sends: sent('resolve', { note }, 'r') }]
           : []),
         ...(memory.state === 'review_overdue'

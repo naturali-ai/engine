@@ -5,17 +5,17 @@ import {
   type Observation,
 } from 'src/index';
 
-import { accepted, change, RESTOCK_CONFIG } from '../fixtures/kinds';
+import { accepted, change, LEVEL_CONFIG } from '../fixtures/kinds';
 import {
   at,
+  correcting,
   decided,
   inState,
   level,
+  levelKind,
   OPENED,
   opened,
-  ordered,
   overdue,
-  restock,
   run,
   sent,
   start,
@@ -27,22 +27,22 @@ describe('when the supervision wakes', () => {
   };
 
   test('one second after the state or the memory changes', () => {
-    expect(wakeOf({ kind: restock, supervision: opened(), now: at(5) })).toBe(
+    expect(wakeOf({ kind: levelKind, supervision: opened(), now: at(5) })).toBe(
       at(6)
     );
     const kind = accepted(
       change({
-        kind: 'restock',
+        kind: 'level',
         set: {
           '/memory/schema/properties/n': { type: 'integer' },
           '/memory/initial/n': 0,
-          '/machine/states/normal/on/tick/rows/1/set': { n: 7 },
+          '/machine/states/normal/on/tick/rows/2/set': { n: 7 },
         },
       })
     );
     const first = run({
       kind,
-      supervision: start({ kind, config: RESTOCK_CONFIG }),
+      supervision: start({ kind, config: LEVEL_CONFIG }),
       now: at(5),
       readings: [level(1, 9)],
     });
@@ -64,7 +64,7 @@ describe('when the supervision wakes', () => {
     for (const observation of [early, raced]) {
       const readings = [observation];
       const before = run({
-        kind: restock,
+        kind: levelKind,
         supervision,
         now: at(4101),
         readings,
@@ -75,8 +75,13 @@ describe('when the supervision wakes', () => {
         candidates: [{ observation_id: 'obs_2' }],
       });
       expect(before.record.decision.wake_at).toBe(at(4103));
-      const then = run({ kind: restock, supervision, now: at(4103), readings });
-      expect(decided(then).reason).toBe('restocked');
+      const then = run({
+        kind: levelKind,
+        supervision,
+        now: at(4103),
+        readings,
+      });
+      expect(decided(then).reason).toBe('back');
     }
   });
 
@@ -86,15 +91,15 @@ describe('when the supervision wakes', () => {
     };
     const kind = accepted(
       change({
-        kind: 'restock',
+        kind: 'level',
         set: {
           '/memory/schema/properties/late': {},
           '/memory/initial/late': false,
-          '/machine/states/normal/on/tick/rows/1/set': { late },
+          '/machine/states/normal/on/tick/rows/2/set': { late },
         },
       })
     );
-    const supervision = start({ kind, config: RESTOCK_CONFIG });
+    const supervision = start({ kind, config: LEVEL_CONFIG });
     const readings = [level(1, 9)];
     expect(wakeOf({ kind, supervision, now: at(10), readings })).toBe(at(100));
   });
@@ -102,29 +107,28 @@ describe('when the supervision wakes', () => {
   test('not for a deadline that already passed', () => {
     const kind = accepted(
       change({
-        kind: 'restock',
+        kind: 'level',
         set: { '/inputs/0/max_age': 5 },
       })
     );
-    const supervision = inState(
-      start({ kind, config: RESTOCK_CONFIG }),
-      'blind'
-    );
+    const supervision = inState(start({ kind, config: LEVEL_CONFIG }), 'blind');
     const readings = [level(1, 2)];
     expect(wakeOf({ kind, supervision, now: at(10), readings })).toBe(at(600));
   });
 
   test('at the first of the deadlines, and never in under a second', () => {
-    const supervision = ordered();
-    expect(wakeOf({ kind: restock, supervision, now: at(20) })).toBe(at(3610));
-    expect(wakeOf({ kind: restock, supervision, now: at(3609.5) })).toBe(
+    const supervision = correcting();
+    expect(wakeOf({ kind: levelKind, supervision, now: at(20) })).toBe(
+      at(3610)
+    );
+    expect(wakeOf({ kind: levelKind, supervision, now: at(3609.5) })).toBe(
       at(3610.5)
     );
     const short = { ...level(15, 2, 2), valid_until: at(300) };
     const settled = { ...supervision, last_settle: null };
     expect(
       wakeOf({
-        kind: restock,
+        kind: levelKind,
         supervision: settled,
         now: at(20),
         readings: [short],
@@ -134,7 +138,7 @@ describe('when the supervision wakes', () => {
 
   test('never, when nothing can change by time alone', () => {
     expect(
-      wakeOf({ kind: restock, supervision: overdue(), now: at(4000) })
+      wakeOf({ kind: levelKind, supervision: overdue(), now: at(4000) })
     ).toBeNull();
   });
 
@@ -148,7 +152,7 @@ describe('when the supervision wakes', () => {
     };
     const kind = accepted(
       change({
-        kind: 'restock',
+        kind: 'level',
         set: {
           '/machine/states/review_overdue/on/tick/rows/0/when': true,
           '/machine/states/review_overdue/confirm/0/when': {
@@ -158,15 +162,15 @@ describe('when the supervision wakes', () => {
       })
     );
     const supervision = inState(
-      start({ kind, config: RESTOCK_CONFIG }),
+      start({ kind, config: LEVEL_CONFIG }),
       'review_overdue'
     );
     expect(wakeOf({ kind, supervision, now: at(50) })).toBe(at(100));
-    const other = [{ ...level(1, 0), value: { at: 'x', qty: 1 } }];
+    const other = [{ ...level(1, 0), value: { at: 'x', level: 1 } }];
     const compared = `/machine/states/review_overdue/confirm/0/when`;
     const failing = accepted(
       change({
-        kind: 'restock',
+        kind: 'level',
         set: {
           [compared]: {
             or: [
@@ -188,7 +192,7 @@ describe('when the supervision wakes', () => {
       })
     );
     const reviewed = inState(
-      start({ kind: failing, config: RESTOCK_CONFIG }),
+      start({ kind: failing, config: LEVEL_CONFIG }),
       'review_overdue'
     );
     expect(
@@ -202,7 +206,7 @@ describe('when the supervision wakes', () => {
     // Still false at the very time it compares with.
     expect(wakeOf({ kind, supervision, now: at(100) })).toBe(at(101));
     expect(decided(run({ kind, supervision, now: at(100.001) })).reason).toBe(
-      'restocked'
+      'back'
     );
   });
 });
@@ -217,16 +221,16 @@ describe('when a supervision that failed wakes', () => {
   };
 
   const opening = (kind: Kind) => {
-    return start({ kind, config: RESTOCK_CONFIG });
+    return start({ kind, config: LEVEL_CONFIG });
   };
 
   /** Each time it wakes, and what it decides then, until it sleeps for good. */
   const courseOf = (args: {
     set?: Record<string, JsonValue>;
     readings: Observation[];
-    from?: typeof ordered;
+    from?: typeof correcting;
   }): string[] => {
-    const kind = accepted(change({ kind: 'restock', set: args.set }));
+    const kind = accepted(change({ kind: 'level', set: args.set }));
     let supervision = (args.from ?? opening)(kind);
     const course: string[] = [];
     for (let now: string | null = at(10); now !== null;) {
@@ -242,15 +246,15 @@ describe('when a supervision that failed wakes', () => {
     return course;
   };
 
-  const broken = { ...level(9, 2), value: { qty: 'two' } };
+  const broken = { ...level(9, 2), value: { level: 'two' } };
 
   test('never, when only new evidence would mend it', () => {
     const kind = accepted(
-      change({ kind: 'restock', remove: ['/inputs/0/max_age'] })
+      change({ kind: 'level', remove: ['/inputs/0/max_age'] })
     );
     const { record } = run({
       kind,
-      supervision: start({ kind, config: RESTOCK_CONFIG }),
+      supervision: start({ kind, config: LEVEL_CONFIG }),
       now: at(10),
       readings: [broken],
     });
@@ -276,17 +280,17 @@ describe('when a supervision that failed wakes', () => {
   });
 
   test('at the deadline of the state', () => {
-    const readings = [{ ...level(15, 0, 2), value: { qty: 'two' } }];
+    const readings = [{ ...level(15, 0, 2), value: { level: 'two' } }];
     expect(
       courseOf({
         set: { '/inputs/0/max_age': 86_400 },
         readings,
-        from: ordered,
+        from: correcting,
       }).slice(0, 3)
     ).toEqual([
       '10 no_reading',
       '15 evaluation_failed',
-      '3610 delivery_overdue',
+      '3610 correction_overdue',
     ]);
   });
 
@@ -304,14 +308,14 @@ describe('when a supervision that failed wakes', () => {
   ])('when %s compares with the time', (_name, set) => {
     expect(courseOf({ set, readings: [level(9, 2)] }).slice(0, 2)).toEqual([
       expect.stringMatching(/^10 (evaluation_failed|memory_invalid)$/),
-      '100 below_min',
+      '100 limit_reached',
     ]);
   });
 
   test('when the clock may change its mind, though a person failed', () => {
     const kind = accepted(
       change({
-        kind: 'restock',
+        kind: 'level',
         set: {
           '/memory/schema/properties/n': { type: 'integer' },
           '/memory/initial/n': 0,
@@ -321,7 +325,7 @@ describe('when a supervision that failed wakes', () => {
     );
     const { record } = run({
       kind,
-      supervision: start({ kind, config: RESTOCK_CONFIG }),
+      supervision: start({ kind, config: LEVEL_CONFIG }),
       now: at(10),
       event: sent('settle', { outcome: 'done', note: 'x' }, 'r'),
       readings: [level(9, 9)],
@@ -334,11 +338,11 @@ describe('when a supervision that failed wakes', () => {
 
   test('for no action where none failed', () => {
     const kind = accepted(
-      change({ kind: 'restock', set: { [`${ROW}/action`]: { late: LATE } } })
+      change({ kind: 'level', set: { [`${ROW}/action`]: { late: LATE } } })
     );
     const { record } = run({
       kind,
-      supervision: start({ kind, config: RESTOCK_CONFIG }),
+      supervision: start({ kind, config: LEVEL_CONFIG }),
       now: at(10),
       readings: [level(9, 9)],
     });

@@ -27,8 +27,8 @@ import {
   conformanceKind,
   createServiceKey,
   crowd,
+  levelConfig,
   makeDue,
-  restockConfig,
   setBehind,
   wake,
 } from '../../fixtures/supervisions';
@@ -108,7 +108,7 @@ describe('the clock of supervisions', () => {
     });
   };
 
-  const restock = async (
+  const shelf = async (
     config: object = {},
     owner = person
   ): Promise<{ id: string; subject: string }> => {
@@ -118,9 +118,9 @@ describe('the clock of supervisions', () => {
         '/supervisions',
         {
           project_id: owner.projectId,
-          kind: { key: 'restock', version: 1 },
+          kind: { key: 'level', version: 1 },
           config: {
-            ...restockConfig({
+            ...levelConfig({
               subject: `clock:${seq}`,
               person: { type: 'user', id: owner.id },
             }),
@@ -134,14 +134,14 @@ describe('the clock of supervisions', () => {
 
   const level = async (
     subject: string,
-    qty: number,
+    count: number,
     changes: object = {}
   ): Promise<{ id: string; stream_id: string; recorded_at: string }> => {
     const body = {
       project_id: projectId,
       subject,
-      name: 'stock.level',
-      value: { qty },
+      name: 'level',
+      value: { level: count },
       observed_at: new Date().toISOString(),
       ...changes,
     };
@@ -213,9 +213,9 @@ describe('the clock of supervisions', () => {
   };
 
   /** Evaluated once, and with nothing left to do. */
-  const atRest = async (config: object = {}, qty = 15) => {
-    const supervision = await restock(config);
-    await level(supervision.subject, qty);
+  const atRest = async (config: object = {}, count = 15) => {
+    const supervision = await shelf(config);
+    await level(supervision.subject, count);
     await wake(supervision.id);
     await quiet();
     return supervision;
@@ -266,7 +266,7 @@ describe('the clock of supervisions', () => {
         username,
         actions: ACTIONS,
       });
-      const content = conformanceKind('restock');
+      const content = conformanceKind('level');
       const body = { project_id: project, content };
       await done(post('/supervision-kinds', body, token));
       const id = String(decodeJwtClaims(token).publicId);
@@ -289,7 +289,7 @@ describe('the clock of supervisions', () => {
 
   describe('wakes', () => {
     test('a supervision just created, and then only what became due', async () => {
-      const { id, subject } = await restock();
+      const { id, subject } = await shelf();
       await level(subject, 15);
       await quiet();
       const { generation } = await read(id);
@@ -304,7 +304,7 @@ describe('the clock of supervisions', () => {
       const { id, subject } = await atRest();
       const { stream_id } = await level(subject, 1);
       await quiet();
-      expect(await read(id)).toMatchObject({ state: 'ordered' });
+      expect(await read(id)).toMatchObject({ state: 'correcting' });
       expect(await causesOf(id)).toContainEqual({ streams: [stream_id] });
     });
 
@@ -319,7 +319,7 @@ describe('the clock of supervisions', () => {
     });
 
     test('for a deadline, with nothing new to read', async () => {
-      const { id } = await atRest({ lead_time: 1 }, 1);
+      const { id } = await atRest({ correct_within: 1 }, 1);
       await pollFor({
         read: async () => {
           await wakeDueSupervisions();
@@ -354,7 +354,7 @@ describe('the clock of supervisions', () => {
         most_late_ms: expect.any(Number),
       });
       await quiet();
-      expect(await read(id)).toMatchObject({ state: 'ordered' });
+      expect(await read(id)).toMatchObject({ state: 'correcting' });
       expect(await causesOf(id)).toContainEqual({ released: true });
     });
   });
@@ -370,20 +370,20 @@ describe('the clock of supervisions', () => {
 
     await level(subject, 1);
     await quiet();
-    expect(await read(id)).toMatchObject({ state: 'ordered' });
+    expect(await read(id)).toMatchObject({ state: 'correcting' });
     expect(await get(`/supervisions/${id}/audit`)).toMatchObject({
       verified: true,
     });
   });
 
   test('keeps the deadline of an action when a reading fails', async () => {
-    const { id, subject } = await atRest({ lead_time: 3 });
+    const { id, subject } = await atRest({ correct_within: 3 });
     await level(subject, 1);
     await quiet();
     await level(subject, 0, { value: 'not a count' });
     await quiet();
     expect(await read(id)).toMatchObject({
-      state: 'ordered',
+      state: 'correcting',
       status: 'CONTROL_INVALID',
       next_wake_at: expect.any(String),
     });
@@ -407,7 +407,7 @@ describe('the clock of supervisions', () => {
       expect(Object.values(seen)).toEqual([2]);
       expect(await dueOf(id)).toBeDefined();
       await quiet();
-      expect(await read(id)).toMatchObject({ state: 'ordered' });
+      expect(await read(id)).toMatchObject({ state: 'correcting' });
     });
 
     test('nor one who came after the deadline', async () => {
@@ -450,7 +450,7 @@ describe('the clock of supervisions', () => {
       });
       expect(await dueOf(id)).toBeDefined();
       await quiet();
-      expect(await read(id)).toMatchObject({ state: 'ordered' });
+      expect(await read(id)).toMatchObject({ state: 'correcting' });
     });
 
     test('of a reading in flight while the streams are settled', async () => {
@@ -474,7 +474,12 @@ describe('the clock of supervisions', () => {
       let settling: Promise<void> | undefined;
       await db.sequelize.transaction(async (transaction) => {
         await db.Observation.create(
-          { ...copied, streamSeq: 3, idempotencyKey: null, value: { qty: 1 } },
+          {
+            ...copied,
+            streamSeq: 3,
+            idempotencyKey: null,
+            value: { level: 1 },
+          },
           { transaction }
         );
         await settleStreams();
@@ -493,7 +498,7 @@ describe('the clock of supervisions', () => {
         movedAt: expect.any(Date),
       });
       await quiet();
-      expect(await read(id)).toMatchObject({ state: 'ordered' });
+      expect(await read(id)).toMatchObject({ state: 'correcting' });
       await settleStreams();
       expect(await db.ObservationStream.findOne({ where })).toMatchObject({
         lastSeq: 3,
@@ -511,7 +516,8 @@ describe('the clock of supervisions', () => {
         all.flatMap(({ id, subject }) => {
           return [
             (async () => {
-              for (let qty = 11; qty < 19; qty += 1) await level(subject, qty);
+              for (let count = 11; count < 19; count += 1)
+                await level(subject, count);
               await level(subject, 1);
             })(),
             (async () => {
@@ -527,7 +533,7 @@ describe('the clock of supervisions', () => {
       );
       await quiet();
       for (const { id } of all) {
-        expect(await read(id)).toMatchObject({ state: 'ordered' });
+        expect(await read(id)).toMatchObject({ state: 'correcting' });
         expect(await get(`/supervisions/${id}/audit`)).toMatchObject({
           verified: true,
         });
@@ -636,7 +642,7 @@ describe('the clock of supervisions', () => {
     });
 
     test('round after round, unless it is disabled', async () => {
-      const { id } = await restock();
+      const { id } = await shelf();
       const out = jest.spyOn(console, 'log').mockReturnValue();
       process.env.SUPERVISION_CLOCK_DISABLED = 'true';
       try {
@@ -649,7 +655,7 @@ describe('the clock of supervisions', () => {
         startSupervisionClock({ intervalMs: 5 });
         await untilDecided(id);
         // The round that decided the first had already searched.
-        await untilDecided((await restock()).id);
+        await untilDecided((await shelf()).id);
       } finally {
         delete process.env.SUPERVISION_CLOCK_DISABLED;
         stopSupervisionClock();
@@ -691,7 +697,7 @@ describe('the clock of supervisions', () => {
         }
       });
       await pollFor({ read, pick: reaches(0) });
-      await staysUndecided((await restock()).id);
+      await staysUndecided((await shelf()).id);
     });
 
     test('naming a few of the many that fail', async () => {
@@ -850,7 +856,7 @@ describe('the clock of supervisions', () => {
           }
         );
         await wakeDueSupervisions();
-        const { id } = await restock({}, neighbour);
+        const { id } = await shelf({}, neighbour);
         await wakeDueSupervisions();
         await untilDecided(id);
         // The others are still in line, each a second behind the last.
@@ -862,8 +868,8 @@ describe('the clock of supervisions', () => {
     });
 
     test('with a project whose neighbour has much to do', async () => {
-      for (let turn = 0; turn < 3; turn += 1) await restock();
-      const { id } = await restock({}, neighbour);
+      for (let turn = 0; turn < 3; turn += 1) await shelf();
+      const { id } = await shelf({}, neighbour);
       const next = await findDue({ limit: 2 });
       expect(next).toContainEqual(expect.objectContaining({ public_id: id }));
     });
@@ -874,14 +880,14 @@ describe('the clock of supervisions', () => {
       });
       meters.push({ type: 'service', id: 'meter' });
       const reviewer = { type: 'user', id: person.id };
-      const { roles } = restockConfig({
+      const { roles } = levelConfig({
         subject: '',
         meters,
         person: reviewer,
       });
-      const { id, subject } = await restock({ roles });
+      const { id, subject } = await shelf({ roles });
       const { projectId: project } = await rowOf(id);
-      await crowd({ project, subject, count: 2048, qty: 15 });
+      await crowd({ project, subject, count: 2048, level: 15 });
       expect(await dueOf(id)).toBeDefined();
       await quiet();
       const { seenByClock } = await rowOf(id);
@@ -889,7 +895,7 @@ describe('the clock of supervisions', () => {
       expect((await causesOf(id)).at(-1)).toHaveProperty('streams.length', 16);
       await level(subject, 1);
       await quiet();
-      expect(await read(id)).toMatchObject({ state: 'ordered' });
+      expect(await read(id)).toMatchObject({ state: 'correcting' });
     });
   });
 
@@ -970,7 +976,7 @@ describe('the clock of supervisions', () => {
         err.mockRestore();
       }
       for (const { id } of all) {
-        expect(await read(id)).toMatchObject({ state: 'ordered' });
+        expect(await read(id)).toMatchObject({ state: 'correcting' });
       }
     });
 
@@ -991,11 +997,11 @@ describe('the clock of supervisions', () => {
           return level('clock:silent', 1);
         },
       ],
-      ['INSERT INTO "supervisions"', restock],
+      ['INSERT INTO "supervisions"', shelf],
       [
         'INSERT INTO "supervision_kind_versions"',
         () => {
-          const content = { ...conformanceKind('restock'), version: 2 };
+          const content = { ...conformanceKind('level'), version: 2 };
           return done(
             post('/supervision-kinds', { project_id: projectId, content })
           );
@@ -1028,9 +1034,9 @@ describe('the clock of supervisions', () => {
   test('a history disturbed ends as the same one undisturbed', async () => {
     type Disturb = (id: string) => Promise<unknown>;
     const run = async (disturb: Disturb, isWhole = true) => {
-      const { id, subject } = await restock({ lead_time: 5 });
-      const step = async (qty: number, changes: object = {}) => {
-        await level(subject, qty, changes);
+      const { id, subject } = await shelf({ correct_within: 5 });
+      const step = async (count: number, changes: object = {}) => {
+        await level(subject, count, changes);
         await disturb(id);
         await quiet();
       };
@@ -1063,7 +1069,7 @@ describe('the clock of supervisions', () => {
     });
     expect(undisturbed).toMatchObject({
       state: 'review_overdue',
-      actions: [{ order_up_to: 20 }, { order_up_to: 20 }],
+      actions: [{ reach: 20 }, { reach: 20 }],
     });
 
     const claimedOnly: Disturb = async (id) => {

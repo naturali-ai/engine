@@ -6,9 +6,9 @@ import {
   type Edit,
   edited,
   fourEyes,
-  hastyRestock,
-  restock,
+  hastyShelf,
   SHELF,
+  stocked,
   withRow,
 } from '../explorer/samples';
 import { anyCount, stockWorld } from '../explorer/stock';
@@ -85,9 +85,11 @@ const CLOCK_ACTS: Edit = {
 
 const NAIVE = {
   id: 'again',
-  when: { '<': [{ var: 'inputs.level.value.qty' }, { var: 'config.min' }] },
+  when: {
+    '<=': [{ var: 'inputs.level.value.level' }, { var: 'config.act_at' }],
+  },
   status: 'ACT',
-  reason: 'below_min',
+  reason: 'limit_reached',
   action: { order_qty: 1 },
 };
 
@@ -95,7 +97,7 @@ const AWAITING = {
   id: 'awaiting',
   when: true,
   status: 'WAIT',
-  reason: 'awaiting_delivery',
+  reason: 'awaiting_correction',
 };
 
 const REVIEWING = [
@@ -161,8 +163,8 @@ const ORDERS_A_QUANTITY: Edit = {
   set: Object.fromEntries(
     ['normal', 'blind', 'review_silent'].map((state) => {
       const missing = [
-        { var: 'config.target' },
-        { var: 'inputs.level.value.qty' },
+        { var: 'config.aim_at' },
+        { var: 'inputs.level.value.level' },
       ];
       const at = `${STATES}/${state}/on/tick/rows/0/action`;
       return [at, { order_qty: { '-': missing } }];
@@ -226,30 +228,30 @@ const inRules: Plant[] = [
   [
     'orders again while one is open',
     find(
-      restock({
-        set: { [`${STATES}/ordered/on/tick/rows`]: [NAIVE, AWAITING] },
+      stocked({
+        set: { [`${STATES}/correcting/on/tick/rows`]: [NAIVE, AWAITING] },
       })
     ),
     'acts with an action open',
   ],
   [
     'orders a quantity, and what was sold came back',
-    find(hastyRestock({ edit: ORDERS_A_QUANTITY })),
+    find(hastyShelf({ edit: ORDERS_A_QUANTITY })),
     'orders past the target',
   ],
   [
     'orders a quantity, and the last order was still on its way',
-    find(hastyRestock({ edit: ORDERS_A_QUANTITY, returns: 0 })),
+    find(hastyShelf({ edit: ORDERS_A_QUANTITY, returns: 0 })),
     'orders past the target',
   ],
   [
     'an order waits with no deadline',
-    find(restock({ remove: [`${STATES}/ordered/timeout`] })),
+    find(stocked({ remove: [`${STATES}/correcting/timeout`] })),
     'has no way back',
   ],
   [
     'a review of an order has no way out',
-    find(restock(NO_WAY_OUT)),
+    find(stocked(NO_WAY_OUT)),
     'has no way back',
   ],
   [
@@ -262,10 +264,10 @@ const inRules: Plant[] = [
     find(fourEyes(BAD_SETTLE)),
     'fails: memory_invalid',
   ],
-  ['never orders', find(restock(NEVER_ORDERS)), 'has no way back'],
+  ['never orders', find(stocked(NEVER_ORDERS)), 'has no way back'],
   [
     'orders without a count',
-    find(restock(ACTS_BLIND)),
+    find(stocked(ACTS_BLIND)),
     'acts without evidence',
   ],
   [
@@ -300,7 +302,7 @@ const inRules: Plant[] = [
   ],
   [
     'orders on an old count',
-    find(restock(ACTS_ON_OLD)),
+    find(stocked(ACTS_ON_OLD)),
     'acts without evidence',
   ],
 ];
@@ -313,7 +315,7 @@ const inTheRest: Plant[] = [
   ],
   [
     'a new state wakes nobody',
-    find({ ...restock(), decide: sleepingAfter('state') }),
+    find({ ...stocked(), decide: sleepingAfter('state') }),
     'nobody wakes it',
   ],
   [
@@ -324,7 +326,7 @@ const inTheRest: Plant[] = [
   [
     'a person consumes the deadline',
     find({
-      ...restock(),
+      ...stocked(),
       world: anyCount([0, 1, 2]),
       defect: 'a_person_consumes_the_deadline',
     }),
@@ -332,33 +334,33 @@ const inTheRest: Plant[] = [
   ],
   [
     'a reading wakes nobody',
-    find({ ...restock(), defect: 'a_reading_wakes_nobody' }),
+    find({ ...stocked(), defect: 'a_reading_wakes_nobody' }),
     'nobody wakes it',
   ],
   [
     'a withdrawal wakes nobody',
-    find({ ...restock(), defect: 'a_withdrawal_wakes_nobody' }),
+    find({ ...stocked(), defect: 'a_withdrawal_wakes_nobody' }),
     'nobody wakes it',
   ],
   [
     'a release wakes nobody',
-    find({ ...restock(), stops: true, defect: 'a_release_wakes_nobody' }),
+    find({ ...stocked(), stops: true, defect: 'a_release_wakes_nobody' }),
     'nobody wakes it',
   ],
   [
     'the executor obeys an old decision',
-    find({ ...restock(), defect: 'the_executor_reads_old_decisions' }),
+    find({ ...stocked(), defect: 'the_executor_reads_old_decisions' }),
     'two orders alive',
   ],
   [
     'the executor ignores a stop',
-    find({ ...restock(), stops: true, defect: 'the_executor_ignores_a_stop' }),
+    find({ ...stocked(), stops: true, defect: 'the_executor_ignores_a_stop' }),
     'acts during a stop',
   ],
   [
     'a count from before the settle passes for a new one',
     find({
-      ...restock(),
+      ...stocked(),
       world: stockWorld({ ...SHELF, isStampedLate: true }),
     }),
     'two orders alive',
@@ -375,13 +377,13 @@ describe('finds a planted defect', () => {
   );
 
   test('and tells a shortest path to it', () => {
-    const { broken } = explore(restock(ACTS_BLIND));
+    const { broken } = explore(stocked(ACTS_BLIND));
     expect(broken).toEqual({
       what: 'acts without evidence',
       path: [
         'clock: no_reading -> blind',
         'a second',
-        'clock: below_min -> ordered',
+        'clock: limit_reached -> correcting',
       ],
     });
   });

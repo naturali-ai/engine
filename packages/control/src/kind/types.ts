@@ -33,7 +33,7 @@ export type KindInput = {
   observer: string;
   since: Word<'since'>;
   causation?: true;
-  max_age?: number;
+  max_age?: JsonValue;
   pick: Word<'pick'>;
 };
 

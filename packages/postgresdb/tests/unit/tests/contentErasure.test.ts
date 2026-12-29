@@ -33,7 +33,7 @@ const createSupervision = async () => {
   count += 1;
   const kind = await models.SupervisionKindVersion.create({
     projectId,
-    key: 'restock',
+    key: 'level',
     version: count,
     content: { evaluator: 'control/9' },
     digest: 'kind',
@@ -42,7 +42,7 @@ const createSupervision = async () => {
   const supervision = await models.Supervision.create({
     projectId,
     kindVersionId: kind.id,
-    kindKey: 'restock',
+    kindKey: 'level',
     subject: `item:${count}`,
     config: { limit: 3 },
     configSalt: 'salt',

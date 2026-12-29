@@ -10,7 +10,7 @@ import {
 import {
   auditOutside,
   conformanceKind,
-  restockConfig,
+  levelConfig,
   sendAsHost,
   setBehind,
   wake,
@@ -62,7 +62,7 @@ beforeAll(async () => {
   await world.done(
     world.call('post', '/supervision-kinds', {
       project_id: projectId,
-      content: conformanceKind('restock'),
+      content: conformanceKind('level'),
     })
   );
 }, 60_000);
@@ -402,15 +402,15 @@ describe('POST /api/v1/supervision-purges', () => {
       type: 'user',
       id: String(decodeJwtClaims(world.adminToken).publicId),
     };
-    const name = 'stock.level';
+    const name = 'level';
     const { id } = await world.done(
       world.call('post', '/supervisions', {
         project_id: projectId,
-        kind: { key: 'restock', version: 1 },
-        config: restockConfig({ subject, person }),
+        kind: { key: 'level', version: 1 },
+        config: levelConfig({ subject, person }),
       })
     );
-    await world.observe(subject, { name, value: { qty: 7 } });
+    await world.observe(subject, { name, value: { level: 7 } });
     await sendAsHost({ id });
     await world.done(world.send(id, { type: 'close' }, 1));
     await world.done(purge(subject));

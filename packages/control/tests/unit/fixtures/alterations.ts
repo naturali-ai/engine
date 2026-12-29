@@ -1,11 +1,11 @@
 import { type AuditEntry, type AuditHeader, openSupervision } from 'src/index';
 
-import { RESTOCK_CONFIG } from './kinds';
-import { at, restock, SALTS } from './supervision';
+import { LEVEL_CONFIG } from './kinds';
+import { at, levelKind, SALTS } from './supervision';
 
 export const OTHER = `sha256s:${'0'.repeat(64)}`;
 
-/** What changes the export of `restocked`, where it is found, and as what. */
+/** What changes the export of `corrected`, where it is found, and as what. */
 export const ALTERED: [
   string,
   (e: AuditEntry[], h: AuditHeader) => void,
@@ -74,7 +74,7 @@ export const ALTERED: [
       const config_salt = SALTS.input;
       const { supervision } = openSupervision({
         ...h,
-        config: RESTOCK_CONFIG,
+        config: LEVEL_CONFIG,
         config_salt,
       });
       h.config_commitment = supervision.config_commitment;
@@ -86,7 +86,7 @@ export const ALTERED: [
   [
     'another kind',
     (_, h) => {
-      h.kind = { ...restock, version: 3 };
+      h.kind = { ...levelKind, version: 3 };
     },
     1,
     'chain',
@@ -103,7 +103,7 @@ export const ALTERED: [
     'the value of a reading',
     (e) => {
       const { body } = e[3].observations[0];
-      if (body) body.value = { qty: 2 };
+      if (body) body.value = { level: 2 };
     },
     4,
     'input',
@@ -162,7 +162,7 @@ export const ALTERED: [
   [
     'an action the supervision did not take',
     (e) => {
-      e[2].content.action = { order_up_to: 1 };
+      e[2].content.action = { reach: 1 };
     },
     3,
     'input',
@@ -170,7 +170,7 @@ export const ALTERED: [
   [
     'an action of another size',
     (e) => {
-      e[3].content.action = { order_up_to: 1 };
+      e[3].content.action = { reach: 1 };
     },
     4,
     'input',
@@ -284,7 +284,7 @@ export const DENIED: [string, (e: AuditEntry) => void][] = [
     'a reason its row has not',
     ({ record, content }) => {
       delete content.memory;
-      Object.assign(record.decision, { reason: 'restocked' });
+      Object.assign(record.decision, { reason: 'back' });
     },
   ],
   [
@@ -344,7 +344,7 @@ export const DENIED: [string, (e: AuditEntry) => void][] = [
     'the row of another reason',
     ({ record, content }) => {
       delete content.memory;
-      Object.assign(record.decision, { rule_id: 'restocked' });
+      Object.assign(record.decision, { rule_id: 'back' });
     },
   ],
   [
@@ -370,8 +370,8 @@ export const DENIED: [string, (e: AuditEntry) => void][] = [
     'the evidence only a clock looks for',
     ({ record }) => {
       Object.assign(record.decision, {
-        reason: 'restocked',
-        rule_id: 'restocked',
+        reason: 'back',
+        rule_id: 'back',
         effect: 'confirms',
       });
     },

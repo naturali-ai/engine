@@ -5,7 +5,7 @@ import { decodeJwtClaims } from '../../fixtures/jwtClaims';
 import {
   auditOutside,
   conformanceKind,
-  restockConfig,
+  levelConfig,
   sendAsHost,
 } from '../../fixtures/supervisions';
 import { authenticatedTestClient } from '../../testClient';
@@ -56,8 +56,8 @@ describe('the opening of a supervision, altered behind the application', () => {
     };
     const { id } = await post('/supervisions', {
       project_id: projectId,
-      kind: { key: 'restock', version: 1 },
-      config: restockConfig({ subject: `opening:${subjects}`, person }),
+      kind: { key: 'level', version: 1 },
+      config: levelConfig({ subject: `opening:${subjects}`, person }),
     });
     await sendAsHost({ id });
     await db.sequelize.transaction(async (transaction) => {
@@ -81,7 +81,7 @@ describe('the opening of a supervision, altered behind the application', () => {
       prefix: 'supervisionopening',
       policyActions: [],
     }));
-    const content = conformanceKind('restock');
+    const content = conformanceKind('level');
     await post('/supervision-kinds', { project_id: projectId, content });
   }, 60_000);
 

@@ -12,7 +12,7 @@ import {
 import {
   auditOutside,
   conformanceKind,
-  restockConfig,
+  levelConfig,
   sendAsHost,
   setBehind,
 } from '../../fixtures/supervisions';
@@ -20,7 +20,7 @@ import {
 /** The daily sweep, driven as its tick with the `now` of a later day. */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const NAME = 'stock.level';
+const NAME = 'level';
 const BY_SWEEP = {
   content_redacted_at: expect.any(String),
   content_redacted_by_principal_type: 'system',
@@ -63,8 +63,8 @@ const openShelf = async (subject: string) => {
   const { id: supervision } = await world.done(
     world.call('post', '/supervisions', {
       project_id: projectId,
-      kind: { key: 'restock', version: 1 },
-      config: restockConfig({ subject, person: { type: 'user', id } }),
+      kind: { key: 'level', version: 1 },
+      config: levelConfig({ subject, person: { type: 'user', id } }),
     })
   );
   return supervision as string;
@@ -76,8 +76,12 @@ const note = (args: { id: string; text: string; at: number }) => {
   return world.done(world.send(id, { ...event, id: `${text}-event` }, at));
 };
 
-const level = (subject: string, qty: number, more: object = {}) => {
-  return world.observe(subject, { name: NAME, value: { qty }, ...more });
+const level = (subject: string, count: number, more: object = {}) => {
+  return world.observe(subject, {
+    name: NAME,
+    value: { level: count },
+    ...more,
+  });
 };
 
 /** The generations whose content is erased, of all it has. */
@@ -100,7 +104,7 @@ beforeAll(async () => {
   await world.done(
     world.call('post', '/supervision-kinds', {
       project_id: projectId,
-      content: conformanceKind('restock'),
+      content: conformanceKind('level'),
     })
   );
 }, 60_000);
@@ -235,7 +239,7 @@ describe('a supervision past the window', () => {
     await note({ id, text: 'later', at: 2 });
     const before = await get(`/supervisions/${id}`);
     expect(before.pending_action).toMatchObject({
-      action: { order_up_to: 20 },
+      action: { reach: 20 },
     });
     await sweepUpTo(await moment());
 
