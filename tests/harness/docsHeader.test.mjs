@@ -8,7 +8,8 @@ import * as url from 'node:url';
 /**
  * Every naturali docs set opens with one header and one theme, owned by
  * naturali-ai/naturali.ai (`docs/shared-theme.json`): the wordmark, "docs",
- * the docs set's name opening a menu of every set, the set's links, X last.
+ * the docs set's name opening a menu of every set, the set's links, then
+ * GitHub, Discord and X.
  * This website holds byte-identical copies of the shared files and of the
  * manifest; a copy edited here, or copied without its manifest, fails.
  */
@@ -55,9 +56,9 @@ test('the wordmark paths are static files', () => {
   }
 });
 
-test('the navbar ends with X', () => {
+test('the navbar ends with the GitHub, Discord and X icons', () => {
   assert.match(
     read('docusaurus.config.ts'),
-    /href: 'https:\/\/x\.com\/naturali_ai',\s*label: 'X',\s*position: 'right',\s*\},\s*\],/
+    /navbar__icon--github',\s*\},\s*\{\s*href: 'https:\/\/discord\.gg\/\w+',\s*label: 'Discord',\s*position: 'right',\s*className: 'navbar__icon navbar__icon--discord',\s*\},\s*\{\s*href: 'https:\/\/x\.com\/naturali_ai',\s*label: 'X',\s*position: 'right',\s*className: 'navbar__icon navbar__icon--x',\s*\},\s*\],/
   );
 });

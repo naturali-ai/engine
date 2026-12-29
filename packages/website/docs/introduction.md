@@ -137,3 +137,4 @@ curl -X POST https://api.example.com/api/v1/documents \
 - **[Key concepts](/docs/getting-started/concepts)** — projects, agents, sessions
 - **[Choosing a client surface](/docs/client-surfaces)** — REST, SDK, CLI, or MCP
 - **[Platform modules](/docs/modules)** — every resource type
+- **[Discord](https://discord.gg/6ey9k9BeBs)** — ask for help and follow what ships
