@@ -150,6 +150,26 @@ const patch = async (body: Record<string, unknown>) => {
   expect(res.status).toBe(200);
 };
 
+/**
+ * Sweeps until the `count`th socket runs. A socket that ended stays held until
+ * its release answers, which can come after the release shows in the database.
+ */
+const reopened = async (args: {
+  worker: ReturnType<typeof createSocketWorker>;
+  count: number;
+}): Promise<Run> => {
+  await pollUntil({
+    read: async () => {
+      await args.worker.sweep();
+      return runs.length;
+    },
+    done: (seen) => {
+      return seen === args.count;
+    },
+  });
+  return runs[args.count - 1];
+};
+
 const runCount = async (count: number): Promise<Run> => {
   await pollUntil({
     read: () => {
@@ -340,8 +360,7 @@ describe('a change to the channel', () => {
     await released();
 
     expect(run.session.signal.reason).toBe('over');
-    await worker.sweep();
-    expect((await runCount(2)).session).toMatchObject({
+    expect((await reopened({ worker, count: 2 })).session).toMatchObject({
       resumeState: null,
       channel: { credentials: { secret: 'rotated' } },
     });
@@ -372,8 +391,9 @@ describe('a change to the channel', () => {
     expect(runs).toHaveLength(1);
 
     await patch({ active: true });
-    await worker.sweep();
-    expect((await runCount(2)).session.resumeState).toBeNull();
+    expect(
+      (await reopened({ worker, count: 2 })).session.resumeState
+    ).toBeNull();
   });
 
   test('that disables it while no process holds it leaves nothing to resume', async () => {
@@ -425,8 +445,7 @@ describe('a socket that ends', () => {
 
     await patch({ credentials: { secret: 'right' } });
     expect(await connectionError()).toBeNull();
-    await worker.sweep();
-    await runCount(2);
+    await reopened({ worker, count: 2 });
   });
 
   test('refused for settings changed meanwhile is tried again', async () => {
@@ -438,8 +457,7 @@ describe('a socket that ends', () => {
     await released();
 
     expect(await connectionError()).toBeNull();
-    await worker.sweep();
-    await runCount(2);
+    await reopened({ worker, count: 2 });
   });
 
   test('by a failure is opened again, not at once', async () => {
@@ -452,13 +470,9 @@ describe('a socket that ends', () => {
     await worker.sweep();
     expect(runs).toHaveLength(1);
 
-    await pollUntil({
-      read: worker.sweep,
-      done: (held) => {
-        return held === 1;
-      },
+    expect((await reopened({ worker, count: 2 })).session.resumeState).toEqual({
+      at: 5,
     });
-    expect((await runCount(2)).session.resumeState).toEqual({ at: 5 });
   });
 });
 
