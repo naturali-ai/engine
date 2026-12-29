@@ -125,6 +125,14 @@ const MODULES = [
   },
   {
     owns: (route) => {
+      return / \/actor-tokens(\/|$)/.test(route);
+    },
+    create: 'POST /actor-tokens',
+    list: ['GET /actor-tokens'],
+    item: /\bassertServedActorItem\(/,
+  },
+  {
+    owns: (route) => {
       return route === 'POST /knowledge/search';
     },
     create: null,
@@ -144,7 +152,6 @@ const NOT_ACTOR_ITEMS = {
   'POST /oauth-connections/sign-in/redeem': 'answers the actor signing in',
   'GET /oauth-connections/callback':
     "the provider's redirect, with no credential",
-  'POST /actor-tokens/refresh': "answers the refresh token's own actor",
 };
 
 /**
@@ -152,11 +159,9 @@ const NOT_ACTOR_ITEMS = {
  * project from a request serving an actor.
  */
 const UNCONFINED = [
-  'GET /actor-tokens',
   'GET /oauth-connections',
   'GET /oauth-connections/:oauth_connection_id',
   'GET /usage/events',
-  'POST /actor-tokens',
   'POST /oauth-connections',
 ];
 
@@ -208,9 +213,9 @@ const definition = (file, name) => {
 
 /**
  * A request serving an actor reaches that actor's sessions, conversations,
- * memories, playbook cases, addresses, generations, traces, exceptions and
- * the decisions their work holds only. Every route of those modules confines through one call per kind, and
- * each call reads the served actor only through `servedActor.ts`, so no route
+ * memories, playbook cases, addresses, generations, traces, exceptions, actor
+ * tokens and the decisions their work holds only. Every route of those modules
+ * confines through one call per kind, and each call reads the served actor only through `servedActor.ts`, so no route
  * answers the confinement its own way. An operation whose answer names an
  * actor belongs to one of those modules, unless listed below.
  */

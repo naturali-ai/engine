@@ -79,7 +79,8 @@ const mapActorToken = (row: ActorTokenRow) => {
   };
 };
 
-const invalid = (): DomainError => {
+/** The one refusal of a refresh token, which tells no reason. */
+export const actorTokenInvalid = (): DomainError => {
   return new DomainError(
     'ACTOR_TOKEN_INVALID',
     'The refresh token is unknown, expired, already used or of a revoked actor token.'
@@ -88,7 +89,7 @@ const invalid = (): DomainError => {
 
 const reloadActorToken = async (id: unknown): Promise<ActorTokenRow> => {
   const row: ActorTokenRow | null = await actorTokens.reload({ id });
-  if (!row) throw invalid();
+  if (!row) throw actorTokenInvalid();
   return row;
 };
 
@@ -171,7 +172,7 @@ const issueTokens = async (args: {
   });
   await args.actorToken.reload({ transaction: args.transaction });
   const { project, actor } = args.actorToken;
-  if (!project || !actor) throw invalid();
+  if (!project || !actor) throw actorTokenInvalid();
   const { accessToken, expiresIn } = mintActorAccessToken({
     actor: {
       id: actor.publicId,
@@ -276,12 +277,12 @@ export const findRefreshTokenOwner = async (args: {
   refreshToken: unknown;
 }) => {
   if (typeof args.refreshToken !== 'string' || !args.refreshToken) {
-    throw invalid();
+    throw actorTokenInvalid();
   }
   const token = await db.ActorTokenRefreshToken.findOne({
     where: { tokenHash: hashRefreshToken(args.refreshToken) },
   });
-  if (!token) throw invalid();
+  if (!token) throw actorTokenInvalid();
   const actorToken = await reloadActorToken(token.actorTokenId);
   return {
     actorTokenId: actorToken.publicId,
@@ -310,7 +311,7 @@ export const refreshActorToken = async (args: { refreshToken: string }) => {
     })
     .then((issued) => {
       // Thrown after the commit, so the revocation a reuse caused stands.
-      if (!issued) throw invalid();
+      if (!issued) throw actorTokenInvalid();
       return issued;
     });
 };

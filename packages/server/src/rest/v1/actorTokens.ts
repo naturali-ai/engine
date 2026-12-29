@@ -2,6 +2,7 @@ import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
 import { DomainError, notFound } from 'src/errors';
 import {
+  actorTokenInvalid,
   deleteActorToken,
   findActorTokenScope,
   findRefreshTokenOwner,
@@ -12,6 +13,11 @@ import {
 import { mintActorToken } from './actorTokenMint';
 import { parsePagination, requireAuth, resolveWriteProjectId } from './helpers';
 import { resolveListScope } from './listScope';
+import {
+  assertServedActorItem,
+  servedCreateActor,
+  servedListActor,
+} from './servedActor';
 
 const actorTokensRouter = new Router<Context>();
 
@@ -35,7 +41,10 @@ actorTokensRouter.get('/actor-tokens', async (ctx: Context) => {
   });
   ctx.body = await listActorTokens({
     projectIds,
-    actorId: queryString(ctx.query.actor_id),
+    actorId: servedListActor({
+      ctx,
+      actorId: queryString(ctx.query.actor_id),
+    }),
     ...parsePagination(ctx),
   });
 });
@@ -62,7 +71,7 @@ actorTokensRouter.post('/actor-tokens', async (ctx: Context) => {
   ctx.status = 201;
   ctx.body = await mintActorToken({
     ctx,
-    actorId: body.actor_id,
+    actorId: servedCreateActor({ ctx, actorId: body.actor_id }),
     audience: body.audience,
     policyIds: body.policy_ids,
     actorGroupId: body.actor_group_id ?? null,
@@ -83,6 +92,11 @@ actorTokensRouter.post('/actor-tokens/refresh', async (ctx: Context) => {
     refresh_token?: unknown;
   };
   const owner = await findRefreshTokenOwner({ refreshToken });
+  assertServedActorItem({
+    ctx,
+    actorId: owner.actorId,
+    notFound: actorTokenInvalid,
+  });
   await resolveWriteProjectId({
     ctx,
     projectPublicId: owner.projectPublicId,
@@ -107,9 +121,11 @@ actorTokensRouter.delete(
     requireAuth(ctx);
     const id = ctx.params.actor_token_id;
     const scope = await findActorTokenScope({ id });
-    if (!scope) {
-      throw notFound({ noun: 'Actor token', id });
-    }
+    const unknown = () => {
+      return notFound({ noun: 'Actor token', id });
+    };
+    if (!scope) throw unknown();
+    assertServedActorItem({ ctx, actorId: scope.actorId, notFound: unknown });
     await resolveWriteProjectId({
       ctx,
       projectPublicId: scope.projectPublicId,
