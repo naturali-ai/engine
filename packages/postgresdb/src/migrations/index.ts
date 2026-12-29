@@ -161,6 +161,7 @@ import { supervisionCreatorCommitmentRequired } from './2026-12-28-supervisionCr
 import { supervisionSeenCountContracted } from './2026-12-28-supervisionSeenCountContracted';
 import { supervisionWatchObserver } from './2026-12-28-supervisionWatchObserver';
 import { supervisionWatchObserverContracted } from './2026-12-28-supervisionWatchObserverContracted';
+import { actorOwner } from './2026-12-29-actorOwner';
 import { orchestrationRunActorIndex } from './2026-12-29-orchestrationRunActorIndex';
 
 /**
@@ -345,4 +346,5 @@ export const MIGRATIONS: Migration[] = [
   supervisionCreatorCommitmentRequired,
   generationReplyPendingIndex,
   orchestrationRunActorIndex,
+  actorOwner,
 ];

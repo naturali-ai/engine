@@ -83,6 +83,15 @@ paths:
           schema:
             type: string
             example: 'conv_V1StGXR8Z5jdHi6B'
+        - name: owner_actor_id
+          in: query
+          required: false
+          description: >
+            Return only the actors this actor owns. The id of an actor joined
+            into another lists what the actor that stays owns.
+          schema:
+            type: string
+            example: 'actor_V1StGXR8Z5jdHi6B'
         - $ref: './tags.yaml#/components/parameters/TagsQuery'
         - $ref: './pagination.yaml#/components/parameters/Limit'
         - $ref: './pagination.yaml#/components/parameters/Cursor'
@@ -302,10 +311,13 @@ paths:
         its messages in other sessions, its memories, its OAuth connections
         (revoked at the provider), its actor tokens and its identities. The
         answer counts what was removed. The id of an actor joined into another
-        is refused with `ACTOR_JOINED`, naming the actor that stays.
+        is refused with `ACTOR_JOINED`, naming the actor that stays. An actor
+        that owns others is refused with `ACTOR_OWNS_ACTORS` until they are
+        deleted.
       operationId: deleteActor
       x-raises:
         - ACTOR_JOINED
+        - ACTOR_OWNS_ACTORS
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
@@ -361,8 +373,8 @@ paths:
                 $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '409':
           description: >-
-            The actor was joined into another (`ACTOR_JOINED`) and nothing was
-            deleted; or a write of one of its items conflicted with a
+            The actor was joined into another (`ACTOR_JOINED`) or owns others
+            (`ACTOR_OWNS_ACTORS`) and nothing was deleted; or a write of one of its items conflicted with a
             concurrent one, and what was removed before it stays removed:
             retry the delete.
           content:
@@ -386,6 +398,9 @@ paths:
       description: Updates an actor's properties
       operationId: updateActor
       x-raises:
+        - ACTOR_NOT_FOUND
+        - ACTOR_OWNER_NESTED
+        - ACTOR_OWNER_WRITE_REFUSED
         - AGENT_AND_CHAT_EXCLUSIVE
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
@@ -445,6 +460,17 @@ paths:
                   type: string
                   nullable: true
                   description: Chat to link this actor to. Mutually exclusive with agent_id.
+                owner_actor_id:
+                  x-naturali-engine-ref: actors
+                  type: string
+                  nullable: true
+                  description: >-
+                    The actor of the same project that owns this one; `null`
+                    clears it. One level: an owner is owned by none and an
+                    owned actor owns none (`409 ACTOR_OWNER_NESTED`). A request
+                    serving an actor never writes it (`403
+                    ACTOR_OWNER_WRITE_REFUSED`).
+                  example: 'actor_V1StGXR8Z5jdHi6B'
                 tags:
                   $ref: './tags.yaml#/components/schemas/TagBag'
       responses:
@@ -477,7 +503,8 @@ paths:
         '409':
           description: >-
             IDENTITY_ALREADY_LINKED — `external_id` is another actor's
-            identity.
+            identity; ACTOR_OWNER_NESTED — `owner_actor_id` would make
+            ownership two levels deep.
           content:
             application/json:
               schema:
@@ -1211,6 +1238,12 @@ components:
           type: string
           nullable: true
           description: Chat this actor is linked to (mutually exclusive with agentId).
+        owner_actor_id:
+          x-naturali-engine-ref: actors
+          type: string
+          nullable: true
+          description: The actor of the same project that owns this one.
+          example: 'actor_V1StGXR8Z5jdHi6B'
         identities:
           type: array
           description: >-

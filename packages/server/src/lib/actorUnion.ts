@@ -40,6 +40,8 @@ export type UnionRefusal =
   | 'different_projects'
   /** One already leads to another actor. */
   | 'signpost'
+  /** One is owned by another actor: what it owns would be two levels deep. */
+  | 'owned_actor'
   /** One speaks for an agent or a chat, not for a person. */
   | 'backed_by_agent_or_chat'
   /** One was minted for a channel conversation of several people. */
@@ -113,6 +115,7 @@ const refusalOfRows = (args: Pair): UnionRefusal | null => {
   if (from.id === into.id) return 'same_actor';
   if (from.projectId !== into.projectId) return 'different_projects';
   if (from.mergedIntoId || into.mergedIntoId) return 'signpost';
+  if (from.ownerId !== null || into.ownerId !== null) return 'owned_actor';
   if (isBacked(from) || isBacked(into)) return 'backed_by_agent_or_chat';
   return null;
 };

@@ -4,6 +4,7 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
 import { eraseConversations, eraseOauthConnections } from './actorErasure';
+import { countOwnedActors } from './actorOwner';
 import type { ACTOR_REFERENCES } from './actorReferences';
 import { findActorAsNamed, signpostsAmong } from './actorResolution';
 import { detachAddress } from './channelErasure';
@@ -11,7 +12,7 @@ import type { Transaction } from './dbTransaction';
 import { deleteMemory } from './memories';
 import { deletePlaybookCase } from './playbookCases';
 import { dependentCases } from './playbookCaseUpstreams';
-import type { StoredError } from './storedError';
+import type { OwnStoredError } from './storedError';
 
 /** Deleting an actor takes everything that belongs to the person with it. */
 
@@ -160,17 +161,29 @@ export const removeActor = async (args: {
 
 /**
  * Why deleting through this id is refused, or `null` when it is not: an actor
- * joined into another is deleted only through the id of the one that stays.
+ * joined into another is deleted only through the id of the one that stays,
+ * and an owner only once what it owns is deleted.
  */
 export const findActorDeletionBlocker = async (args: {
   id: string;
-}): Promise<StoredError | null> => {
+}): Promise<OwnStoredError | null> => {
   const into = (await signpostsAmong([args.id])).get(args.id);
-  if (!into) return null;
+  if (into) {
+    return {
+      code: 'ACTOR_JOINED',
+      message: `Actor '${args.id}' was joined into actor '${into.id}' and is not deleted through its own id.`,
+      meta: { actor_id: into.id },
+    };
+  }
+  const actor = await findActorAsNamed({ id: args.id });
+  const owned = actor
+    ? await countOwnedActors({ actorDbId: actor.id as number })
+    : 0;
+  if (owned === 0) return null;
   return {
-    code: 'ACTOR_JOINED',
-    message: `Actor '${args.id}' was joined into actor '${into.id}' and is not deleted through its own id.`,
-    meta: { actor_id: into.id },
+    code: 'ACTOR_OWNS_ACTORS',
+    message: `Actor '${args.id}' owns ${owned} actor(s) and is deleted once they are.`,
+    meta: { owned },
   };
 };
 
@@ -185,7 +198,7 @@ export const deleteActor = async (args: {
   if (!actor) throw notFound({ noun: 'Actor', id: named });
   const blocker = await findActorDeletionBlocker({ id: named });
   if (blocker) {
-    throw new DomainError('ACTOR_JOINED', blocker.message, blocker.meta);
+    throw new DomainError(blocker.code, blocker.message, blocker.meta);
   }
   const removed = await removeActor({ actor });
   log('deleteActor: id=%s removed=%o', named, removed);

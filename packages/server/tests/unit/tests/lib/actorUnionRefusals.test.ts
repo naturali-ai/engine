@@ -143,6 +143,17 @@ describe.each(SIDES)('refused for the actor of `%s`', (side) => {
     }
   );
 
+  test('that another actor owns, so ownership stays one level', async () => {
+    const own = await pair();
+    const owner = await project.actor();
+    const res = await project
+      .api()
+      .patch(`/api/v1/actors/${own[side]}`)
+      .send({ owner_actor_id: owner });
+    expect(res.status).toBe(200);
+    await expectRefused({ ...own, reason: 'owned_actor' });
+  });
+
   test('minted for a conversation of several people', async () => {
     const own = await pair();
     const { id, projectId } = await actorRow(own[side]);

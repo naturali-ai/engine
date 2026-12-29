@@ -12,6 +12,7 @@ import {
   type IdentitySource,
   linkIdentityInTransaction,
 } from './actorIdentityStore';
+import { type OwnerWrite, writeActorOwner } from './actorOwner';
 import { findActor } from './actorResolution';
 import type { Transaction } from './dbTransaction';
 import { orderedHasMany, type ResourceIncludes } from './modelIncludes';
@@ -46,6 +47,7 @@ export type ActorRow = InstanceType<(typeof db)['Actor']> & {
   project?: InstanceType<(typeof db)['Project']>;
   agent?: InstanceType<(typeof db)['Agent']> | null;
   chat?: InstanceType<(typeof db)['Chat']> | null;
+  owner?: InstanceType<(typeof db)['Actor']> | null;
   identities?: ActorIdentityRow[];
 };
 
@@ -59,6 +61,7 @@ export const mapActor = (actor: ActorRow) => {
     instructions: actor.instructions ?? null,
     agent_id: getLinkedPublicId(actor.agent),
     chat_id: getLinkedPublicId(actor.chat),
+    owner_actor_id: getLinkedPublicId(actor.owner),
     identities: (actor.identities ?? []).map((row) => {
       return row.identity;
     }),
@@ -74,6 +77,7 @@ export const actorIncludes = (): ResourceIncludes => {
     { model: db.Project, as: 'project' },
     { model: db.Agent, as: 'agent' },
     { model: db.Chat, as: 'chat' },
+    { model: db.Actor, as: 'owner', attributes: ['publicId'] },
     orderedHasMany({ model: db.ActorIdentity, as: 'identities' }),
   ];
 };
@@ -183,6 +187,8 @@ export const listActors = async (args: {
   agentId?: string;
   chatId?: string;
   conversationId?: string;
+  /** The owner's public id; a joined one's names the actor that stays. */
+  ownerActorId?: string;
   tags?: Record<string, string>;
   policyWhere?: Record<string, unknown>;
   limit?: number;
@@ -210,6 +216,7 @@ export const listActors = async (args: {
     agentId: args.agentId,
     chatId: args.chatId,
     conversationId: args.conversationId,
+    ownerActorId: args.ownerActorId,
   });
   if (!resolved) {
     return emptyPage(args);
@@ -226,6 +233,7 @@ export const listActors = async (args: {
       agentId: args.agentId,
       chatId: args.chatId,
       conversationId: args.conversationId,
+      ownerActorId: args.ownerActorId,
       tags: args.tags,
     },
     where: hasPolicyConstraints(where) ? where : undefined,
@@ -256,6 +264,7 @@ export const updateActor = async (args: {
   instructions?: string | null;
   agentId?: string | null;
   chatId?: string | null;
+  owner?: OwnerWrite;
   tags?: Record<string, string>;
   systemTags?: SystemTags;
 }) => {
@@ -294,6 +303,10 @@ export const updateActor = async (args: {
   }
 
   await db.sequelize.transaction(async (transaction: Transaction) => {
+    // First, so both actors are locked in the order every union takes.
+    if (args.owner) {
+      await writeActorOwner({ actor, write: args.owner, transaction });
+    }
     if (args.externalId !== undefined) {
       await linkIdentityInTransaction({
         projectId: actor.projectId,

@@ -54,6 +54,10 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     'Add a `condition: "expired"` edge from the node named in `error.meta.node_id` to handle the expiry, or answer the next decision before it expires (a guardrail or node `expires_in` sets the window).',
   ACTOR_JOINED:
     'To delete the person, call {{DELETE /actors/{actor_id}}} with the id in `error.meta.actor_id`; the ids that lead to it go with it. In a formation, set `deletion_policy: retain` on the actor to let go of it.',
+  ACTOR_OWNS_ACTORS:
+    'Delete the actors it owns first: {{GET /actors}} with `owner_actor_id` lists them.',
+  ACTOR_OWNER_WRITE_REFUSED:
+    'Write `owner_actor_id` from your server with a project credential that serves no actor.',
   ACTOR_TOKEN_INVALID:
     'Create a new actor token with {{POST /actor-tokens}} once the person signs in again; a refresh token works once.',
   OAUTH_CONNECTION_REQUIRED:
