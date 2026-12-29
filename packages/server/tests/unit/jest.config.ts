@@ -66,14 +66,19 @@ const databaseProject = {
   ],
 };
 
-const light = {
+/** The setup of files that need no database, with no choice of files either. */
+export const light = {
   ...shared,
   displayName: 'light',
-  testMatch: lightFiles.map((file) => {
-    return `<rootDir>/${file}`;
-  }),
   resolver: '<rootDir>/lightResolver.mjs',
   setupFilesAfterEnv: ['<rootDir>/setupEachFile.ts'],
 };
 
-export default { ...base, projects: [databaseProject, light] };
+const lightProject = {
+  ...light,
+  testMatch: lightFiles.map((file) => {
+    return `<rootDir>/${file}`;
+  }),
+};
+
+export default { ...base, projects: [databaseProject, lightProject] };

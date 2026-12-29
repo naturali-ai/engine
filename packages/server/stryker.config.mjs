@@ -1,5 +1,5 @@
 import { targetFromEnv } from './scripts/mutation.mjs';
-import { database } from './tests/unit/jest.config.ts';
+import { database, light } from './tests/unit/jest.config.ts';
 
 const target = targetFromEnv();
 
@@ -19,7 +19,7 @@ export default {
     projectType: 'custom',
     configFile: 'tests/unit/jest.config.ts',
     config: {
-      ...database,
+      ...{ database, light }[target.setup],
       // Stryker's own `testMatch` picks the files, which a project's would hide.
       projects: [],
       testMatch: target.testMatch,
@@ -37,7 +37,7 @@ export default {
   disableTypeChecks: false,
   ignorePatterns: ['dist', 'coverage', 'reports', '.turbo'],
   coverageAnalysis: 'perTest',
-  // A worker's first mutant loads its test files and clones a database.
+  // A worker's first mutant loads its test files; a database one clones a database.
   timeoutMS: 180_000,
   concurrency: 4,
   reporters: ['clear-text', 'progress', 'html', 'json'],
