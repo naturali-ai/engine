@@ -49,6 +49,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: shares:CreateShare
       x-iam-resource-type: share
       x-naturali-engine-agent-exclude: true
@@ -149,6 +150,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: shares:ListShares
       x-iam-resource-type: share
       x-iam-also-checked-on:
@@ -236,6 +238,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: shares:GetShare
       x-iam-resource-type: share
       parameters:
@@ -303,6 +306,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: shares:UpdateShare
       x-iam-resource-type: share
       x-naturali-engine-agent-exclude: true
@@ -383,6 +387,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: shares:DeleteShare
       x-iam-resource-type: share
       x-naturali-engine-agent-exclude: true
@@ -443,6 +448,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: shares:AcceptShare
       x-iam-resource-type: share
       x-naturali-engine-agent-exclude: true
@@ -527,6 +533,7 @@ paths:
         - SHARE_REVOKED
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: shares:SuspendShare
       x-iam-resource-type: share
       x-naturali-engine-agent-exclude: true
@@ -587,6 +594,7 @@ paths:
         - SHARE_REVOKED
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: shares:SuspendShare
       x-iam-resource-type: share
       x-naturali-engine-agent-exclude: true
@@ -653,6 +661,7 @@ paths:
         - SHARE_IN_USE
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: shares:RevokeShare
       x-iam-resource-type: share
       x-naturali-engine-agent-exclude: true
@@ -762,6 +771,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: shares:GetShare
       x-iam-resource-type: share
       parameters:
@@ -830,6 +840,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: shares:ListShares
       x-iam-resource-type: share
       parameters:
@@ -903,6 +914,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: shares:RevokeShare
       x-iam-resource-type: share
       x-naturali-engine-agent-exclude: true
@@ -964,6 +976,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: shares:DeleteShare
       x-iam-resource-type: share
       x-naturali-engine-agent-exclude: true

@@ -33,6 +33,7 @@ paths:
         - SECRET_NOT_DECRYPTABLE
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: triggers:ListTriggers
       x-iam-resource-type: trigger
       parameters:
@@ -130,6 +131,7 @@ paths:
         - TRIGGER_TARGET_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: triggers:CreateTrigger
       x-iam-resource-type: trigger
       requestBody:
@@ -195,6 +197,7 @@ paths:
         - FORBIDDEN
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: triggers:ListTriggers
       x-iam-resource-type: trigger
       parameters:
@@ -273,6 +276,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - SECRET_NOT_DECRYPTABLE
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: triggers:GetTrigger
       x-iam-resource-type: trigger
       parameters:
@@ -356,6 +360,7 @@ paths:
         - TRIGGER_TARGET_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: triggers:UpdateTrigger
       x-iam-resource-type: trigger
       parameters:
@@ -424,6 +429,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - SECRET_NOT_DECRYPTABLE
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: triggers:DeleteTrigger
       x-iam-resource-type: trigger
       parameters:
@@ -495,6 +501,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: shared
       x-iam-action: triggers:FireTrigger
       x-iam-resource-type: trigger
       parameters:
@@ -572,6 +579,7 @@ paths:
         - SECRET_NOT_DECRYPTABLE
         - TRIGGER_ACTION_NOT_ALLOWED
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: triggers:GetTriggerSecret
       x-iam-resource-type: trigger
       x-naturali-engine-agent-exclude: true
@@ -632,6 +640,7 @@ paths:
         - SECRET_NOT_DECRYPTABLE
         - TRIGGER_ACTION_NOT_ALLOWED
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: triggers:RotateTriggerSecret
       x-iam-resource-type: trigger
       x-naturali-engine-agent-exclude: true
@@ -697,6 +706,7 @@ paths:
         - SECRET_NOT_DECRYPTABLE
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: refused
       x-iam-action: triggers:ListTriggerFirings
       x-iam-resource-type: trigger_firing
       parameters:
@@ -754,6 +764,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: refused
       x-iam-action: triggers:GetTriggerFiring
       x-iam-resource-type: trigger_firing
       parameters:

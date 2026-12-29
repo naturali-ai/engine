@@ -41,6 +41,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: oauth-connections:ListOauthConnections
       x-iam-resource-type: oauth_connection
       parameters:
@@ -133,6 +134,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: oauth-connections:CreateOauthConnection
       x-iam-resource-type: oauth_connection
       requestBody:
@@ -261,6 +263,7 @@ paths:
         - SECRET_NOT_FOUND
         - TOOL_EGRESS_BLOCKED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: refused
       security: []
       x-naturali-engine-agent-exclude: true
       parameters:
@@ -310,6 +313,8 @@ paths:
           description: Redirect to the connection's `return_url`
         '400':
           $ref: './errors.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
         '409':
           description: >-
             IDENTITY_ALREADY_LINKED — a link's account is another actor's
@@ -352,6 +357,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: actors:CreateActorToken
       x-iam-resource-type: actor
       requestBody:
@@ -432,6 +438,7 @@ paths:
         - OAUTH_SIGN_IN_CODE_INVALID
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: oauth-connections:RedeemOauthSignIn
       x-iam-resource-type: oauth_connection
       requestBody:
@@ -500,6 +507,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: own
       x-iam-action: oauth-connections:GetOauthConnection
       x-iam-resource-type: oauth_connection
       responses:
@@ -543,6 +551,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: oauth-connections:DeleteOauthConnection
       x-iam-resource-type: oauth_connection
       responses:

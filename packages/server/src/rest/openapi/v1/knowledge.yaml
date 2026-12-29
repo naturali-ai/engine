@@ -45,6 +45,7 @@ paths:
         - SPEND_UNPAYABLE
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: knowledge:SearchKnowledge
       x-iam-resource-type: document
       x-iam-also-checked-on:

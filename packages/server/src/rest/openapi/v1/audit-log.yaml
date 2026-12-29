@@ -45,6 +45,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: refused
       x-iam-action: audit:ListAuditEntries
       x-iam-resource-type: audit
       parameters:
@@ -206,6 +207,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: refused
       x-iam-action: audit:WriteAuditEntries
       x-iam-resource-type: audit
       x-naturali-engine-agent-exclude: true
@@ -316,6 +318,7 @@ paths:
         - FORBIDDEN
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: refused
       x-iam-action: audit:ExportAuditEntries
       x-iam-resource-type: audit
       # Not a tool, for two independent reasons. The response is a stream, which
@@ -441,6 +444,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: refused
       x-iam-action: audit:GetAuditEntry
       x-iam-resource-type: audit
       parameters:

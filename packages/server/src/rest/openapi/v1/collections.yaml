@@ -35,6 +35,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: collections:ListCollections
       x-iam-resource-type: collection
       parameters:
@@ -88,6 +89,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: collections:CreateCollection
       x-iam-resource-type: collection
       requestBody:
@@ -159,6 +161,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: collections:GetCollection
       x-iam-resource-type: collection
       parameters:
@@ -202,6 +205,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: collections:UpdateCollection
       x-iam-resource-type: collection
       parameters:
@@ -267,6 +271,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: collections:DeleteCollection
       x-iam-resource-type: collection
       parameters:
@@ -313,6 +318,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: collections:ListCollectionItems
       x-iam-resource-type: collection
       x-iam-also-checked-on:
@@ -368,6 +374,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: collections:GetCollectionItem
       x-iam-resource-type: collection
       x-iam-also-checked-on:
@@ -420,6 +427,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: collections:PutCollectionItem
       x-iam-resource-type: collection
       x-iam-also-checked-on:
@@ -522,6 +530,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: collections:UpdateCollectionItem
       x-iam-resource-type: collection
       x-iam-also-checked-on:
@@ -608,6 +617,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: collections:DeleteCollectionItem
       x-iam-resource-type: collection
       x-iam-also-checked-on:
@@ -650,6 +660,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: collections:GetCollectionItem
       x-iam-resource-type: collection
       x-iam-also-checked-on:
@@ -691,6 +702,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: collections:UpdateCollectionItem
       x-iam-resource-type: collection
       x-iam-also-checked-on:
@@ -756,6 +768,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: collections:UpdateCollectionItem
       x-iam-resource-type: collection
       x-iam-also-checked-on:
@@ -823,6 +836,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: collections:UpdateCollectionItemSystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: collection
@@ -886,6 +900,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: collections:UpdateCollectionItemSystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: collection

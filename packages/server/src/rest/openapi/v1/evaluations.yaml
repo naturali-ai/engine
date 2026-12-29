@@ -34,6 +34,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: evaluations:ListDatasets
       x-iam-resource-type: dataset
       parameters:
@@ -102,6 +103,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: evaluations:CreateDataset
       x-iam-resource-type: dataset
       requestBody:
@@ -190,6 +192,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: evaluations:GetDataset
       x-iam-resource-type: dataset
       parameters:
@@ -249,6 +252,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: evaluations:UpdateDataset
       x-iam-resource-type: dataset
       parameters:
@@ -340,6 +344,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: evaluations:DeleteDataset
       x-iam-resource-type: dataset
       parameters:
@@ -400,6 +405,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: evaluations:ListDatasetItems
       x-iam-resource-type: dataset_item
       parameters:
@@ -473,6 +479,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: evaluations:CreateDatasetItem
       x-iam-resource-type: dataset_item
       parameters:
@@ -613,6 +620,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: evaluations:CreateDatasetItem
       x-iam-resource-type: dataset_item
       parameters:
@@ -726,6 +734,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: evaluations:UpdateDatasetItem
       x-iam-resource-type: dataset_item
       parameters:
@@ -821,6 +830,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: evaluations:DeleteDatasetItem
       x-iam-resource-type: dataset_item
       parameters:
@@ -884,6 +894,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: evaluations:ListEvals
       x-iam-resource-type: eval
       parameters:
@@ -962,6 +973,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: evaluations:CreateEval
       x-iam-resource-type: eval
       requestBody:
@@ -1088,6 +1100,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: evaluations:GetEval
       x-iam-resource-type: eval
       parameters:
@@ -1155,6 +1168,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: evaluations:UpdateEval
       x-iam-resource-type: eval
       parameters:
@@ -1278,6 +1292,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: evaluations:DeleteEval
       x-iam-resource-type: eval
       parameters:
@@ -1338,6 +1353,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: evaluations:ListEvalRuns
       x-iam-resource-type: eval_run
       parameters:
@@ -1511,6 +1527,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: shared
       x-iam-action: evaluations:RunEval
       x-iam-resource-type: eval
       parameters:
@@ -1768,6 +1785,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: shared
       x-iam-action: evaluations:RunEval
       x-iam-resource-type: eval
       parameters:
@@ -1841,6 +1859,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: evaluations:GetEvalRun
       x-iam-resource-type: eval_run
       parameters:
@@ -1908,6 +1927,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: evaluations:ListEvalResults
       x-iam-resource-type: eval_run
       parameters:
@@ -1986,6 +2006,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: evaluations:LabelEvalResult
       x-iam-resource-type: eval_run
       x-naturali-engine-agent-exclude: true
@@ -2082,6 +2103,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: evaluations:LabelEvalResult
       x-iam-resource-type: eval_run
       x-naturali-engine-agent-exclude: true
@@ -2160,6 +2182,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: evaluations:GetEvalRun
       x-iam-resource-type: eval_run
       parameters:
@@ -2238,6 +2261,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: evaluations:CancelEvalRun
       x-iam-resource-type: eval_run
       parameters:

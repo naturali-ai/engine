@@ -40,6 +40,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ledgers:ListLedgers
       x-iam-resource-type: ledger
       parameters:
@@ -93,6 +94,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ledgers:CreateLedger
       x-iam-resource-type: ledger
       requestBody:
@@ -186,6 +188,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ledgers:GetLedger
       x-iam-resource-type: ledger
       parameters:
@@ -229,6 +232,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ledgers:UpdateLedger
       x-iam-resource-type: ledger
       parameters:
@@ -305,6 +309,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ledgers:DeleteLedger
       x-iam-resource-type: ledger
       parameters:
@@ -355,6 +360,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ledgers:ListLedgerAccounts
       x-iam-resource-type: ledger_account
       parameters:
@@ -409,6 +415,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ledgers:PutLedgerAccount
       x-iam-resource-type: ledger_account
       parameters:
@@ -482,6 +489,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ledgers:GetLedgerAccount
       x-iam-resource-type: ledger_account
       parameters:
@@ -527,6 +535,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ledgers:GetLedgerAccountEntries
       x-iam-resource-type: ledger_account
       parameters:
@@ -582,6 +591,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ledgers:GetLedgerAccountStatement
       x-iam-resource-type: ledger_account
       parameters:
@@ -659,6 +669,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ledgers:CreateLedgerTransfer
       x-iam-resource-type: ledger_account
       parameters:
@@ -732,6 +743,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ledgers:ListLedgerTransfers
       x-iam-resource-type: ledger_transfer
       parameters:
@@ -796,6 +808,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ledgers:CreateLedgerTransfer
       x-iam-resource-type: ledger_account
       parameters:
@@ -884,6 +897,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ledgers:GetLedgerTransfer
       x-iam-resource-type: ledger_transfer
       parameters:
@@ -936,6 +950,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ledgers:ReverseLedgerTransfer
       x-iam-resource-type: ledger_transfer
       parameters:

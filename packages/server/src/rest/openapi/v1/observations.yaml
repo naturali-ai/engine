@@ -49,6 +49,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: observations:CreateObservation
       x-iam-resource-type: observation
       parameters:
@@ -127,6 +128,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: observations:ListObservations
       x-iam-resource-type: observation
       parameters:
@@ -218,6 +220,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: observations:GetObservation
       x-iam-resource-type: observation
       parameters:

@@ -58,6 +58,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: usage:ListEvents
       x-iam-resource-type: usage
       parameters:
@@ -279,6 +280,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: usage:GetAggregate
       x-iam-resource-type: usage
       parameters:
@@ -548,6 +550,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: usage:ListThresholds
       x-iam-resource-type: usage_threshold
       parameters:
@@ -607,6 +610,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: usage:ManageThresholds
       x-iam-resource-type: usage_threshold
       requestBody:
@@ -670,6 +674,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: usage:ManageThresholds
       x-iam-resource-type: usage_threshold
       parameters:
@@ -734,6 +739,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: usage:GetReceipt
       x-iam-resource-type: usage
       parameters:
@@ -798,6 +804,7 @@ paths:
       operationId: getPriceBook
       x-raises:
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: usage:GetPriceBook
       responses:
         '200':
@@ -839,6 +846,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: usage:ManagePriceBook
       requestBody:
         required: true

@@ -36,6 +36,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: workflows:ListWorkflows
       x-iam-resource-type: workflow
       parameters:
@@ -97,6 +98,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORKFLOW_VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: workflows:CreateWorkflow
       x-iam-resource-type: workflow
       requestBody:
@@ -160,6 +162,7 @@ paths:
         - FORBIDDEN
         - UNAUTHORIZED
         - WORKFLOW_NOT_FOUND
+      x-naturali-engine-served-actor: shared
       x-iam-action: workflows:GetWorkflow
       x-iam-resource-type: workflow
       parameters:
@@ -221,6 +224,7 @@ paths:
         - VERSION_CONFLICT
         - WORKFLOW_NOT_FOUND
         - WORKFLOW_VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: workflows:UpdateWorkflow
       x-iam-resource-type: workflow
       parameters:
@@ -295,6 +299,7 @@ paths:
         - VERSION_CONFLICT
         - WORKFLOW_HAS_OPEN_TASKS
         - WORKFLOW_NOT_FOUND
+      x-naturali-engine-served-actor: shared
       x-iam-action: workflows:DeleteWorkflow
       x-iam-resource-type: workflow
       parameters:
@@ -354,6 +359,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - WORKFLOW_NOT_FOUND
+      x-naturali-engine-served-actor: shared
       x-iam-action: workflows:GetWorkflow
       x-iam-resource-type: workflow
       parameters:
@@ -408,6 +414,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - WORKFLOW_NOT_FOUND
+      x-naturali-engine-served-actor: shared
       x-iam-action: workflows:UpdateWorkflow
       x-iam-resource-type: workflow
       parameters:
@@ -474,6 +481,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - WORKFLOW_NOT_FOUND
+      x-naturali-engine-served-actor: shared
       x-iam-action: workflows:UpdateWorkflow
       x-iam-resource-type: workflow
       parameters:
@@ -544,6 +552,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - WORKFLOW_NOT_FOUND
+      x-naturali-engine-served-actor: shared
       x-iam-action: workflows:UpdateWorkflowSystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: workflow
@@ -613,6 +622,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - WORKFLOW_NOT_FOUND
+      x-naturali-engine-served-actor: shared
       x-iam-action: workflows:UpdateWorkflowSystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: workflow
@@ -695,6 +705,7 @@ paths:
         - VERSION_CONFLICT
         - WORKFLOW_NOT_FOUND
         - WORKFLOW_VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: workflows:ListWorkflowVersions
       x-iam-resource-type: workflow
       parameters:
@@ -769,6 +780,7 @@ paths:
         - VERSION_CONFLICT
         - WORKFLOW_NOT_FOUND
         - WORKFLOW_VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: workflows:GetWorkflowVersion
       x-iam-resource-type: workflow
       parameters:
@@ -856,6 +868,7 @@ paths:
         - VERSION_CONFLICT
         - WORKFLOW_NOT_FOUND
         - WORKFLOW_VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: workflows:RestoreWorkflowVersion
       x-iam-resource-type: workflow
       parameters:
@@ -952,6 +965,7 @@ paths:
         - WORKFLOW_MIGRATION_NOT_FOUND
         - WORKFLOW_NOT_FOUND
         - WORKFLOW_VERSION_NOT_FOUND
+      x-naturali-engine-served-actor: shared
       x-iam-action: workflows:MigrateWorkflowTasks
       x-iam-resource-type: workflow
       parameters:
@@ -1026,6 +1040,7 @@ paths:
         - UNAUTHORIZED
         - WORKFLOW_MIGRATION_NOT_FOUND
         - WORKFLOW_NOT_FOUND
+      x-naturali-engine-served-actor: shared
       x-iam-action: workflows:GetWorkflowMigration
       x-iam-resource-type: workflow
       parameters:

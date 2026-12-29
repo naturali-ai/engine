@@ -40,6 +40,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: api-keys:ListApiKeys
       x-iam-resource-type: api_key
       security:
@@ -107,6 +108,7 @@ paths:
         - POLICY_OUTSIDE_PROJECT
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: api-keys:CreateApiKey
       x-iam-resource-type: api_key
       x-naturali-engine-agent-exclude: true
@@ -219,6 +221,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: api-keys:GetApiKey
       x-iam-resource-type: api_key
       x-naturali-engine-agent-exclude: true
@@ -283,6 +286,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: api-keys:UpdateApiKey
       x-iam-resource-type: api_key
       x-naturali-engine-agent-exclude: true
@@ -390,6 +394,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: api-keys:DeleteApiKey
       x-iam-resource-type: api_key
       x-naturali-engine-agent-exclude: true

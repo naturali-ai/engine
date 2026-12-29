@@ -55,6 +55,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: guardrails:CreateGuardrail
       x-iam-resource-type: guardrail
       requestBody:
@@ -136,6 +137,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: guardrails:ListGuardrails
       x-iam-resource-type: guardrail
       parameters:
@@ -196,6 +198,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: guardrails:GetGuardrail
       x-iam-resource-type: guardrail
       parameters:
@@ -262,6 +265,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: guardrails:UpdateGuardrail
       x-iam-resource-type: guardrail
       parameters:
@@ -339,6 +343,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: guardrails:DeleteGuardrail
       x-iam-resource-type: guardrail
       parameters:
@@ -415,6 +420,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: guardrails:ListGuardrailVersions
       x-iam-resource-type: guardrail
       parameters:
@@ -491,6 +497,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: guardrails:GetGuardrailVersion
       x-iam-resource-type: guardrail
       parameters:
@@ -574,6 +581,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: guardrails:RestoreGuardrailVersion
       x-iam-resource-type: guardrail
       parameters:
@@ -693,6 +701,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: shared
       x-iam-action: guardrails:EvaluateGuardrail
       x-iam-resource-type: guardrail
       parameters:

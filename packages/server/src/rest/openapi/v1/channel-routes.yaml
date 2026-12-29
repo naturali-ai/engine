@@ -45,6 +45,7 @@ paths:
         - UNAUTHORIZED
         - UNKNOWN_CHANNEL_KIND
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: channel-routes:ListChannelRoutes
       x-iam-resource-type: channel_route
       parameters:
@@ -135,6 +136,7 @@ paths:
         - UNKNOWN_PREDICATE
         - UNKNOWN_SURFACE
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: channel-routes:CreateChannelRoute
       x-iam-resource-type: channel_route
       requestBody:
@@ -211,6 +213,7 @@ paths:
         - UNAUTHORIZED
         - UNKNOWN_CHANNEL_KIND
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: channel-routes:GetChannelRoute
       x-iam-resource-type: channel_route
       parameters:
@@ -295,6 +298,7 @@ paths:
         - UNKNOWN_PREDICATE
         - UNKNOWN_SURFACE
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: channel-routes:UpdateChannelRoute
       x-iam-resource-type: channel_route
       parameters:
@@ -389,6 +393,7 @@ paths:
         - UNAUTHORIZED
         - UNKNOWN_CHANNEL_KIND
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: channel-routes:DeleteChannelRoute
       x-iam-resource-type: channel_route
       parameters:

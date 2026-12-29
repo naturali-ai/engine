@@ -30,6 +30,7 @@ paths:
       operationId: getCurrentUser
       x-raises:
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       responses:
         '200':
           description: Current user returned successfully
@@ -63,6 +64,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: refused
       x-iam-action: users:ListUsers
       x-naturali-engine-agent-exclude: true
       parameters:
@@ -106,6 +108,7 @@ paths:
       x-raises:
         - FORBIDDEN
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: refused
       x-iam-action: users:CreateUser
       x-naturali-engine-agent-exclude: true
       requestBody:
@@ -170,6 +173,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: refused
       x-iam-action: users:GetUser
       x-naturali-engine-agent-exclude: true
       parameters:
@@ -219,6 +223,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: refused
       x-iam-action: users:DeleteUser
       x-naturali-engine-agent-exclude: true
       parameters:
@@ -267,6 +272,7 @@ paths:
       operationId: bootstrapUser
       x-raises:
         - BOOTSTRAP_ALREADY_COMPLETED
+      x-naturali-engine-served-actor: shared
       x-naturali-engine-agent-exclude: true
       security: []
       requestBody:
@@ -319,6 +325,7 @@ paths:
       operationId: loginUser
       x-raises:
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-naturali-engine-agent-exclude: true
       security: []
       requestBody:
@@ -378,6 +385,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: refused
       x-iam-action: users:AttachUserPolicies
       x-naturali-engine-agent-exclude: true
       parameters:
@@ -461,6 +469,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: refused
       x-iam-action: users:CreateUserApiKey
       x-naturali-engine-agent-exclude: true
       parameters:

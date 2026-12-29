@@ -32,6 +32,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: files:GetFile
       x-iam-resource-type: file
       parameters:
@@ -109,6 +110,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: files:CreateFile
       x-iam-resource-type: file
       requestBody:
@@ -217,6 +219,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: files:UploadFile
       x-iam-resource-type: file
       requestBody:
@@ -326,6 +329,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: files:UploadFile
       x-iam-resource-type: file
       requestBody:
@@ -393,6 +397,7 @@ paths:
         - RESERVED_PATH
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: files:UploadFile
       x-iam-resource-type: file
       requestBody:
@@ -457,6 +462,7 @@ paths:
         - UPLOAD_TOKEN_USED
         - UPLOAD_TOO_LARGE
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       security: []
       parameters:
         - name: token
@@ -567,6 +573,7 @@ paths:
         - UPLOAD_TOKEN_USED
         - UPLOAD_TOO_LARGE
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       # Its body is the file's raw bytes, which a tool call's JSON arguments
       # cannot carry; tools upload through uploadFileWithToken.
       x-naturali-engine-mcp-exclude: true
@@ -669,6 +676,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: files:GetFile
       x-iam-resource-type: file
       parameters:
@@ -721,6 +729,7 @@ paths:
         - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: files:DeleteFile
       x-iam-resource-type: file
       parameters:
@@ -780,6 +789,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: files:DownloadFile
       x-iam-resource-type: file
       # Not a tool: a tool result is a JSON value, and this route's is a stream
@@ -846,6 +856,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: files:UpdateFileMetadata
       x-iam-resource-type: file
       parameters:
@@ -940,6 +951,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: files:DownloadFile
       x-iam-resource-type: file
       parameters:
@@ -1007,6 +1019,7 @@ paths:
         - INTERNAL_ERROR
         - RESERVED_PATH
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: files:GetFile
       x-iam-resource-type: file
       parameters:
@@ -1051,6 +1064,7 @@ paths:
         - INTERNAL_ERROR
         - RESERVED_PATH
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: files:UpdateFileMetadata
       x-iam-resource-type: file
       parameters:
@@ -1107,6 +1121,7 @@ paths:
         - INTERNAL_ERROR
         - RESERVED_PATH
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: files:UpdateFileMetadata
       x-iam-resource-type: file
       parameters:
@@ -1167,6 +1182,7 @@ paths:
         - INTERNAL_ERROR
         - RESERVED_PATH
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: files:UpdateFileSystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: file
@@ -1226,6 +1242,7 @@ paths:
         - INTERNAL_ERROR
         - RESERVED_PATH
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: files:UpdateFileSystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: file

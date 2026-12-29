@@ -38,6 +38,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: metadata-schemas:ListMetadataSchemas
       x-iam-resource-type: metadata_schema
       parameters:
@@ -115,6 +116,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: metadata-schemas:CreateMetadataSchema
       x-iam-resource-type: metadata_schema
       requestBody:
@@ -227,6 +229,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: metadata-schemas:ListMetadataSchemas
       x-iam-resource-type: metadata_schema
       requestBody:
@@ -337,6 +340,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: metadata-schemas:GetMetadataSchema
       x-iam-resource-type: metadata_schema
       parameters:
@@ -399,6 +403,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: metadata-schemas:UpdateMetadataSchema
       x-iam-resource-type: metadata_schema
       parameters:
@@ -494,6 +499,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: metadata-schemas:DeleteMetadataSchema
       x-iam-resource-type: metadata_schema
       parameters:

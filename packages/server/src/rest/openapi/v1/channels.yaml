@@ -42,6 +42,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: channels:ListChannelKinds
       x-iam-resource-type: channel
       parameters:
@@ -106,6 +107,7 @@ paths:
         - UNAUTHORIZED
         - UNKNOWN_CHANNEL_KIND
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: channels:ListChannels
       x-iam-resource-type: channel
       parameters:
@@ -182,6 +184,7 @@ paths:
         - UNKNOWN_CHANNEL_KIND
         - UNKNOWN_CONFIG_KEY
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: channels:CreateChannel
       x-iam-resource-type: channel
       requestBody:
@@ -266,6 +269,7 @@ paths:
         - UNAUTHORIZED
         - UNKNOWN_CHANNEL_KIND
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: channels:GetChannel
       x-iam-resource-type: channel
       parameters:
@@ -344,6 +348,7 @@ paths:
         - UNKNOWN_CHANNEL_KIND
         - UNKNOWN_CONFIG_KEY
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: channels:UpdateChannel
       x-iam-resource-type: channel
       parameters:
@@ -438,6 +443,7 @@ paths:
         - UNAUTHORIZED
         - UNKNOWN_CHANNEL_KIND
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: channels:DeleteChannel
       x-iam-resource-type: channel
       parameters:
@@ -500,6 +506,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: channels:UpdateChannelSystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: channel
@@ -573,6 +580,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: channels:UpdateChannelSystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: channel

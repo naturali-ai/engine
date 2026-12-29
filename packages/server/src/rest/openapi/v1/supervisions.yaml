@@ -41,6 +41,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: supervisions:PublishSupervisionKind
       x-iam-resource-type: supervision_kind
       requestBody:
@@ -117,6 +118,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: supervisions:ListSupervisionKinds
       x-iam-resource-type: supervision_kind
       parameters:
@@ -172,6 +174,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: supervisions:GetSupervisionKind
       x-iam-resource-type: supervision_kind
       parameters:
@@ -224,6 +227,7 @@ paths:
         - SUPERVISION_SUBJECT_TAKEN
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: supervisions:CreateSupervision
       x-iam-resource-type: supervision
       requestBody:
@@ -304,6 +308,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: supervisions:ListSupervisions
       x-iam-resource-type: supervision
       parameters:
@@ -396,6 +401,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: supervisions:GetSupervision
       x-iam-resource-type: supervision
       parameters:
@@ -456,6 +462,7 @@ paths:
         - SUPERVISION_STALE
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: supervisions:SubmitSupervisionEvent
       x-iam-resource-type: supervision
       parameters:
@@ -539,6 +546,7 @@ paths:
         - SUPERVISION_ROLE_FORBIDDEN
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: supervisions:PreviewSupervisionEvent
       x-iam-resource-type: supervision
       parameters:
@@ -614,6 +622,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: supervisions:ListSupervisionRecords
       x-iam-resource-type: supervision
       parameters:
@@ -675,6 +684,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: supervisions:AuditSupervision
       x-iam-resource-type: supervision
       parameters:
@@ -722,6 +732,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: supervisions:ExportSupervision
       x-iam-resource-type: supervision
       parameters:
@@ -784,6 +795,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - SUPERVISION_OPEN
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: supervisions:PurgeSupervisionContent
       x-iam-resource-type: supervision
       parameters:
@@ -853,6 +865,7 @@ paths:
         - SUPERVISION_OPEN
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: supervisions:CreateSupervisionPurge
       x-iam-resource-type: supervision
       requestBody:
@@ -926,6 +939,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: supervisions:CreateActionStop
       x-iam-resource-type: action_stop
       parameters:
@@ -995,6 +1009,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: supervisions:ListActionStops
       x-iam-resource-type: action_stop
       parameters:
@@ -1043,6 +1058,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: supervisions:GetActionStop
       x-iam-resource-type: action_stop
       parameters:
@@ -1090,6 +1106,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - SUPERVISION_ROLE_FORBIDDEN
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: supervisions:ReleaseActionStop
       x-iam-resource-type: action_stop
       parameters:
@@ -1152,6 +1169,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: supervisions:CreateLegalHold
       x-iam-resource-type: legal_hold
       requestBody:
@@ -1205,6 +1223,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: supervisions:ListLegalHolds
       x-iam-resource-type: legal_hold
       parameters:
@@ -1253,6 +1272,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: supervisions:GetLegalHold
       x-iam-resource-type: legal_hold
       parameters:
@@ -1301,6 +1321,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - SUPERVISION_ROLE_FORBIDDEN
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: supervisions:ReleaseLegalHold
       x-iam-resource-type: legal_hold
       parameters:

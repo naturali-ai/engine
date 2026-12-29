@@ -48,6 +48,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: policies:ListPolicies
       x-iam-resource-type: policy
       parameters:
@@ -157,6 +158,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: policies:CreatePolicy
       x-iam-resource-type: policy
       x-naturali-engine-agent-exclude: true
@@ -265,6 +267,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: policies:GetPolicy
       x-iam-resource-type: policy
       parameters:
@@ -333,6 +336,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: policies:UpdatePolicy
       x-iam-resource-type: policy
       x-naturali-engine-agent-exclude: true
@@ -436,6 +440,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: policies:DeletePolicy
       x-iam-resource-type: policy
       x-naturali-engine-agent-exclude: true
@@ -508,6 +513,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: policies:UpdatePolicySystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: policy
@@ -582,6 +588,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: policies:UpdatePolicySystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: policy

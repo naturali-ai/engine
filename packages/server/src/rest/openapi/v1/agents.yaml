@@ -61,6 +61,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: agents:CreateAgent
       x-iam-resource-type: agent
       requestBody:
@@ -140,6 +141,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: agents:ListAgents
       x-iam-resource-type: agent
       parameters:
@@ -203,6 +205,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: agents:GetAgent
       x-iam-resource-type: agent
       parameters:
@@ -274,6 +277,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: agents:UpdateAgent
       x-iam-resource-type: agent
       parameters:
@@ -360,6 +364,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: agents:UpdateAgent
       x-iam-resource-type: agent
       parameters:
@@ -437,6 +442,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: agents:DeleteAgent
       x-iam-resource-type: agent
       parameters:
@@ -603,6 +609,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: own
       x-iam-action: agents:CreateAgentGeneration
       x-iam-resource-type: agent
       parameters:
@@ -916,6 +923,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: own
       x-iam-action: generations:ResumeGeneration
       x-iam-resource-type: generation
       parameters:
@@ -1042,6 +1050,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: agents:ListAgentVersions
       x-iam-resource-type: agent
       parameters:
@@ -1126,6 +1135,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: agents:GetAgentVersion
       x-iam-resource-type: agent
       parameters:
@@ -1194,6 +1204,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: agents:GetAgentVersion
       x-iam-resource-type: agent
       parameters:
@@ -1268,6 +1279,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: agents:GetAgentVersion
       x-iam-resource-type: agent
       parameters:
@@ -1365,6 +1377,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: agents:RestoreAgentVersion
       x-iam-resource-type: agent
       parameters:
@@ -1457,6 +1470,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: agents:SetAgentRelease
       x-iam-resource-type: agent
       parameters:
@@ -1581,6 +1595,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: agents:SetAgentRelease
       x-iam-resource-type: agent
       parameters:
@@ -1672,6 +1687,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: agents:SetAgentRelease
       x-iam-resource-type: agent
       parameters:

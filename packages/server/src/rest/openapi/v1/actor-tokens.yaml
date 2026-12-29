@@ -36,6 +36,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: actors:ListActorTokens
       x-iam-resource-type: actor
       parameters:
@@ -110,6 +111,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: actors:CreateActorToken
       x-iam-resource-type: actor
       requestBody:
@@ -207,6 +209,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: actors:RefreshActorToken
       x-iam-resource-type: actor
       requestBody:
@@ -278,6 +281,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: actors:DeleteActorToken
       x-iam-resource-type: actor
       responses:

@@ -36,6 +36,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: projects:ListProjects
       security:
         - bearerAuth: []
@@ -85,6 +86,7 @@ paths:
         - FORBIDDEN
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: projects:CreateProject
       requestBody:
         required: true
@@ -156,6 +158,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: projects:GetProject
       parameters:
         - name: project_id
@@ -236,6 +239,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: projects:UpdateProject
       parameters:
         - name: project_id
@@ -509,6 +513,7 @@ paths:
         - PROJECT_HAS_DEPENDENTS
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: projects:DeleteProject
       parameters:
         - name: project_id
@@ -603,6 +608,7 @@ paths:
         - TASK_NOT_PAUSABLE
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: projects:PauseProject
       parameters:
         - name: project_id
@@ -687,6 +693,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: projects:PublishProjectEvent
       parameters:
         - name: project_id
@@ -860,6 +867,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: shared
       x-iam-action: projects:ResumeProject
       x-naturali-engine-agent-exclude: true
       parameters:
@@ -929,6 +937,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: projects:GetProjectPrices
       parameters:
         - name: project_id
@@ -991,6 +1000,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: projects:ManageProjectPrices
       x-naturali-engine-agent-exclude: true
       parameters:

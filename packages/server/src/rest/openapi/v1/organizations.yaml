@@ -80,6 +80,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: organizations:ListOrganizations
       x-naturali-engine-agent-exclude: true
       parameters:
@@ -126,6 +127,7 @@ paths:
         - POLICY_OUTSIDE_PROJECT
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: organizations:CreateOrganization
       x-naturali-engine-agent-exclude: true
       requestBody:
@@ -172,6 +174,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: organizations:GetOrganization
       x-naturali-engine-agent-exclude: true
       parameters:
@@ -221,6 +224,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: organizations:UpdateOrganization
       x-naturali-engine-agent-exclude: true
       parameters:
@@ -277,6 +281,7 @@ paths:
         - ORGANIZATION_HAS_PROJECTS
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: organizations:DeleteOrganization
       x-naturali-engine-agent-exclude: true
       parameters:
@@ -327,6 +332,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: organizations:CreateProject
       x-naturali-engine-agent-exclude: true
       parameters:
@@ -391,6 +397,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: organizations:AddOrganizationProject
       x-naturali-engine-agent-exclude: true
       parameters:
@@ -439,6 +446,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: organizations:RemoveOrganizationProject
       x-naturali-engine-agent-exclude: true
       parameters:
