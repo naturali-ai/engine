@@ -262,6 +262,7 @@ export const executeToolNode = async (args: {
           projectId: args.projectId,
           authority,
           orchestrationRunId: args.orchestrationRunId,
+          toolContext,
         });
   if (gated.kind === 'result') return gated.result;
 

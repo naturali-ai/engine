@@ -121,6 +121,7 @@ export const runDirectToolGate = async (args: {
   presetParameters?: Record<string, unknown> | null;
   projectId: number;
   authority: WorkAuthority | null;
+  toolContext: Record<string, string> | undefined;
 }): Promise<DirectToolGateResult> => {
   const project = await readProjectScope(args.projectId);
 
@@ -141,6 +142,7 @@ export const runDirectToolGate = async (args: {
     sessionId: null,
     authority: args.authority,
     callerContext: {},
+    toolContext: args.toolContext,
     orchestrationRunId: null,
     run: { nodeAttempt: null },
     baseGuardrails: [],
@@ -200,6 +202,7 @@ export const assertToolCallAllowed = async (args: {
   presetParameters?: Record<string, unknown> | null;
   projectId: number;
   authority: WorkAuthority | null;
+  toolContext: Record<string, string> | undefined;
 }): Promise<{ input: Record<string, unknown>; guardrailIds: string[] }> => {
   const gate = await runDirectToolGate(args);
   if (gate.kind === 'execute') {

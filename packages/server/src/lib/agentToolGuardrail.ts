@@ -79,6 +79,11 @@ export type ResolverGuardrailContext = {
   sessionId?: string | null;
   authority: WorkAuthority | null;
   callerContext: Record<string, unknown>;
+  /**
+   * The gated call's server-pinned `tool_context`, whose identity a context
+   * tool is called with. Required, so no gate drops the person by omission.
+   */
+  toolContext: Record<string, string> | undefined;
   orchestrationRunId?: string | null;
   run?: NaturaliEngineRunContext | null;
   baseGuardrails: CollectedGuardrail[];
@@ -105,6 +110,7 @@ export const buildResolverGuardrailContext = async (args: {
   sessionId?: string | null;
   authority: WorkAuthority | null;
   guardrailContext?: Record<string, unknown> | null;
+  toolContext: Record<string, string> | undefined;
   orchestrationRunId?: string | null;
   run?: NaturaliEngineRunContext | null;
   provenance: GenerationProvenance;
@@ -125,6 +131,7 @@ export const buildResolverGuardrailContext = async (args: {
     callerContext: isPlainObject(args.guardrailContext)
       ? args.guardrailContext
       : {},
+    toolContext: args.toolContext,
     orchestrationRunId: args.orchestrationRunId ?? null,
     run: args.run ?? null,
     baseGuardrails,
@@ -183,6 +190,7 @@ const evaluateAll = async (args: {
         call,
         projectId: args.context.projectId,
         authority: args.context.authority,
+        callToolContext: args.context.toolContext,
       }
     );
     const evaluationContext = {

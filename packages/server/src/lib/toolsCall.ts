@@ -131,17 +131,7 @@ const isCrossProject = (args: {
  * and answers with the arguments dispatch should carry.
  */
 const adjudicate = async (gateArgs: {
-  args: {
-    tool: CallableToolDefinition;
-    toolProjectId: number;
-    callerProjectId: number;
-    guardrails: ToolCallGuardrailMode;
-    toolPublicId?: string | null;
-    toolGuardrailIds?: string[] | null;
-    action?: string;
-    input?: Record<string, unknown>;
-    authority: WorkAuthority | null;
-  };
+  args: CallResolvedToolArgs;
   presetParameters: Record<string, unknown> | null;
 }): Promise<{ input: Record<string, unknown>; guardrailIds: string[] }> => {
   const { args, presetParameters } = gateArgs;
@@ -158,6 +148,7 @@ const adjudicate = async (gateArgs: {
     presetParameters,
     projectId: args.callerProjectId,
     authority: args.authority,
+    toolContext: args.toolContext,
   });
 };
 
