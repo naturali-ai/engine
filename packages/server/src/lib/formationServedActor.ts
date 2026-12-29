@@ -97,6 +97,33 @@ export const mayReachResource = async (
   return mayRunForActor({ authority: { actor: held.serves }, actorId: owner });
 };
 
+/**
+ * Whether the request may be told what a resource holds. One that has no
+ * stored owner, being gone or never created, is of the actor it was declared
+ * for, and of nobody the request serves when it was declared for none.
+ */
+export const mayReadResource = async (
+  args: Resource & {
+    physicalResourceId?: string | null;
+    declaredActor: string | null;
+  }
+): Promise<boolean> => {
+  if (isClosed(args)) return false;
+  const held = heldBy(args);
+  if (!held) return true;
+  const { serves, owned } = held;
+  const owner = args.physicalResourceId
+    ? await owned.ownerOf({ id: args.physicalResourceId, serves })
+    : undefined;
+  return mayRunForActor({
+    authority: { actor: serves },
+    actorId:
+      owner === undefined && owned.namesActor
+        ? args.declaredActor
+        : (owner ?? null),
+  });
+};
+
 /** Refuses a stored resource of another actor, or of none. */
 export const assertServedResource = async (
   args: Resource & { physicalResourceId: string }

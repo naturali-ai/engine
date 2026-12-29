@@ -537,11 +537,14 @@ describe('A formation a request serving an actor applies', () => {
     });
 
     test('is deleted once its items are gone', async () => {
-      const { id, resources } = await deployed(asActor(), {
+      const { id } = await deployed(asActor(), {
         Mine: conversation({ actor_id: actorA }),
         Made: { type: 'actor', properties: { name: 'made' } },
         Team: group(),
       });
+      // The made actor is not the one served, so only the project reads its id.
+      const { resources } = (await turn.api().get(`/api/v1/formations/${id}`))
+        .body;
       const routes: Record<string, string> = {
         Mine: 'conversations',
         Made: 'actors',

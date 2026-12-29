@@ -42,6 +42,7 @@ import {
   deployScope,
   formationActorOf,
   formationSenderOf,
+  refusedName,
 } from './formationAccess';
 import {
   credentialProjectPublicId,
@@ -72,18 +73,6 @@ const writesUnknownRequestTag = async (args: {
     sets: await args.ctx.authUser.getPolicies(args.projectPublicId),
     keys,
   });
-};
-
-/** The name a refusal gives the resource: by its physical id, never by where that leads. */
-const refusedName = (args: {
-  projectPublicId: string;
-  request: FormationAuthorizationRequest;
-  resource: string;
-}): string => {
-  const { namedId, type } = args.request.target;
-  return namedId === undefined
-    ? args.resource
-    : projectSrn({ projectId: args.projectPublicId, type, id: namedId });
 };
 
 /**
@@ -343,6 +332,7 @@ formationsRouter.get('/formations', async (ctx: Context) => {
 
   ctx.body = await listFormations({
     projectIds,
+    serves: servedActor(ctx),
     metadata: readStructuredQuery({ name: 'metadata', query: ctx.query }),
     ...parsePagination(ctx),
   });
@@ -429,6 +419,7 @@ formationsRouter.get(
 
     ctx.body = await listFormationEvents({
       formationId: ctx.params.formation_id,
+      serves: servedActor(ctx),
       ...parsePagination(ctx),
     });
   }

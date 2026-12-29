@@ -4,7 +4,7 @@ import { Op } from '@ttoss/postgresdb';
 import { db } from 'src/db';
 
 import { DomainError, notFound } from '../errors';
-import { missingParameterErrors } from './formationsHelpers';
+import { collectParamRefs, missingParameterErrors } from './formationsHelpers';
 import { resolveParameterValues } from './formationsParameters';
 import type { FormationTemplate } from './formationsTypes';
 import { parseFormationTemplateInput } from './formationsValidation';
@@ -12,7 +12,8 @@ import { validateFormationTemplateAsync } from './formationsValidationAsync';
 import { isPlainObject } from './plainObject';
 
 /**
- * A formation read masks every credential in its template, so a caller who
+ * A formation read masks every credential in its template, and what a request
+ * serving an actor may not read (`formationServedView.ts`), so a caller who
  * edits what it read sends `{ no_echo: true }` where the stored value was.
  * Each such placeholder is put back to the stored value at the same path,
  * and only in a resource that then equals its stored declaration: a caller
@@ -50,6 +51,66 @@ const restore = (incoming: unknown, stored: unknown): unknown => {
   );
 };
 
+type RestoreError = { path: string; message: string };
+
+const bagOf = (value: unknown, name: string): Record<string, unknown> => {
+  const bag = isPlainObject(value) ? value[name] : undefined;
+  return isPlainObject(bag) ? bag : {};
+};
+
+const READERS = ['resources', 'outputs', 'metadata', 'conditions'] as const;
+
+/** Whether everything in `template` that reads `name` stands as stored. */
+const readAsStored = (args: {
+  template: Record<string, unknown>;
+  stored: unknown;
+  name: string;
+}): boolean => {
+  return READERS.every((section) => {
+    const stored = bagOf(args.stored, section);
+    return Object.entries(bagOf(args.template, section)).every(
+      ([key, value]) => {
+        return (
+          !collectParamRefs(value).includes(args.name) ||
+          isDeepStrictEqual(value, stored[key])
+        );
+      }
+    );
+  });
+};
+
+/**
+ * A masked default is restored where the parameter and everything reading it
+ * stand as stored, so it is never read into something new.
+ */
+const restoreParameters = (args: {
+  template: Record<string, unknown>;
+  stored: unknown;
+}): { parameters?: Record<string, unknown>; errors: RestoreError[] } => {
+  if (!holdsPlaceholder(args.template.parameters)) return { errors: [] };
+  const stored = bagOf(args.stored, 'parameters');
+  const errors: RestoreError[] = [];
+  const parameters = Object.fromEntries(
+    Object.entries(bagOf(args.template, 'parameters')).map(
+      ([name, declaration]) => {
+        if (!holdsPlaceholder(declaration)) return [name, declaration];
+        const restored = restore(declaration, stored[name]);
+        const asStored =
+          isDeepStrictEqual(restored, stored[name]) &&
+          readAsStored({ ...args, name });
+        if (asStored) return [name, restored];
+        errors.push({
+          path: `parameters.${name}`,
+          message:
+            'A parameter keeping a masked default ({"no_echo": true}) must equal its deployed declaration, and so must everything that reads it; send the default to change either.',
+        });
+        return [name, declaration];
+      }
+    )
+  );
+  return { parameters, errors };
+};
+
 /** `template` with its placeholders restored from `stored`; pure. */
 export const restoreTemplateSecrets = (args: {
   template: unknown;
@@ -57,11 +118,8 @@ export const restoreTemplateSecrets = (args: {
 }): unknown => {
   if (!isPlainObject(args.template) || !isPlainObject(args.template.resources))
     return args.template;
-  const storedResources = isPlainObject(args.stored)
-    ? args.stored.resources
-    : undefined;
-  const stored = isPlainObject(storedResources) ? storedResources : {};
-  const errors: { path: string; message: string }[] = [];
+  const stored = bagOf(args.stored, 'resources');
+  const errors: RestoreError[] = [];
   const resources = Object.fromEntries(
     Object.entries(args.template.resources).map(([logicalId, declaration]) => {
       if (!holdsPlaceholder(declaration)) return [logicalId, declaration];
@@ -76,12 +134,21 @@ export const restoreTemplateSecrets = (args: {
       return [logicalId, restored];
     })
   );
+  const { parameters, errors: parameterErrors } = restoreParameters({
+    template: { ...args.template, resources },
+    stored: args.stored,
+  });
+  errors.push(...parameterErrors);
   if (errors.length > 0) {
     throw new DomainError('VALIDATION_FAILED', 'Invalid template', {
       details: errors,
     });
   }
-  return { ...args.template, resources };
+  return {
+    ...args.template,
+    resources,
+    ...(parameters === undefined ? {} : { parameters }),
+  };
 };
 
 type StoredFormation = { formationId: string | undefined; projectId?: number };

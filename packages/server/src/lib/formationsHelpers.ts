@@ -17,6 +17,7 @@ import type {
   FormationTemplate,
   ParameterDeclaration,
 } from './formationsTypes';
+import { MASKED_PARAMETER_VALUE } from './sensitivePlaceholder';
 import { projectSrn } from './srnNames';
 
 // ── Ref Utilities ─────────────────────────────────────────────────────────
@@ -293,10 +294,6 @@ export const resolveParamExpressions = (
   }
   return value;
 };
-
-// Placeholder written to `resolvedParameters` for `no_echo` parameters so a
-// deploy's parameter set stays auditable without persisting the sensitive value.
-const MASKED_PARAMETER_VALUE = '***';
 
 /**
  * The parameter values applied at a deploy, `no_echo` ones masked; null when
