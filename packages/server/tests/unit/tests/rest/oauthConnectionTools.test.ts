@@ -3,9 +3,11 @@ import {
   type AgentToolTurn,
   startAgentToolTurn,
 } from '../../fixtures/agentToolTurn';
+import { approveDecision } from '../../fixtures/approvalDecisions';
 import { createScopedPrincipal } from '../../fixtures/bootstrap';
 import { captureEvents } from '../../fixtures/eventCapture';
 import { startFakeOauthProvider } from '../../fixtures/fakeOauthProvider';
+import { pollFor } from '../../fixtures/poll';
 import { authenticatedTestClient, testClient } from '../../testClient';
 
 type Provider = Awaited<ReturnType<typeof startFakeOauthProvider>>;
@@ -288,6 +290,74 @@ describe('http tool auth oauth_connection', () => {
       .api()
       .get(`/api/v1/oauth-connections/${connectionId}`);
     expect(read.body.status).toBe('connected');
+  });
+
+  test("an approved call sends the proposing actor's token and identity", async () => {
+    const externalId = turn.unique('ext');
+    const created = await turn
+      .api()
+      .post('/api/v1/actors')
+      .send({
+        project_id: turn.projectId,
+        name: turn.unique('actor'),
+        external_id: externalId,
+      });
+    expect(created.status).toBe(201);
+    const actorId: string = created.body.id;
+    await connect(actorId);
+    const issued = provider.state.issued;
+    const held = await turn.gatedTool({
+      documents: [{ class: 'require_decision' }],
+      tool: {
+        execute: {
+          url: `${turn.target.baseUrl}/held`,
+          method: 'POST',
+          auth: { type: 'oauth_connection', oauth_client_id: clientId },
+        },
+      },
+    });
+
+    const session = await turn
+      .api()
+      .post('/api/v1/sessions')
+      .send({ agent_id: held.agentId, actor_id: actorId });
+    const message = JSON.stringify({
+      calls: [{ name: held.name, args: { amount: 5 } }],
+    });
+    await turn
+      .api()
+      .post(`/api/v1/sessions/${session.body.id}/messages`)
+      .send({ message });
+    const proposed = await turn
+      .api()
+      .post(`/api/v1/sessions/${session.body.id}/generate?wait=true`)
+      .send({});
+    expect(proposed.status).toBe(200);
+    const [{ decision_id: decisionId }] = JSON.parse(proposed.body.content);
+    const answered = await approveDecision({
+      token: turn.adminToken,
+      id: decisionId,
+      tool_context: { actor_id: 'actor_forged', turn_token: 'fresh' },
+    });
+    expect(answered.status).toBe(200);
+
+    const call = await pollFor({
+      read: () => {
+        return turn.target.requests;
+      },
+      pick: (requests) => {
+        return requests.find((request) => {
+          return request.url === '/held';
+        });
+      },
+    });
+    expect(call.headers).toMatchObject({
+      authorization: `Bearer access-${issued}`,
+      'x-naturali-engine-context-actor_id': actorId,
+      'x-naturali-engine-context-actor_external_id': externalId,
+      'x-naturali-engine-context-session_id': session.body.id,
+      'x-naturali-engine-context-turn_token': 'fresh',
+    });
   });
 
   test('an actor with no connection gets a reconnect error', async () => {

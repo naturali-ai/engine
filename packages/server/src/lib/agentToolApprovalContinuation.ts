@@ -16,11 +16,13 @@ import {
 } from './agentKnowledge';
 import { isInlineProposal, isNativeProposal } from './agentToolApproval';
 import type { DecisionOutput, HeldApproval } from './decisionApprovals';
+import { resolveServerToolContextIdentity } from './generationAttribution';
 import { countStoredToolResult } from './generationProvenance';
 import { loggableError } from './loggableError';
 import { isPlainObject } from './plainObject';
 import { agentReferences } from './resourceReferences';
 import { toolCallRunsAs } from './toolCallRunsAs';
+import { pinServerIdentityToolContext } from './toolContext';
 import { toolErrorAnswer } from './toolErrorRelay';
 import { callTool } from './tools';
 import { meterNativeToolExecution } from './usageToolRecording';
@@ -195,6 +197,20 @@ const executeApprovedNativeAction = async (args: {
   });
 };
 
+/** The answerer's bag, for the end user the proposing generation ran for. */
+const approvedCallToolContext = async (args: {
+  item: HeldApproval;
+  toolContext?: Record<string, string>;
+}): Promise<Record<string, string> | undefined> => {
+  return pinServerIdentityToolContext({
+    toolContext: args.toolContext,
+    identity: await resolveServerToolContextIdentity({
+      sessionId: args.item.sessionId,
+      actorId: await proposingActorId(args.item.generationId),
+    }),
+  });
+};
+
 /** An approved call of a persisted tool, through `callTool`. */
 const executeApprovedStoredAction = async (args: {
   item: HeldApproval;
@@ -227,7 +243,7 @@ const executeApprovedStoredAction = async (args: {
     // continuation that reports it — a proposed `builtin` call is executed here,
     // and without the credential it reaches the loopback unauthenticated.
     authority: args.authority,
-    toolContext: args.toolContext,
+    toolContext: await approvedCallToolContext(args),
     attribution: { generationId: args.item.generationId },
     signedOff: {
       frozenArguments: isPlainObject(proposed.arguments)
