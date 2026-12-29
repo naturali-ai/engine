@@ -2,6 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import type { AgentAuthority } from './agentAuthority';
 import type {
   GuardrailClassification,
   ResolverGuardrailContext,
@@ -121,6 +122,7 @@ export const runDirectToolGate = async (args: {
   presetParameters?: Record<string, unknown> | null;
   projectId: number;
   authority: WorkAuthority | null;
+  agentAuthority: AgentAuthority | undefined;
   toolContext: Record<string, string> | undefined;
 }): Promise<DirectToolGateResult> => {
   const project = await readProjectScope(args.projectId);
@@ -141,6 +143,7 @@ export const runDirectToolGate = async (args: {
     projectPublicId: project.publicId,
     sessionId: null,
     authority: args.authority,
+    agentAuthority: args.agentAuthority,
     callerContext: {},
     toolContext: args.toolContext,
     orchestrationRunId: null,
@@ -202,6 +205,7 @@ export const assertToolCallAllowed = async (args: {
   presetParameters?: Record<string, unknown> | null;
   projectId: number;
   authority: WorkAuthority | null;
+  agentAuthority: AgentAuthority | undefined;
   toolContext: Record<string, string> | undefined;
 }): Promise<{ input: Record<string, unknown>; guardrailIds: string[] }> => {
   const gate = await runDirectToolGate(args);

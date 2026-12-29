@@ -2,6 +2,7 @@ import type { Tool } from 'ai';
 import { jsonSchema } from 'ai';
 import createDebug from 'debug';
 
+import type { AgentAuthority } from './agentAuthority';
 import {
   computeToolCallDedupKey,
   injectApprovalJustificationSchema,
@@ -78,6 +79,11 @@ export type ResolverGuardrailContext = {
   projectPublicId: string;
   sessionId?: string | null;
   authority: WorkAuthority | null;
+  /**
+   * The agent whose call is gated, so a context tool runs under the authority
+   * the call does. Required, so no gate drops the agent by omission.
+   */
+  agentAuthority: AgentAuthority | undefined;
   callerContext: Record<string, unknown>;
   /**
    * The gated call's server-pinned `tool_context`, whose identity a context
@@ -109,6 +115,7 @@ export const buildResolverGuardrailContext = async (args: {
   agentGuardrailIds?: string[] | null;
   sessionId?: string | null;
   authority: WorkAuthority | null;
+  agentAuthority: AgentAuthority;
   guardrailContext?: Record<string, unknown> | null;
   toolContext: Record<string, string> | undefined;
   orchestrationRunId?: string | null;
@@ -128,6 +135,7 @@ export const buildResolverGuardrailContext = async (args: {
     projectPublicId: args.projectPublicId,
     sessionId: args.sessionId ?? null,
     authority: args.authority,
+    agentAuthority: args.agentAuthority,
     callerContext: isPlainObject(args.guardrailContext)
       ? args.guardrailContext
       : {},
@@ -190,6 +198,7 @@ const evaluateAll = async (args: {
         call,
         projectId: args.context.projectId,
         authority: args.context.authority,
+        agentAuthority: args.context.agentAuthority,
         callToolContext: args.context.toolContext,
       }
     );

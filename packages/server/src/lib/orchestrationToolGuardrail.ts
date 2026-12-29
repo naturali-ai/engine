@@ -274,6 +274,7 @@ export const runToolNodeGate = async (args: {
     projectPublicId,
     sessionId: null,
     authority: args.authority,
+    agentAuthority: undefined,
     callerContext: {},
     toolContext: args.toolContext,
     orchestrationRunId: args.orchestrationRunId ?? null,

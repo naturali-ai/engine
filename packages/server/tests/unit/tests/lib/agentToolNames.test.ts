@@ -40,6 +40,7 @@ const guardrail: ResolverGuardrailContext = {
   projectPublicId: 'proj_test',
   authority: null,
   callerContext: {},
+  agentAuthority: undefined,
   toolContext: undefined,
   baseGuardrails: [],
   provenance: null,

@@ -165,6 +165,8 @@ The context tool is called on every gated call, uncached, with the proposed call
 
 The context tool is called for the person the gated call runs for: it carries the call's `session_id`, `actor_id` and `actor_external_id`, as [context headers](./tools.md#context-headers-x-naturali-engine-context-) and in `{{context:actor_id}}` presets, and [`auth.type: actor_token`](./tools.md#who-a-call-is-for-actor_token-and-caller_token) sends that actor's token. The call is [metered](./usage.md#end-user-attribution) for that person too; an actor that [cannot pay](./actor-spend-bindings.md#refusing-spend) for it is refused the gated call with `402 ACTOR_SPEND_UNPAYABLE`. So a guardrail can class a call by who the person is, such as by a setting they chose in your app. The rest of the caller's `tool_context` is not sent. A call that runs for no actor, a dry run included, has no identity to carry: an `actor_token` context tool fails, and `context.*` stays without its answer.
 
+The context tool runs under the authority the gated call does. In an agent's turn that is the turn's: a [`run_as: agent`](./agents.md#execution-identity) agent needs `tools:CallTool` on the context tool in its own `policy_ids`, and whoever started the turn needs nothing for it; under `run_as: caller`, the caller needs it, and the agent's `policy_ids`, when set, must allow it too. Refused, it gives no answer, and a refusal by the agent's `policy_ids` files an [`agent_grant_refused`](./exceptions.md) exception.
+
 Use it for rules about the call's target entity, which `runtime.*` does not key by argument — the context tool reads `call.args.optimization_id` and returns both figures:
 
 ```json
