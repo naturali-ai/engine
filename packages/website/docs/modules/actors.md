@@ -55,7 +55,7 @@ With third-party endpoints in the tool set, prefer an opaque internal identifier
 With `external_id`, [`POST /actors`](/docs/api/actors/create-actor) is **find-or-create** through [identities](#identities):
 
 - No actor of the project holds `external_id` as an identity: created with it as its first identity, `201 Created`.
-- One does: that actor is returned as-is with `200 OK`; other request fields (name, instructions, etc.) are not applied.
+- One does: that actor is returned as-is with `200 OK`; other request fields (name, instructions, etc.) are not applied. A [request serving another actor](#work-an-actors-turn-starts) is refused instead.
 
 [`PATCH /actors/{actor_id}`](/docs/api/actors/update-actor) with an `external_id` links it as an identity too; one another actor holds is `409 IDENTITY_ALREADY_LINKED`.
 
@@ -119,7 +119,7 @@ Create one [memory store](./memories.md) per end user (keyed by `external_id`, f
 
 A request serves an actor when a turn of that actor makes it (a [`builtin`](./tools.md#builtin) tool call of a [session](./sessions.md) bound to the actor), when it carries an [`On-Behalf-Of`](./tools.md#writing-on-behalf-of-a-tool-call) assertion of such a call, or when the actor's own [access token](./actor-tokens.md#calling-the-api-as-the-actor) authenticates it. Work the request starts serves the same actor: an [orchestration run](./orchestrations.md), a [task](./workflows.md)'s dispatches and a generation with no session of its own run their generations for it, so they read and write [that actor's memories](./memories.md) only. A [playbook case](./playbooks.md#cases-of-an-end-user) serves its own `actor_id`. A request serving an actor reaches [that actor's items](./actor-tokens.md#calling-the-api-as-the-actor) only: another actor's, or one of no actor, is `404`, a listing returns the actor's own, and a create or a listing naming another `actor_id` is `400 ACTOR_MISMATCH` (a create must name the actor).
 
-Of the actors themselves it reaches that one only: [`GET /actors`](/docs/api/actors/list-actors) lists it alone, whatever the filters, and every `/actors/{actor_id}` route (its [identities](#identities) and [tags](#tags) included) answers `404` for any other, whatever the policies. [`POST /actors`](/docs/api/actors/create-actor) serves it as it does any caller, find-or-create included, so grant `actors:CreateActor` only to who may be answered the actor an `external_id` names.
+Of the actors themselves it reaches that one only: [`GET /actors`](/docs/api/actors/list-actors) lists it alone, whatever the filters, and every `/actors/{actor_id}` route (its [identities](#identities) and [tags](#tags) included) answers `404` for any other, whatever the policies. [`POST /actors`](/docs/api/actors/create-actor) creates a new actor for it and finds the served one; an `external_id` any other actor holds is `409 IDENTITY_ALREADY_LINKED`, naming no actor and changing nothing. An actor it created is another one too, so repeating that create is the same `409`.
 
 ### Instructions
 

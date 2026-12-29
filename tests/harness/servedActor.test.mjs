@@ -396,6 +396,13 @@ describe('served actor coverage', () => {
     assert.deepEqual(outside, []);
   });
 
+  test('a find-or-create of an actor answers no other than the served one', () => {
+    assert.match(
+      code('actors.ts'),
+      /\bawait performCreateActor\(\{[\s\S]*?\bfindsOnly: servedActor\(ctx\)/
+    );
+  });
+
   test('a request serving an actor binds no address to one', () => {
     const route = ownedRoutes().find(({ route }) => {
       return route === 'PATCH /addresses/:address_id';

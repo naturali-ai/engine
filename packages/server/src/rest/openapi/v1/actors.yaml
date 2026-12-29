@@ -164,7 +164,7 @@ paths:
                   example: 'Alice'
                 external_id:
                   type: string
-                  description: Optional external identifier (e.g. WhatsApp phone number), also linked as one of the actor's identities. If an actor of the project already holds it as an identity, that actor is returned (idempotent — 200 OK).
+                  description: Optional external identifier (e.g. WhatsApp phone number), also linked as one of the actor's identities. If an actor of the project already holds it as an identity, that actor is returned (idempotent — 200 OK); to a request serving another actor it is `409 IDENTITY_ALREADY_LINKED`, naming no actor.
                   example: '+15551234567'
                 instructions:
                   type: string
@@ -213,8 +213,8 @@ paths:
                 $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '409':
           description: >-
-            IDENTITY_ALREADY_LINKED — `external_id` is another actor's
-            identity.
+            IDENTITY_ALREADY_LINKED — the request serves an actor and
+            `external_id` is another actor's identity.
           content:
             application/json:
               schema:

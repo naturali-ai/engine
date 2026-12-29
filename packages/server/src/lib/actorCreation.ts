@@ -195,13 +195,19 @@ const findOrCreateHolder = (
 
 /**
  * The actor holding the identity `externalId`, else a new actor with it as
- * its `external_id` and first identity, linked by `source`.
+ * its `external_id` and first identity, linked by `source`. `findsOnly` is the
+ * one actor (public id) the caller may be answered, `null` for any: another
+ * holding the identity is refused, unnamed.
  */
 export const findOrCreateActor = async (
-  args: NewActor & { externalId: string; source: IdentitySource }
+  args: NewActor & {
+    externalId: string;
+    source: IdentitySource;
+    findsOnly: string | null;
+  }
 ) => {
   log('findOrCreateActor %o', args);
-  const { projectId, externalId, source, ...newActor } = args;
+  const { projectId, externalId, source, findsOnly, ...newActor } = args;
   const { actorRowId, created } = await findOrCreateHolder({
     projectId,
     identity: externalId,
@@ -214,6 +220,10 @@ export const findOrCreateActor = async (
     rejectOnEmpty: true,
   });
   log('findOrCreateActor: actor=%s created=%s', actor.publicId, created);
+  // Judged on what the settled transaction found, so a race answers the same.
+  if (!created && findsOnly !== null && actor.publicId !== findsOnly) {
+    throw identityAlreadyLinked(externalId);
+  }
   return { actor: mapActor(actor), created };
 };
 

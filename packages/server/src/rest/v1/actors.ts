@@ -107,6 +107,7 @@ actorsRouter.get('/actors/:actor_id', async (ctx: Context) => {
 const performCreateActor = async (args: {
   project: { id: number };
   source: IdentitySource;
+  findsOnly: string | null;
   body: CreateActorBody;
   agentDbId: number | undefined;
   chatDbId: number | undefined;
@@ -124,6 +125,7 @@ const performCreateActor = async (args: {
       chatId: args.chatDbId,
       systemTags: args.systemTags,
       source: args.source,
+      findsOnly: args.findsOnly,
     });
     return { status: result.created ? 201 : 200, actor: result.actor };
   }
@@ -177,6 +179,7 @@ actorsRouter.post('/actors', async (ctx: Context) => {
   const result = await performCreateActor({
     project: { id: projectDbId },
     source: callerSource(ctx),
+    findsOnly: servedActor(ctx),
     body,
     agentDbId: resolved.agentId ?? undefined,
     chatDbId: resolved.chatId ?? undefined,
