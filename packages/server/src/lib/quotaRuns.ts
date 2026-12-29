@@ -11,15 +11,14 @@ import { db } from '../db';
 import { DomainError } from '../errors';
 import type { CallSubject } from './callSubject';
 import { loggableError } from './loggableError';
-import { quotaBreachError, type WindowedQuotaBreach } from './quotaBreach';
+import {
+  limitBreach,
+  quotaBreachError,
+  type WindowedQuotaBreach,
+} from './quotaBreach';
 import { fireQuotaExceeded } from './quotaEvents';
 import { RUNS_METRIC, usedRuns } from './quotaRunCount';
-import {
-  type QuotaWindow,
-  retryAfterSeconds,
-  windowKeyFor,
-  windowResetsAt,
-} from './quotaWindows';
+import { type QuotaWindow, windowKeyFor } from './quotaWindows';
 
 const log = createDebug('naturali-engine:quotas');
 
@@ -56,19 +55,7 @@ const evaluateRunQuota = async (args: {
     now,
   });
   if (quota.mode !== 'enforce') return null;
-  const resetsAt = windowResetsAt({ window, now });
-  return {
-    quotaId: quota.publicId,
-    scope: quota.scope,
-    scopeRef: quota.scopeRef,
-    metric: quota.metric,
-    window: quota.window,
-    limit,
-    resetsAt,
-    retryAfter: retryAfterSeconds({ resetsAt, now }),
-    reason: 'limit_exceeded',
-    used,
-  };
+  return limitBreach({ quota, used, now });
 };
 
 /**

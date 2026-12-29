@@ -59,7 +59,7 @@ The caller must hold every grant the policies carry, else `403 POLICY_GRANT_NOT_
 
 ### The group's budget
 
-An [`actor_group` quota](./quotas.md#actor-group-scope) caps the tokens or the cost of every call made in the group, whichever member made it.
+An [`actor_group` quota](./quotas.md#actor-group-scope) caps the tokens or the cost of every call made in the group, whichever member made it, or the [units](./quotas.md#unit-enforcement) your app reports for it.
 
 In a project with an [actor spend binding](./actor-spend-bindings.md#who-pays), the group's ledger account, `actor_group:<id>`, pays for those calls in place of the member's, and they are refused once it cannot.
 

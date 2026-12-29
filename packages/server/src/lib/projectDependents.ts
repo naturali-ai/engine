@@ -4,9 +4,8 @@
  * `deleteProject` (in `projects.ts`) needs two answers: does anything still
  * reference this project, and — under `force=true` — in what order do those
  * rows come off. Both live here, as lists of model names rather than as one
- * hand-written `count`/`destroy` line per model, because the hand-written form
- * is what silently omitted eight models and answered `500` for any project
- * holding one.
+ * hand-written `count`/`destroy` line per model, where an omitted model answers
+ * `500` for any project holding one.
  */
 
 import { DELETING_PROJECT_SETTING } from '@naturali/engine-postgresdb';
@@ -79,6 +78,7 @@ export const PROJECT_CASCADE_ORDER = [
   'Dataset',
 
   'Quota',
+  'QuotaUnitReport',
   'Guardrail',
 
   'OrchestrationRun',

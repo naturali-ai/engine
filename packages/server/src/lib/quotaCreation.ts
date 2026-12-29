@@ -20,8 +20,8 @@ type QuotaInstance = InstanceType<(typeof db)['Quota']>;
 
 /**
  * Who holds the quota, and what else identifies it. A project's quota is one
- * per (scope, scope_ref, metric, window, meter_type, provider selector); an
- * organization's one per (metric, window, provider selector).
+ * per (scope, scope_ref, metric, unit, window, meter_type, provider selector);
+ * an organization's one per (metric, window, provider selector).
  */
 export type QuotaIdentity =
   | {
@@ -36,6 +36,7 @@ export type QuotaRowValues = {
   scope: string;
   scopeRef: string | null;
   metric: string;
+  unit: string | null;
   window: string;
   limit: string;
   mode: string;
@@ -102,7 +103,12 @@ export const insertUniqueQuota = async (args: {
       id: owner.id,
     });
     const existing = await findSameQuota({
-      where: { ...owner.where, metric: values.metric, window: values.window },
+      where: {
+        ...owner.where,
+        metric: values.metric,
+        unit: values.unit,
+        window: values.window,
+      },
       values,
       transaction,
     });

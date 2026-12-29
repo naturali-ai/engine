@@ -72,7 +72,7 @@ export class Quota extends Model {
   )
   declare organization: Organization | null;
 
-  /** `project` | `api_key` | `agent` | `actor` | `organization` | `ai_provider`. */
+  /** `project` | `api_key` | `agent` | `actor` | `actor_group` | `organization` | `ai_provider`. */
   @Column({ type: DataType.STRING, allowNull: false })
   declare scope: string;
 
@@ -80,9 +80,16 @@ export class Quota extends Model {
   @Column({ type: DataType.STRING, allowNull: true })
   declare scopeRef: string | null;
 
-  /** `requests` | `tokens` | `cost_usd` | `storage_bytes`. */
+  /** `requests` | `tokens` | `cost_usd` | `storage_bytes` | `runs` | `triggers` | `channels` | `units`. */
   @Column({ type: DataType.STRING, allowNull: false })
   declare metric: string;
+
+  /**
+   * Which of the app's own events a `units` cap counts, such as `case`; NULL on
+   * every other metric. Part of the quota's identity, like `meterType`.
+   */
+  @Column({ type: DataType.STRING(64), allowNull: true })
+  declare unit: string | null;
 
   /** `rolling_1m` | `rolling_1h` | `rolling_24h` | `calendar_month` | `current`. */
   @Column({ type: DataType.STRING, allowNull: false })

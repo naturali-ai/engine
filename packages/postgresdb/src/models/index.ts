@@ -96,6 +96,7 @@ export { PrincipalRevocation } from './PrincipalRevocation';
 export { Project } from './Project';
 export { QueueItem } from './QueueItem';
 export { Quota } from './Quota';
+export { QuotaUnitReport } from './QuotaUnitReport';
 export { QuotaWindowCounter } from './QuotaWindowCounter';
 export { Secret } from './Secret';
 export { Session } from './Session';

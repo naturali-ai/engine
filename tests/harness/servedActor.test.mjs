@@ -41,6 +41,17 @@ const NOT_ACTOR_ITEMS = {
     "the provider's redirect, with no credential",
 };
 
+/** Operations the declaration gate refuses to every request serving an actor. */
+const REFUSED = new Set(
+  specOperations()
+    .filter(({ operation }) => {
+      return operation[SERVED_ACTOR_EXTENSION] === 'refused';
+    })
+    .map(({ route }) => {
+      return route;
+    })
+);
+
 const LIST_ACTOR =
   /\b(servedListActor|memoryListActor|knowledgeScope)\(|\bresolveListScope\(\{[^;]*\bowner: (named|served)ListOwner\(/;
 
@@ -283,10 +294,20 @@ describe('served actor runs and quotas', () => {
       definition('quotas.ts', 'answerQuota'),
       /\boutsideServedActor\(/
     );
+    const handlers = allRoutes().filter(({ file, route }) => {
+      return file === 'quotas.ts' && !REFUSED.has(route);
+    });
     const bodies = [
-      ...code('quotas.ts').matchAll(/\bctx\.body = (?:await )?(\w+)/g),
-    ].map(([, answered]) => {
-      return answered;
+      definition('quotas.ts', 'answerQuota'),
+      ...handlers.map(({ handler }) => {
+        return handler;
+      }),
+    ].flatMap((source) => {
+      return [...source.matchAll(/\bctx\.body = (?:await )?(\w+)/g)].map(
+        ([, answered]) => {
+          return answered;
+        }
+      );
     });
     assert.deepEqual(bodies, ['hidden', 'listQuotas']);
   });
@@ -347,7 +368,9 @@ describe('served actor owners', () => {
 describe('served actor coverage', () => {
   test('every operation whose items name an actor is confined', () => {
     const outside = actorNamingOperations().filter((route) => {
-      return !ownedBy(route) && !(route in NOT_ACTOR_ITEMS);
+      return (
+        !ownedBy(route) && !REFUSED.has(route) && !(route in NOT_ACTOR_ITEMS)
+      );
     });
     assert.deepEqual(outside, []);
   });

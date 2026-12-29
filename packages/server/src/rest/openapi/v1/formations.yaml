@@ -2828,7 +2828,7 @@ components:
         (`monitor`) when a windowed aggregate is exceeded. `requests` quotas are
         enforced by the request middleware; `tokens`/`cost_usd` quotas at the
         pre-generation check, provider-targeted `cost_usd` quotas at each model
-        call. Mirrors the quotas REST contract; `scope`, `metric`, `window`,
+        call, `units` quotas when the app reports units. Mirrors the quotas REST contract; `scope`, `metric`, `unit`, `window`,
         `meter_type` and the provider selector are immutable after creation (only
         `limit`, `mode`, and `on_unpriced` update). An organization's quota
         belongs to no project, so no template declares `scope: organization`.
@@ -2855,8 +2855,15 @@ components:
             rather than a pooled total.
         metric:
           type: string
-          enum: [requests, tokens, cost_usd, storage_bytes, runs, triggers, channels]
+          enum: [requests, tokens, cost_usd, storage_bytes, runs, triggers, channels, units]
           description: The metric being capped
+        unit:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{0,63}$'
+          description: >-
+            Only for metric units, which requires it: the name of the event the
+            quota counts, as the app reports it. Immutable after creation.
+          example: case
         window:
           type: string
           enum: [rolling_1m, rolling_1h, rolling_24h, calendar_month, current]
@@ -2869,7 +2876,7 @@ components:
           type: number
           description: >-
             The cap. Positive integer for requests/tokens/storage_bytes
-            (bytes)/runs/triggers/channels; fractional allowed for cost_usd.
+            (bytes)/runs/triggers/channels/units; fractional allowed for cost_usd.
         mode:
           type: string
           default: enforce

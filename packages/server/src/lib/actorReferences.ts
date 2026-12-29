@@ -46,6 +46,10 @@ export const ACTOR_REFERENCES = {
     fate: 'kept',
     why: 'a metered event keeps whom it served for billing',
   },
+  'QuotaUnitReport.actorPublicId': {
+    fate: 'kept',
+    why: 'a reported unit stays counted in its window; the id names no actor once deleted',
+  },
   'ExceptionItem.actorId': {
     fate: 'kept',
     why: 'an operator failure record; the id names no actor once deleted',

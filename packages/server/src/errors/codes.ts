@@ -680,7 +680,7 @@ export const ERROR_CODES = {
   IDEMPOTENCY_KEY_REUSED: {
     httpStatus: 409,
     description:
-      'The idempotency key is already claimed by a run, generation, session, session message, observation, action stop, task transition or ledger transfer sent from a different request. A key names one request, so a caller that changed the body and kept the key has a bug; send the new request under a new key, or repeat the original body to replay what the key already names.',
+      'The idempotency key is already claimed by a run, generation, session, session message, observation, action stop, task transition, ledger transfer or unit report sent from a different request. A key names one request, so a caller that changed the body and kept the key has a bug; send the new request under a new key, or repeat the original body to replay what the key already names.',
   },
   ORCHESTRATION_RUN_NOT_RESUMABLE: {
     httpStatus: 409,
@@ -1595,7 +1595,7 @@ export const ERROR_CODES = {
   QUOTA_EXCEEDED: {
     httpStatus: 429,
     description:
-      'An enforced quota has been exceeded for the request scope. The response carries a `Retry-After` header (seconds until the window resets) and a `meta` block naming the breached quota, metric, limit, window, and reset time; a `runs` breach adds `used`, and an organization breach names no quota. A `triggers` breach has no window: it carries `used` and no `Retry-After`, and deleting a trigger clears it. A `channels` breach is the same, and disabling a channel clears it.',
+      'An enforced quota has been exceeded for the request scope. The response carries a `Retry-After` header (seconds until the window resets) and a `meta` block naming the breached quota, metric, limit, window, and reset time; a `runs` breach adds `used`, a `units` breach `used` and `unit`, and an organization breach names no quota. A `triggers` breach has no window: it carries `used` and no `Retry-After`, and deleting a trigger clears it. A `channels` breach is the same, and disabling a channel clears it.',
   },
   QUOTA_UNENFORCEABLE: {
     httpStatus: 409,
@@ -1610,7 +1610,7 @@ export const ERROR_CODES = {
   QUOTA_CONFLICT: {
     httpStatus: 409,
     description:
-      'A quota with the same (project, scope, scope_ref, metric, window) already exists. The all-enforce precedence rule makes duplicates pure redundancy, so a duplicate is rejected instead of stored.',
+      'A quota with the same (project, scope, scope_ref, metric, unit, window) already exists. The all-enforce precedence rule makes duplicates pure redundancy, so a duplicate is rejected instead of stored.',
   },
   MODEL_NOT_PRICED: {
     httpStatus: 409,

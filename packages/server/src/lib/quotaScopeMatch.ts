@@ -16,7 +16,7 @@ export const scopeRank = (scope: string): number => {
 };
 
 /** Who a call is, by the quota scope that names them; null for no one. */
-const namedByScope = (args: {
+export const namedByScope = (args: {
   scope: string;
   subject: CallSubject;
 }): string | null => {
@@ -27,7 +27,10 @@ const namedByScope = (args: {
   return null; // api_key token/cost is never aggregatable
 };
 
-/** Whether a `tokens` / `cost_usd` quota over every provider holds the call. */
+/**
+ * Whether a `units` quota, or a `tokens` / `cost_usd` one over every provider,
+ * holds the call.
+ */
 export const spendQuotaMatches = (args: {
   quota: QuotaInstance;
   subject: CallSubject;

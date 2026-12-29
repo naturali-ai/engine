@@ -12,6 +12,16 @@
       "description": "Create a quota"
     },
     {
+      "operationId": "reportQuotaUnits",
+      "action": "quotas:ReportQuotaUnits",
+      "description": "Report units of the app's own events, counted by its units quotas"
+    },
+    {
+      "operationId": "getQuotaUnits",
+      "action": "quotas:GetQuotaUnits",
+      "description": "Read what is left of the units quotas of an actor, a group or a project"
+    },
+    {
       "operationId": "getQuota",
       "action": "quotas:GetQuota",
       "description": "Get a quota by ID, including current window usage"

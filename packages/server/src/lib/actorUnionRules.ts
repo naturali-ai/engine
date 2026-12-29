@@ -94,6 +94,10 @@ export const ACTOR_UNION_RULES: Record<
     does: 'kept',
     why: "what was spent stays on who spent it, so no past use counts against the staying actor's quota",
   }),
+  'QuotaUnitReport.actorPublicId': both({
+    does: 'kept',
+    why: "what was reported stays on who it was reported for, so no past unit counts against the staying actor's quota",
+  }),
   'ExceptionItem.actorId': both({
     does: 'kept',
     why: 'a record of a failure',

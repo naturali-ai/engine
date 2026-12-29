@@ -17,7 +17,7 @@ const isSelector = (value: unknown): value is ProviderTagSelector => {
 
 /**
  * The fields fixed at creation. `limit` and `mode` are the only mutable ones: a
- * quota's identity is `(project, scope, scope_ref, metric, window,
+ * quota's identity is `(project, scope, scope_ref, metric, unit, window,
  * meter_type)` plus its provider selector (`SELECTOR_FIELDS`), and its window
  * counters are keyed to that identity, so changing any of it in place would
  * silently re-point live counters at what is really a different cap.
@@ -30,6 +30,7 @@ export const QUOTA_IMMUTABLE_FIELDS = [
   'metric',
   'window',
   'meterType',
+  'unit',
 ] as const;
 
 /** The selector half of a quota's identity, compared by value. */
@@ -66,6 +67,7 @@ const WIRE_NAMES: Record<(typeof QUOTA_IMMUTABLE_FIELDS)[number], string> = {
   metric: 'metric',
   window: 'window',
   meterType: 'meter_type',
+  unit: 'unit',
 };
 
 // `null` is a materially different scope_ref than `""` (see the per-actor
@@ -92,6 +94,7 @@ export const validateQuotaImmutableFields = (args: {
     metric?: unknown;
     window?: unknown;
     meterType?: unknown;
+    unit?: unknown;
     providerSystemTags?: unknown;
     excludeProviderSystemTags?: unknown;
   };
@@ -101,6 +104,7 @@ export const validateQuotaImmutableFields = (args: {
     metric: string;
     window: string;
     meterType: string | null;
+    unit: string | null;
     providerSystemTags?: ProviderTagSelector | null;
     excludeProviderSystemTags?: ProviderTagSelector | null;
   };

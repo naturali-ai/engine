@@ -106,6 +106,7 @@ const monitorBreachEntry = (args: {
       scope: quota.scope,
       scopeRef: quota.scopeRef,
       meterType: quota.meterType,
+      unit: quota.unit,
       window: quota.window,
       windowKey: args.windowKey,
       limit: Number(quota.limit),

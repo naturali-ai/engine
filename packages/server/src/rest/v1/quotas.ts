@@ -15,6 +15,7 @@ import {
   updateQuota,
 } from 'src/lib/quotas';
 import { QUOTA_SCOPES } from 'src/lib/quotaShape';
+import { readUnitAllowance, reportUnits } from 'src/lib/quotaUnits';
 import { projectSrn } from 'src/lib/srnNames';
 import { setAuditResourceHint } from 'src/middleware/audit';
 
@@ -25,7 +26,9 @@ import {
   requireAdmin,
   requireAuth,
   resolveWriteProjectId,
+  resolveWriteProjectPublicId,
 } from './helpers';
+import { idempotencyKeyOf } from './idempotencyKey';
 import { resolveListScope } from './listScope';
 import { makeItemRouteAuthorizer } from './resourceAccess';
 import { outsideServedActor } from './servedActor';
@@ -139,6 +142,7 @@ quotasRouter.post('/quotas', async (ctx: Context) => {
     mode: parseStringOrUndefined(body.mode),
     onUnpriced: parseStringOrUndefined(body.on_unpriced),
     meterType: parseStringOrUndefined(body.meter_type),
+    unit: parseNullableString(body.unit),
     providerSystemTags: body.provider_system_tags,
     excludeProviderSystemTags: body.exclude_provider_system_tags,
   });
@@ -170,6 +174,75 @@ quotasRouter.get('/quotas', async (ctx: Context) => {
     scopeRef: parseStringQuery({ ctx, name: 'scope_ref' }),
     ...parsePagination(ctx),
   });
+});
+
+/** The units a request names, in the project it may act on. */
+const authorizeUnits = async (args: {
+  ctx: Context;
+  action: string;
+  named: Record<string, unknown>;
+  quantity: number;
+}) => {
+  const { ctx, action, named, quantity } = args;
+  const projectPublicId = resolveWriteProjectPublicId({
+    ctx,
+    projectPublicId: parseStringOrUndefined(named.project_id),
+  });
+  const projectId = await resolveWriteProjectId({
+    ctx,
+    projectPublicId,
+    action,
+    resourceType: 'quota',
+  });
+  return {
+    projectId: Number(projectId),
+    projectPublicId,
+    unit: named.unit as string,
+    quantity,
+    actorId: parseStringOrUndefined(named.actor_id),
+    actorGroupId: parseStringOrUndefined(named.actor_group_id),
+  };
+};
+
+/**
+ * @openapi
+ * /api/v1/quotas/units:
+ *   post:
+ *     $ref: 'openapi/v1/quotas.yaml#/paths/~1api~1v1~1quotas~1units/post'
+ */
+quotasRouter.post('/quotas/units', async (ctx: Context) => {
+  requireAuth(ctx);
+  const body = ctx.request.body as Record<string, unknown>;
+  const units = await authorizeUnits({
+    ctx,
+    action: 'quotas:ReportQuotaUnits',
+    named: body,
+    quantity: body.quantity === undefined ? 1 : (body.quantity as number),
+  });
+  const { report, created } = await reportUnits({
+    ...units,
+    idempotencyKey: idempotencyKeyOf(ctx),
+  });
+  ctx.status = created ? 201 : 200;
+  ctx.body = report;
+});
+
+/**
+ * @openapi
+ * /api/v1/quotas/units:
+ *   get:
+ *     $ref: 'openapi/v1/quotas.yaml#/paths/~1api~1v1~1quotas~1units/get'
+ */
+quotasRouter.get('/quotas/units', async (ctx: Context) => {
+  requireAuth(ctx);
+  const { query } = ctx;
+  const units = await authorizeUnits({
+    ctx,
+    action: 'quotas:GetQuotaUnits',
+    named: query,
+    quantity: query.quantity === undefined ? 1 : Number(query.quantity),
+  });
+  ctx.body = await readUnitAllowance(units);
 });
 
 /**
