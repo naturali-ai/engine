@@ -12,6 +12,7 @@ import { type ActingPrincipalType, principalColumns } from './principals';
 import { projectScopeWhere } from './projectScope';
 import { makeResourceAccessor } from './resourceAccessor';
 import { destroyStoredFiles, releaseStorageObjects } from './storageRelease';
+import { ownedTracesWhere, type TraceOwner } from './traceActor';
 import {
   PURGED_GENERATION_CONTENT,
   PURGED_TRACE_CONTENT,
@@ -142,10 +143,12 @@ export const purgeGenerationContent = async (args: {
  * still reachable.
  *
  * Descendants are found via `rootTraceId`, then filtered down the parent chain,
- * so purging a mid-tree trace does not touch its siblings or its parent.
+ * so purging a mid-tree trace does not touch its siblings or its parent. A
+ * purge for one actor's traces stops at a descendant holding another's.
  */
 const collectTraceSubtree = async (args: {
   target: InstanceType<(typeof db)['Trace']>;
+  owner: TraceOwner;
   projectIds?: number[];
 }): Promise<InstanceType<(typeof db)['Trace']>[]> => {
   const targetId = args.target.id as number;
@@ -156,6 +159,7 @@ const collectTraceSubtree = async (args: {
     [Op.or]: [{ id: rootDbId }, { rootTraceId: rootDbId }],
   };
   Object.assign(where, projectScopeWhere({ projectIds: args.projectIds }));
+  Object.assign(where, await ownedTracesWhere(args.owner));
 
   const candidates = await db.Trace.findAll({ where });
 
@@ -265,6 +269,7 @@ const commitTracePurge = async (args: {
  * scope.
  */
 export const purgeTraceContent = async (args: {
+  owner: TraceOwner;
   traceId: string;
   projectIds?: number[];
   principal: RedactionPrincipal;
@@ -279,6 +284,7 @@ export const purgeTraceContent = async (args: {
 
   const subtree = await collectTraceSubtree({
     target,
+    owner: args.owner,
     projectIds: args.projectIds,
   });
   const traceDbIds = subtree.map((row) => {

@@ -8,14 +8,14 @@ import {
   listDatasetItems,
   updateDatasetItem,
 } from 'src/lib/evaluationDatasets';
-import { generations } from 'src/lib/generations';
 import { readNullableMetadataBag } from 'src/lib/metadataBag';
 import { emptyPage } from 'src/lib/pagination';
 import { readsShowing } from 'src/lib/permissionCatalog';
 
+import { authorizeNamedGeneration } from './generations';
 import { parsePagination } from './helpers';
 import { compileChildList } from './readPolicy';
-import { authorizeResource, makeItemRouteAuthorizer } from './resourceAccess';
+import { makeItemRouteAuthorizer } from './resourceAccess';
 
 /** A dataset's items, each named under it: `…/dataset/<id>/dataset_item/<item_id>`. */
 const datasetItemsRouter = new Router<Context>();
@@ -80,22 +80,10 @@ datasetItemsRouter.post(
     const generationId = body.generation_id;
     const generationAccess =
       typeof generationId === 'string' && generationId.trim() !== ''
-        ? await authorizeResource({
+        ? await authorizeNamedGeneration({
             ctx,
-            scope: await generations.findScope({ id: generationId }),
-            resourceType: 'generation',
-            shownBy: readsShowing({
-              module: 'generations',
-              noun: 'Generation',
-            }),
-            resourceId: generationId,
-            label: 'Generation',
-            // The generation is a *referenced* entity here, not the route's
-            // subject, so it keeps the module's referenced-entity code rather
-            // than the plain `RESOURCE_NOT_FOUND` its own routes answer.
-            errorCode: 'GENERATION_NOT_FOUND',
+            generationId,
             action: 'generations:GetGeneration',
-            onDenied: 'refuse',
           })
         : undefined;
 

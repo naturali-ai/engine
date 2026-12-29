@@ -249,6 +249,8 @@ covers:
 
 Refusals keep the shapes [IAM](./iam.md#what-a-denial-looks-like) defines: a read the caller may not perform, and sees through no other read it holds, is `404` (a trace it may not see does not announce itself), a write is `403`. A resource outside a scoped credential's project is `404` to it on every route, and `403 API_KEY_PROJECT_SCOPE` only answers a request that names another project. A write on a resource in a project none of the caller's policies name is `404` too — the same answer their read would get, so a refusal never confirms existence across a tenant boundary.
 
+A request that [serves an actor](./actors.md#work-an-actors-turn-starts) reaches that actor's own traces only: those whose every generation has the actor as its `actor_id`. A trace that also [groups](#grouping-generations-under-one-trace) another actor's generation, or one of no actor, is `404` on every `/traces/{trace_id}` route and left out of a listing, and an `actor_id` naming another actor is `400 ACTOR_MISMATCH`. A tree starts at the actor's topmost trace and holds only the actor's, and a purge cascades to the actor's only.
+
 Listing traces stays project-scoped: [`GET /api/v1/traces`](/docs/api/traces/list-traces) asks whether the caller may list traces in a project at all, so a policy that names individual traces grants no listing.
 
 ## Configuration
