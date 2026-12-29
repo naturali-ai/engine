@@ -129,6 +129,11 @@ export const ERROR_CODES = {
     description:
       'The route acts for the actor it serves, and the request serves none: call it with an actor access token, or with a project credential and an On-Behalf-Of assertion naming the actor.',
   },
+  SERVED_ACTOR_REFUSED: {
+    httpStatus: 403,
+    description:
+      'The operation reaches records of every person in the project, so it is closed to a request serving an actor: call it with a project credential that serves none.',
+  },
   OAUTH_SIGN_IN_CODE_INVALID: {
     httpStatus: 400,
     description:

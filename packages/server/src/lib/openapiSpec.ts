@@ -431,6 +431,34 @@ const readOperationIam = (operation: unknown): OperationIam | null => {
   };
 };
 
+/** How an operation confines a request serving an actor, as its spec states. */
+export type ServedActorConfinement = 'own' | 'shared' | 'refused';
+
+const CONFINEMENTS: Readonly<Record<string, ServedActorConfinement>> = {
+  own: 'own',
+  shared: 'shared',
+  refused: 'refused',
+};
+
+/**
+ * An operation's `x-naturali-engine-served-actor`, or `null` when it states
+ * none. `path` is the OpenAPI path template.
+ */
+export const getServedActorConfinement = (args: {
+  method: string;
+  path: string;
+}): ServedActorConfinement | null => {
+  const method = args.method.toLowerCase();
+  if (!HTTP_METHODS.has(method)) return null;
+  const pathItem = getMergedOpenApiSpec().paths[normalizeRoutePath(args.path)];
+  const operation = isObjectRecord(pathItem) ? pathItem[method] : null;
+  if (!isObjectRecord(operation)) return null;
+  const stated = operation['x-naturali-engine-served-actor'];
+  return typeof stated === 'string' && Object.hasOwn(CONFINEMENTS, stated)
+    ? CONFINEMENTS[stated]
+    : null;
+};
+
 /** The action and resource type a route's operation declares, if any. */
 export const getOperationIam = (args: {
   method: string;
