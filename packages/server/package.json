@@ -83,8 +83,8 @@
   "devDependencies": {
     "@jest/test-sequencer": "^30.5.2",
     "@stoplight/spectral-cli": "^6.16.0",
-    "@stryker-mutator/core": "^10.2.0",
-    "@stryker-mutator/jest-runner": "^10.2.0",
+    "@stryker-mutator/core": "^10.3.0",
+    "@stryker-mutator/jest-runner": "^10.3.0",
     "@testcontainers/postgresql": "^12.2.4",
     "@ttoss/config": "^4.0.1",
     "@types/debug": "^4.1.13",
