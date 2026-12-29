@@ -33,7 +33,7 @@ const ACTIONS = [
   'supervisions:ReleaseActionStop',
 ];
 
-const RESTOCK = conformanceKind('restock');
+const LEVEL = conformanceKind('level');
 const FOUR_EYES = conformanceKind('four-eyes');
 
 let seq = 0;
@@ -120,24 +120,28 @@ describe('Supervisions', () => {
       projectId,
       service: 'meter',
     });
-    for (const content of [RESTOCK, FOUR_EYES]) {
+    for (const content of [LEVEL, FOUR_EYES]) {
       await created(
         post('/supervision-kinds', { project_id: projectId, content })
       );
     }
   }, 60_000);
 
-  const restockConfig = (roles: object = {}) => {
+  const levelConfig = (roles: object = {}) => {
     return {
       subject: unique('store'),
-      min: 5,
-      restock_level: 10,
-      target: 20,
-      lead_time: 3600,
-      max_silence: 600,
+      act_at: 4,
+      back_at: 10,
+      aim_at: 20,
+      correct_within: 3600,
+      silent_for: 600,
+      keeps_gains: false,
+      fresh_for: 86_400,
+      hold_for: 600,
+      max_relapses: 1,
       roles: {
         meter: bind('meter', 'service'),
-        buyer: bind('buyer', 'service'),
+        executor: bind('executor', 'service'),
         reviewer: bind(ana.id),
         provisioner: bind(provisioner.id),
         ...roles,
@@ -171,8 +175,8 @@ describe('Supervisions', () => {
     );
   };
 
-  const restock = async () => {
-    return created(create('restock', restockConfig()));
+  const shelf = async () => {
+    return created(create('level', levelConfig()));
   };
   const fourEyes = async () => {
     return created(create('four-eyes', fourEyesConfig()));
@@ -222,8 +226,8 @@ describe('Supervisions', () => {
     );
   };
 
-  const level = (subject: string, qty: number, changes: JsonObject = {}) => {
-    const reading = { subject, name: 'stock.level', value: { qty } };
+  const level = (subject: string, count: number, changes: JsonObject = {}) => {
+    const reading = { subject, name: 'level', value: { level: count } };
     return measure({ ...reading, ...changes });
   };
 
@@ -253,11 +257,11 @@ describe('Supervisions', () => {
 
   describe('creation', () => {
     test('starts at rest, and is served as it was created', async () => {
-      const config = restockConfig();
-      const supervision = await created(create('restock', config));
+      const config = levelConfig();
+      const supervision = await created(create('level', config));
       expect(supervision).toMatchObject({
         project_id: projectId,
-        kind: { key: 'restock', version: 1 },
+        kind: { key: 'level', version: 1 },
         subject: config.subject,
         config,
         generation: 0,
@@ -272,7 +276,7 @@ describe('Supervisions', () => {
     });
 
     test('watches the readings whose subject the config fixes', async () => {
-      const { id, subject } = await restock();
+      const { id, subject } = await shelf();
       const row = await rowOf(id);
       const watches = await db.SupervisionWatch.findAll({
         where: { supervisionId: row.id },
@@ -281,23 +285,23 @@ describe('Supervisions', () => {
         watches.map((watch) => {
           return [watch.subject, watch.name];
         })
-      ).toEqual([[subject, 'stock.level']]);
+      ).toEqual([[subject, 'level']]);
     });
 
     test('409 while another of the kind is open for the subject', async () => {
-      const { subject, id } = await restock();
-      const config = { ...restockConfig(), subject };
-      expect(codeOf(await create('restock', config))).toEqual({
+      const { subject, id } = await shelf();
+      const config = { ...levelConfig(), subject };
+      expect(codeOf(await create('level', config))).toEqual({
         status: 409,
         code: 'SUPERVISION_SUBJECT_TAKEN',
       });
       const close = await send(id, { type: 'close' }, provisioner.token);
       expect(close.status).toBe(200);
-      await created(create('restock', config));
+      await created(create('level', config));
     });
 
     test('422 for a config the kind does not accept', async () => {
-      const res = await create('restock', { ...restockConfig(), min: 50 });
+      const res = await create('level', { ...levelConfig(), act_at: 50 });
       expect(codeOf(res)).toEqual({
         status: 422,
         code: 'SUPERVISION_CONFIG_INVALID',
@@ -316,17 +320,17 @@ describe('Supervisions', () => {
         return '🧾'.repeat(length);
       };
       await created(
-        create('restock', { ...restockConfig(), subject: subject(512) })
+        create('level', { ...levelConfig(), subject: subject(512) })
       );
-      const long = { ...restockConfig(), subject: subject(513) };
-      expect(codeOf(await create('restock', long))).toEqual({
+      const long = { ...levelConfig(), subject: subject(513) };
+      expect(codeOf(await create('level', long))).toEqual({
         status: 422,
         code: 'SUPERVISION_CONFIG_INVALID',
       });
     });
 
     test('403 for who the config does not make a provisioner', async () => {
-      const res = await create('restock', restockConfig(), ana.token);
+      const res = await create('level', levelConfig(), ana.token);
       expect(codeOf(res)).toEqual({
         status: 403,
         code: 'SUPERVISION_ROLE_FORBIDDEN',
@@ -336,8 +340,8 @@ describe('Supervisions', () => {
     test('404 for a version the project did not publish', async () => {
       const res = await post('/supervisions', {
         project_id: projectId,
-        kind: { key: 'restock', version: 9 },
-        config: restockConfig(),
+        kind: { key: 'level', version: 9 },
+        config: levelConfig(),
       });
       expect(codeOf(res)).toEqual({ status: 404, code: 'RESOURCE_NOT_FOUND' });
     });
@@ -366,39 +370,42 @@ describe('Supervisions', () => {
     };
 
     test('two keys of one person are that person', async () => {
-      const [meter, buyer] = [await ownKey(ana.token), await ownKey(ana.token)];
+      const [meter, executor] = [
+        await ownKey(ana.token),
+        await ownKey(ana.token),
+      ];
       const roles = {
         meter: bind(meter, 'api_key'),
-        buyer: bind(buyer, 'api_key'),
+        executor: bind(executor, 'api_key'),
         reviewer: bind(bia.id),
       };
-      expect(await refused('restock', restockConfig(roles))).toEqual({
-        roles: ['meter', 'buyer'],
+      expect(await refused('level', levelConfig(roles))).toEqual({
+        roles: ['meter', 'executor'],
       });
     });
 
     test('two keys of one service are that service', async () => {
-      const buyer = await createServiceKey({
+      const executor = await createServiceKey({
         adminToken,
         projectId,
         service: 'meter',
       });
-      const roles = { buyer: bind(buyer.id, 'api_key') };
-      expect(await refused('restock', restockConfig(roles))).toEqual({
-        roles: ['meter', 'buyer'],
+      const roles = { executor: bind(executor.id, 'api_key') };
+      expect(await refused('level', levelConfig(roles))).toEqual({
+        roles: ['meter', 'executor'],
       });
     });
 
     test.each([
       ['the reviewer measures', { meter: 'ana' }],
       ['the provisioner measures', { meter: 'provisioner' }],
-      ['the provisioner executes', { buyer: 'provisioner' }],
+      ['the provisioner executes', { executor: 'provisioner' }],
     ])('422 when %s', async (_, roles) => {
       const people = { ana, provisioner };
       const [[role, who]] = Object.entries(roles);
       const { id } = people[who as keyof typeof people];
-      const config = restockConfig({ [role]: bind(id) });
-      const { problems } = await refused('restock', config, INVALID);
+      const config = levelConfig({ [role]: bind(id) });
+      const { problems } = await refused('level', config, INVALID);
       expect(JSON.stringify(problems)).toContain(`"/roles/${role}"`);
     });
 
@@ -409,12 +416,12 @@ describe('Supervisions', () => {
         service: 'probe',
       });
       const roles = {
-        buyer: bind(key.id, 'api_key'),
+        executor: bind(key.id, 'api_key'),
         provisioner: bind(String(decodeJwtClaims(adminToken).publicId)),
       };
-      const res = await create('restock', restockConfig(roles), adminToken);
+      const res = await create('level', levelConfig(roles), adminToken);
       expect(codeOf(res).code).toBe('SUPERVISION_ROLE_OVERLAP');
-      expect(res.body.error.meta.roles).toEqual(['buyer', 'provisioner']);
+      expect(res.body.error.meta.roles).toEqual(['executor', 'provisioner']);
     });
 
     test('a provisioner proposes only where a person must', async () => {
@@ -441,7 +448,7 @@ describe('Supervisions', () => {
 
     test('a provisioner may review, which only a person does', async () => {
       const reviewer = bind(provisioner.id);
-      await created(create('restock', restockConfig({ reviewer })));
+      await created(create('level', levelConfig({ reviewer })));
     });
   });
 
@@ -697,8 +704,8 @@ describe('Supervisions', () => {
     });
 
     test('what the data makes impossible is recorded and changes nothing', async () => {
-      const { id, subject } = await restock();
-      await measure({ subject, name: 'stock.level', value: 'not a count' });
+      const { id, subject } = await shelf();
+      await measure({ subject, name: 'level', value: 'not a count' });
       const { record } = await sendAsHost({ id });
       expect(record.record.decision.status).toBe('CONTROL_INVALID');
       expect(await read(id)).toMatchObject({
@@ -709,9 +716,9 @@ describe('Supervisions', () => {
     });
 
     test('decides by a correction measured before what it corrects', async () => {
-      const { id, subject } = await restock();
+      const { id, subject } = await shelf();
       const { id: withdraws } = await level(subject, 1);
-      await measure({ subject, name: 'stock.level', withdraws });
+      await measure({ subject, name: 'level', withdraws });
       const observed_at = new Date(Date.now() - 60_000).toISOString();
       const corrected = await level(subject, 9, { observed_at });
       const { record } = (await sendAsHost({ id })).record;
@@ -719,7 +726,7 @@ describe('Supervisions', () => {
     });
 
     test('who may not observe never crowds out who may', async () => {
-      const { id, subject } = await restock();
+      const { id, subject } = await shelf();
       await level(subject, 7);
       const row = await db.Observation.findOne({
         include: [
@@ -728,7 +735,7 @@ describe('Supervisions', () => {
         rejectOnEmpty: true,
       });
       const { projectId: project } = row;
-      await crowd({ project, subject, count: 70, qty: 1 });
+      await crowd({ project, subject, count: 70, level: 1 });
       const { record } = await sendAsHost({ id });
       expect(record.record.decision.reason).toBe('level_ok');
       expect(Object.keys(record.record.seen)).toHaveLength(1);
@@ -737,10 +744,10 @@ describe('Supervisions', () => {
 
   describe('stale and closing', () => {
     test('a decision that changed nothing makes no event stale', async () => {
-      const { id, subject } = await restock();
+      const { id, subject } = await shelf();
       await level(subject, 1);
       expect((await sendAsHost({ id })).record.action).toEqual({
-        order_up_to: 20,
+        reach: 20,
       });
       for (let turn = 0; turn < 3; turn += 1) {
         await level(subject, 1);
@@ -759,7 +766,7 @@ describe('Supervisions', () => {
     });
 
     test('closes for good, and never with an action open', async () => {
-      const { id, subject } = await restock();
+      const { id, subject } = await shelf();
       await level(subject, 1);
       await sendAsHost({ id });
       const close = (expected_generation: number) => {
@@ -893,7 +900,7 @@ describe('Supervisions', () => {
     };
 
     test('nothing acts while one of two is active', async () => {
-      const { id, subject } = await restock();
+      const { id, subject } = await shelf();
       await level(subject, 1);
       const [first, second] = [await stop(meterKey.key), await stop()];
       expect(first).toMatchObject({
@@ -980,17 +987,17 @@ describe('Supervisions', () => {
       };
       expect(await ids({ subject })).toEqual([id]);
       expect(await ids({ subject, kind: 'four-eyes' })).toEqual([id]);
-      expect(await ids({ subject, kind: 'restock' })).toEqual([]);
+      expect(await ids({ subject, kind: 'level' })).toEqual([]);
     });
 
     test('401 without a token, 403 or 404 out of reach', async () => {
-      const { id } = await restock();
+      const { id } = await shelf();
       const { status } = await testClient.get(`/api/v1/supervisions/${id}`);
       expect(status).toBe(401);
       for (const path of [`/supervisions/${id}`, '/supervisions/sup_none']) {
         expect((await get(path, {}, noPermToken)).status).toBe(404);
       }
-      const elsewhere = { project_id: otherProjectId, content: RESTOCK };
+      const elsewhere = { project_id: otherProjectId, content: LEVEL };
       expect(codeOf(await post('/supervision-kinds', elsewhere))).toEqual({
         status: 403,
         code: 'FORBIDDEN',
@@ -1008,12 +1015,12 @@ describe('Supervisions', () => {
     const adminId = String(decodeJwtClaims(adminToken).publicId);
     const scope = { project_id: project };
     await created(
-      post('/supervision-kinds', { ...scope, content: RESTOCK }, adminToken)
+      post('/supervision-kinds', { ...scope, content: LEVEL }, adminToken)
     );
     const body = {
       ...scope,
-      kind: { key: 'restock', version: 1 },
-      config: restockConfig({ provisioner: bind(adminId) }),
+      kind: { key: 'level', version: 1 },
+      config: levelConfig({ provisioner: bind(adminId) }),
     };
     const { id } = await created(post('/supervisions', body, adminToken));
     await sendAsHost({ id });

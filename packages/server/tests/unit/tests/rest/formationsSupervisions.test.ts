@@ -11,7 +11,7 @@ import {
 } from '../../fixtures/supervisionContent';
 import {
   conformanceKind,
-  restockConfig,
+  levelConfig,
   sendAsHost,
 } from '../../fixtures/supervisions';
 
@@ -25,16 +25,16 @@ let projectId: string;
 let person: { type: string; id: string };
 let seq = 0;
 
-const kindResource = (content: object = conformanceKind('restock')) => {
+const kindResource = (content: object = conformanceKind('level')) => {
   return { type: 'supervision_kind', properties: { content } };
 };
 
 const configOf = (subject: string, more: JsonObject = {}) => {
-  return { ...restockConfig({ subject, person }), ...more };
+  return { ...levelConfig({ subject, person }), ...more };
 };
 
 /** The kind, and a supervision by it, of the config that is sent as `text`. */
-const stackSaying = (text: string, content = conformanceKind('restock')) => {
+const stackSaying = (text: string, content = conformanceKind('level')) => {
   const { key, version } = content;
   return {
     template: {
@@ -58,11 +58,11 @@ const stackOf = (subject: string, more?: JsonObject, content?: JsonObject) => {
 
 /** The kind of a shelf, with `properties` besides in its config. */
 const kindWith = (key: string, properties: JsonObject): JsonObject => {
-  const restock = conformanceKind('restock');
-  const config = restock.config as JsonObject;
+  const levelKind = conformanceKind('level');
+  const config = levelKind.config as JsonObject;
   const known = config.properties as JsonObject;
   return {
-    ...restock,
+    ...levelKind,
     key,
     config: { ...config, properties: { ...known, ...properties } },
   };
@@ -124,7 +124,7 @@ const errorsOf = async (template: object) => {
 
 /** An action that waits for somebody. */
 const openAction = async (id: string, subject: string) => {
-  await world.observe(subject, { name: 'stock.level', value: { qty: 1 } });
+  await world.observe(subject, { name: 'level', value: { level: 1 } });
   await sendAsHost({ id });
   expect((await read(id)).open_action).not.toBeNull();
 };
@@ -294,7 +294,7 @@ describe('a deploy that fails after it opened a supervision', () => {
 });
 
 test('a kind that is not one is refused before the deploy', async () => {
-  const content = { ...conformanceKind('restock'), states: {} };
+  const content = { ...conformanceKind('level'), states: {} };
   const errors = await errorsOf({
     resources: { Kind: kindResource(content) },
   });
@@ -419,7 +419,7 @@ describe('what it declares again', () => {
   });
 
   test('another content of a kind is refused, of any version', async () => {
-    const first = { ...conformanceKind('restock'), key: 'declared' };
+    const first = { ...conformanceKind('level'), key: 'declared' };
     const { id } = await create({
       template: { resources: { Kind: kindResource(first) } },
     });
@@ -603,7 +603,7 @@ describe('the config, which a formation never keeps', () => {
           meta: { logical_id: 'Shelf', resource_type: 'supervision' },
         },
       });
-      const { key, version } = conformanceKind('restock');
+      const { key, version } = conformanceKind('level');
       expect(service.asked).toMatchObject([
         {
           body: {

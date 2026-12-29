@@ -55,17 +55,21 @@ describe('supervisions of two projects', () => {
     ];
     return post('/supervisions', {
       project_id: projectId,
-      kind: { key: 'restock', version: 1 },
+      kind: { key: 'level', version: 1 },
       config: {
         subject,
-        min: 5,
-        restock_level: 10,
-        target: 20,
-        lead_time: 3600,
-        max_silence: 600,
+        act_at: 4,
+        back_at: 10,
+        aim_at: 20,
+        correct_within: 3600,
+        silent_for: 600,
+        keeps_gains: false,
+        fresh_for: 86_400,
+        hold_for: 600,
+        max_relapses: 1,
         roles: {
           meter: [{ type: 'service', id: 'meter' }],
-          buyer: [{ type: 'service', id: 'buyer' }],
+          executor: [{ type: 'service', id: 'executor' }],
           reviewer: admin,
           provisioner: admin,
         },
@@ -85,14 +89,14 @@ describe('supervisions of two projects', () => {
   const level = (
     { projectId, meter }: Side,
     subject: string,
-    qty: number,
-    name = 'stock.level'
+    count: number,
+    name = 'level'
   ) => {
     const reading = {
       project_id: projectId,
       subject,
       name,
-      value: { qty },
+      value: { level: count },
       observed_at: new Date().toISOString(),
     };
     return done('/observations', reading, meter);
@@ -115,7 +119,7 @@ describe('supervisions of two projects', () => {
     });
     ({ adminToken } = setup);
     const enter = async (projectId: string): Promise<Side> => {
-      const content = conformanceKind('restock');
+      const content = conformanceKind('level');
       await done('/supervision-kinds', { project_id: projectId, content });
       const service = 'meter';
       const key = await createServiceKey({ adminToken, projectId, service });
@@ -333,8 +337,8 @@ describe('supervisions of two projects', () => {
   test('a key of one project records its own reading in another', async () => {
     const reading = {
       subject: newSubject(),
-      name: 'stock.level',
-      value: { qty: 1 },
+      name: 'level',
+      value: { level: 1 },
       observed_at: new Date().toISOString(),
       idempotency_key: 'reading-1',
     };
@@ -350,13 +354,13 @@ describe('supervisions of two projects', () => {
   test('a withdrawal does not say that another project has the reading', async () => {
     const reading = {
       subject: newSubject(),
-      name: 'stock.level',
+      name: 'level',
       observed_at: new Date().toISOString(),
     };
     const { id } = await done('/observations', {
       ...reading,
       project_id: neighbour.projectId,
-      value: { qty: 1 },
+      value: { level: 1 },
     });
     const withdraw = async ({ projectId, meter }: Side) => {
       const body = { project_id: projectId, ...reading, withdraws: id };

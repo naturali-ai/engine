@@ -5,6 +5,7 @@ import { shapeOf } from '../schema';
 import {
   conditionsOf,
   confirmsOf,
+  deadlinesOf,
   expressionsIn,
   handlersOf,
   own,
@@ -105,7 +106,7 @@ const entriesOf = (at: string, map: Record<string, JsonValue> | undefined) => {
 };
 
 const configGroup = (kind: Kind, roots: ReturnType<typeof rootsOf>): Group => {
-  const { config_invariants = [], machine, memory } = kind;
+  const { config_invariants = [], memory } = kind;
   return {
     at: '/config',
     roots: roots.config,
@@ -114,11 +115,7 @@ const configGroup = (kind: Kind, roots: ReturnType<typeof rootsOf>): Group => {
         return { at: `/config_invariants/${index}`, expression };
       }),
       ...entriesOf('/memory/initial', memory.initial),
-      ...Object.entries(machine.states).flatMap(([name, { timeout }]) => {
-        if (!timeout) return [];
-        const at = `/machine/states/${name}/timeout/after`;
-        return [{ at, expression: timeout.after }];
-      }),
+      ...deadlinesOf(kind),
     ],
   };
 };

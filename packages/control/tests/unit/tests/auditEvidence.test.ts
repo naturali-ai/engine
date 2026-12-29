@@ -7,13 +7,13 @@ import {
   openSupervision,
 } from 'src/index';
 
-import { historyOf, rechain, restocked } from '../fixtures/history';
-import { RESTOCK_CONFIG } from '../fixtures/kinds';
+import { corrected, historyOf, rechain } from '../fixtures/history';
+import { LEVEL_CONFIG } from '../fixtures/kinds';
 import {
   at,
   CREATOR_SALT,
   level,
-  restock,
+  levelKind,
   sent,
   withdrawal,
 } from '../fixtures/supervision';
@@ -47,8 +47,8 @@ const commitAgain = ({ record, observations }: AuditEntry) => {
 const withdrawn = () => {
   const taken = { ...level(9, 1), withdrawn_by: withdrawal(2) };
   return historyOf({
-    kind: restock,
-    config: RESTOCK_CONFIG,
+    kind: levelKind,
+    config: LEVEL_CONFIG,
     moves: [
       { now: at(10), readings: [level(9, 1)] },
       { now: at(11), readings: [taken] },
@@ -58,7 +58,7 @@ const withdrawn = () => {
 
 /** The verdict after somebody touched what the header says. */
 const auditOpening = (touch: (header: AuditHeader) => void) => {
-  const { header, entries } = restocked();
+  const { header, entries } = corrected();
   touch(header);
   return audit({ header, entries });
 };
@@ -147,7 +147,7 @@ describe('what became of a reading', () => {
   });
 
   test('never verifies a withdrawal that nobody made', async () => {
-    const { header, entries } = restocked();
+    const { header, entries } = corrected();
     const [{ record }] = entries;
     record.inputs[0].candidates[0].withdrawn_by = withdrawal(2);
     record.seen = { stream_m: 2 };
@@ -223,13 +223,13 @@ describe('who opened the supervision', () => {
   });
 
   test('reads every byte that a salt may have', async () => {
-    const { header } = restocked();
+    const { header } = corrected();
     const config_salt = Uint8Array.from({ length: 16 }, (_, index) => {
       return 255 - index * 17;
     });
     const { supervision } = openSupervision({
       ...header,
-      config: RESTOCK_CONFIG,
+      config: LEVEL_CONFIG,
       config_salt,
     });
     const { head, config_commitment } = supervision;
@@ -243,7 +243,7 @@ describe('who opened the supervision', () => {
   });
 
   test('does not verify an opening whose creator is erased', async () => {
-    const { header, entries } = restocked();
+    const { header, entries } = corrected();
     delete header.content.creator;
     expect(await audit({ header, entries })).toEqual({
       verified: false,

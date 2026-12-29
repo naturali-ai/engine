@@ -9,7 +9,7 @@ import {
 } from '../../fixtures/supervisions';
 import { authenticatedTestClient } from '../../testClient';
 
-const RESTOCK = conformanceKind('restock');
+const LEVEL = conformanceKind('level');
 
 describe('Supervision kinds', () => {
   let projectId: string;
@@ -55,11 +55,11 @@ describe('Supervision kinds', () => {
   };
 
   test('a version is published once, and the same content again is it', async () => {
-    const content = { ...RESTOCK, key: 'restock-again' };
+    const content = { ...LEVEL, key: 'level-again' };
     const body = { project_id: projectId, content };
     const kind = await created(post('/supervision-kinds', body));
     expect(kind).toMatchObject({
-      key: 'restock-again',
+      key: 'level-again',
       version: 1,
       digest: expect.stringMatching(/^sha256:/),
       content,
@@ -68,7 +68,7 @@ describe('Supervision kinds', () => {
     const again = await post('/supervision-kinds', body);
     expect([again.status, again.body]).toEqual([200, kind]);
 
-    const statuses = [...(RESTOCK.statuses as string[]), 'MORE'];
+    const statuses = [...(LEVEL.statuses as string[]), 'MORE'];
     const changed = { ...content, statuses };
     const other = await post('/supervision-kinds', {
       ...body,
@@ -96,8 +96,8 @@ describe('Supervision kinds', () => {
   );
 
   test('the longest kind the format takes is published', async () => {
-    const reasons = { ...(RESTOCK.reasons as JsonObject) };
-    const content = { ...RESTOCK, key: 'restock-longest', reasons };
+    const reasons = { ...(LEVEL.reasons as JsonObject) };
+    const content = { ...LEVEL, key: 'level-longest', reasons };
     const room = () => {
       return 256 * 1024 - Buffer.byteLength(canonicalJson(content));
     };
@@ -113,7 +113,7 @@ describe('Supervision kinds', () => {
   });
 
   test('concurrent publications of one content publish it once', async () => {
-    const content = { ...RESTOCK, key: 'restock-raced' };
+    const content = { ...LEVEL, key: 'level-raced' };
     const answers = await Promise.all(
       Array.from({ length: 4 }, () => {
         return post('/supervision-kinds', { project_id: projectId, content });
@@ -130,7 +130,7 @@ describe('Supervision kinds', () => {
     ['is it with the same content', {}, 200],
     ['is refused with another', { statuses: ['OK'] }, 409],
   ])('a version published meanwhile %s', async (_, change, status) => {
-    const content = { ...RESTOCK, key: `restock-meanwhile-${status}` };
+    const content = { ...LEVEL, key: `level-meanwhile-${status}` };
     const { id } = await db.Project.findOne({
       where: { publicId: projectId },
       rejectOnEmpty: true,
@@ -165,7 +165,7 @@ describe('Supervision kinds', () => {
   });
 
   test('422 with every reason a content is no kind', async () => {
-    const { roles: _roles, ...content } = RESTOCK;
+    const { roles: _roles, ...content } = LEVEL;
     const res = await post('/supervision-kinds', {
       project_id: projectId,
       content,
@@ -179,7 +179,7 @@ describe('Supervision kinds', () => {
   });
 
   test('lists the versions of a key without their content', async () => {
-    const second = { ...RESTOCK, key: 'restock-two', version: 2 };
+    const second = { ...LEVEL, key: 'level-two', version: 2 };
     for (const content of [{ ...second, version: 1 }, second]) {
       await created(
         post('/supervision-kinds', { project_id: projectId, content })
@@ -187,7 +187,7 @@ describe('Supervision kinds', () => {
     }
     const { body } = await get('/supervision-kinds', {
       project_id: projectId,
-      key: 'restock-two',
+      key: 'level-two',
     });
     expect(
       body.data.map(({ version, content }: JsonObject) => {

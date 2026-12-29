@@ -2,13 +2,13 @@ import { audit, type JsonValue, type Observation } from 'src/index';
 import type { SupervisionEvent } from 'src/supervision/types';
 
 import { erasures, historyOf } from '../fixtures/history';
-import { FOUR_EYES_CONFIG, RESTOCK_CONFIG } from '../fixtures/kinds';
+import { FOUR_EYES_CONFIG, LEVEL_CONFIG } from '../fixtures/kinds';
 import {
   at,
   fourEyes,
   level,
+  levelKind,
   reading,
-  restock,
   sent,
   tick,
   withdrawal,
@@ -86,9 +86,9 @@ type World = Pick<History, 'config' | 'kind'> & {
   readingAt: (seconds: number, seq: number) => Observation;
 };
 
-const RESTOCK: World = {
-  kind: restock,
-  config: RESTOCK_CONFIG,
+const SHELF: World = {
+  kind: levelKind,
+  config: LEVEL_CONFIG,
   events: [
     tick,
     tick,
@@ -157,7 +157,7 @@ const drawn = (world: World, seed: number) => {
 };
 
 describe.each([
-  ['restock', RESTOCK],
+  ['level', SHELF],
   ['four-eyes', FOUR_EYES],
 ])('what a step of %s accepts', (_, world) => {
   test('is what the audit verifies, whatever was asked', async () => {
@@ -186,7 +186,7 @@ describe('what a step refuses', () => {
   };
 
   test.each(WRONG)('is %s: %j', (...edit) => {
-    expect(historyWith(RESTOCK, [honest])).not.toBeNull();
-    expect(historyWith(RESTOCK, [edited(honest, edit)])).toBeNull();
+    expect(historyWith(SHELF, [honest])).not.toBeNull();
+    expect(historyWith(SHELF, [edited(honest, edit)])).toBeNull();
   });
 });

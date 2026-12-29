@@ -6,6 +6,7 @@ import type { JsonObject, JsonValue } from '../json';
 import { shapeOf } from '../schema';
 import { DELAY, isDelay, isTimeout, MAX_SECONDS } from '../time';
 import { expressionsOf } from './expressions';
+import { deadlinesOf } from './machine';
 import type { Kind } from './types';
 
 type DeadlineProblem = { code: 'bad_deadline'; at: string; message: string };
@@ -18,19 +19,25 @@ type Delay = {
   accepts: (value: JsonValue | undefined) => boolean;
 };
 
-/** One that could not be counted would never end its state. */
-const timeoutsOf = (kind: Kind): Delay[] => {
-  return Object.entries(kind.machine.states).flatMap(([name, { timeout }]) => {
-    if (!timeout) return [];
-    return [
-      {
-        at: `/machine/states/${name}/timeout/after`,
-        expression: timeout.after,
-        message: `is a whole number of seconds, from 1 to ${MAX_SECONDS}`,
-        accepts: isTimeout,
-      },
-    ];
+/** One that could not be counted would never end what it is of. */
+const countedOf = (kind: Kind): Delay[] => {
+  return deadlinesOf(kind).map((deadline) => {
+    return {
+      ...deadline,
+      message: `is a whole number of seconds, from 1 to ${MAX_SECONDS}`,
+      accepts: isTimeout,
+    };
   });
+};
+
+/** The seconds of a deadline, of a kind and a config already validated. */
+export const secondsOf = (
+  expression: JsonValue,
+  config: JsonObject
+): number => {
+  const seconds = evaluate({ expression, scope: { config } });
+  if (isTimeout(seconds)) return seconds;
+  throw new RangeError('the config was not validated');
 };
 
 /**
@@ -72,7 +79,7 @@ export const deadlineProblems = (args: {
       return error.reason === 'not_finite' ? Infinity : undefined;
     }
   };
-  return [...timeoutsOf(kind), ...additionsOf(kind, !scope.config)].flatMap(
+  return [...countedOf(kind), ...additionsOf(kind, !scope.config)].flatMap(
     ({ at, expression, message, accepts }) => {
       const isKnown =
         checkExpression({ expression, roots }).problems.length === 0;

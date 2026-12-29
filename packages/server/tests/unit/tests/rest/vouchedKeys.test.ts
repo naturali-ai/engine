@@ -3,7 +3,7 @@ import type { OnBehalfOf } from 'src/lib/onBehalfOf';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { decodeJwtClaims } from '../../fixtures/jwtClaims';
-import { conformanceKind, restockConfig } from '../../fixtures/supervisions';
+import { conformanceKind, levelConfig } from '../../fixtures/supervisions';
 import { authenticatedTestClient } from '../../testClient';
 
 let seq = 0;
@@ -170,7 +170,7 @@ describe('A key an admin vouches for', () => {
 
   test('an event is of who its token acts for, and nobody else repeats it', async () => {
     const project = { project_id: projectId };
-    const content = conformanceKind('restock');
+    const content = conformanceKind('level');
     await created(
       post('/supervision-kinds', { ...project, content }, adminToken)
     );
@@ -179,10 +179,10 @@ describe('A key an admin vouches for', () => {
     );
     const { publicId } = decodeJwtClaims(adminToken);
     const person = { type: 'user', id: String(publicId) };
-    const config = restockConfig({ subject: unique('item'), person });
+    const config = levelConfig({ subject: unique('item'), person });
     const provisioner = [person, { type: 'api_key', id: keyId }];
     Object.assign(Object(config.roles), { provisioner });
-    const kind = { key: 'restock', version: 1 };
+    const kind = { key: 'level', version: 1 };
     const { id } = await created(
       post('/supervisions', { ...project, kind, config }, adminToken)
     );

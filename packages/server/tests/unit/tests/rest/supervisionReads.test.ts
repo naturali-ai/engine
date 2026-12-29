@@ -174,7 +174,7 @@ describe('Reading supervisions', () => {
       service: 'meter',
     });
     meterKey = key;
-    for (const name of ['restock', 'four-eyes']) {
+    for (const name of ['level', 'four-eyes']) {
       const content = conformanceKind(name);
       await done(
         post('/supervision-kinds', { project_id: projectId, content })
@@ -186,7 +186,7 @@ describe('Reading supervisions', () => {
     const body = {
       project_id: projectId,
       subject,
-      name: 'stock.level',
+      name: 'level',
       value,
       observed_at: new Date().toISOString(),
       valid_until: '2100-01-01T00:00:00.000Z',
@@ -201,17 +201,21 @@ describe('Reading supervisions', () => {
     const { id } = await done(
       post('/supervisions', {
         project_id: projectId,
-        kind: { key: 'restock', version: 1 },
+        kind: { key: 'level', version: 1 },
         config: {
           subject,
-          min: 5,
-          restock_level: 10,
-          target: 20,
-          lead_time: 3600,
-          max_silence: 600,
+          act_at: 4,
+          back_at: 10,
+          aim_at: 20,
+          correct_within: 3600,
+          silent_for: 600,
+          keeps_gains: false,
+          fresh_for: 86_400,
+          hold_for: 600,
+          max_relapses: 1,
           roles: {
             meter: [{ type: 'service', id: 'meter' }],
-            buyer: [{ type: 'service', id: 'buyer' }],
+            executor: [{ type: 'service', id: 'executor' }],
             reviewer: [{ type: 'user', id: ana.id }],
             provisioner: [{ type: 'user', id: ops.id }],
           },
@@ -219,7 +223,7 @@ describe('Reading supervisions', () => {
         },
       })
     );
-    await measure(subject, { qty: 1 });
+    await measure(subject, { level: 1 });
     return { id: id as string, subject };
   };
 
@@ -303,7 +307,7 @@ describe('Reading supervisions', () => {
     });
 
     test('nothing past the deadline, and then a person until they answer', async () => {
-      const { id, subject } = await lowStore({ lead_time: 1 });
+      const { id, subject } = await lowStore({ correct_within: 1 });
       await sendAsHost({ id });
       const late = await pollFor({
         read: () => {
@@ -313,12 +317,12 @@ describe('Reading supervisions', () => {
           return each.pending_action === null ? each : undefined;
         },
       });
-      expect(late).toMatchObject({ state: 'ordered', needs_person: null });
+      expect(late).toMatchObject({ state: 'correcting', needs_person: null });
       expect((await listedAs(subject)).pending).toBe(false);
 
       const { record } = await sendAsHost({ id });
       const called = {
-        reason: 'delivery_overdue',
+        reason: 'correction_overdue',
         since: record.record.evaluated_at,
       };
       expect((await read(id)).needs_person).toEqual(called);
@@ -374,7 +378,7 @@ describe('Reading supervisions', () => {
     const settled = { type: 'settle', input: CANCELLED };
 
     const overdue = async () => {
-      const { id } = await lowStore({ lead_time: 1 });
+      const { id } = await lowStore({ correct_within: 1 });
       await sendAsHost({ id });
       await pollFor({
         read: async () => {
@@ -422,7 +426,7 @@ describe('Reading supervisions', () => {
         chosen: [withdraws],
         deadline: expect.any(String),
       });
-      expect(JSON.stringify(body.inputs)).not.toContain('"qty"');
+      expect(JSON.stringify(body.inputs)).not.toMatch(/"level":/);
 
       const { subject } = await read(id);
       const observed_at = new Date().toISOString();
@@ -432,7 +436,7 @@ describe('Reading supervisions', () => {
           {
             project_id: projectId,
             subject,
-            name: 'stock.level',
+            name: 'level',
             withdraws,
             observed_at,
           },
@@ -648,7 +652,7 @@ describe('Reading supervisions', () => {
       expect(next_cursor).toBeNull();
       expect(first.data[0]).toMatchObject({
         event: { id: null },
-        action: { order_up_to: 20 },
+        action: { reach: 20 },
         record: { supervision_id: id },
       });
       for (const after of ['-1', '1.5', 'x', '2147483648']) {
@@ -704,7 +708,7 @@ describe('Reading supervisions', () => {
     test('says where it was altered behind the application', async () => {
       const id = await lived();
       await behindTheApplication(
-        `UPDATE supervision_records SET action = '{"qty":900}'
+        `UPDATE supervision_records SET action = '{"level":900}'
           WHERE generation = 1 AND supervision_id =
             (SELECT id FROM supervisions WHERE public_id = :id)`,
         id
@@ -721,16 +725,16 @@ describe('Reading supervisions', () => {
 
     test('says so where the rules of today refuse its kind', async () => {
       const id = await lived();
-      const restock = conformanceKind('restock');
+      const levelKind = conformanceKind('level');
       const tick = { input: { type: 'object' } };
-      const events = { ...(restock.events as JsonObject), tick };
-      const content = { ...restock, events };
+      const events = { ...(levelKind.events as JsonObject), tick };
+      const content = { ...levelKind, events };
       const project = await db.Project.findOne({
         where: { publicId: projectId },
       });
       const { id: kindId } = await db.SupervisionKindVersion.create({
         projectId: project!.id,
-        key: 'restock',
+        key: 'level',
         version: 99,
         content,
         digest: digest(content),
@@ -822,7 +826,7 @@ describe('Reading supervisions', () => {
           {
             project_id: projectId,
             subject,
-            name: 'stock.level',
+            name: 'level',
             withdraws: reading.id,
             observed_at: new Date().toISOString(),
           },
@@ -907,7 +911,7 @@ describe('Reading supervisions', () => {
     });
 
     test('is verified after each thing a supervision lives through', async () => {
-      const { id, subject } = await lowStore({ lead_time: 1 });
+      const { id, subject } = await lowStore({ correct_within: 1 });
       const statuses: string[] = [];
       const holds = async ({ record }: Answered) => {
         statuses.push(record.record.decision.status);

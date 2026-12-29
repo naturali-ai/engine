@@ -103,7 +103,7 @@ const seedStream = async (project: Seeded, subject = 'item') => {
 const seedKind = async (project: Seeded, content = {}) => {
   return db.SupervisionKindVersion.create({
     projectId: project.projectId,
-    key: 'restock',
+    key: 'level',
     version: 1,
     content,
     digest: 'kind',
@@ -116,7 +116,7 @@ const seedSupervision = async (project: Seeded, config = {}) => {
   return db.Supervision.create({
     projectId: project.projectId,
     kindVersionId: kind.id,
-    kindKey: 'restock',
+    kindKey: 'level',
     subject: 'item',
     config,
     configSalt: 'salt',

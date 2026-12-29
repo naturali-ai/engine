@@ -23,8 +23,8 @@ export const conformanceKind = (name: string): JsonObject => {
 
 type Named = { type: string; id: string };
 
-/** A shelf that restocks below 5, by what `meters` say. */
-export const restockConfig = (args: {
+/** A shelf that is filled below 5, by what `meters` say. */
+export const levelConfig = (args: {
   subject: string;
   meters?: Named[];
   person: Named;
@@ -32,14 +32,18 @@ export const restockConfig = (args: {
   const { subject, meters, person } = args;
   return {
     subject,
-    min: 5,
-    restock_level: 10,
-    target: 20,
-    lead_time: 3600,
-    max_silence: 600,
+    act_at: 4,
+    back_at: 10,
+    aim_at: 20,
+    correct_within: 3600,
+    silent_for: 600,
+    keeps_gains: false,
+    fresh_for: 86_400,
+    hold_for: 600,
+    max_relapses: 1,
     roles: {
       meter: meters ?? [{ type: 'service', id: 'meter' }],
-      buyer: [{ type: 'service', id: 'buyer' }],
+      executor: [{ type: 'service', id: 'executor' }],
       reviewer: [person],
       provisioner: [person],
     },
@@ -51,14 +55,14 @@ export const crowd = async (replacements: {
   project: number;
   subject: string;
   count: number;
-  qty: number;
+  level: number;
 }): Promise<void> => {
   await db.sequelize.query(
     `WITH streams AS (
        INSERT INTO observation_streams
          (public_id, project_id, subject, name, observer_identity)
        SELECT 'obs_str_' || substr(md5(:subject || n), 1, 16), :project, :subject,
-              'stock.level', 'other:' || n
+              'level', 'other:' || n
          FROM generate_series(1, :count) AS n
        RETURNING id, project_id, observer_identity)
      INSERT INTO observations (public_id, project_id, stream_id, stream_seq,
@@ -66,7 +70,7 @@ export const crowd = async (replacements: {
        observer_type, observer_id, observer_kind, observer_identity,
        observer_salt, observer_commitment, request_digest)
      SELECT 'obs_crowd' || id, project_id, id, 1,
-            jsonb_build_object('qty', :qty), 's', 'c', now(), now(), 'user',
+            jsonb_build_object('level', :level), 's', 'c', now(), now(), 'user',
             observer_identity, 'service', observer_identity, 's', 'c', 'd'
        FROM streams`,
     { replacements }

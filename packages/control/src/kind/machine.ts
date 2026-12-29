@@ -166,3 +166,21 @@ export const handlerIn = (args: {
     return placed.event === event;
   });
 };
+
+/** When a state ends by itself, and when a reading counts no more. */
+export const deadlinesOf = ({
+  inputs,
+  machine,
+}: Kind): { at: string; expression: JsonValue }[] => {
+  return [
+    ...inputs.flatMap(({ max_age: expression }, index) => {
+      if (expression === undefined) return [];
+      return [{ at: `/inputs/${index}/max_age`, expression }];
+    }),
+    ...Object.entries(machine.states).flatMap(([name, { timeout }]) => {
+      if (!timeout) return [];
+      const at = `/machine/states/${name}/timeout/after`;
+      return [{ at, expression: timeout.after }];
+    }),
+  ];
+};

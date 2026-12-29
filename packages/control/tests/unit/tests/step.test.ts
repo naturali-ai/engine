@@ -16,21 +16,21 @@ import {
   accepted,
   change,
   FOUR_EYES_CONFIG,
-  RESTOCK_CONFIG,
+  LEVEL_CONFIG,
 } from '../fixtures/kinds';
 import {
   at,
   COMMITTED_CREATOR,
+  correcting,
   decided,
   fourEyes,
   inState,
   level,
+  levelKind,
   OPENED,
   opened,
-  ordered,
   overdue,
   reading,
-  restock,
   run,
   SALTS,
   sent,
@@ -69,37 +69,37 @@ const executing = () => {
 describe('the course of a supervision', () => {
   test('acts once below the minimum and opens the action', () => {
     const result = run({
-      kind: restock,
+      kind: levelKind,
       supervision: opened(),
       now: at(10),
       readings: [level(9, 2)],
     });
     expect(decided(result)).toEqual({
       status: 'ACT',
-      reason: 'below_min',
-      state_to: 'ordered',
-      rule_id: 'below-min',
+      reason: 'limit_reached',
+      state_to: 'correcting',
+      rule_id: 'reached',
     });
-    expect(result.supervision.memory).toEqual({
-      state: 'ordered',
+    expect(result.supervision.memory).toMatchObject({
+      state: 'correcting',
       entered_at: at(10),
       open_action: 1,
     });
     const again = run({
-      kind: restock,
+      kind: levelKind,
       supervision: result.supervision,
       now: at(11),
       readings: [level(9, 2)],
     });
     expect(again.action).toBeNull();
-    expect(decided(again).reason).toBe('awaiting_delivery');
+    expect(decided(again).reason).toBe('awaiting_correction');
     expect(again.supervision.memory.open_action).toBe(1);
   });
 
   test('a rule reads which event it decides', () => {
     const kind = accepted(
       change({
-        kind: 'restock',
+        kind: 'level',
         set: {
           '/machine/states/normal/on/tick/rows/0/when': {
             '==': [{ var: 'event.type' }, 'tick'],
@@ -107,7 +107,7 @@ describe('the course of a supervision', () => {
         },
       })
     );
-    const supervision = start({ kind, config: RESTOCK_CONFIG });
+    const supervision = start({ kind, config: LEVEL_CONFIG });
     const readings = [level(9, 9)];
     const result = run({ kind, supervision, now: at(10), readings });
     expect(decided(result).status).toBe('ACT');
@@ -115,16 +115,16 @@ describe('the course of a supervision', () => {
 
   test('evidence closes the action, and beats the deadline', () => {
     const late = run({
-      kind: restock,
-      supervision: ordered(),
+      kind: levelKind,
+      supervision: correcting(),
       now: at(3610),
       readings: [level(3600, 20, 2)],
     });
     expect(decided(late)).toEqual({
       status: 'OK',
-      reason: 'restocked',
-      state_to: 'normal',
-      rule_id: 'restocked',
+      reason: 'back',
+      state_to: 'holding',
+      rule_id: 'back',
     });
     expect(late.record.decision.effect).toBe('confirms');
     expect(late.supervision.memory.open_action).toBe(0);
@@ -133,9 +133,9 @@ describe('the course of a supervision', () => {
   test('evidence with no action open confirms nothing', () => {
     const supervision = inState(opened(), 'blind');
     const readings = [level(5, 20)];
-    const back = run({ kind: restock, supervision, now: at(9), readings });
+    const back = run({ kind: levelKind, supervision, now: at(9), readings });
     expect(back.record.decision).toMatchObject({
-      rule_id: 'back',
+      rule_id: 'measured',
       state_to: 'normal',
       effect: 'keeps',
     });
@@ -144,14 +144,14 @@ describe('the course of a supervision', () => {
   test('says until when the action may be done, and only where it decides one', () => {
     const readings = [level(9, 2)];
     const acted = run({
-      kind: restock,
+      kind: levelKind,
       supervision: opened(),
       now: at(10),
       readings,
     });
     expect(acted.record.decision.action_until).toBe(at(3610));
     const { supervision } = acted;
-    const kept = run({ kind: restock, supervision, now: at(11), readings });
+    const kept = run({ kind: levelKind, supervision, now: at(11), readings });
     expect(kept.record.decision).toMatchObject({
       effect: 'keeps',
       action_until: null,
@@ -159,15 +159,15 @@ describe('the course of a supervision', () => {
   });
 
   test('the deadline is exclusive, and beats staying on any event', () => {
-    const supervision = ordered();
-    const before = run({ kind: restock, supervision, now: at(3609.999) });
-    expect(before.record.decision.state_to).toBe('ordered');
+    const supervision = correcting();
+    const before = run({ kind: levelKind, supervision, now: at(3609.999) });
+    expect(before.record.decision.state_to).toBe('correcting');
     const input = { note: 'x' };
     for (const event of [tick, sent('resolve', input, 'r')]) {
-      const after = run({ kind: restock, supervision, now: at(3610), event });
+      const after = run({ kind: levelKind, supervision, now: at(3610), event });
       expect(decided(after)).toEqual({
         status: 'REVIEW',
-        reason: 'delivery_overdue',
+        reason: 'correction_overdue',
         state_to: 'review_overdue',
         rule_id: null,
       });
@@ -177,19 +177,19 @@ describe('the course of a supervision', () => {
 
   test('evidence that fails holds the supervision only until the deadline', () => {
     const kind = accepted(
-      change({ kind: 'restock', remove: ['/inputs/0/max_age'] })
+      change({ kind: 'level', remove: ['/inputs/0/max_age'] })
     );
-    const readings = [{ ...level(15, 0, 2), value: { qty: 'two' } }];
-    const supervision = ordered(kind);
+    const readings = [{ ...level(15, 0, 2), value: { level: 'two' } }];
+    const supervision = correcting(kind);
     const before = run({ kind, supervision, now: at(3609), readings });
     expect(decided(before)).toMatchObject({
       status: 'CONTROL_INVALID',
-      rule_id: 'restocked',
+      rule_id: 'back',
     });
     const after = run({ kind, supervision, now: at(3610), readings });
     expect(decided(after)).toMatchObject({
       status: 'REVIEW',
-      reason: 'delivery_overdue',
+      reason: 'correction_overdue',
     });
     const settled = run({
       kind,
@@ -228,16 +228,16 @@ describe('the course of a supervision', () => {
 
   test('evidence that a person finds late, and fails, hides no deadline', () => {
     const kind = accepted(
-      change({ kind: 'restock', remove: ['/inputs/0/max_age'] })
+      change({ kind: 'level', remove: ['/inputs/0/max_age'] })
     );
     const event = sent('settle', { outcome: 'done', note: 'x' }, 'r');
-    const readings = [{ ...level(15, 0, 2), value: { qty: 'two' } }];
-    const supervision = ordered(kind);
+    const readings = [{ ...level(15, 0, 2), value: { level: 'two' } }];
+    const supervision = correcting(kind);
     const answer = (now: string) => {
       return decided(run({ kind, supervision, now, event, readings })).reason;
     };
     expect(answer(at(3609))).toBe('nothing_to_settle');
-    expect(answer(at(3610))).toBe('delivery_overdue');
+    expect(answer(at(3610))).toBe('correction_overdue');
   });
 
   test('an approval that expires calls until somebody answers', () => {
@@ -292,7 +292,7 @@ describe('the course of a supervision', () => {
 
   test('after a person settles, only a new count can order again', () => {
     const settled = run({
-      kind: restock,
+      kind: levelKind,
       supervision: overdue(),
       now: at(3700),
       event: sent('settle', { outcome: 'done', note: 'x' }, 'r'),
@@ -305,13 +305,13 @@ describe('the course of a supervision', () => {
     const next = (observation: Observation) => {
       const { supervision } = settled;
       return run({
-        kind: restock,
+        kind: levelKind,
         supervision,
         now: at(3900),
         readings: [observation],
       });
     };
-    const again = { status: 'ACT', reason: 'below_min' };
+    const again = { status: 'ACT', reason: 'limit_reached' };
     // Counted before the settle, recorded before it, or already seen by it.
     for (const old of [
       { ...level(3800, 2, 8), observed_at: at(3699) },
@@ -373,8 +373,8 @@ describe('a failure that the data causes', () => {
     set?: Record<string, JsonValue>;
     readings: Observation[];
   }) => {
-    const kind = accepted(change({ kind: 'restock', set: args.set }));
-    const supervision = start({ kind, config: RESTOCK_CONFIG });
+    const kind = accepted(change({ kind: 'level', set: args.set }));
+    const supervision = start({ kind, config: LEVEL_CONFIG });
     const result = run({
       kind,
       supervision,
@@ -401,33 +401,35 @@ describe('a failure that the data causes', () => {
 
   test('a value of another type', () => {
     expect(
-      invalid({ readings: [{ ...level(9, 2), value: { qty: 'two' } }] })
-    ).toEqual({ reason: 'evaluation_failed', rule_id: 'below-min' });
+      invalid({ readings: [{ ...level(9, 2), value: { level: 'two' } }] })
+    ).toEqual({ reason: 'evaluation_failed', rule_id: 'reached' });
     expect(invalid({ readings: [{ ...level(9, 2), value: 'x' }] })).toEqual({
       reason: 'evaluation_failed',
-      rule_id: 'below-min',
+      rule_id: 'reached',
     });
   });
 
   test('a condition that is no boolean', () => {
     expect(
       invalid({
-        set: { [`${row}/when`]: { var: 'inputs.level.value.qty' } },
+        set: { [`${row}/when`]: { var: 'inputs.level.value.level' } },
         readings: [level(9, 2)],
       })
-    ).toEqual({ reason: 'evaluation_failed', rule_id: 'below-min' });
+    ).toEqual({ reason: 'evaluation_failed', rule_id: 'reached' });
   });
 
   test('an action over 16 KiB', () => {
     const text = (length: number) => {
-      return [{ ...level(9, 2), value: { qty: 2, text: 'é'.repeat(length) } }];
+      return [
+        { ...level(9, 2), value: { level: 2, text: 'é'.repeat(length) } },
+      ];
     };
     const set = {
       [`${row}/action`]: { t: { var: 'inputs.level.value.text' } },
     };
     expect(invalid({ set, readings: text(8 * 1024) })).toEqual({
       reason: 'action_too_large',
-      rule_id: 'below-min',
+      rule_id: 'reached',
     });
   });
 
@@ -438,10 +440,10 @@ describe('a failure that the data causes', () => {
       '/memory/initial/last': 1,
       [`${row}/set`]: { last: { '+': [{ var: 'inputs.level.value.t' }, 1] } },
     };
-    const value = { qty: 2, t: 'a'.repeat(16 * 1024) };
+    const value = { level: 2, t: 'a'.repeat(16 * 1024) };
     expect(invalid({ set, readings: [{ ...level(9, 2), value }] })).toEqual({
       reason: 'action_too_large',
-      rule_id: 'below-min',
+      rule_id: 'reached',
     });
   });
 
@@ -454,9 +456,9 @@ describe('a failure that the data causes', () => {
       };
     };
     const readings = (last: JsonValue) => {
-      return [{ ...level(9, 2), value: { qty: 2, last } }];
+      return [{ ...level(9, 2), value: { level: 2, last } }];
     };
-    const rule_id = 'below-min';
+    const rule_id = 'reached';
     expect(
       invalid({
         set: remember({ type: 'integer' }),
@@ -479,38 +481,38 @@ describe('a failure that the data causes', () => {
       });
     };
     const step64 = run({
-      kind: restock,
-      supervision: ordered(),
+      kind: levelKind,
+      supervision: correcting(),
       now: at(3602),
       readings: streams(64),
     });
-    expect(decided(step64).reason).toBe('restocked');
+    expect(decided(step64).reason).toBe('back');
     const step65 = run({
-      kind: restock,
-      supervision: ordered(),
+      kind: levelKind,
+      supervision: correcting(),
       now: at(3602),
       readings: streams(65),
     });
     expect(decided(step65)).toEqual({
       status: 'CONTROL_INVALID',
       reason: 'candidates_exceeded',
-      state_to: 'ordered',
-      rule_id: 'restocked',
+      state_to: 'correcting',
+      rule_id: 'back',
     });
     expect(step65.record.inputs[0]).toMatchObject({
       status: 'unreadable',
       chosen: [],
     });
     const flood = run({
-      kind: restock,
-      supervision: ordered(),
+      kind: levelKind,
+      supervision: correcting(),
       now: at(3602),
       readings: streams(200),
     });
     expect(flood.record.inputs[0].candidates).toHaveLength(65);
     // A person never depends on a measurement.
     const settled = run({
-      kind: restock,
+      kind: levelKind,
       supervision: overdue(),
       now: at(3700),
       event: sent('settle', { outcome: 'done', note: 'x' }, 'r'),
@@ -524,10 +526,10 @@ describe('a failure that the data causes', () => {
       set: Record<string, JsonValue>;
       value: JsonObject;
     }) => {
-      const kind = accepted(change({ kind: 'restock', set: args.set }));
+      const kind = accepted(change({ kind: 'level', set: args.set }));
       const { record } = run({
         kind,
-        supervision: start({ kind, config: RESTOCK_CONFIG }),
+        supervision: start({ kind, config: LEVEL_CONFIG }),
         now: at(10),
         readings: [{ ...level(9, 2), value: args.value }],
       });
@@ -536,26 +538,29 @@ describe('a failure that the data causes', () => {
     const action = {
       [`${row}/action`]: { t: { var: 'inputs.level.value.t' } },
     };
+    // What the memory of the kind holds beside it.
+    const LIMITS = '"act_at":4,"aim_at":20,"back_at":10,"relapses":0,';
     const memory = {
       '/memory/schema/properties/t': {},
       '/memory/initial/t': '',
+      '/memory/max_bytes': 1024 + LIMITS.length,
       [`${row}/set`]: { t: { var: 'inputs.level.value.t' } },
     };
     const value = (bytes: number) => {
-      return { qty: 2, t: 'a'.repeat(bytes - '{"t":""}'.length) };
+      return { level: 2, t: 'a'.repeat(bytes - '{"t":""}'.length) };
     };
     const full = 16 * 1024;
-    expect(decide({ set: action, value: value(full) })).toBe('below_min');
+    expect(decide({ set: action, value: value(full) })).toBe('limit_reached');
     expect(decide({ set: action, value: value(full + 1) })).toBe(
       'action_too_large'
     );
-    expect(decide({ set: memory, value: value(1024) })).toBe('below_min');
+    expect(decide({ set: memory, value: value(1024) })).toBe('limit_reached');
     expect(decide({ set: memory, value: value(1025) })).toBe(
       'memory_too_large'
     );
     let deep: JsonValue = 1;
     for (let depth = 0; depth < 64; depth += 1) deep = [deep];
-    expect(decide({ set: action, value: { qty: 2, t: deep } })).toBe(
+    expect(decide({ set: action, value: { level: 2, t: deep } })).toBe(
       'action_too_large'
     );
   });
@@ -565,8 +570,8 @@ describe('a failure that the data causes', () => {
       '/config/properties/other': { type: 'string' },
       '/inputs/0/observation/subject': { var: 'config.other' },
     };
-    const kind = accepted(change({ kind: 'restock', set }));
-    const config = { ...RESTOCK_CONFIG, other: '' };
+    const kind = accepted(change({ kind: 'level', set }));
+    const config = { ...LEVEL_CONFIG, other: '' };
     const { record } = run({
       kind,
       supervision: start({ kind, config }),
@@ -593,7 +598,7 @@ describe('the stop', () => {
   test('holds what acts, and nothing changes', () => {
     const supervision = opened();
     const held = run({
-      kind: restock,
+      kind: levelKind,
       supervision,
       now: at(10),
       readings: [level(9, 2)],
@@ -603,7 +608,7 @@ describe('the stop', () => {
       status: 'HELD',
       reason: 'stopped',
       state_to: 'normal',
-      rule_id: 'below-min',
+      rule_id: 'reached',
     });
     expect(held.action).toBeNull();
     expect(held.record.stop).toEqual(stop);
@@ -617,7 +622,7 @@ describe('the stop', () => {
     const supervision = inState(opened(), 'blind');
     const decide = (now: number) => {
       return run({
-        kind: restock,
+        kind: levelKind,
         supervision,
         now: at(now),
         readings: [level(1, 2)],
@@ -627,20 +632,20 @@ describe('the stop', () => {
     const held = decide(599);
     expect(decided(held).status).toBe('HELD');
     expect(held.record.decision.wake_at).toBe(at(600));
-    expect(decided(decide(600)).reason).toBe('sensor_silent');
+    expect(decided(decide(600)).reason).toBe('meter_silent');
   });
 
   test('holds no evidence, person or wait', () => {
     const closes = run({
-      kind: restock,
-      supervision: ordered(),
+      kind: levelKind,
+      supervision: correcting(),
       now: at(20),
       readings: [level(15, 20, 2)],
       stop,
     });
-    expect(decided(closes).reason).toBe('restocked');
+    expect(decided(closes).reason).toBe('back');
     const settles = run({
-      kind: restock,
+      kind: levelKind,
       supervision: overdue(),
       now: at(3700),
       event: sent('settle', { outcome: 'done', note: 'x' }, 'r'),
@@ -649,13 +654,13 @@ describe('the stop', () => {
     expect(decided(settles).reason).toBe('settled');
     expect(settles.supervision.memory.open_action).toBe(0);
     const waits = run({
-      kind: restock,
-      supervision: ordered(),
+      kind: levelKind,
+      supervision: correcting(),
       now: at(20),
       readings: [level(15, 2, 2)],
       stop,
     });
-    expect(decided(waits).reason).toBe('awaiting_delivery');
+    expect(decided(waits).reason).toBe('awaiting_correction');
   });
 });
 
@@ -665,7 +670,7 @@ describe('close', () => {
   test('ends the supervision and leaves the memory', () => {
     const supervision = opened();
     const result = run({
-      kind: restock,
+      kind: levelKind,
       supervision,
       now: at(5),
       event: close,
@@ -688,8 +693,8 @@ describe('close', () => {
   test('is refused with an action open', () => {
     expect(() => {
       return run({
-        kind: restock,
-        supervision: ordered(),
+        kind: levelKind,
+        supervision: correcting(),
         now: at(20),
         event: close,
       });
@@ -700,7 +705,7 @@ describe('close', () => {
 describe('the record', () => {
   const first = () => {
     return run({
-      kind: restock,
+      kind: levelKind,
       supervision: opened(),
       now: at(10),
       event: sent('resolve', { note: 'secret' }, 'r'),
@@ -750,7 +755,7 @@ describe('the record', () => {
     });
     expect(record.versions).toEqual({
       evaluator: 'control/1',
-      kind: { key: 'restock', version: 1, digest: supervision.kind_digest },
+      kind: { key: 'level', version: 1, digest: supervision.kind_digest },
       config_commitment: supervision.config_commitment,
     });
     expect(record.memory_commitment).toBe(
@@ -766,14 +771,14 @@ describe('the record', () => {
       },
     ]);
     expect(record.seen).toEqual({ stream_m: 1, stream_z: 4 });
-    expect(JSON.stringify(record)).not.toMatch(/secret|user:r|qty/);
+    expect(JSON.stringify(record)).not.toMatch(/secret|user:r|"level":\d/);
   });
 
   test('commits to the action it decided', () => {
-    const kind = { ...restock, version: 7 };
+    const kind = { ...levelKind, version: 7 };
     const { record, action } = run({
       kind,
-      supervision: start({ kind, config: RESTOCK_CONFIG }),
+      supervision: start({ kind, config: LEVEL_CONFIG }),
       now: at(10),
       readings: [level(9, 2)],
     });
@@ -785,7 +790,7 @@ describe('the record', () => {
 
   test('a clock commits to no event id', () => {
     const { record } = run({
-      kind: restock,
+      kind: levelKind,
       supervision: opened(),
       now: at(1),
     });
@@ -804,9 +809,9 @@ describe('the record', () => {
         created_at: OPENED,
       })
     );
-    const one = run({ kind: restock, supervision, now: at(1) });
+    const one = run({ kind: levelKind, supervision, now: at(1) });
     const two = run({
-      kind: restock,
+      kind: levelKind,
       supervision: one.supervision,
       now: at(2),
     });
@@ -823,7 +828,7 @@ describe('the record', () => {
 
   test('the same arguments give the same bytes, and change none of them', () => {
     const args = {
-      kind: restock,
+      kind: levelKind,
       supervision: opened(),
       event: tick,
       candidates: { level: [level(9, 2), { ...level(8, 3), stream_id: 'b' }] },
@@ -849,23 +854,23 @@ describe('what the host owes', () => {
   ])('reads the id of an event', (id, problems) => {
     const input = { note: 'x' };
     expect(
-      eventProblems({ kind: restock, id, type: 'resolve', input })
+      eventProblems({ kind: levelKind, id, type: 'resolve', input })
     ).toHaveLength(problems);
   });
 
   test('declares no event by an inherited name', () => {
-    const asked = { kind: restock, id: null, input: null };
+    const asked = { kind: levelKind, id: null, input: null };
     expect(eventProblems({ ...asked, type: 'constructor' })).toHaveLength(1);
   });
 
   test('refuses the input of an event that takes none, as a whole', () => {
-    const asked = { kind: restock, id: null, type: 'tick' };
+    const asked = { kind: levelKind, id: null, type: 'tick' };
     expect(eventProblems({ ...asked, input: null })).toEqual([]);
     expect(eventProblems({ ...asked, input: {} })).toMatchObject([{ at: '' }]);
   });
 
   test('reads no event for a kind of another evaluator', () => {
-    const kind = Object.assign({}, restock, { evaluator: 'control/9' });
+    const kind = Object.assign({}, levelKind, { evaluator: 'control/9' });
     expect(() => {
       return eventProblems({ kind, id: null, type: 'tick', input: null });
     }).toThrow('only control/1');
@@ -874,7 +879,7 @@ describe('what the host owes', () => {
   test('an input it accepted never makes the step throw', () => {
     const kind = accepted(
       change({
-        kind: 'restock',
+        kind: 'level',
         set: { '/events/resolve/input/properties/note': {} },
       })
     );
@@ -883,7 +888,7 @@ describe('what the host owes', () => {
       for (let depth = 1; depth < levels; depth += 1) note = [note];
       return { note };
     };
-    const supervision = start({ kind, config: RESTOCK_CONFIG });
+    const supervision = start({ kind, config: LEVEL_CONFIG });
     const problems = (input: JsonValue) => {
       return eventProblems({ kind, id: 'e', type: 'resolve', input });
     };
@@ -976,12 +981,12 @@ describe('what the host owes', () => {
     ],
     [
       'the kind of another supervision',
-      { kind: { ...restock, version: 9 } },
+      { kind: { ...levelKind, version: 9 } },
       'another kind',
     ],
     [
       'a kind of another evaluator',
-      { kind: Object.assign({}, restock, { evaluator: 'control/9' }) },
+      { kind: Object.assign({}, levelKind, { evaluator: 'control/9' }) },
       'control/1',
     ],
     [
@@ -999,7 +1004,7 @@ describe('what the host owes', () => {
   ])('throws for %s', (_name, edit, message) => {
     expect(() => {
       return run({
-        kind: restock,
+        kind: levelKind,
         supervision: opened(),
         now: at(10),
         ...edit,
@@ -1010,7 +1015,7 @@ describe('what the host owes', () => {
   test('throws for a salt that hides nothing', () => {
     expect(() => {
       return step({
-        kind: restock,
+        kind: levelKind,
         supervision: opened(),
         event: tick,
         candidates: {},
@@ -1023,15 +1028,19 @@ describe('what the host owes', () => {
   });
 
   test.each<[string, JsonObject, string]>([
-    ['a kind', { kind: { ...restock, format: 'kind/2' } }, 'the kind: /format'],
+    [
+      'a kind',
+      { kind: { ...levelKind, format: 'kind/2' } },
+      'the kind: /format',
+    ],
     ['a config', { config: {} }, 'the config: /'],
     ['a time, before its kind,', { created_at: 'x', kind: {} }, 'a time is'],
   ])('opens nothing with %s that is refused', (_, edit, message) => {
     expect(() => {
       return openSupervision({
         supervision_id: 'sup_1',
-        kind: restock,
-        config: RESTOCK_CONFIG,
+        kind: levelKind,
+        config: LEVEL_CONFIG,
         config_salt: SALTS.input,
         creator: COMMITTED_CREATOR,
         created_at: OPENED,

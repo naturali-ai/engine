@@ -1,5 +1,5 @@
 /**
- * The loop of `evolution-line` over a real Git repository, and of `restock`
+ * The loop of `evolution-line` over a real Git repository, and of `level`
  * over a shop, with who proposes, measures, executes and settles outside the
  * server. Each export is then audited by `naturali-control-audit`, alone.
  */
@@ -30,7 +30,7 @@ const auditOutside = async (supervision) => {
 
 const cast = await enter();
 const { project_id, owner } = cast;
-for (const name of ['evolution-line', 'restock']) {
+for (const name of ['evolution-line', 'level']) {
   const body = { project_id, content: kindOf(name) };
   await done(owner.client.supervisions.publishSupervisionKind({ body }));
 }

@@ -62,16 +62,23 @@ rows), its deadline (`timeout`) and what every event decides (`on`, or `default`
 has what somebody sends. The core adds two, that no kind declares: `close`, which it decides
 itself, and `tick`, the clock, which every state decides.
 `src/kind/format.ts` is the whole format, and `src/expr/operators.ts` and
-`src/expr/syntax.ts` have every operator. `conformance/kinds` holds six:
+`src/expr/syntax.ts` have every operator. `conformance/kinds` holds five:
 
 | Kind                 | What it decides                                                                                               |
 | -------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `restock`            | An order when a shelf is low, and no second one while it is on its way                                        |
+| `level`              | A correction when a level reaches a limit, floor or ceiling, and no second one while it is on its way         |
 | `four-eyes`          | A change, once enough people other than its author approve it                                                 |
 | `change-gate`        | A merge, if the change is no worse than its base; an author may contest, and only a person breaks the glass   |
-| `floor-on-branch`    | A correction when an indicator falls below its floor, which rises with it and which only a person lowers      |
 | `evolution-line`     | An integration, with the checks that earlier changes made due and a debt that must fall every so many changes |
 | `quorum-publication` | A publication, once enough independent origins say the same; it goes to review when they stop                 |
+
+`level` takes three limits: it acts at `act_at`, is well again at `back_at`, and asks to
+reach `aim_at`. Their order says whether the limit is a ceiling (`back_at` below `act_at`) or a
+floor, and two that are equal are refused, for one measure would act and be well at once. A person moves them with
+`adjust`. With `keeps_gains`, a level better than `aim_at` moves all three with it, so what was
+won is not lost again; a reading that is wrong and too good does the same, and a person undoes
+it. After a correction the level must hold for `hold_for`: each relapse in that time asks again,
+and one more than `max_relapses` calls a person. Silence of the meter meanwhile ends the count.
 
 The `meaning` of a state says what it is to who follows the supervision, for as long as it
 lasts. What ends a call to a person is to leave the state:
@@ -146,10 +153,10 @@ evidence; a supervision nobody wakes, that wakes itself for ever, or from where 
 back; and a decision that fails. It holds for that config and that model, and proves nothing
 of a host. It refuses a kind or a model where it knows that it could take one time,
 generation or reading for another, or that a rule reads a time. `tests/unit/tests/explorer.test.ts`
-holds `restock` and `four-eyes` to it, and `tests/unit/tests/kind-*.test.ts` every other kind of
-the table, each with defects planted in its rules.
+holds a shelf kept by `level`, and `four-eyes`, to it, and `tests/unit/tests/kind-*.test.ts` every
+other kind of the table and `level` with any limits, each with defects planted in its rules.
 
-`conformance/paths` holds, for `restock` and `evolution-line`, a path to each decision
+`conformance/paths` holds, for `level` and `evolution-line`, a path to each decision
 that the worlds of its tests reach, but to `stopped`, with the kind and the config it holds
 for. A host that repeats each step and finds the same `reason`, `state` and `pending` action
 decides as the core does. The model counts seconds: a host may make each last longer, if it
@@ -158,7 +165,7 @@ stretches the times of the kind and of the config alike. After a change that is 
 
 Neither `validateKind` nor an exploration proves that an action is safe to do late: its
 writer sees to that. Let the action say the state to reach, and not the change to make,
-whenever the target can compare. `restock` asks to order up to a level, and whoever orders
+whenever the target can compare. `level` asks to reach one, and whoever orders for a shelf
 counts what is there and what is on its way, so an order still to arrive, or stock that
 came back, makes the next one smaller. An action that can only be a change is confirmed by
 its cause, never by the state it leaves: anything else may have led there.
@@ -226,7 +233,7 @@ supervision decided under a version:
 Anything else takes a new version.
 
 `conformance/kind-refusals.json` holds invalid kinds, each as an edit of one of
-`restock` and `four-eyes` and the problem it has. The two refusals of the whole document,
+`level` and `four-eyes` and the problem it has. The two refusals of the whole document,
 `too_large` and `not_canonical`, are not there.
 
 A clock compares `now` with a time (`<`, `<=`, `>`, `>=`), outside an iterator:
@@ -274,7 +281,7 @@ any other proof, with the `effect` `confirms`.
 and against the role, and leaves out of the record what does not answer them. A `close` reads no input, and changes no memory.
 A reading stops being `ok` at its deadline: `valid_until`, or its age reaching
 `max_age`. The age counts from `observed_at`, however late the reading was
-recorded. `max_age` is a constant.
+recorded. `max_age` reads the config alone, as the `after` of a `timeout` does.
 
 The candidates go from the last observed to the first; of one `observed_at`, from the last
 recorded; of one `recorded_at` too, by `observation_id`, the lowest first, compared as the canonical JSON sorts keys. The record, `chosen`

@@ -13,19 +13,19 @@ import {
   accepted,
   change,
   FOUR_EYES_CONFIG,
-  RESTOCK_CONFIG,
+  LEVEL_CONFIG,
 } from '../fixtures/kinds';
 import {
   at,
+  correcting,
   decided,
   fourEyes,
   inState,
   level,
+  levelKind,
   OPENED,
   opened,
-  ordered,
   reading,
-  restock,
   run,
   SALTS,
   start,
@@ -36,7 +36,7 @@ import {
 describe('inputs', () => {
   const REVISIONED = accepted(
     change({
-      kind: 'restock',
+      kind: 'level',
       set: {
         '/config/properties/sha': { type: 'string' },
         '/inputs/0/observation/revision': { var: 'config.sha' },
@@ -48,7 +48,7 @@ describe('inputs', () => {
   const LEVEL = {
     observation: {
       subject: { var: 'config.subject' },
-      name: 'stock.level',
+      name: 'level',
     },
     observer: 'meter',
     since: 'last_settle',
@@ -74,13 +74,13 @@ describe('inputs', () => {
   };
   const LISTED = accepted(
     change({
-      kind: 'restock',
+      kind: 'level',
       set: {
         '/inputs/0/pick': 'all',
         '/machine/states/normal/on/tick/rows/0/when': QUORUM,
-        '/machine/states/normal/on/tick/rows/0/action': { order_up_to: 1 },
-        '/machine/states/blind/on/tick/rows/0/action': { order_up_to: 1 },
-        '/machine/states/ordered/confirm/0/when': QUORUM,
+        '/machine/states/normal/on/tick/rows/0/action': { reach: 1 },
+        '/machine/states/blind/on/tick/rows/0/action': { reach: 1 },
+        '/machine/states/correcting/confirm/0/when': QUORUM,
         '/machine/states/review_overdue/confirm/0/when': QUORUM,
         '/machine/states/review_silent/confirm/0/when': QUORUM,
         '/machine/states/blind/confirm/0/when': { '==': [1, 2] },
@@ -91,11 +91,11 @@ describe('inputs', () => {
   test('asks for observers of the kinds the role names', () => {
     const principal_kind = ['human', 'service'];
     const set = { '/roles/meter/principal_kind': principal_kind };
-    const kind = accepted(change({ kind: 'restock', set }));
+    const kind = accepted(change({ kind: 'level', set }));
     const supervision = opened();
     expect(inputQueries({ kind, supervision, event: tick })).toEqual({
       level: expect.objectContaining({
-        observers: RESTOCK_CONFIG.roles.meter,
+        observers: LEVEL_CONFIG.roles.meter,
         principal_kind,
       }),
     });
@@ -104,7 +104,7 @@ describe('inputs', () => {
   test('the validity table: only fresh evidence of this revision acts', () => {
     const supervision = start({
       kind: REVISIONED,
-      config: { ...RESTOCK_CONFIG, sha: 'a' },
+      config: { ...LEVEL_CONFIG, sha: 'a' },
     });
     const minutes = [0, 14, 15, 29, 30, 31];
     const recorded = 60;
@@ -137,7 +137,7 @@ describe('inputs', () => {
         const observation = reading({
           recorded_at: at(recorded),
           revision: 'a',
-          value: { qty: 2 },
+          value: { level: 2 },
           ...changed,
         });
         const result = run({
@@ -171,8 +171,8 @@ describe('inputs', () => {
     const edit = max_age
       ? { set: { '/inputs/0/max_age': max_age } }
       : { remove: ['/inputs/0/max_age'] };
-    const kind = accepted(change({ kind: 'restock', ...edit }));
-    const supervision = start({ kind, config: RESTOCK_CONFIG });
+    const kind = accepted(change({ kind: 'level', ...edit }));
+    const supervision = start({ kind, config: LEVEL_CONFIG });
     const statusAt = (now: string) => {
       const valid_until = valid ? at(valid) : null;
       const readings = [{ ...level(9, 9), valid_until }];
@@ -192,7 +192,7 @@ describe('inputs', () => {
     ];
     const supervision = opened();
     const { record } = run({
-      kind: restock,
+      kind: levelKind,
       supervision,
       now: at(10),
       readings,
@@ -206,19 +206,19 @@ describe('inputs', () => {
   test('what an input asks for reads who sends the event', () => {
     const kind = accepted(
       change({
-        kind: 'restock',
+        kind: 'level',
         set: {
           '/inputs/0/observation/revision': { var: 'event.principal.id' },
         },
         // A confirm reads nothing the sender chooses.
-        remove: ['blind', 'ordered', 'review_overdue', 'review_silent'].map(
+        remove: ['blind', 'correcting', 'review_overdue', 'review_silent'].map(
           (state) => {
             return `/machine/states/${state}/confirm`;
           }
         ),
       })
     );
-    const supervision = start({ kind, config: RESTOCK_CONFIG });
+    const supervision = start({ kind, config: LEVEL_CONFIG });
     const queries = inputQueries({ kind, supervision, event: tick });
     expect(queries.level.revision).toBe(tick.principal.id);
   });
@@ -234,7 +234,7 @@ describe('inputs', () => {
     };
     const inputOf = (readings: Observation[]) => {
       const kind = LISTED;
-      const supervision = start({ kind, config: RESTOCK_CONFIG });
+      const supervision = start({ kind, config: LEVEL_CONFIG });
       const { record } = run({ kind, supervision, now: at(10), readings });
       const { status, deadline } = record.inputs[0];
       return { status, deadline };
@@ -250,11 +250,11 @@ describe('inputs', () => {
   });
 
   test('a config says which readings wake its supervision, as a step asks for them', () => {
-    const [level] = restock.inputs;
+    const [level] = levelKind.inputs;
     const observation = { subject: { var: 'config.other' }, name: 'n' };
     const kind = accepted(
       change({
-        kind: 'restock',
+        kind: 'level',
         set: {
           '/config/properties/other': { type: 'string' },
           '/inputs': [level, { ...level, name: 'other', observation }],
@@ -262,7 +262,7 @@ describe('inputs', () => {
       })
     );
     const watched = (other: JsonObject) => {
-      const config = { ...RESTOCK_CONFIG, ...other };
+      const config = { ...LEVEL_CONFIG, ...other };
       const supervision = start({ kind, config });
       const readings = watchedReadings({ kind, config });
       const queries = inputQueries({ kind, supervision, event: tick });
@@ -275,7 +275,7 @@ describe('inputs', () => {
     };
     const at = '/inputs/1/observation/subject';
     expect(watched({ other: 'x' })).toEqual([
-      { at, subject: 'x', name: 'n', observers: RESTOCK_CONFIG.roles.meter },
+      { at, subject: 'x', name: 'n', observers: LEVEL_CONFIG.roles.meter },
     ]);
     expect(watched({ other: '' })).toEqual([]);
     expect(watched({})).toEqual([]);
@@ -287,11 +287,11 @@ describe('inputs', () => {
     };
     const kind = accepted(
       change({
-        kind: 'restock',
+        kind: 'level',
         set: { '/inputs/0/observation/revision': revision },
       })
     );
-    const supervision = start({ kind, config: RESTOCK_CONFIG });
+    const supervision = start({ kind, config: LEVEL_CONFIG });
     const asked = [0, 1, 2].map((generation) => {
       const queries = inputQueries({
         kind,
@@ -331,7 +331,7 @@ describe('inputs', () => {
     ],
   ])('a reading of %s is no candidate', (_name, edit) => {
     const { record, action } = run({
-      kind: restock,
+      kind: levelKind,
       supervision: opened(),
       now: at(10),
       readings: [{ ...level(9, 2), ...edit }],
@@ -356,7 +356,7 @@ describe('inputs', () => {
       kind: REVISIONED,
       supervision: start({
         kind: REVISIONED,
-        config: { ...RESTOCK_CONFIG, sha: 'a' },
+        config: { ...LEVEL_CONFIG, sha: 'a' },
       }),
       event: tick,
       candidates: { level: [{ ...level(9, 2), ...edit }] },
@@ -372,11 +372,11 @@ describe('inputs', () => {
 
   test('before the first action, no reading is since the last', () => {
     const kind = accepted(
-      change({ kind: 'restock', set: { '/inputs/0/since': 'last_action' } })
+      change({ kind: 'level', set: { '/inputs/0/since': 'last_action' } })
     );
     const { record } = step({
       kind,
-      supervision: start({ kind, config: RESTOCK_CONFIG }),
+      supervision: start({ kind, config: LEVEL_CONFIG }),
       event: tick,
       candidates: { level: [level(9, 2)] },
       seen: { stream_m: 1 },
@@ -391,7 +391,7 @@ describe('inputs', () => {
 
   test.each<[string, JsonValue]>([
     ['status', 'ok'],
-    ['value.qty', 9],
+    ['value.level', 9],
     ['revision', 'a'],
     ['observed_at', at(8)],
     ['recorded_at', at(9)],
@@ -405,14 +405,14 @@ describe('inputs', () => {
     const when = { '==': [{ var: `inputs.level.${field}` }, value] };
     const kind = accepted(
       change({
-        kind: 'restock',
+        kind: 'level',
         set: { '/machine/states/normal/on/tick/rows/0/when': when },
       })
     );
     const said = { observed_at: at(8), valid_until: at(60), revision: 'a' };
     const { action } = run({
       kind,
-      supervision: start({ kind, config: RESTOCK_CONFIG }),
+      supervision: start({ kind, config: LEVEL_CONFIG }),
       now: at(10),
       readings: [{ ...level(9, 9), ...said }],
     });
@@ -421,12 +421,12 @@ describe('inputs', () => {
 
   test('evidence is as old as the measure, however late it is recorded', () => {
     const kind = accepted(
-      change({ kind: 'restock', set: { '/inputs/0/max_age': 5 } })
+      change({ kind: 'level', set: { '/inputs/0/max_age': 5 } })
     );
     const measured = (seconds: number) => {
       const { record, action } = run({
         kind,
-        supervision: start({ kind, config: RESTOCK_CONFIG }),
+        supervision: start({ kind, config: LEVEL_CONFIG }),
         now: at(10),
         readings: [{ ...level(10, 2), observed_at: at(seconds) }],
       });
@@ -457,7 +457,7 @@ describe('inputs', () => {
     const chosen = (readings: Observation[]) => {
       const supervision = opened();
       const { record } = run({
-        kind: restock,
+        kind: levelKind,
         supervision,
         now: at(10),
         readings,
@@ -473,8 +473,8 @@ describe('inputs', () => {
 
   test('evidence that closes an action is no settle', () => {
     const { supervision } = run({
-      kind: restock,
-      supervision: ordered(),
+      kind: levelKind,
+      supervision: correcting(),
       now: at(20),
       readings: [level(15, 20, 2)],
     });
@@ -525,9 +525,9 @@ describe('inputs', () => {
 
   test('a stream the action did not see counts only from its time', () => {
     const kind = accepted(
-      change({ kind: 'restock', set: { '/inputs/0/since': 'last_action' } })
+      change({ kind: 'level', set: { '/inputs/0/since': 'last_action' } })
     );
-    const supervision = { ...ordered(), kind_digest: digest(kind) };
+    const supervision = { ...correcting(), kind_digest: digest(kind) };
     const reason = (seconds: number, observed_at = at(seconds)) => {
       const other = {
         ...level(seconds, 20),
@@ -538,9 +538,9 @@ describe('inputs', () => {
         .reason;
     };
     expect(reason(9.999)).toBe('no_reading');
-    expect(reason(10)).toBe('restocked');
+    expect(reason(10)).toBe('back');
     // However early it was measured.
-    expect(reason(10, at(1))).toBe('restocked');
+    expect(reason(10, at(1))).toBe('back');
   });
 
   test('takes the last of all streams, in whatever order', () => {
@@ -555,9 +555,9 @@ describe('inputs', () => {
         withdrawn_by: withdrawal(2, 'd'),
       },
     ];
-    const one = run({ kind: restock, supervision, now: at(10), readings });
+    const one = run({ kind: levelKind, supervision, now: at(10), readings });
     const other = run({
-      kind: restock,
+      kind: levelKind,
       supervision,
       now: at(10),
       readings: readings.toReversed(),
@@ -570,7 +570,7 @@ describe('inputs', () => {
       return { ...level(9, 9), observation_id: id, stream_id: id };
     });
     const { record } = run({
-      kind: restock,
+      kind: levelKind,
       supervision,
       now: at(10),
       readings: tied,
@@ -581,7 +581,7 @@ describe('inputs', () => {
 
   test('a list keeps the status of each, and is ok if one is', () => {
     const kind = LISTED;
-    const supervision = start({ kind, config: RESTOCK_CONFIG });
+    const supervision = start({ kind, config: LEVEL_CONFIG });
     const from = (stream: string, edit: Partial<Observation> = {}) => {
       return {
         ...level(5, 2),
@@ -608,7 +608,7 @@ describe('inputs', () => {
   test('the value of evidence that is not ok cannot be read', () => {
     const kind = accepted(
       change({
-        kind: 'restock',
+        kind: 'level',
         set: {
           '/machine/states/blind/confirm/0/when': {
             is_null: [{ var: 'inputs.level.value' }],
@@ -618,12 +618,12 @@ describe('inputs', () => {
     );
     const { record } = run({
       kind,
-      supervision: inState(start({ kind, config: RESTOCK_CONFIG }), 'blind'),
+      supervision: inState(start({ kind, config: LEVEL_CONFIG }), 'blind'),
       now: at(20),
       readings: [{ ...level(1, 9), valid_until: at(10) }],
     });
     expect(record.inputs[0].status).toBe('expired');
-    expect(record.decision.rule_id).toBe('back');
+    expect(record.decision.rule_id).toBe('measured');
   });
 
   test('what a handler needs is a set, in whatever order it is listed', () => {
@@ -634,13 +634,13 @@ describe('inputs', () => {
     const reasonOf = (needs: string[]) => {
       const kind = accepted(
         change({
-          kind: 'restock',
+          kind: 'level',
           set: {
             '/config/properties/nobody': { type: 'string' },
             '/inputs': [
               { ...input, observation },
               asks('crowd', observation.subject, 'stock.count'),
-              asks('blank', { var: 'config.nobody' }, 'stock.level'),
+              asks('blank', { var: 'config.nobody' }, 'level'),
             ],
             '/machine/states/normal/on/tick/needs': needs,
           },
@@ -650,7 +650,7 @@ describe('inputs', () => {
         kind,
         supervision: start({
           kind,
-          config: { ...RESTOCK_CONFIG, nobody: '' },
+          config: { ...LEVEL_CONFIG, nobody: '' },
         }),
         now: at(20),
         readings: Array.from({ length: 65 }, (_, index) => {

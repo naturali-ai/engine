@@ -18,8 +18,8 @@ import {
   change,
   FOUR_EYES_CONFIG,
   kindJson,
+  LEVEL_CONFIG,
   readJson,
-  RESTOCK_CONFIG,
   watchedShelf,
 } from '../fixtures/kinds';
 
@@ -104,18 +104,18 @@ describe('validateKind', () => {
   });
 
   test.each<[string, JsonValue, string]>([
-    ['/config/properties/min/type', 'text', 'must be equal to one of'],
-    ['/config/properties/min/type', 5, 'must be string'],
-    ['/config/properties/min/type/1', ['null', 'x'], 'must be equal to one of'],
+    ['/config/properties/act_at/type', 'text', 'must be equal to one of'],
+    ['/config/properties/act_at/type', 5, 'must be string'],
+    ['/config/properties/x/type/1', ['null', 'x'], 'must be equal to one of'],
     ['/config/required', ['roles'], '{"const":"subject"}'],
     ['/config/required', [], '{"const":"subject"}'],
     ['/config/required', ['subject'], '{"const":"roles"}'],
     ['/inputs/0/pick', 'first', '["all","latest"]'],
-    ['/roles/buyer/events', ['resolve'], 'must not be here'],
+    ['/roles/executor/events', ['resolve'], 'must not be here'],
     ['/roles/a b', { class: 'executor' }, '"pattern"'],
   ])('one mistake, at %s with %j, is one problem', (at, value, message) => {
     const place = at.replace(/\/\d+$/, '');
-    const kind = change({ kind: 'restock', set: { [place]: value } });
+    const kind = change({ kind: 'level', set: { [place]: value } });
     expect(validateKind(kind).problems).toEqual([
       { code: 'bad_format', at, message: expect.stringContaining(message) },
     ]);
@@ -130,7 +130,7 @@ describe('validateKind', () => {
   test('a clock that waits forever is one under any name', () => {
     const text = JSON.stringify(
       change({
-        kind: 'restock',
+        kind: 'level',
         remove: ['/machine/states/blind/timeout'],
       })
     );
@@ -163,14 +163,14 @@ describe('validateKind', () => {
       { code: 'bad_settle', at: SETTLE },
     ],
   ])('refuses %s', (_, edit, problem) => {
-    const kind = change({ kind: 'restock', ...edit });
+    const kind = change({ kind: 'level', ...edit });
     expect(found(kind)).toContainEqual(problem);
   });
 
   test('refuses both kinds when no person can settle', () => {
     const settle = ['/machine/default/settle', '/events/settle'];
-    const restock = change({
-      kind: 'restock',
+    const levelKind = change({
+      kind: 'level',
       set: { '/roles/reviewer/events': ['resolve'] },
       remove: [...settle, '/machine/states/review_overdue/on/settle'],
     });
@@ -183,7 +183,7 @@ describe('validateKind', () => {
         '/machine/states/review/on/settle',
       ],
     });
-    expect(found(restock)).toContainEqual({
+    expect(found(levelKind)).toContainEqual({
       code: 'bad_settle',
       at: '/machine/states/review_overdue',
     });
@@ -194,7 +194,7 @@ describe('validateKind', () => {
   });
 
   test('with no default, every state handles every event', () => {
-    const kind = change({ kind: 'restock', remove: ['/machine/default'] });
+    const kind = change({ kind: 'level', remove: ['/machine/default'] });
     expect(found(kind)).toContainEqual({
       code: 'handler_missing',
       at: '/machine/states/normal/on/settle',
@@ -204,7 +204,7 @@ describe('validateKind', () => {
   test('a clock handler that says nothing of its evidence is no handler', () => {
     const at = '/machine/states/normal/on/tick';
     const kind = change({
-      kind: 'restock',
+      kind: 'level',
       remove: [`${at}/needs`, `${at}/on_missing`],
     });
     expect(found(kind)).toEqual([{ code: 'needs_missing', at }]);
@@ -212,7 +212,7 @@ describe('validateKind', () => {
 
   test('a revision that reads no path is refused, and never thrown', () => {
     const at = '/inputs/0/observation/revision';
-    const kind = change({ kind: 'restock', set: { [at]: { var: 1 } } });
+    const kind = change({ kind: 'level', set: { [at]: { var: 1 } } });
     expect(found(kind)).toEqual([{ code: 'bad_path', at }]);
   });
 
@@ -234,13 +234,13 @@ describe('validateKind', () => {
     );
   });
 
-  test.each<JsonValue>([1, 10 ** 9, { var: 'config.min' }])(
+  test.each<JsonValue>([1, 10 ** 9, { var: 'config.act_at' }])(
     'accepts a deadline of %j',
     (after) => {
       accepted(
         change({
-          kind: 'restock',
-          set: { '/machine/states/ordered/timeout/after': after },
+          kind: 'level',
+          set: { '/machine/states/correcting/timeout/after': after },
         })
       );
     }
@@ -251,7 +251,7 @@ describe('validateKind', () => {
     const at = { time_add: [{ var: 'now' }, 60] };
     accepted(
       change({
-        kind: 'restock',
+        kind: 'level',
         set: {
           '/memory/schema/properties/at': {},
           '/memory/initial/at': '',
@@ -267,11 +267,11 @@ describe('validateKind', () => {
   ])('a clock keeps %j', (expression) => {
     accepted(
       change({
-        kind: 'restock',
+        kind: 'level',
         set: {
           '/memory/schema/properties/at': {},
           '/memory/initial/at': '',
-          '/machine/states/normal/on/tick/rows/1/set': { at: expression },
+          '/machine/states/normal/on/tick/rows/2/set': { at: expression },
         },
       })
     );
@@ -294,7 +294,7 @@ describe('validateKind', () => {
     const states = '/machine/states';
     accepted(
       change({
-        kind: 'restock',
+        kind: 'level',
         set: { [`${states}/pa`]: state('pb'), [`${states}/pb`]: state('pa') },
       })
     );
@@ -305,7 +305,7 @@ describe('validateKind', () => {
       return {};
     });
     const state = { on: {}, confirm: rows };
-    const kind = change({ kind: 'restock' });
+    const kind = change({ kind: 'level' });
     const states = { ['/'.repeat(30_000)]: state };
     const machine = { initial: 'a', states };
     expect(validateKind({ ...kind, machine }).problems).toHaveLength(1);
@@ -327,7 +327,7 @@ describe('validateKind', () => {
     };
     accepted(
       change({
-        kind: 'restock',
+        kind: 'level',
         set: { [`${states}/pa`]: state('pb'), [`${states}/pb`]: state('pa') },
       })
     );
@@ -335,14 +335,14 @@ describe('validateKind', () => {
 
   test('a call whose answer is to wait again', () => {
     const at = '/machine/states/review_silent/on/resolve/rows/0/to';
-    accepted(change({ kind: 'restock', set: { [at]: 'blind' } }));
+    accepted(change({ kind: 'level', set: { [at]: 'blind' } }));
   });
 
   test('a call with a deadline that waits, and calls again', () => {
     const said = { status: 'WAIT', reason: 'in_review' };
     const timeout = { ...said, after: 60, to: 'blind' };
     const at = '/machine/states/review_silent/timeout';
-    accepted(change({ kind: 'restock', set: { [at]: timeout } }));
+    accepted(change({ kind: 'level', set: { [at]: timeout } }));
   });
 
   test.each<[string, JsonObject]>([
@@ -366,7 +366,7 @@ describe('validateKind', () => {
     };
     accepted(
       change({
-        kind: 'restock',
+        kind: 'level',
         set: { [`${states}/pa`]: state('pb'), [`${states}/pb`]: state('pa') },
       })
     );
@@ -388,7 +388,7 @@ describe('validateKind', () => {
       [`${states}/pa`]: state('pb'),
       [`${states}/pb`]: state('blind'),
     };
-    accepted(change({ kind: 'restock', set }));
+    accepted(change({ kind: 'level', set }));
   });
 
   test('a deadline that an agent goes on renewing', () => {
@@ -398,7 +398,7 @@ describe('validateKind', () => {
         tick: { needs: [], rows: [row] },
         ping: { rows: [{ ...row, to }] },
       };
-      const call = { status: 'REVIEW', reason: 'sensor_silent' };
+      const call = { status: 'REVIEW', reason: 'meter_silent' };
       return {
         meaning: 'waits',
         timeout: { ...call, after: 60, to: 'review_silent' },
@@ -407,7 +407,7 @@ describe('validateKind', () => {
     };
     accepted(
       change({
-        kind: 'restock',
+        kind: 'level',
         set: {
           '/events/ping': {},
           '/roles/bot': {
@@ -442,7 +442,7 @@ describe('validateKind', () => {
       return row(index);
     });
     const kind = change({
-      kind: 'restock',
+      kind: 'level',
       set: { [`${at}/rows`]: [...rows, { ...row(127), when: true }] },
     });
     expect(found(kind)).toEqual([{ code: 'too_costly', at }]);
@@ -452,7 +452,7 @@ describe('validateKind', () => {
     const listed = { type: 'object', required: ['elsewhere'] };
     accepted(
       change({
-        kind: 'restock',
+        kind: 'level',
         set: {
           '/memory/schema/properties/listed': listed,
           '/machine/states/normal/on/tick/rows/0/when': {
@@ -472,7 +472,7 @@ describe('validateKind', () => {
       const rest = { enum: values.slice(0, length) };
       const schema = { type: 'object', properties: { ...properties, rest } };
       return change({
-        kind: 'restock',
+        kind: 'level',
         set: { '/events/settle/input': schema },
       });
     };
@@ -493,7 +493,7 @@ describe('validateKind', () => {
         })
       );
       const kind = change({
-        kind: 'restock',
+        kind: 'level',
         set: { '/memory/schema/properties/listed': { properties } },
       });
       expect(found(kind)).toEqual([
@@ -513,7 +513,7 @@ describe('validateKind', () => {
       seconds = { time_add: ['x', seconds] };
     }
     const kind = change({
-      kind: 'restock',
+      kind: 'level',
       set: {
         '/machine/states/normal/on/tick/rows/0/when': { is_null: [seconds] },
       },
@@ -554,7 +554,7 @@ describe('validateKind', () => {
 
   test('names the first problem of an expression, and no other', () => {
     const kind = change({
-      kind: 'restock',
+      kind: 'level',
       set: { '/config_invariants': [[{}, { '<': [1] }], { some: [] }] },
     });
     expect(found(kind)).toEqual([
@@ -614,13 +614,13 @@ describe('validateKind', () => {
       },
     ],
   ])('answers at most 100 problems: %s', (_name, set) => {
-    const { problems } = validateKind(change({ kind: 'restock', set }));
+    const { problems } = validateKind(change({ kind: 'level', set }));
     expect(problems).toHaveLength(100);
   });
 
   test('measures a kind in bytes, before it reads it', () => {
     const kind = change({
-      kind: 'restock',
+      kind: 'level',
       set: { '/reasons/settled': 'é'.repeat(130 * 1024) },
     });
     expect(found(kind)).toEqual([{ code: 'too_large', at: '' }]);
@@ -632,7 +632,7 @@ describe('validateKind', () => {
         const more = Math.max(0, Math.min(1023, length - index * 1023));
         return [`/reasons/r${index}`, 'a'.repeat(1 + more)];
       });
-      return change({ kind: 'restock', set: Object.fromEntries(reasons) });
+      return change({ kind: 'level', set: Object.fromEntries(reasons) });
     };
     const room = 256 * 1024 - canonicalJson(sized(0)).length;
     accepted(sized(room));
@@ -653,7 +653,7 @@ describe('validateKind', () => {
 });
 
 describe('validateConfig', () => {
-  const check = (config: JsonValue, name = 'restock') => {
+  const check = (config: JsonValue, name = 'level') => {
     const { memory, problems } = validateConfig({
       kind: accepted(kindJson(name)),
       config,
@@ -665,7 +665,10 @@ describe('validateConfig', () => {
   };
 
   test('answers the initial memory', () => {
-    expect(check(RESTOCK_CONFIG)).toEqual({ memory: {}, places: [] });
+    expect(check(LEVEL_CONFIG).memory).toMatchObject({
+      aim_at: 20,
+      relapses: 0,
+    });
     expect(check(FOUR_EYES_CONFIG, 'four-eyes')).toEqual({
       memory: { proposer: '', proposal: 0, approvers: [] },
       places: [],
@@ -673,14 +676,14 @@ describe('validateConfig', () => {
   });
 
   test.each([
-    ['a missing field', { min: undefined }, 'bad_value', '/min'],
+    ['a missing field', { act_at: undefined }, 'bad_value', '/act_at'],
     ['a field nobody declared', { extra: 1 }, 'bad_value', '/extra'],
-    ['a value of another type', { min: '5' }, 'bad_value', '/min'],
+    ['a value of another type', { act_at: '5' }, 'bad_value', '/act_at'],
     ['an empty subject', { subject: '' }, 'bad_value', '/subject'],
     ['a malformed text', { subject: '\ud800' }, 'not_canonical', ''],
-    ['an invariant', { min: 10 }, 'invariant_violated', '/config_invariants/0'],
+    ['a rule', { act_at: 10 }, 'invariant_violated', '/config_invariants/0'],
   ])('refuses %s', (_name, edit, code, at) => {
-    const config = JSON.parse(JSON.stringify({ ...RESTOCK_CONFIG, ...edit }));
+    const config = JSON.parse(JSON.stringify({ ...LEVEL_CONFIG, ...edit }));
     expect(check(config)).toEqual({ memory: null, places: [{ code, at }] });
   });
 
@@ -707,16 +710,16 @@ describe('validateConfig', () => {
     ['an inherited name', { toString: bind('z') }, '/roles/toString'],
     ['a name with a slash', { 'a/b~c': bind('z') }, '/roles/a~1b~0c'],
   ])('refuses a role bound to %s', (_name, edit, at) => {
-    const roles = { ...RESTOCK_CONFIG.roles, ...edit };
-    expect(check({ ...RESTOCK_CONFIG, roles })).toEqual({
+    const roles = { ...LEVEL_CONFIG.roles, ...edit };
+    expect(check({ ...LEVEL_CONFIG, roles })).toEqual({
       memory: null,
       places: [{ code: 'bad_role', at }],
     });
   });
 
   const OF = {
-    restock: () => {
-      return { kind: accepted(kindJson('restock')), config: RESTOCK_CONFIG };
+    level: () => {
+      return { kind: accepted(kindJson('level')), config: LEVEL_CONFIG };
     },
     'change-gate': () => {
       return changeGate([]);
@@ -727,25 +730,25 @@ describe('validateConfig', () => {
   test.each<[string, keyof typeof OF, JsonObject, string[]]>([
     [
       'who observes and acts',
-      'restock',
-      { buyer: bind('m', 'service') },
-      ['meter', 'buyer'],
+      'level',
+      { executor: bind('m', 'service') },
+      ['meter', 'executor'],
     ],
     [
       'who observes and sends events',
-      'restock',
+      'level',
       { reviewer: bind('m', 'service') },
       ['meter', 'reviewer'],
     ],
     [
       'who arranges and acts',
-      'restock',
+      'level',
       { provisioner: bind('b', 'agent') },
-      ['buyer', 'provisioner'],
+      ['executor', 'provisioner'],
     ],
     [
       'who arranges, and observes beside another',
-      'restock',
+      'level',
       { provisioner: [...bind('p'), ...bind('m', 'service')] },
       ['meter', 'provisioner'],
     ],
@@ -755,11 +758,11 @@ describe('validateConfig', () => {
       { author: bind('p') },
       ['author', 'provisioner'],
     ],
-    ['who arranges and reviews', 'restock', { reviewer: bind('p') }, []],
+    ['who arranges and reviews', 'level', { reviewer: bind('p') }, []],
     [
       'two of one id and another type',
-      'restock',
-      { buyer: bind('m', 'agent') },
+      'level',
+      { executor: bind('m', 'agent') },
       [],
     ],
     [
@@ -781,30 +784,30 @@ describe('validateConfig', () => {
   });
 
   test('compares every identity a host finds behind a role', () => {
-    const kind = accepted(kindJson('restock'));
+    const kind = accepted(kindJson('level'));
     const holders = [
       { role: 'meter', identities: ['key:1', 'user:ana'] },
-      { role: 'buyer', identities: ['key:2', 'user:ana'] },
+      { role: 'executor', identities: ['key:2', 'user:ana'] },
       { role: 'provisioner', identities: ['user:bia'] },
     ];
-    expect(overlappingRoles({ kind, holders })).toEqual(['meter', 'buyer']);
+    expect(overlappingRoles({ kind, holders })).toEqual(['meter', 'executor']);
   });
 
-  test('refuses a deadline the config makes impossible', () => {
-    const schema = '/config/properties/lead_time';
-    const kind = accepted(
-      change({ kind: 'restock', set: { [schema]: { type: 'number' } } })
-    );
-    for (const lead_time of [0, 1.5, 1e12]) {
-      const config = { ...RESTOCK_CONFIG, lead_time };
-      expect(validateConfig({ kind, config }).problems).toMatchObject([
-        { code: 'bad_deadline', at: '/machine/states/ordered/timeout/after' },
-      ]);
+  test.each([
+    ['correct_within', '/machine/states/correcting/timeout/after'],
+    ['fresh_for', '/inputs/0/max_age'],
+  ])('finds the deadline that a config makes impossible: %s', (name, at) => {
+    const set = { [`/config/properties/${name}`]: { type: 'number' } };
+    const kind = accepted(change({ kind: 'level', set }));
+    for (const seconds of [0, 1.5, 1e12]) {
+      const config = { ...LEVEL_CONFIG, [name]: seconds };
+      const { problems } = validateConfig({ kind, config });
+      expect(problems).toMatchObject([{ code: 'bad_deadline', at }]);
     }
   });
 
   const TIME = '2026-01-01T00:00:00.000Z';
-  const OVER = { time_add: [TIME, { '+': [{ var: 'config.min' }, 1e9] }] };
+  const OVER = { time_add: [TIME, { '+': [{ var: 'config.act_at' }, 1e9] }] };
   const IS_OVER = { '<': [OVER, TIME] };
 
   test.each<[string, JsonValue, string]>([
@@ -822,18 +825,18 @@ describe('validateConfig', () => {
       {
         time_add: [
           TIME,
-          { '+': [{ var: 'config.min' }, Number.MAX_VALUE, Number.MAX_VALUE] },
+          {
+            '+': [{ var: 'config.act_at' }, Number.MAX_VALUE, Number.MAX_VALUE],
+          },
         ],
       },
       '',
     ],
   ])('finds the seconds of a time_add %s', (_name, expression, inside) => {
     const at = '/machine/states/normal/on/tick/rows/0/action/due';
-    const kind = accepted(
-      change({ kind: 'restock', set: { [at]: expression } })
-    );
+    const kind = accepted(change({ kind: 'level', set: { [at]: expression } }));
     expect(
-      validateConfig({ kind, config: RESTOCK_CONFIG }).problems
+      validateConfig({ kind, config: LEVEL_CONFIG }).problems
     ).toMatchObject([
       { code: 'bad_deadline', at: `${at}${inside}/time_add/1` },
     ]);
@@ -855,12 +858,12 @@ describe('validateConfig', () => {
     const at = '/machine/states/normal/on/tick/rows/0/when';
     const kind = accepted(
       change({
-        kind: 'restock',
+        kind: 'level',
         set: { '/config/properties/grace': {}, [at]: when },
       })
     );
     const placesOf = (edit: JsonObject) => {
-      const config = { ...RESTOCK_CONFIG, ...edit };
+      const config = { ...LEVEL_CONFIG, ...edit };
       return validateConfig({ kind, config }).problems.map((problem) => {
         return `${problem.code} ${problem.at}`;
       });
@@ -878,13 +881,13 @@ describe('validateConfig', () => {
 
   test.each<JsonValue>([
     { '<': [{ var: 'config.subject' }, 1] },
-    { var: 'config.min' },
+    { var: 'config.act_at' },
   ])('an invariant that does not answer true is violated: %j', (invariant) => {
     const kind = accepted(
-      change({ kind: 'restock', set: { '/config_invariants': [invariant] } })
+      change({ kind: 'level', set: { '/config_invariants': [invariant] } })
     );
     expect(
-      validateConfig({ kind, config: RESTOCK_CONFIG }).problems
+      validateConfig({ kind, config: LEVEL_CONFIG }).problems
     ).toMatchObject([
       { code: 'invariant_violated', message: expect.stringMatching(/\w/) },
     ]);
@@ -892,7 +895,7 @@ describe('validateConfig', () => {
 
   test('accepts exactly 64 KiB, counted in bytes', () => {
     const sized = (length: number) => {
-      return { ...RESTOCK_CONFIG, subject: `é${'a'.repeat(length)}` };
+      return { ...LEVEL_CONFIG, subject: `é${'a'.repeat(length)}` };
     };
     const room = 64 * 1024 - Buffer.byteLength(canonicalJson(sized(0)));
     expect(check(sized(room)).places).toEqual([]);
@@ -907,12 +910,12 @@ describe('validateConfig', () => {
     });
     const items = { type: 'array', items: { required: names } };
     const kind = accepted(
-      change({ kind: 'restock', set: { '/config/properties/x': items } })
+      change({ kind: 'level', set: { '/config/properties/x': items } })
     );
     const x = Array.from({ length: 20_000 }, () => {
       return {};
     });
-    const config = { ...RESTOCK_CONFIG, x };
+    const config = { ...LEVEL_CONFIG, x };
     expect(validateConfig({ kind, config }).problems).toMatchObject([
       { code: 'bad_value', at: '/x/0/n0' },
     ]);
@@ -921,7 +924,7 @@ describe('validateConfig', () => {
   test('refuses an initial memory that cannot be written', () => {
     const kind = accepted(
       change({
-        kind: 'restock',
+        kind: 'level',
         set: {
           '/config/properties/deep': {},
           '/memory/schema/properties/deep': {},
@@ -931,7 +934,7 @@ describe('validateConfig', () => {
     );
     let deep: JsonValue = 1;
     for (let level = 0; level < 62; level += 1) deep = [deep];
-    const config = { ...RESTOCK_CONFIG, deep };
+    const config = { ...LEVEL_CONFIG, deep };
     expect(validateConfig({ kind, config }).problems).toMatchObject([
       { code: 'bad_memory', at: '/memory/initial' },
     ]);
@@ -975,7 +978,7 @@ describe('validateConfig', () => {
   test('does not take an inherited name for a value', () => {
     const kind = accepted(
       change({
-        kind: 'restock',
+        kind: 'level',
         set: {
           '/config/required/7': 'constructor',
           '/config/properties/constructor': {},
@@ -983,7 +986,7 @@ describe('validateConfig', () => {
       })
     );
     expect(
-      validateConfig({ kind, config: RESTOCK_CONFIG }).problems
+      validateConfig({ kind, config: LEVEL_CONFIG }).problems
     ).toMatchObject([{ code: 'bad_value', at: '/constructor' }]);
   });
 });

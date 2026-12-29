@@ -10,20 +10,20 @@ import {
 
 import { ALTERED, DENIED, OTHER } from '../fixtures/alterations';
 import {
+  corrected,
   erasures,
   historyOf,
   rechain,
-  restocked,
   withoutConfig,
 } from '../fixtures/history';
-import { accepted, change, RESTOCK_CONFIG } from '../fixtures/kinds';
-import { at, level, restock, SALTS, sent } from '../fixtures/supervision';
+import { accepted, change, LEVEL_CONFIG } from '../fixtures/kinds';
+import { at, level, levelKind, SALTS, sent } from '../fixtures/supervision';
 
 /** The verdict on the supervision with no config, after somebody touched it. */
 const auditErased = (
   touch: (entries: AuditEntry[], header: AuditHeader) => void
 ) => {
-  const { header, entries } = restocked();
+  const { header, entries } = corrected();
   const erased = withoutConfig(header);
   touch(entries, erased);
   return audit({ header: erased, entries });
@@ -75,8 +75,8 @@ describe('a config that may be erased', () => {
       unverifiable: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
     });
     const { header } = historyOf({
-      kind: restock,
-      config: RESTOCK_CONFIG,
+      kind: levelKind,
+      config: LEVEL_CONFIG,
       moves: [],
     });
     expect(await audit({ header: withoutConfig(header), entries: [] })).toEqual(
@@ -114,8 +114,8 @@ describe('a config that may be erased', () => {
 
   test('a deadline reads nothing that could fail', async () => {
     const { header, entries } = historyOf({
-      kind: restock,
-      config: RESTOCK_CONFIG,
+      kind: levelKind,
+      config: LEVEL_CONFIG,
       moves: [
         { now: at(10), readings: [level(9, 2)] },
         {
@@ -138,18 +138,18 @@ describe('a config that may be erased', () => {
   });
 
   test('only the config tells when an action ends, unless the kind does', async () => {
-    const forgedBy = async (kind = restock) => {
-      const { header, entries } = restocked(kind);
+    const forgedBy = async (kind = levelKind) => {
+      const { header, entries } = corrected(kind);
       entries[3].record.decision.action_until = at(9999);
       rechain(entries, header);
       return audit({ header: withoutConfig(header), entries });
     };
     expect((await forgedBy()).diverged).toBeNull();
-    const after = '/machine/states/ordered/timeout/after';
+    const after = '/machine/states/correcting/timeout/after';
     const constant = accepted(
-      change({ kind: 'restock', set: { [after]: { '+': [1800, 1800] } } })
+      change({ kind: 'level', set: { [after]: { '+': [1800, 1800] } } })
     );
-    const { header, entries } = restocked(constant);
+    const { header, entries } = corrected(constant);
     expect(
       (await audit({ header: withoutConfig(header), entries })).diverged
     ).toBeNull();
@@ -177,7 +177,7 @@ describe('a config that may be erased', () => {
     [
       'another config',
       (h) => {
-        h.config = { ...RESTOCK_CONFIG, min: 4 };
+        h.config = { ...LEVEL_CONFIG, act_at: 3 };
       },
     ],
     [
@@ -193,7 +193,7 @@ describe('a config that may be erased', () => {
       },
     ],
   ])('finds %s than the header commits to', async (_, touch) => {
-    const { header, entries } = restocked();
+    const { header, entries } = corrected();
     touch(header);
     expect(await audit({ header, entries })).toEqual({
       verified: false,
@@ -206,7 +206,7 @@ describe('a config that may be erased', () => {
     ['a config without its salt', { config_salt: undefined }],
     ['a salt without its config', { config: undefined }],
   ])('refuses %s', async (_, edit) => {
-    const { header, entries } = restocked();
+    const { header, entries } = corrected();
     await expect(
       audit({ header: { ...header, ...edit }, entries })
     ).rejects.toThrow(RangeError);
@@ -218,7 +218,7 @@ describe('a config that may be erased', () => {
     ['no commitment of it', { config_commitment: undefined }],
     ['a time in another form', { created_at: '2026-01-01' }],
   ])('refuses a header with no config, and %s', async (_, edit) => {
-    const { header, entries } = restocked();
+    const { header, entries } = corrected();
     await expect(
       audit({ header: { ...withoutConfig(header), ...edit }, entries })
     ).rejects.toThrow(RangeError);

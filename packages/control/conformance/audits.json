@@ -1,10 +1,10 @@
 [
   {
     "name": "a record after the head",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 5,
     "set": {
-      "/0/head": "sha256:c9c1361fe482f84d15be09906ccd4475dd8ac5188b081034129a48f9bb4e973c"
+      "/0/head": "sha256:2dd4168021f364169fa3a7447bc90f23b8c642c6fa9d1e8cc3170e21db2f73b1"
     },
     "verdict": {
       "verified": false,
@@ -17,7 +17,7 @@
   },
   {
     "name": "the last record left out",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 8,
     "verdict": {
       "verified": false,
@@ -30,11 +30,11 @@
   },
   {
     "name": "a field that no record has",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 2,
     "set": {
-      "/0/head": "sha256:e2e97e94915a6a6306afbf68a850593bd5a8b65ee431a470c46fa23e8a2195fc",
-      "/2/record/digest": "sha256:e2e97e94915a6a6306afbf68a850593bd5a8b65ee431a470c46fa23e8a2195fc",
+      "/0/head": "sha256:ad3f12ad9b2a327ce1e5b80ec995d3a6aba838cd6f5e48e460a3af274772bf64",
+      "/2/record/digest": "sha256:ad3f12ad9b2a327ce1e5b80ec995d3a6aba838cd6f5e48e460a3af274772bf64",
       "/2/record/note": "x"
     },
     "verdict": {
@@ -48,7 +48,7 @@
   },
   {
     "name": "a salt that is not lowercase hexadecimal",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 2,
     "set": {
       "/2/salts/memory": "A6A6A6A6A6A6A6A6A6A6A6A6A6A6A6A6"
@@ -64,12 +64,12 @@
   },
   {
     "name": "a record out of its place",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 2,
     "set": {
-      "/0/head": "sha256:1b81a293e938f04c2031647698b1f871b182874376b3b6f17abdcb448fa33058",
+      "/0/head": "sha256:2a2ecee44941f11a8eeab2e29de5ccba2eefbfb087b4c2ac74735ee60900dcc0",
       "/2/record/generation": 3,
-      "/2/record/digest": "sha256:1b81a293e938f04c2031647698b1f871b182874376b3b6f17abdcb448fa33058"
+      "/2/record/digest": "sha256:2a2ecee44941f11a8eeab2e29de5ccba2eefbfb087b4c2ac74735ee60900dcc0"
     },
     "verdict": {
       "verified": false,
@@ -82,12 +82,12 @@
   },
   {
     "name": "a time before the last decision",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 2,
     "set": {
-      "/0/head": "sha256:922ab1d73fdda307f83e5bc7c940760e89142c0dd5126a936b002f9aadd36590",
+      "/0/head": "sha256:880b6df349d28702678d45ba9bd51f6e28c7248e6d4f15b73c9dee3e08702927",
       "/2/record/evaluated_at": "2026-01-01T10:00:09.000Z",
-      "/2/record/digest": "sha256:922ab1d73fdda307f83e5bc7c940760e89142c0dd5126a936b002f9aadd36590"
+      "/2/record/digest": "sha256:880b6df349d28702678d45ba9bd51f6e28c7248e6d4f15b73c9dee3e08702927"
     },
     "verdict": {
       "verified": false,
@@ -100,7 +100,7 @@
   },
   {
     "name": "a decision changed under its digest",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 2,
     "set": {
       "/2/record/decision/reason": "level_ok"
@@ -116,7 +116,7 @@
   },
   {
     "name": "an observation twice",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 1,
     "set": {
       "/1/observations": [
@@ -127,10 +127,10 @@
             "stream_id": "stream_m",
             "stream_seq": 1,
             "subject": "store:1",
-            "name": "stock.level",
+            "name": "level",
             "revision": null,
             "value": {
-              "qty": 2
+              "level": 2
             },
             "observed_at": "2026-01-01T10:00:09.000Z",
             "valid_until": null,
@@ -154,10 +154,10 @@
             "stream_id": "stream_m",
             "stream_seq": 1,
             "subject": "store:1",
-            "name": "stock.level",
+            "name": "level",
             "revision": null,
             "value": {
-              "qty": 2
+              "level": 2
             },
             "observed_at": "2026-01-01T10:00:09.000Z",
             "valid_until": null,
@@ -187,10 +187,10 @@
   },
   {
     "name": "a reading changed",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 1,
     "set": {
-      "/1/observations/0/body/value/qty": 3
+      "/1/observations/0/body/value/level": 3
     },
     "verdict": {
       "verified": false,
@@ -203,10 +203,10 @@
   },
   {
     "name": "an action changed",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 1,
     "set": {
-      "/1/content/action/order_up_to": 21
+      "/1/content/action/reach": 21
     },
     "verdict": {
       "verified": false,
@@ -219,7 +219,7 @@
   },
   {
     "name": "an observer of another kind",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 1,
     "set": {
       "/1/observations/0/observer/kind": "human"
@@ -254,7 +254,7 @@
   },
   {
     "name": "a memory changed",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 4,
     "set": {
       "/4/content/memory/open_action": 9
@@ -270,12 +270,12 @@
   },
   {
     "name": "a sender with no role",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 6,
     "set": {
-      "/0/head": "sha256:23cf6b37d49a0c885a5d63f12036efe402f7a6d0278e957b00e4a46c875e62af",
+      "/0/head": "sha256:e1b215498463ca766c244413c5ed45014e5c46c04ccc22ec4853ab2b0a6f4ed7",
       "/6/record/principal/commitment": "sha256s:ffc69b83fe722254d1b2930aeaa308aa6a3407b0b5179acf0c814d5387b31f31",
-      "/6/record/digest": "sha256:23cf6b37d49a0c885a5d63f12036efe402f7a6d0278e957b00e4a46c875e62af",
+      "/6/record/digest": "sha256:e1b215498463ca766c244413c5ed45014e5c46c04ccc22ec4853ab2b0a6f4ed7",
       "/6/content/principal/id": "zz"
     },
     "verdict": {
@@ -289,12 +289,12 @@
   },
   {
     "name": "a sender with no role, of an event erased in part",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 6,
     "set": {
-      "/0/head": "sha256:23cf6b37d49a0c885a5d63f12036efe402f7a6d0278e957b00e4a46c875e62af",
+      "/0/head": "sha256:e1b215498463ca766c244413c5ed45014e5c46c04ccc22ec4853ab2b0a6f4ed7",
       "/6/record/principal/commitment": "sha256s:ffc69b83fe722254d1b2930aeaa308aa6a3407b0b5179acf0c814d5387b31f31",
-      "/6/record/digest": "sha256:23cf6b37d49a0c885a5d63f12036efe402f7a6d0278e957b00e4a46c875e62af",
+      "/6/record/digest": "sha256:e1b215498463ca766c244413c5ed45014e5c46c04ccc22ec4853ab2b0a6f4ed7",
       "/6/content/principal/id": "zz"
     },
     "remove": ["/6/content/input", "/6/salts/input"],
@@ -309,15 +309,15 @@
   },
   {
     "name": "another decision",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 3,
     "set": {
-      "/0/head": "sha256:b24e0aded169c3e1f646ffd76cd89150c8e0793454abe8995a533c62ea0a3145",
+      "/0/head": "sha256:5b63e147b97cf52e49252ded8668dd0be726ab6f3471ea4898aa6e23e05f33c9",
       "/3/record/decision/status": "OK",
       "/3/record/decision/reason": "level_ok",
       "/3/record/decision/rule_id": "ok",
       "/3/record/decision/meaning": "waits",
-      "/3/record/digest": "sha256:b24e0aded169c3e1f646ffd76cd89150c8e0793454abe8995a533c62ea0a3145"
+      "/3/record/digest": "sha256:5b63e147b97cf52e49252ded8668dd0be726ab6f3471ea4898aa6e23e05f33c9"
     },
     "verdict": {
       "verified": false,
@@ -330,12 +330,12 @@
   },
   {
     "name": "an input said to be read otherwise",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:b97e579b9ffe293f04b3a83fef86a30af7aaedf929a8a375f154239042d3bda8",
+      "/0/head": "sha256:ebadc9b7a566b662907df6324dde1261041c6e8a41274b5b7a531297fcb74aa6",
       "/1/record/inputs/0/chosen": [],
-      "/1/record/digest": "sha256:b97e579b9ffe293f04b3a83fef86a30af7aaedf929a8a375f154239042d3bda8"
+      "/1/record/digest": "sha256:ebadc9b7a566b662907df6324dde1261041c6e8a41274b5b7a531297fcb74aa6"
     },
     "verdict": {
       "verified": false,
@@ -348,12 +348,12 @@
   },
   {
     "name": "another memory, with its commitment",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 2,
     "set": {
-      "/0/head": "sha256:27b123372bc115dc50a4133e51603899376a9904be6a152598f931f2ae5b4b55",
-      "/2/record/memory_commitment": "sha256s:049bff6605f3a3f96b5c2467f9bf46c2030e4f0196b63a513867cb3f110c8176",
-      "/2/record/digest": "sha256:27b123372bc115dc50a4133e51603899376a9904be6a152598f931f2ae5b4b55",
+      "/0/head": "sha256:bda973bb9230957a031b2243648aeff18587e202d0d78f48a29a8d145c3dba3f",
+      "/2/record/memory_commitment": "sha256s:f17756176d66e325b5c12530d64c87b7887f6e525d6759fd001b339d35309e04",
+      "/2/record/digest": "sha256:bda973bb9230957a031b2243648aeff18587e202d0d78f48a29a8d145c3dba3f",
       "/2/content/memory/open_action": 1
     },
     "verdict": {
@@ -367,12 +367,12 @@
   },
   {
     "name": "another version of the kind",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 2,
     "set": {
-      "/0/head": "sha256:5f86b661e834f4334966abbbca0a80598b7d684effabb50c8ee62522f8239f53",
+      "/0/head": "sha256:cc5a43dd5dadb840ed8456b77236ad6b71709b56947b2cbecd873c3bcb25aff6",
       "/2/record/versions/kind/version": 2,
-      "/2/record/digest": "sha256:5f86b661e834f4334966abbbca0a80598b7d684effabb50c8ee62522f8239f53"
+      "/2/record/digest": "sha256:cc5a43dd5dadb840ed8456b77236ad6b71709b56947b2cbecd873c3bcb25aff6"
     },
     "verdict": {
       "verified": false,
@@ -385,10 +385,10 @@
   },
   {
     "name": "a close with an action open",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 5,
     "set": {
-      "/0/head": "sha256:ed68e2a26ea7a12ed91e2cce3520cfc00b23c1fa1d31d6d320afcf2ab672a517",
+      "/0/head": "sha256:db5434fb55f49f55a3a9199f26b4453c5f826c90c61db64c2b0e061578b2c2d7",
       "/5/record/event/id_commitment": "sha256s:31c3ea077f5767d2718af2b72b700098a9f84a4ff8250baa876e80cc78c2cc6f",
       "/5/record/event/type": "close",
       "/5/record/principal/kind": "human",
@@ -399,15 +399,15 @@
       "/5/record/decision/reason": "closed",
       "/5/record/decision/meaning": "rests",
       "/5/record/decision/wake_at": null,
-      "/5/record/decision/state_to": "ordered",
-      "/5/record/memory_commitment": "sha256s:ae1ae125f7d860a269cf33493f9ef47de0cc55a858dbfff77754f187ee66bd5c",
-      "/5/record/digest": "sha256:ed68e2a26ea7a12ed91e2cce3520cfc00b23c1fa1d31d6d320afcf2ab672a517",
+      "/5/record/decision/state_to": "correcting",
+      "/5/record/memory_commitment": "sha256s:7b8114948ee7a090ebba011c6523b666627a2c5adafb24db81240e68aa1a36c0",
+      "/5/record/digest": "sha256:db5434fb55f49f55a3a9199f26b4453c5f826c90c61db64c2b0e061578b2c2d7",
       "/5/content/event_id": "close-p",
       "/5/content/principal/type": "user",
       "/5/content/principal/id": "p",
       "/5/content/principal/kind": "human",
       "/5/content/principal/identity": "user:p",
-      "/5/content/memory/state": "ordered",
+      "/5/content/memory/state": "correcting",
       "/5/content/memory/entered_at": "2026-01-01T10:00:40.000Z",
       "/5/observations": []
     },
@@ -422,12 +422,12 @@
   },
   {
     "name": "an event id of 257 characters",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 6,
     "set": {
-      "/0/head": "sha256:1dd26dee83632d8e1aaa22d6f3f56d2a95e2a418ef57ce26de590da4a4428db9",
+      "/0/head": "sha256:ce74cd87a17bb0a1bf89b5f04eb47ce0dd7d47c6c59e1c9495adf5914d656dd6",
       "/6/record/event/id_commitment": "sha256s:c589464bf7ca6c4f5b12bd98abad06e59883969a34e3827b7bc1854c3c460ee7",
-      "/6/record/digest": "sha256:1dd26dee83632d8e1aaa22d6f3f56d2a95e2a418ef57ce26de590da4a4428db9",
+      "/6/record/digest": "sha256:ce74cd87a17bb0a1bf89b5f04eb47ce0dd7d47c6c59e1c9495adf5914d656dd6",
       "/6/content/event_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
     },
     "verdict": {
@@ -441,12 +441,12 @@
   },
   {
     "name": "an event id of 256 characters that take 512 units",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 6,
     "set": {
-      "/0/head": "sha256:b360920bb4e66935ff54f3028ead3b8269de35fc3f38e3e73fb511759d51474f",
+      "/0/head": "sha256:b544c3ce24b6ed39566496ef4f2e556f91846938dbd3f770c5b3db9b7b62ead7",
       "/6/record/event/id_commitment": "sha256s:8a97072e3a9532325dba04eeb5f7ce519f756262e150b52d3adde50fee8c21f5",
-      "/6/record/digest": "sha256:b360920bb4e66935ff54f3028ead3b8269de35fc3f38e3e73fb511759d51474f",
+      "/6/record/digest": "sha256:b544c3ce24b6ed39566496ef4f2e556f91846938dbd3f770c5b3db9b7b62ead7",
       "/6/content/event_id": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
     },
     "verdict": {
@@ -457,7 +457,7 @@
   },
   {
     "name": "all erased of who sent an event",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 9,
     "remove": ["/6/content/principal", "/6/salts/principal"],
     "verdict": {
@@ -468,7 +468,7 @@
   },
   {
     "name": "all erased of an event",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 9,
     "remove": [
       "/6/content/event_id",
@@ -490,7 +490,7 @@
   },
   {
     "name": "a reading erased after the decision",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 9,
     "remove": ["/1/observations/0/body", "/1/observations/0/salt"],
     "verdict": {
@@ -501,7 +501,7 @@
   },
   {
     "name": "an observation that is not there",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 9,
     "set": {
       "/1/observations": []
@@ -514,7 +514,7 @@
   },
   {
     "name": "a salt erased alone",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 9,
     "remove": ["/6/salts/input"],
     "verdict": {
@@ -525,7 +525,7 @@
   },
   {
     "name": "a memory erased, and known again by the next",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 9,
     "remove": ["/2/content/memory", "/2/salts/memory"],
     "verdict": {
@@ -536,12 +536,12 @@
   },
   {
     "name": "an erased action said to last longer",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:9a418cf85f38a5e36234963778c2ac87f05275932f72d86630836f6efb66d7a4",
+      "/0/head": "sha256:06db300c02d75bf8b69b5a860fbfabdc9a82d3754f67d97a06b683efce59be6a",
       "/1/record/decision/action_until": "2030-01-01T00:00:00.000Z",
-      "/1/record/digest": "sha256:9a418cf85f38a5e36234963778c2ac87f05275932f72d86630836f6efb66d7a4"
+      "/1/record/digest": "sha256:06db300c02d75bf8b69b5a860fbfabdc9a82d3754f67d97a06b683efce59be6a"
     },
     "remove": ["/1/content/action", "/1/salts/action"],
     "verdict": {
@@ -555,12 +555,12 @@
   },
   {
     "name": "an erased decision said to call nobody",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 5,
     "set": {
-      "/0/head": "sha256:d2b7f929780889d32520bf644730b30135b30bc63ee0c9a59664a8953f031863",
+      "/0/head": "sha256:768768e4719e1012eaf07948fb0e27f990e76993c64fec7138726c9690cc500b",
       "/5/record/decision/meaning": "rests",
-      "/5/record/digest": "sha256:d2b7f929780889d32520bf644730b30135b30bc63ee0c9a59664a8953f031863"
+      "/5/record/digest": "sha256:768768e4719e1012eaf07948fb0e27f990e76993c64fec7138726c9690cc500b"
     },
     "remove": ["/5/content/principal", "/5/salts/principal"],
     "verdict": {
@@ -574,12 +574,12 @@
   },
   {
     "name": "an erased decision said to start elsewhere",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 2,
     "set": {
-      "/0/head": "sha256:f270d94947864fba23a99dbcb5df1f19cd77552da8ef9379080e07bbc25760a6",
+      "/0/head": "sha256:b2a95fc1799480455c6ba1262b264cbef65e430ab2b619e76b37ccbc88af8968",
       "/2/record/decision/state_from": "normal",
-      "/2/record/digest": "sha256:f270d94947864fba23a99dbcb5df1f19cd77552da8ef9379080e07bbc25760a6"
+      "/2/record/digest": "sha256:b2a95fc1799480455c6ba1262b264cbef65e430ab2b619e76b37ccbc88af8968"
     },
     "remove": ["/2/content/principal", "/2/salts/principal"],
     "verdict": {
@@ -593,12 +593,12 @@
   },
   {
     "name": "a state that the record before did not leave, its memory erased",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 2,
     "set": {
-      "/0/head": "sha256:f270d94947864fba23a99dbcb5df1f19cd77552da8ef9379080e07bbc25760a6",
+      "/0/head": "sha256:b2a95fc1799480455c6ba1262b264cbef65e430ab2b619e76b37ccbc88af8968",
       "/2/record/decision/state_from": "normal",
-      "/2/record/digest": "sha256:f270d94947864fba23a99dbcb5df1f19cd77552da8ef9379080e07bbc25760a6"
+      "/2/record/digest": "sha256:b2a95fc1799480455c6ba1262b264cbef65e430ab2b619e76b37ccbc88af8968"
     },
     "remove": ["/1/content/memory", "/1/salts/memory"],
     "verdict": {
@@ -612,12 +612,12 @@
   },
   {
     "name": "a record hidden after an erased one",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 3,
     "set": {
-      "/0/head": "sha256:edf7ca6766c93be5884883d1d2d932045d8b2334a3d28c42e74226f874187149",
-      "/3/record/prev": "sha256:c449061e51757fce41e7991b4e5c6bb8fe748910521104e2cfce2645c6d2dc91",
-      "/3/record/digest": "sha256:edf7ca6766c93be5884883d1d2d932045d8b2334a3d28c42e74226f874187149"
+      "/0/head": "sha256:5e0e0a3d7d42d9ec39d0d471e716c171bd083767d8619627275b730657d65c8f",
+      "/3/record/prev": "sha256:5ec01ff786b82893d95de7891b1d86e19bd4019ba813f4d740d257c9582e6f60",
+      "/3/record/digest": "sha256:5e0e0a3d7d42d9ec39d0d471e716c171bd083767d8619627275b730657d65c8f"
     },
     "remove": ["/2/content/principal", "/2/salts/principal"],
     "verdict": {
@@ -631,12 +631,12 @@
   },
   {
     "name": "a sender with no role, after a memory erased",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 6,
     "set": {
-      "/0/head": "sha256:23cf6b37d49a0c885a5d63f12036efe402f7a6d0278e957b00e4a46c875e62af",
+      "/0/head": "sha256:e1b215498463ca766c244413c5ed45014e5c46c04ccc22ec4853ab2b0a6f4ed7",
       "/6/record/principal/commitment": "sha256s:ffc69b83fe722254d1b2930aeaa308aa6a3407b0b5179acf0c814d5387b31f31",
-      "/6/record/digest": "sha256:23cf6b37d49a0c885a5d63f12036efe402f7a6d0278e957b00e4a46c875e62af",
+      "/6/record/digest": "sha256:e1b215498463ca766c244413c5ed45014e5c46c04ccc22ec4853ab2b0a6f4ed7",
       "/6/content/principal/id": "zz"
     },
     "remove": ["/5/content/memory", "/5/salts/memory"],
@@ -651,7 +651,7 @@
   },
   {
     "name": "an input with no canonical form, and another event id",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 6,
     "set": {
       "/6/content/event_id": "z",
@@ -668,7 +668,7 @@
   },
   {
     "name": "the salt of a memory erased alone",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 9,
     "remove": ["/2/salts/memory"],
     "verdict": {
@@ -679,7 +679,7 @@
   },
   {
     "name": "a memory erased, and its salt kept",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 9,
     "remove": ["/2/content/memory"],
     "verdict": {
@@ -690,7 +690,7 @@
   },
   {
     "name": "another creator",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 9,
     "set": {
       "/0/content/creator/id": "q"
@@ -706,14 +706,14 @@
   },
   {
     "name": "a creator with no role",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 1,
     "set": {
       "/0/creator/commitment": "sha256s:32e40022590a289901f46a8ffb721dab7fc84d132dd44bf3b641bf30ac370b20",
       "/0/content/creator/id": "q",
-      "/0/head": "sha256:ae56aee0a342f3c81fd5e8773be30f67f36dc65b61866398fa6067d4f4549419",
-      "/1/record/prev": "sha256:daeaa0a7158a00b56e3b08aae6d08f3c6c4e352fd884b9014a76cc4900c91e73",
-      "/1/record/digest": "sha256:ae56aee0a342f3c81fd5e8773be30f67f36dc65b61866398fa6067d4f4549419"
+      "/0/head": "sha256:2e469d0344d4984e91d81035b2b9dcb88b7038b0b1f0454030e26002363169fb",
+      "/1/record/prev": "sha256:5454e82d5c3677afea93592fa46ec53e91d08f25f805d4895a9ae33ba341c69a",
+      "/1/record/digest": "sha256:2e469d0344d4984e91d81035b2b9dcb88b7038b0b1f0454030e26002363169fb"
     },
     "verdict": {
       "verified": false,
@@ -726,7 +726,7 @@
   },
   {
     "name": "the creator erased",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 9,
     "remove": ["/0/content/creator", "/0/salts/creator"],
     "verdict": {
@@ -737,7 +737,7 @@
   },
   {
     "name": "the config erased",
-    "supervision": "restock",
+    "supervision": "level",
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
       "verified": false,
@@ -747,12 +747,12 @@
   },
   {
     "name": "the config erased, and a record hidden",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 3,
     "set": {
-      "/0/head": "sha256:edf7ca6766c93be5884883d1d2d932045d8b2334a3d28c42e74226f874187149",
-      "/3/record/prev": "sha256:c449061e51757fce41e7991b4e5c6bb8fe748910521104e2cfce2645c6d2dc91",
-      "/3/record/digest": "sha256:edf7ca6766c93be5884883d1d2d932045d8b2334a3d28c42e74226f874187149"
+      "/0/head": "sha256:5e0e0a3d7d42d9ec39d0d471e716c171bd083767d8619627275b730657d65c8f",
+      "/3/record/prev": "sha256:5ec01ff786b82893d95de7891b1d86e19bd4019ba813f4d740d257c9582e6f60",
+      "/3/record/digest": "sha256:5e0e0a3d7d42d9ec39d0d471e716c171bd083767d8619627275b730657d65c8f"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -766,12 +766,12 @@
   },
   {
     "name": "the config erased, and a sender with no role",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 6,
     "set": {
-      "/0/head": "sha256:23cf6b37d49a0c885a5d63f12036efe402f7a6d0278e957b00e4a46c875e62af",
+      "/0/head": "sha256:e1b215498463ca766c244413c5ed45014e5c46c04ccc22ec4853ab2b0a6f4ed7",
       "/6/record/principal/commitment": "sha256s:ffc69b83fe722254d1b2930aeaa308aa6a3407b0b5179acf0c814d5387b31f31",
-      "/6/record/digest": "sha256:23cf6b37d49a0c885a5d63f12036efe402f7a6d0278e957b00e4a46c875e62af",
+      "/6/record/digest": "sha256:e1b215498463ca766c244413c5ed45014e5c46c04ccc22ec4853ab2b0a6f4ed7",
       "/6/content/principal/id": "zz"
     },
     "remove": ["/0/config", "/0/config_salt"],
@@ -783,12 +783,12 @@
   },
   {
     "name": "the config erased, and an action said to last longer",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:c021bd7ece4449e1c7674d991957bdd9dad406b4497bb2f430ea9de356b164fc",
+      "/0/head": "sha256:d1454d0e1360b30881a8b554ab0f876b56c325461c2a75b88788e083d11d04fc",
       "/1/record/decision/action_until": "2026-01-01T12:00:10.000Z",
-      "/1/record/digest": "sha256:c021bd7ece4449e1c7674d991957bdd9dad406b4497bb2f430ea9de356b164fc"
+      "/1/record/digest": "sha256:d1454d0e1360b30881a8b554ab0f876b56c325461c2a75b88788e083d11d04fc"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -799,12 +799,12 @@
   },
   {
     "name": "the config erased, and an action with no end",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:8a86e27015824ec75ea6f1c22b97fdc57c879247e8ad16851212156676926650",
+      "/0/head": "sha256:59915c9330722f93321c1d8960d4c72ace60945033bded161882b8317914cc60",
       "/1/record/decision/action_until": null,
-      "/1/record/digest": "sha256:8a86e27015824ec75ea6f1c22b97fdc57c879247e8ad16851212156676926650"
+      "/1/record/digest": "sha256:59915c9330722f93321c1d8960d4c72ace60945033bded161882b8317914cc60"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -818,12 +818,12 @@
   },
   {
     "name": "the config erased, and an action that ends as it begins",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:685ef6489df9596d3219c968ac6bc62dba67c0cf4ae071476439100d56ffa53c",
+      "/0/head": "sha256:977f2d4352fcec28f51e009dc276a7b1d0de8594361f9c1c595503c838637adb",
       "/1/record/decision/action_until": "2026-01-01T10:00:10.000Z",
-      "/1/record/digest": "sha256:685ef6489df9596d3219c968ac6bc62dba67c0cf4ae071476439100d56ffa53c"
+      "/1/record/digest": "sha256:977f2d4352fcec28f51e009dc276a7b1d0de8594361f9c1c595503c838637adb"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -837,7 +837,7 @@
   },
   {
     "name": "the config erased, and another commitment of it",
-    "supervision": "restock",
+    "supervision": "level",
     "set": {
       "/0/config_commitment": "sha256s:0000000000000000000000000000000000000000000000000000000000000000"
     },
@@ -853,7 +853,7 @@
   },
   {
     "name": "another commitment of the config",
-    "supervision": "restock",
+    "supervision": "level",
     "set": {
       "/0/config_commitment": "sha256s:0000000000000000000000000000000000000000000000000000000000000000"
     },
@@ -868,9 +868,9 @@
   },
   {
     "name": "another config",
-    "supervision": "restock",
+    "supervision": "level",
     "set": {
-      "/0/config/min": 4
+      "/0/config/act_at": 3
     },
     "verdict": {
       "verified": false,
@@ -883,30 +883,30 @@
   },
   {
     "name": "a salt without its config",
-    "supervision": "restock",
+    "supervision": "level",
     "remove": ["/0/config"],
     "verdict": null
   },
   {
     "name": "a config without its salt",
-    "supervision": "restock",
+    "supervision": "level",
     "remove": ["/0/config_salt"],
     "verdict": null
   },
   {
     "name": "no commitment of the config",
-    "supervision": "restock",
+    "supervision": "level",
     "remove": ["/0/config_commitment"],
     "verdict": null
   },
   {
     "name": "the config erased, and an effect that is none",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:c0fab8ae05a153c7f8435b1e165368897baa561721eada86ffd5d4237a359df6",
+      "/0/head": "sha256:2ea146aec35652703bf848af10c9b3b067d4600c2406515e899b879d042e2815",
       "/1/record/decision/effect": "bogus",
-      "/1/record/digest": "sha256:c0fab8ae05a153c7f8435b1e165368897baa561721eada86ffd5d4237a359df6"
+      "/1/record/digest": "sha256:2ea146aec35652703bf848af10c9b3b067d4600c2406515e899b879d042e2815"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -920,12 +920,12 @@
   },
   {
     "name": "the config erased, and a reason its row has not",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:e7c67433ca916ab5b530edb6054e34f72ba63a426e08d56277e6b053bb2273b6",
+      "/0/head": "sha256:a1cd2c7e940f1bea2cfda574271d4afdbd2b6fa7aec6281349241289198db553",
       "/1/record/decision/reason": "level_ok",
-      "/1/record/digest": "sha256:e7c67433ca916ab5b530edb6054e34f72ba63a426e08d56277e6b053bb2273b6"
+      "/1/record/digest": "sha256:a1cd2c7e940f1bea2cfda574271d4afdbd2b6fa7aec6281349241289198db553"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -939,12 +939,12 @@
   },
   {
     "name": "the config erased, and a row the kind has not",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:e8088121721a886be6773bd840cf4174d809841e8a023cbb584a7113af1463f7",
+      "/0/head": "sha256:ec5c1a0b7537001410121d55134de176a0ba733b651ec7f29320032b969b6f65",
       "/1/record/decision/rule_id": "bogus",
-      "/1/record/digest": "sha256:e8088121721a886be6773bd840cf4174d809841e8a023cbb584a7113af1463f7"
+      "/1/record/digest": "sha256:ec5c1a0b7537001410121d55134de176a0ba733b651ec7f29320032b969b6f65"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -958,12 +958,12 @@
   },
   {
     "name": "the config erased, and a wake that is no time",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:a00cf4b84f1d98937a7152c8dedda18dcd4a9b113ebdf8467cadf4b43bf9b7be",
+      "/0/head": "sha256:954dda308a59c7c88565c95cf37eb63620d8be165f0c2bf705a4ec0f1d569349",
       "/1/record/decision/wake_at": "soon",
-      "/1/record/digest": "sha256:a00cf4b84f1d98937a7152c8dedda18dcd4a9b113ebdf8467cadf4b43bf9b7be"
+      "/1/record/digest": "sha256:954dda308a59c7c88565c95cf37eb63620d8be165f0c2bf705a4ec0f1d569349"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -977,12 +977,12 @@
   },
   {
     "name": "the config erased, and an action that ends in a millisecond",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:f97e8a8873f5ed1a832a1b24cb79eee9ad1e01c7a6bd555d0506a2a5ce0e005a",
+      "/0/head": "sha256:f37049557ae5bfd1a5af63d37b1a8eb83211d7f4150153c7d71bade3570dfb1d",
       "/1/record/decision/action_until": "2026-01-01T10:00:10.001Z",
-      "/1/record/digest": "sha256:f97e8a8873f5ed1a832a1b24cb79eee9ad1e01c7a6bd555d0506a2a5ce0e005a"
+      "/1/record/digest": "sha256:f37049557ae5bfd1a5af63d37b1a8eb83211d7f4150153c7d71bade3570dfb1d"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -996,7 +996,7 @@
   },
   {
     "name": "another head",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 9,
     "set": {
       "/0/head": "sha256:b0b5153666ba34dd7fdc23ca6fae3eee517537fe9cbc37745828778c38c59cf0"
@@ -1012,7 +1012,7 @@
   },
   {
     "name": "a kind of another evaluator",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 9,
     "set": {
       "/0/kind/evaluator": "control/2"
@@ -1021,16 +1021,16 @@
   },
   {
     "name": "a config the kind refuses",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 9,
     "set": {
-      "/0/config/target": 5
+      "/0/config/aim_at": 5
     },
     "verdict": null
   },
   {
     "name": "another format",
-    "supervision": "restock",
+    "supervision": "level",
     "generations": 9,
     "set": {
       "/0/format": "supervision/2"

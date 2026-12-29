@@ -2,7 +2,7 @@ import { evaluate } from 'src/expr/evaluate';
 import { audit, type JsonValue, validateKind } from 'src/index';
 
 import { historyOf } from '../fixtures/history';
-import { change, RESTOCK_CONFIG } from '../fixtures/kinds';
+import { change, LEVEL_CONFIG } from '../fixtures/kinds';
 import { at, reading, withdrawal } from '../fixtures/supervision';
 
 const listOf = (item: JsonValue) => {
@@ -39,7 +39,7 @@ const EXIT = { status: 'OK', reason: 'level_ok', to: 'normal' };
 const ROW = { id: 'r', when: true, ...EXIT };
 const INPUT = {
   name: 'level',
-  observation: { subject: 'x', name: 'stock.level' },
+  observation: { subject: 'x', name: 'level' },
   observer: 'meter',
   since: 'supervision_opened',
   pick: 'latest',
@@ -65,7 +65,6 @@ const FORMAT: [string, (size: number) => JsonValue, number | null, number][] = [
   ['/inputs', listOf(INPUT), null, 16],
   ['/inputs/0/name', text, 1, 64],
   ['/inputs/0/observation/name', text, 1, 128],
-  ['/inputs/0/max_age', itself, 1, 1_000_000_000],
   ['/memory/initial', mapOf(1), null, 256],
   ['/memory/max_bytes', itself, 2, 65_536],
   ['/machine/states', mapOf({ meaning: 'rests', on: {} }), null, 64],
@@ -86,7 +85,7 @@ const FORMAT: [string, (size: number) => JsonValue, number | null, number][] = [
 
 describe('the limits of the version', () => {
   const refusedAt = (at: string, value: JsonValue) => {
-    const kind = change({ kind: 'restock', set: { [at]: value } });
+    const kind = change({ kind: 'level', set: { [at]: value } });
     return validateKind(kind)
       .problems.filter(({ code }) => {
         return code === 'bad_format';
@@ -125,7 +124,7 @@ describe('the limits of the version', () => {
       const problemsOf = (length: number) => {
         const place = `/inputs/0/observation/${part}`;
         const set = { [place]: listOf(1)(length) };
-        return validateKind(change({ kind: 'restock', set })).problems;
+        return validateKind(change({ kind: 'level', set })).problems;
       };
       // The list is a node too.
       expect(problemsOf(65_535)).toEqual([]);
@@ -136,12 +135,12 @@ describe('the limits of the version', () => {
   );
 
   test('the nodes that the config visits, with the seconds of every time_add', () => {
-    // The two deadlines and the list are the other three.
-    const set = { '/config_invariants': [listOf(1)(65_533)] };
+    // What the memory starts with, the deadlines and the list are the others.
+    const set = { '/config_invariants': [listOf(1)(65_527)] };
     const due = { time_add: ['2026-01-01T00:00:00.000Z', 1] };
     const at = `${TICK}/rows/0/action/due`;
     const problemsOf = (edit: Record<string, JsonValue>) => {
-      return validateKind(change({ kind: 'restock', set: edit })).problems;
+      return validateKind(change({ kind: 'level', set: edit })).problems;
     };
     expect(problemsOf(set)).toEqual([]);
     expect(problemsOf({ ...set, [at]: due })).toMatchObject([
@@ -196,7 +195,7 @@ describe('the limits together', () => {
     });
     const level = { ...INPUT, observation: { subject: 'store:1', name: 'n' } };
     const set = { '/inputs': [level, ...others] };
-    return validateKind(change({ kind: 'restock', set })).kind;
+    return validateKind(change({ kind: 'level', set })).kind;
   };
 
   const idOf = (prefix: string, place: number): string => {
@@ -222,7 +221,7 @@ describe('the limits together', () => {
     });
     const { header, entries } = historyOf({
       kind,
-      config: RESTOCK_CONFIG,
+      config: LEVEL_CONFIG,
       moves: [{ now: at(2), readings }],
     });
     const named = entries[0].record.inputs.flatMap(({ candidates }) => {

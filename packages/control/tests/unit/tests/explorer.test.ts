@@ -9,19 +9,21 @@ import {
   NOW,
   type World,
 } from '../explorer/model';
-import { expectPublished } from '../explorer/published';
 import {
   edited,
   fourEyes,
-  hastyRestock,
-  restock,
+  hastyShelf,
   shelf,
+  stocked,
 } from '../explorer/samples';
 import { anyCount } from '../explorer/stock';
 import { accepted } from '../fixtures/kinds';
 import { sent } from '../fixtures/supervision';
 
 const ANY_COUNT = anyCount([0, 1, 2]);
+
+/** The reasons of a level whose limits move, and nobody moves them here. */
+const LIMITS_MOVE = ['adjusted', 'gained', 'limits_disordered'];
 
 const requirePublished = (kind: Kind): void => {
   const json: JsonObject = JSON.parse(JSON.stringify(kind));
@@ -37,21 +39,20 @@ const unreached = (kind: Kind, reasons: string[]): string[] => {
 
 describe('a kind and its world hold', () => {
   test('a shelf is restocked, and no order is doubled', () => {
-    const exploring = { ...restock(), stops: true };
+    const exploring = { ...stocked(), stops: true };
     requirePublished(exploring.kind);
-    const { broken, reasons, paths } = explore(exploring);
+    const { broken, reasons } = explore(exploring);
     expect(broken).toBeNull();
-    expectPublished([{ exploring, paths }]);
     // Whoever looks at this shelf answers only what was asked.
-    const spare = ['nothing_to_resolve', 'nothing_to_settle'];
+    const spare = [...LIMITS_MOVE, 'nothing_to_resolve', 'nothing_to_settle'];
     expect(unreached(exploring.kind, reasons).sort()).toEqual(spare);
     expect(reasons).toContain('stopped');
   }, 120_000);
 
   test('no order goes past the target, whoever errs', () => {
-    const { broken, reasons } = explore(hastyRestock());
+    const { broken, reasons } = explore(hastyShelf());
     expect(broken).toBeNull();
-    expect(reasons).toEqual(expect.arrayContaining(['restocked', 'settled']));
+    expect(reasons).toEqual(expect.arrayContaining(['back', 'settled']));
   }, 120_000);
 
   test('no change is made without two approvals', () => {
@@ -74,15 +75,15 @@ describe('a kind and its world hold', () => {
     [4, 3, 2, 3],
   ])(
     'any count: lead %i, silence %i, age %i, slack %i',
-    (lead_time, max_silence, max_age, slack) => {
-      const exploring = shelf({ lead_time, max_silence, max_age });
+    (correct_within, silent_for, fresh_for, slack) => {
+      const exploring = shelf({ correct_within, silent_for, fresh_for });
       const { broken, reasons } = explore({
         ...exploring,
         slack,
         world: ANY_COUNT,
       });
       expect(broken).toBeNull();
-      expect(unreached(exploring.kind, reasons)).toEqual([]);
+      expect(unreached(exploring.kind, reasons).sort()).toEqual(LIMITS_MOVE);
     },
     60_000
   );
@@ -90,7 +91,7 @@ describe('a kind and its world hold', () => {
 
 describe('the explorer', () => {
   test('fails when it may not see every state', () => {
-    const { broken } = explore({ ...restock(), limit: 100 });
+    const { broken } = explore({ ...stocked(), limit: 100 });
     expect(broken).toEqual({ what: 'has more than 100 states', path: [] });
   });
 
@@ -99,7 +100,7 @@ describe('the explorer', () => {
       return [{ label: 'approves', sends: sent('settle', null, 'eve') }];
     };
     expect(() => {
-      return explore({ ...restock(), world: { initial: null, moves } });
+      return explore({ ...stocked(), world: { initial: null, moves } });
     }).toThrow('sends "settle" as somebody who may not');
   });
 
@@ -126,9 +127,9 @@ describe('the explorer', () => {
       { [`${INPUT}/observation/revision`]: { var: 'event.input.r' } },
     ],
   ])('takes no kind that its reduction would change: %s', (what, set) => {
-    const kind = edited('restock', { set });
+    const kind = edited('level', { set });
     expect(() => {
-      return explore({ ...restock(), kind });
+      return explore({ ...stocked(), kind });
     }).toThrow(what);
   });
 
@@ -167,9 +168,9 @@ describe('the explorer', () => {
       { '==': [{ var: 'inputs.level.status' }, 'withdrawn'] },
     ],
   ])('takes no kind that reads the order of readings: %s', (what, when) => {
-    const kind = edited('restock', { set: { ...ALL, [ROW]: when } });
+    const kind = edited('level', { set: { ...ALL, [ROW]: when } });
     expect(() => {
-      return explore({ ...restock(), kind });
+      return explore({ ...stocked(), kind });
     }).toThrow(what);
   });
 
@@ -249,26 +250,26 @@ describe('the explorer', () => {
 
   test('a quantity goes out as it is, whatever its name', () => {
     const at = '/machine/states/normal/on/tick/rows/0/action';
-    const qty = {
-      '-': [{ var: 'config.target' }, { var: 'inputs.level.value.qty' }],
+    const level = {
+      '-': [{ var: 'config.aim_at' }, { var: 'inputs.level.value.level' }],
     };
-    const kind = edited('restock', { set: { [at]: { generation: qty } } });
+    const kind = edited('level', { set: { [at]: { generation: level } } });
     const world = {
       ...anyCount([0]),
       broken: ({ pending }: { pending: JsonObject | null }) => {
         return pending?.generation === 3 ? 'orders 3' : null;
       },
     };
-    expect(explore({ ...restock(), kind, world }).broken?.what).toBe(
+    expect(explore({ ...stocked(), kind, world }).broken?.what).toBe(
       'orders 3'
     );
   });
 
   test('a quantity of millions goes out as it is', () => {
-    const exploring = restock();
-    const config = { ...exploring.config, target: 3_000_000 };
+    const exploring = stocked();
+    const config = { ...exploring.config, aim_at: 3_000_000 };
     const broken = ({ pending }: { pending: JsonObject | null }) => {
-      return Number(pending?.order_up_to) > 2_500_000 ? 'orders 3000000' : null;
+      return Number(pending?.reach) > 2_500_000 ? 'orders 3000000' : null;
     };
     const world = { ...anyCount([0]), broken };
     const verdict = explore({ ...exploring, config, world });
@@ -276,8 +277,8 @@ describe('the explorer', () => {
   });
 
   test('takes no quantity as large as a generation', () => {
-    const exploring = restock();
-    const config = { ...exploring.config, target: 2 ** 45 };
+    const exploring = stocked();
+    const config = { ...exploring.config, aim_at: 2 ** 45 };
     expect(() => {
       return explore({ ...exploring, config, world: anyCount([0]) });
     }).toThrow('a quantity as large');
@@ -360,17 +361,22 @@ describe('the explorer', () => {
 
   test('a deadline of two durations is reached', () => {
     const after = {
-      '+': [{ var: 'config.lead_time' }, { var: 'config.max_silence' }],
+      '+': [{ var: 'config.correct_within' }, { var: 'config.silent_for' }],
     };
-    const edit = { set: { '/machine/states/ordered/timeout/after': after } };
-    const exploring = shelf({ lead_time: 4, max_silence: 4, max_age: 2, edit });
+    const edit = { set: { '/machine/states/correcting/timeout/after': after } };
+    const exploring = shelf({
+      correct_within: 4,
+      silent_for: 4,
+      fresh_for: 2,
+      edit,
+    });
     const { broken, reasons } = explore({ ...exploring, world: ANY_COUNT });
     expect(broken).toBeNull();
-    expect(reasons).toContain('delivery_overdue');
+    expect(reasons).toContain('correction_overdue');
   }, 60_000);
 
   const level = (edit: object) => {
-    const observes = { stream_id: 's', value: { qty: 1 }, ...edit };
+    const observes = { stream_id: 's', value: { level: 1 }, ...edit };
     return { label: 'records', observes };
   };
 
@@ -378,7 +384,7 @@ describe('the explorer', () => {
     ['a name with two streams', [level({}), level({ stream_id: 'other' })]],
     ['two sources', [level({}), level({ name: 'other' })]],
     ['two sources', [level({}), level({ subject: 'store:2' })]],
-    ['of a generation', [level({ value: { qty: FIRST_GENERATION + 1 } })]],
+    ['of a generation', [level({ value: { level: FIRST_GENERATION + 1 } })]],
     ['the world makes up', [level({ observed_at: before(NOW, 3) })]],
     ['observed when', [level({ observed_at: NOW })]],
     ['observed when', [level({ observed_at: '' })]],
@@ -393,24 +399,24 @@ describe('the explorer', () => {
       return all;
     };
     expect(() => {
-      return explore({ ...restock(), world: { initial: null, moves } });
+      return explore({ ...stocked(), world: { initial: null, moves } });
     }).toThrow(what);
   });
 
   test.each([1, 2, 3, 4, 5])(
     'reduces a state without changing an answer (%i)',
     (seed) => {
-      walkBoth({ ...restock(), stops: true }, seed);
-      walkBoth({ ...restock(), world: ANY_COUNT }, seed);
-      walkBoth(restock({ remove: ['/inputs/0/max_age'] }), seed);
+      walkBoth({ ...stocked(), stops: true }, seed);
+      walkBoth({ ...stocked(), world: ANY_COUNT }, seed);
+      walkBoth(stocked({ remove: ['/inputs/0/max_age'] }), seed);
       walkBoth(fourEyes(), seed);
     },
     60_000
   );
 
   test('a count from before a settle is not taken, however late', () => {
-    const count = (qty: number, observed_at: string) => {
-      return { stream_id: 's', value: { qty }, observed_at };
+    const count = (level: number, observed_at: string) => {
+      return { stream_id: 's', value: { level }, observed_at };
     };
     const settle = sent('settle', { outcome: 'done', note: '' }, 'r');
     type Late = { step: number; observed_at: string; isLeftOut: boolean };
@@ -426,7 +432,7 @@ describe('the explorer', () => {
         const next = { ...late, step: step + 1 };
         const steps = [
           { observes: count(0, JUST_BEFORE) },
-          state === 'ordered' && {
+          state === 'correcting' && {
             world: { ...next, observed_at: JUST_BEFORE },
           },
           state === 'review_overdue' && { sends: settle },
@@ -450,14 +456,14 @@ describe('the explorer', () => {
         return isLeftOut ? 'left out' : null;
       },
     };
-    expect(explore({ ...restock(), world }).broken?.what).toBe('left out');
+    expect(explore({ ...stocked(), world }).broken?.what).toBe('left out');
   }, 60_000);
 
   // Few walks record, after a settle, a count from before it, and let it age.
   test.each([1, 2, 3, 11, 18, 21])(
     'reads one name from the settle on, and by its age (%i)',
     (seed) => {
-      const { kind } = restock();
+      const { kind } = stocked();
       const { max_age: _, ...since } = kind.inputs[0];
       const aged = {
         ...kind.inputs[0],
@@ -465,7 +471,7 @@ describe('the explorer', () => {
         since: 'supervision_opened',
       };
       const inputs = JSON.parse(JSON.stringify([since, aged]));
-      walkBoth({ ...restock(), kind: { ...kind, inputs } }, seed);
+      walkBoth({ ...stocked(), kind: { ...kind, inputs } }, seed);
     },
     60_000
   );

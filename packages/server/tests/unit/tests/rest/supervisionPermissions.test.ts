@@ -8,7 +8,7 @@ import {
   setupProjectWithUsers,
 } from '../../fixtures/bootstrap';
 import { decodeJwtClaims } from '../../fixtures/jwtClaims';
-import { conformanceKind, restockConfig } from '../../fixtures/supervisions';
+import { conformanceKind, levelConfig } from '../../fixtures/supervisions';
 import { authenticatedTestClient } from '../../testClient';
 
 type Method = 'delete' | 'get' | 'post';
@@ -69,22 +69,22 @@ describe('the permissions of supervisions and observations', () => {
       return action;
     });
     const scope = { project_id: projectId };
-    const kind = { ...scope, content: conformanceKind('restock') };
+    const kind = { ...scope, content: conformanceKind('level') };
     const admin = {
       type: 'user',
       id: String(decodeJwtClaims(adminToken).publicId),
     };
     const supervision = {
       ...scope,
-      kind: { key: 'restock', version: 1 },
-      config: restockConfig({ subject: 'store', person: admin }),
+      kind: { key: 'level', version: 1 },
+      config: levelConfig({ subject: 'store', person: admin }),
     };
     const stop = { ...scope, reason: 'x' };
     const purge = { ...scope, subject: 'store' };
     const observation = {
       ...scope,
       subject: 'store',
-      name: 'stock.level',
+      name: 'level',
       value: null,
       observed_at: new Date().toISOString(),
     };

@@ -63,16 +63,20 @@ export const bind = (id: string, type = 'user') => {
   return [{ type, id }];
 };
 
-export const RESTOCK_CONFIG = {
+export const LEVEL_CONFIG = {
   subject: 'store:1',
-  min: 5,
-  restock_level: 10,
-  target: 20,
-  lead_time: 3600,
-  max_silence: 600,
+  act_at: 4,
+  back_at: 10,
+  aim_at: 20,
+  keeps_gains: false,
+  fresh_for: 3600,
+  correct_within: 3600,
+  silent_for: 600,
+  hold_for: 600,
+  max_relapses: 1,
   roles: {
     meter: bind('m', 'service'),
-    buyer: bind('b', 'agent'),
+    executor: bind('b', 'agent'),
     reviewer: bind('r'),
     provisioner: bind('p'),
   },
@@ -80,11 +84,11 @@ export const RESTOCK_CONFIG = {
 
 /** A shelf that is only watched: nobody does anything about it. */
 export const watchedShelf = () => {
-  const { buyer: _, ...roles } = RESTOCK_CONFIG.roles;
+  const { executor: _, ...roles } = LEVEL_CONFIG.roles;
   const row = { id: 'seen', when: true, status: 'OK', reason: 'level_ok' };
   const look = { needs: [], rows: [row] };
   const json = change({
-    kind: 'restock',
+    kind: 'level',
     set: {
       '/key': 'watched',
       '/roles/reviewer/events': ['ask'],
@@ -105,9 +109,9 @@ export const watchedShelf = () => {
         default: { ask: look },
       },
     },
-    remove: ['/roles/buyer'],
+    remove: ['/roles/executor'],
   });
-  return { kind: accepted(json), config: { ...RESTOCK_CONFIG, roles } };
+  return { kind: accepted(json), config: { ...LEVEL_CONFIG, roles } };
 };
 
 export const FOUR_EYES_CONFIG = {

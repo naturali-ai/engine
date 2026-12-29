@@ -5,7 +5,7 @@ import {
   change,
   FOUR_EYES_CONFIG,
   kindJson,
-  RESTOCK_CONFIG,
+  LEVEL_CONFIG,
 } from '../fixtures/kinds';
 import { changeWorld } from './change';
 import { hastyWorld, stockWorld } from './stock';
@@ -39,33 +39,30 @@ export const withRow = (args: {
   return { set: { [`/machine/states/${at}`]: edit } };
 };
 
-const AGE = '/inputs/0/max_age';
-
-export const SHELF = { min: 1, restock_level: 2, target: 3 };
+export const SHELF = { act_at: 0, back_at: 2, aim_at: 3 };
 
 export const shelf = (args: {
-  lead_time: number;
-  max_silence: number;
-  max_age: number;
+  correct_within: number;
+  silent_for: number;
+  fresh_for: number;
   edit?: Edit;
 }) => {
-  const { lead_time, max_silence, max_age, edit } = args;
-  const set = { [AGE]: max_age, ...edit?.set };
+  const { edit = {}, ...times } = args;
   return {
-    kind: edited('restock', { ...edit, set }),
-    config: { ...RESTOCK_CONFIG, ...SHELF, lead_time, max_silence },
+    kind: edited('level', edit),
+    config: { ...LEVEL_CONFIG, ...SHELF, hold_for: 1, ...times },
     slack: 1,
   };
 };
 
-const SHORT = { lead_time: 2, max_silence: 2, max_age: 3 };
+const SHORT = { correct_within: 2, silent_for: 2, fresh_for: 3 };
 
-export const restock = (edit?: Edit) => {
+export const stocked = (edit?: Edit) => {
   return { ...shelf({ ...SHORT, edit }), world: stockWorld(SHELF) };
 };
 
 /** The same shelf, where people err and stock comes back. */
-export const hastyRestock = (args: { edit?: Edit; returns?: number } = {}) => {
+export const hastyShelf = (args: { edit?: Edit; returns?: number } = {}) => {
   const { edit, returns = 1 } = args;
   const world = hastyWorld({ ...SHELF, returns });
   return { ...shelf({ ...SHORT, edit }), world };

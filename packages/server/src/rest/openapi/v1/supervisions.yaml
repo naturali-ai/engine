@@ -132,7 +132,7 @@ paths:
           description: Only versions of this kind.
           schema:
             type: string
-            example: restock
+            example: level
         - $ref: './pagination.yaml#/components/parameters/Limit'
         - $ref: './pagination.yaml#/components/parameters/Cursor'
       responses:
@@ -319,7 +319,7 @@ paths:
           description: Only supervisions of this kind, by its `key`.
           schema:
             type: string
-            example: restock
+            example: level
         - name: subject
           in: query
           required: false
@@ -1371,7 +1371,7 @@ components:
             `statuses`, `reasons`, `inputs`, `memory` and `machine`.
           example:
             format: kind/1
-            key: restock
+            key: level
             version: 1
     SupervisionKindSummary:
       type: object
@@ -1389,7 +1389,7 @@ components:
         key:
           type: string
           description: The name of the kind, the same in all its versions.
-          example: restock
+          example: level
         version:
           type: integer
           example: 1
@@ -1428,7 +1428,7 @@ components:
           properties:
             key:
               type: string
-              example: restock
+              example: level
             version:
               type: integer
               minimum: 1
@@ -1492,7 +1492,7 @@ components:
               example: sup_kd_V1StGXR8Z5jdHi6B
             key:
               type: string
-              example: restock
+              example: level
             version:
               type: integer
               example: 1
@@ -1752,7 +1752,7 @@ components:
               type: string
               nullable: true
               description: The row of the kind that would decide, if one does.
-              example: restock
+              example: level
             action_until:
               type: string
               format: date-time
@@ -1936,7 +1936,7 @@ components:
           type: string
           nullable: true
           description: The row of the kind that decided, if one did.
-          example: restock
+          example: level
         action_commitment:
           type: string
           nullable: true

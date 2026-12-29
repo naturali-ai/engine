@@ -50,7 +50,7 @@ const openSupervision = async (row: object = {}) => {
   return models.Supervision.create({
     projectId,
     kindVersionId,
-    kindKey: 'restock',
+    kindKey: 'level',
     subject: `item:${count}`,
     config: { limit: 3 },
     configSalt: 'salt',
@@ -68,7 +68,7 @@ const EVALUATOR = 'control/9';
 const createKind = async (): Promise<number> => {
   const kind = await models.SupervisionKindVersion.create({
     projectId,
-    key: 'restock',
+    key: 'level',
     version: 1,
     content: { evaluator: EVALUATOR },
     digest: 'kind',
@@ -944,7 +944,7 @@ describe('what wakes a supervision', () => {
 });
 
 describe('an action is to be done', () => {
-  const ordered = { state: 'ordered', entered_at: later(1), open_action: 1 };
+  const ordered = { state: 'correcting', entered_at: later(1), open_action: 1 };
   const act = { acts: true, actionUntil: later(9), memory: ordered };
 
   test('while the supervision stays where the action left it', async () => {

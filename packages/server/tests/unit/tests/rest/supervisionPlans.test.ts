@@ -113,8 +113,8 @@ describe('the plans of supervisions and observations', () => {
   const level = () => {
     const reading = {
       subject: SUBJECT,
-      name: 'stock.level',
-      value: { qty: 9 },
+      name: 'level',
+      value: { level: 9 },
       observed_at: new Date().toISOString(),
     };
     return post('/observations', reading, meterKey);
@@ -163,19 +163,23 @@ describe('the plans of supervisions and observations', () => {
     const admin = [
       { type: 'user', id: String(decodeJwtClaims(adminToken).publicId) },
     ];
-    await post('/supervision-kinds', { content: conformanceKind('restock') });
+    await post('/supervision-kinds', { content: conformanceKind('level') });
     supervision = await post('/supervisions', {
-      kind: { key: 'restock', version: 1 },
+      kind: { key: 'level', version: 1 },
       config: {
         subject: SUBJECT,
-        min: 5,
-        restock_level: 10,
-        target: 20,
-        lead_time: 3600,
-        max_silence: 600,
+        act_at: 4,
+        back_at: 10,
+        aim_at: 20,
+        correct_within: 3600,
+        silent_for: 600,
+        keeps_gains: false,
+        fresh_for: 86_400,
+        hold_for: 600,
+        max_relapses: 1,
         roles: {
           meter: [{ type: 'service', id: service }],
-          buyer: [{ type: 'service', id: 'buyer' }],
+          executor: [{ type: 'service', id: 'executor' }],
           reviewer: admin,
           provisioner: admin,
         },

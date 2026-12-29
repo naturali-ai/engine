@@ -212,7 +212,7 @@ describe('control hosts', () => {
         source: `
         import { digest } from '@naturali/control/dist/digest.mjs';
         import { digest } from '../../../control/src/digest';
-        import kind from '../../../control/./conformance/kinds/restock.json';
+        import kind from '../../../control/./conformance/kinds/level.json';
         require.resolve('../../../control//src/digest');
         import { digest } from '@naturali/control';
         import { x } from '../control';
@@ -233,7 +233,7 @@ describe('control hosts', () => {
       [
         '@naturali/control/dist/digest.mjs',
         '../../../control/src/digest',
-        '../../../control/./conformance/kinds/restock.json',
+        '../../../control/./conformance/kinds/level.json',
         '../../../control//src/digest',
         '../../../control/src/label',
         'src/../../control/src/alias',
