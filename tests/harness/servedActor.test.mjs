@@ -139,6 +139,14 @@ const MODULES = [
     list: ['POST /knowledge/search'],
     item: null,
   },
+  {
+    owns: (route) => {
+      return /^GET \/usage\/(events|aggregate|receipt)$/.test(route);
+    },
+    create: null,
+    list: ['GET /usage/events', 'GET /usage/aggregate'],
+    item: /\bresolveReceipt\(/,
+  },
 ];
 
 /**
@@ -161,12 +169,11 @@ const NOT_ACTOR_ITEMS = {
 const UNCONFINED = [
   'GET /oauth-connections',
   'GET /oauth-connections/:oauth_connection_id',
-  'GET /usage/events',
   'POST /oauth-connections',
 ];
 
 const LIST_ACTOR =
-  /\b(servedListActor|caseListActor|memoryListActor|knowledgeOwner|decisionListActor)\(/;
+  /\b(servedListActor|caseListActor|memoryListActor|knowledgeOwner|decisionListActor|usageNarrowings)\(/;
 
 const ownedBy = (route) => {
   return MODULES.find((module) => {
@@ -302,6 +309,7 @@ describe('served actor gates', () => {
       ['playbookAccess.ts', 'caseListActor'],
       ['memoryPins.ts', 'memoryListActor'],
       ['knowledge.ts', 'knowledgeOwner'],
+      ['usage.ts', 'usageNarrowings'],
     ]) {
       assert.match(definition(file, name), /\bservedListActor\(/);
     }
@@ -338,6 +346,19 @@ describe('served actor trace ids', () => {
       definition('callerTraceIds.ts', 'callerTraceIds'),
       /\bassertServedActorOwns\(/
     );
+  });
+});
+
+/** What names no actor of its own and is reached through what it measures. */
+describe('served actor usage', () => {
+  test('a receipt is confined for a generation and for a run', () => {
+    const gate = definition('usage.ts', 'resolveReceipt');
+    for (const belongs of ['isActorsGeneration', 'isActorsOrchestrationRun']) {
+      assert.match(
+        gate,
+        new RegExp(`\\bassertServedActorOwns\\(\\{[^}]*belongs: ${belongs}\\b`)
+      );
+    }
   });
 });
 

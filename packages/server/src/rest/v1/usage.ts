@@ -2,6 +2,8 @@ import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
 import { DomainError, notFound } from 'src/errors';
 import { callerDenied } from 'src/lib/authorizationDenial';
+import { isActorsGeneration } from 'src/lib/generationActor';
+import { isActorsOrchestrationRun } from 'src/lib/orchestrationRunActor';
 import { readsShowing } from 'src/lib/permissionCatalog';
 import { listPrices, upsertPrices } from 'src/lib/priceBook';
 import { priceBookSrn, projectSrn } from 'src/lib/srnNames';
@@ -29,6 +31,8 @@ import {
 import { resolveListScope } from './listScope';
 import { parseStringQuery } from './queryParams';
 import { makeItemRouteAuthorizer } from './resourceAccess';
+import { servedListActor } from './servedActor';
+import { assertServedActorOwns } from './servedActorAccess';
 
 export const usageRouter = new Router<Context>();
 
@@ -65,7 +69,8 @@ type UpsertPricesBody = {
  * The narrowings both usage reads accept, in the internal camelCase the libs
  * take. One reader for both so the two surfaces cannot drift into accepting
  * different filters; unknown parameters are rejected upstream by
- * `strictFieldsMiddleware` against each route's declared parameters.
+ * `strictFieldsMiddleware` against each route's declared parameters. For a
+ * request serving an actor, both read that actor's usage only.
  */
 const usageNarrowings = (ctx: Context): UsageNarrowings => {
   return {
@@ -76,7 +81,10 @@ const usageNarrowings = (ctx: Context): UsageNarrowings => {
     actionId: parseStringQuery({ ctx, name: 'action_id' }),
     outcome: parseStringQuery({ ctx, name: 'outcome' }),
     sessionId: parseStringQuery({ ctx, name: 'session_id' }),
-    actorId: parseStringQuery({ ctx, name: 'actor_id' }),
+    actorId: servedListActor({
+      ctx,
+      actorId: parseStringQuery({ ctx, name: 'actor_id' }),
+    }),
     agentId: parseStringQuery({ ctx, name: 'agent_id' }),
     aiProviderId: parseStringQuery({ ctx, name: 'ai_provider_id' }),
     orchestrationRunId: parseStringQuery({ ctx, name: 'orchestration_run_id' }),
@@ -289,8 +297,10 @@ usageRouter.delete('/usage/thresholds/:threshold_id', async (ctx: Context) => {
 
 // Resolves the receipt for either addressing mode (orchestration_run_id or generation_id, the
 // two mutually exclusive). Throws VALIDATION_FAILED when neither is supplied and
-// RESOURCE_NOT_FOUND when the addressed resource is not visible in scope.
+// RESOURCE_NOT_FOUND when the addressed resource is not visible in scope, or is
+// not the actor's the request serves.
 const resolveReceipt = async (args: {
+  ctx: Context;
   generationId?: string;
   orchestrationRunId?: string;
   projectIds?: number[];
@@ -303,6 +313,12 @@ const resolveReceipt = async (args: {
   }
 
   if (args.orchestrationRunId) {
+    await assertServedActorOwns({
+      ctx: args.ctx,
+      id: args.orchestrationRunId,
+      belongs: isActorsOrchestrationRun,
+      noun: 'Orchestration run',
+    });
     const receipt = await getOrchestrationRunReceipt({
       orchestrationRunId: args.orchestrationRunId,
       projectIds: args.projectIds,
@@ -323,6 +339,12 @@ const resolveReceipt = async (args: {
     );
   }
 
+  await assertServedActorOwns({
+    ctx: args.ctx,
+    id: args.generationId,
+    belongs: isActorsGeneration,
+    noun: 'Generation',
+  });
   const receipt = await getReceipt({
     generationId: args.generationId,
     projectIds: args.projectIds,
@@ -359,6 +381,7 @@ usageRouter.get('/usage/receipt', async (ctx: Context) => {
   });
 
   ctx.body = await resolveReceipt({
+    ctx,
     generationId,
     orchestrationRunId,
     projectIds,

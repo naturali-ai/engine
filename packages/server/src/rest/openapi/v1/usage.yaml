@@ -50,6 +50,7 @@ paths:
         was asked for.
       operationId: listUsageEvents
       x-raises:
+        - ACTOR_MISMATCH
         - AGENT_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
@@ -82,7 +83,9 @@ paths:
           in: query
           required: false
           description: >
-            Filter by the actor (end user) the usage is attributed to.
+            Filter by the actor (end user) the usage is attributed to. For a
+            request serving an actor it is always that actor; naming another is
+            `400 ACTOR_MISMATCH`.
           schema:
             type: string
         - name: session_id
@@ -267,6 +270,7 @@ paths:
         while `groups` is empty.
       operationId: getUsageAggregate
       x-raises:
+        - ACTOR_MISMATCH
         - AGENT_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
@@ -371,7 +375,9 @@ paths:
             The same narrowing, for one end user across every session they
             appear in. This is the figure behind a `scope: actor`,
             `metric: cost_usd` quota — what that actor has spent, against the
-            cap it is held to.
+            cap it is held to. For a request serving an actor it is always that
+            actor, whatever the `group_by`; naming another is
+            `400 ACTOR_MISMATCH`.
           schema:
             type: string
         - name: agent_id
@@ -718,7 +724,8 @@ paths:
         orchestration run's events — both share the same shape (per-model line
         items with tokens, the price-book version that priced them, and cost,
         plus totals). Exactly one of generation_id or orchestration_run_id must
-        be supplied.
+        be supplied. To a request serving an actor, a generation or a run of
+        another actor, or of none, is a `404`.
       operationId: getUsageReceipt
       x-raises:
         - API_KEY_PROJECT_SCOPE
