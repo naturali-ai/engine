@@ -26,9 +26,11 @@ paths:
         - Addresses
       summary: List addresses
       description: >-
-        Returns the project's addresses, newest first.
+        Returns the project's addresses, newest first. A request serving an
+        actor lists only that actor's.
       operationId: listAddresses
       x-raises:
+        - ACTOR_MISMATCH
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - INVALID_CURSOR
@@ -104,6 +106,7 @@ paths:
         - ACTION_NOT_HELD
         - ACTOR_MINTED_FOR_ADDRESS
         - ACTOR_NOT_FOUND
+        - ADDRESS_LINK_REQUIRED
         - AGENT_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - CHANNEL_CREDENTIALS_REJECTED
@@ -251,6 +254,7 @@ paths:
         - ACTION_NOT_HELD
         - ACTOR_MINTED_FOR_ADDRESS
         - ACTOR_NOT_FOUND
+        - ADDRESS_LINK_REQUIRED
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE

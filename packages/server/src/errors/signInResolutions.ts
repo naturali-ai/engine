@@ -23,6 +23,8 @@ export const SIGN_IN_RESOLUTIONS: Record<string, string> = {
     'Ask for a new code with {{POST /actor-auth/code}}, or {{POST /actor-auth/link/code}} for a link code.',
   SERVED_ACTOR_REQUIRED:
     'Call with the actor access token {{POST /actor-auth/code/verify}} or {{POST /actor-tokens}} returns, or with a project credential and the On-Behalf-Of assertion of a tool call made for the actor.',
+  ADDRESS_LINK_REQUIRED:
+    'Ask for a channel link code with {{POST /actor-auth/link/channel-code}} and have the person send it from the address; a project credential creates addresses and sets `actor_id`.',
   ACTOR_SIGN_IN_CODE_ADDRESS_LIMIT:
     'Wait a minute before asking again for the same address; an address gets at most ten codes a day.',
   ACTOR_SIGN_IN_CODE_PROJECT_LIMIT:

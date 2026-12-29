@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { actorNamingOperations } from './actorNamingOperations.mjs';
 import { stripComments } from './sourceText.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -91,6 +92,15 @@ const MODULES = [
   },
   {
     owns: (route) => {
+      return / \/addresses(\/|$)/.test(route);
+    },
+    create: 'POST /addresses',
+    createCall: /\bassertLinkBinds\(\{ ctx, binds: true \}\)/,
+    list: ['GET /addresses'],
+    item: /\baddressAccess\.authorize(Read|Write)\(/,
+  },
+  {
+    owns: (route) => {
       return route === 'POST /knowledge/search';
     },
     create: null,
@@ -99,8 +109,49 @@ const MODULES = [
   },
 ];
 
+/**
+ * Operations whose answer names an actor without being an item the actor
+ * owns: each answers the credential's own sign-in or token.
+ */
+const NOT_ACTOR_ITEMS = {
+  'POST /actor-auth/code/verify': 'answers the actor signing in',
+  'POST /actor-auth/code/redeem': 'answers the actor signing in',
+  'POST /oauth-connections/sign-in/verify': 'answers the actor signing in',
+  'POST /oauth-connections/sign-in/redeem': 'answers the actor signing in',
+  'GET /oauth-connections/callback':
+    "the provider's redirect, with no credential",
+  'POST /actor-tokens/refresh': "answers the refresh token's own actor",
+};
+
+/**
+ * Operations on items that name an actor and reach every actor's items of the
+ * project from a request serving an actor.
+ */
+const UNCONFINED = [
+  'DELETE /generations/:generation_id/content',
+  'GET /actor-tokens',
+  'GET /exceptions',
+  'GET /exceptions/:exception_id',
+  'GET /generations',
+  'GET /generations/:generation_id',
+  'GET /oauth-connections',
+  'GET /oauth-connections/:oauth_connection_id',
+  'GET /usage/events',
+  'PATCH /generations/:generation_id',
+  'POST /actor-tokens',
+  'POST /exceptions/:exception_id/acknowledge',
+  'POST /exceptions/:exception_id/resolve',
+  'POST /oauth-connections',
+];
+
 const LIST_ACTOR =
   /\b(servedListActor|caseListActor|memoryListActor|knowledgeOwner|decisionListActor)\(/;
+
+const ownedBy = (route) => {
+  return MODULES.find((module) => {
+    return module.owns(route);
+  });
+};
 
 /** Every route handler of an actor-owned module, with its source. */
 const ownedRoutes = () => {
@@ -110,9 +161,7 @@ const ownedRoutes = () => {
     const matches = [...source.matchAll(ROUTE)];
     for (const [index, match] of matches.entries()) {
       const route = `${match[1].toUpperCase()} ${match[2]}`;
-      const module = MODULES.find((entry) => {
-        return entry.owns(route);
-      });
+      const module = ownedBy(route);
       if (!module) continue;
       routes.push({
         file,
@@ -126,7 +175,9 @@ const ownedRoutes = () => {
 };
 
 const confinementOf = ({ route, module }) => {
-  if (route === module.create) return /\bservedCreateActor\(/;
+  if (route === module.create) {
+    return module.createCall ?? /\bservedCreateActor\(/;
+  }
   if (module.list.includes(route)) return LIST_ACTOR;
   return module.item;
 };
@@ -141,9 +192,11 @@ const definition = (file, name) => {
 
 /**
  * A request serving an actor reaches that actor's sessions, conversations,
- * memories, playbook cases and the decisions their work holds only. Every route of those modules confines
- * through one call per kind, and each call reads the served actor only
- * through `servedActor.ts`, so no route answers the confinement its own way.
+ * memories, playbook cases, addresses and the decisions their work holds
+ * only. Every route of those modules confines through one call per kind, and
+ * each call reads the served actor only through `servedActor.ts`, so no route
+ * answers the confinement its own way. An operation whose answer names an
+ * actor belongs to one of those modules, unless listed below.
  */
 describe('served actor confinement', () => {
   test('every actor-owned route confines to the served actor', () => {
@@ -173,6 +226,7 @@ describe('served actor confinement', () => {
       ['memoryEntryAccess.ts', 'resolveEntryForAction'],
       ['playbookAccess.ts', 'pinnedCase'],
       ['decisionServedActor.ts', 'confined'],
+      ['addresses.ts', 'servedAddress'],
     ]) {
       assert.match(
         definition(file, name),
@@ -213,5 +267,29 @@ describe('served actor confinement', () => {
       );
     });
     assert.deepEqual(readers, []);
+  });
+});
+
+/** Every operation whose answer names an actor, and the address binding. */
+describe('served actor coverage', () => {
+  test('every operation whose items name an actor is confined', () => {
+    const outside = actorNamingOperations().filter((route) => {
+      return !ownedBy(route) && !(route in NOT_ACTOR_ITEMS);
+    });
+    assert.deepEqual(outside, UNCONFINED);
+  });
+
+  test('a request serving an actor binds no address to one', () => {
+    const route = ownedRoutes().find(({ route }) => {
+      return route === 'PATCH /addresses/:address_id';
+    });
+    assert.match(
+      route.handler,
+      /\bassertLinkBinds\(\{ ctx, binds: body\.actor_id !== undefined \}\)/
+    );
+    assert.match(
+      definition('addresses.ts', 'assertLinkBinds'),
+      /\bservedActor\(args\.ctx\) !== null/
+    );
   });
 });
