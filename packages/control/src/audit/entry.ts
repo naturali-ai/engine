@@ -10,7 +10,6 @@ import {
   COMMITTED,
   count,
   EVIDENCE,
-  FATE,
   list,
   object,
   OBSERVER,
@@ -20,6 +19,7 @@ import {
   SENDER,
   STOP,
   text,
+  WITHDRAWAL,
 } from '../supervision/shapes';
 import type {
   Committed,
@@ -95,7 +95,7 @@ const HEADER = {
   dependentRequired: { config: ['config_salt'], config_salt: ['config'] },
 };
 
-const CANDIDATE = object({ ...EVIDENCE, ...FATE });
+const CANDIDATE = object({ ...EVIDENCE, withdrawn_by: WITHDRAWAL });
 
 /** Every field the core writes, and no other. */
 const RECORD = object({

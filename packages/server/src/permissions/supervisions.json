@@ -67,11 +67,6 @@
       "description": "Erase what the supervisions of the project keep about a subject"
     },
     {
-      "operationId": "previewSupervisionPurge",
-      "action": "supervisions:PreviewSupervisionPurge",
-      "description": "Count what a purge of a subject would erase, and see what refuses it"
-    },
-    {
       "operationId": "createActionStop",
       "action": "supervisions:CreateActionStop",
       "description": "Stop every new action of the project's supervisions"

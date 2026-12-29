@@ -67,7 +67,7 @@ export type Evidence = {
   observer: Committed;
 };
 
-/** One observation, and what happened to it since. */
+/** One observation, and what withdrew it since. */
 export type Observation = {
   observation_id: string;
   stream_id: string;
@@ -82,7 +82,6 @@ export type Observation = {
   causation: string | null;
   /** The observation that withdrew this one, later in the stream. */
   withdrawn_by: Evidence | null;
-  redacted: boolean;
   observer: Principal & { identity: string };
   value_commitment: string;
   observer_commitment: string;

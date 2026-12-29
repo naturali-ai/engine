@@ -13,7 +13,6 @@ import { senderOf } from 'src/lib/identifiedPrincipal';
 import { rowSrn } from 'src/lib/srnNames';
 import { createSupervision } from 'src/lib/supervisionCreate';
 import {
-  previewSubjectPurge,
   purgeSubject,
   purgeSupervisionContent,
 } from 'src/lib/supervisionErasure';
@@ -313,17 +312,6 @@ supervisionsRouter.post('/supervision-purges', async (ctx: Context) => {
   const { subject } = ctx.request.body as { subject: string };
   const principal = requestPrincipalFromCtx(ctx);
   ctx.body = await purgeSubject({ ...scope, subject, principal });
-});
-
-supervisionsRouter.post('/supervision-purges/preview', async (ctx: Context) => {
-  requireAuth(ctx);
-  const scope = await writeScope({
-    ctx,
-    action: 'supervisions:PreviewSupervisionPurge',
-    resourceType: 'supervision',
-  });
-  const { subject } = ctx.request.body as { subject: string };
-  ctx.body = await previewSubjectPurge({ ...scope, subject });
 });
 
 supervisionsRouter.post('/action-stops', async (ctx: Context) => {

@@ -41,7 +41,6 @@ const bodyOf = (observation: Observation): ObservationBody => {
     value_commitment: _value,
     observer_commitment: _who,
     withdrawn_by: _withdrawn,
-    redacted: _redacted,
     ...body
   } = observation;
   return { ...body, withdraws: null };
@@ -127,12 +126,11 @@ const entryOf = (args: {
         const { observer } = observation;
         const bodies = [bodyOf(observation), ...withdrawalsOf(observation)];
         return bodies.map((body) => {
-          const { observation_id, withdraws } = body;
           const salt = hex(SALT);
-          const isErased = observation.redacted && withdraws === null;
           return {
-            observation_id,
-            ...(isErased ? {} : { body, salt }),
+            observation_id: body.observation_id,
+            body,
+            salt,
             observer: { ...observer },
             observer_salt: salt,
           };

@@ -138,7 +138,7 @@ const candidatesOf = (
   return Object.fromEntries(
     record.inputs.map(({ name, candidates }) => {
       const observations = candidates.flatMap((candidate) => {
-        const { observation_id, redacted, withdrawn_by } = candidate;
+        const { observation_id, withdrawn_by } = candidate;
         const { body, observer } = stored.get(observation_id) ?? {};
         if (!body || !observer) return [];
         const { withdraws: _, ...said } = body;
@@ -146,8 +146,7 @@ const candidatesOf = (
           value_commitment: candidate.commitment,
           observer_commitment: candidate.observer.commitment,
         };
-        const fate = { redacted, withdrawn_by };
-        return [{ ...said, ...commits, ...fate, observer }];
+        return [{ ...said, ...commits, withdrawn_by, observer }];
       });
       return [name, observations];
     })

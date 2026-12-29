@@ -107,26 +107,20 @@ test('while one is active nothing is erased, and the project stays', async () =>
   const erase = () => {
     return world.call('delete', `/supervisions/${id}/content`);
   };
-  const purge = (route = '') => {
+  const purge = () => {
     const body = { project_id: projectId, subject };
-    return world.call('post', `/supervision-purges${route}`, body);
+    return world.call('post', '/supervision-purges', body);
   };
   const holds = [await world.done(hold()), await world.done(hold())];
 
   for (const { id: held } of holds) {
     expect(await world.refusal(erase())).toEqual(ACTIVE);
     expect(await world.refusal(purge())).toEqual(ACTIVE);
-    expect(await world.done(purge('/preview'))).toMatchObject({
-      legal_hold: true,
-    });
     expect(await remove()).toEqual(ACTIVE);
     expect(await remove({ force: true })).toEqual(ACTIVE);
     await world.done(release(held));
   }
 
-  expect(await world.done(purge('/preview'))).toMatchObject({
-    legal_hold: false,
-  });
   await world.done(erase());
   expect(await world.done(purge())).toMatchObject({ observations: 1 });
   expect(await remove()).toEqual({

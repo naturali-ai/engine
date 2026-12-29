@@ -762,7 +762,6 @@ describe('the record', () => {
         stream_seq: 1,
         commitment: 'sha256s:value',
         observer: { kind: 'service', commitment: 'sha256s:observer' },
-        redacted: false,
         withdrawn_by: null,
       },
     ]);

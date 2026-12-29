@@ -105,23 +105,18 @@ describe('the explorer', () => {
 
   const ROW = '/machine/states/normal/on/tick/rows/0/when';
   const INPUT = '/inputs/0';
-  const LEVEL = { var: 'inputs.level.value.qty' };
 
   test.each<[string, JsonObject]>([
     [
       'recorded_at',
       { [ROW]: { '<': [{ var: 'inputs.level.recorded_at' }, 'x'] } },
     ],
-    [
-      'a time of its own',
-      { [ROW]: { '<': [{ var: 'now' }, '2027-01-01T00:00:00.000Z'] } },
-    ],
+    ['now', { [ROW]: { '<': [{ var: 'now' }, '2027-01-01T00:00:00.000Z'] } }],
     ['entered_at', { [ROW]: { '==': [{ var: 'memory.entered_at' }, 'x'] } }],
     ['inputs.level', { [ROW]: { is_null: [{ var: 'inputs.level' }] } }],
     ['value.generation', { [ROW]: { var: 'inputs.level.value.generation' } }],
     ['generations', { [ROW]: { '>': [{ var: 'generation' }, 6] } }],
     ['generations', { [ROW]: { '>': [{ var: 'memory.open_action' }, 6] } }],
-    ['with a time', { [ROW]: { '<': [LEVEL, { time_add: ['x', 1] }] } }],
     [
       'a time of its own',
       { [ROW]: { '==': ['2026-01-01T00:00:00.000Z', 'x'] } },

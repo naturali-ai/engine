@@ -23,8 +23,6 @@ import { authenticatedTestClient } from '../../testClient';
 type Side = { projectId: string; meter: string };
 type Supervised = { id: string; subject: string };
 
-const MAX_READERS = 10_000;
-
 let seq = 0;
 const newSubject = () => {
   seq += 1;
@@ -366,72 +364,5 @@ describe('supervisions of two projects', () => {
     };
     expect(await withdraw(neighbour)).toBe('OBSERVATION_WITHDRAW_FORBIDDEN');
     expect(await withdraw(mine)).toBe('OBSERVATION_WITHDRAW_INVALID');
-  });
-
-  describe('how many read a subject and name', () => {
-    /** Readers with two observers each, where no trigger opens them again. */
-    const fill = async (args: {
-      side: Side;
-      subject: string;
-      readers: number;
-      closedAt: Date | null;
-    }) => {
-      const { side, subject, readers, closedAt } = args;
-      const kind = await db.SupervisionKindVersion.findOne({
-        include: [
-          {
-            model: db.Project,
-            as: 'project',
-            where: { publicId: side.projectId },
-          },
-        ],
-        rejectOnEmpty: true,
-      });
-      await db.sequelize.transaction(async (transaction) => {
-        await db.sequelize.query(
-          `SET LOCAL session_replication_role = replica;
-           WITH opened AS (
-             INSERT INTO supervisions (public_id, project_id, kind_version_id,
-               kind_key, subject, config, config_salt, config_digest,
-               creator_commitment, created_at, head, memory, last_evaluated_at,
-               closed_at)
-             SELECT concat_ws('_', 'sup', :project, :readers, n), :project,
-                    :kind, 'restock', concat_ws(':', 'reader', :readers, n),
-                    '{}', 's', 'd', '{}', now(), 'h', '{}', now(),
-                    :closedAt::timestamptz
-               FROM generate_series(1, :readers) AS n RETURNING id, project_id)
-           INSERT INTO supervision_watches
-             (supervision_id, project_id, subject, name, observer_identity)
-           SELECT id, project_id, :subject, 'stock.level', observer
-             FROM opened, unnest(ARRAY['a', 'b']) AS observer`,
-          {
-            replacements: {
-              project: kind.projectId,
-              kind: kind.id,
-              readers,
-              subject,
-              closedAt,
-            },
-            transaction,
-          }
-        );
-      });
-    };
-
-    test('counts the open ones of the project, however many observe', async () => {
-      const subject = newSubject();
-      const readers = MAX_READERS;
-      await fill({ side: mine, subject, readers, closedAt: new Date() });
-      await fill({
-        side: mine,
-        subject,
-        readers: readers / 2,
-        closedAt: null,
-      });
-      await fill({ side: neighbour, subject, readers, closedAt: null });
-      expect((await create(mine, subject)).status).toBe(201);
-      const refused = await create(neighbour, subject);
-      expect(refused.body.error.code).toBe('SUPERVISION_READERS_EXCEEDED');
-    });
   });
 });

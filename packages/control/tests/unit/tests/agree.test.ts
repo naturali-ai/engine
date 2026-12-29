@@ -34,7 +34,6 @@ const WRONG: [string, JsonValue | undefined][] = [
   ['readings/0/note', 1],
   ['readings/0/causation', undefined],
   ['readings/0/withdrawn_by', withdrawal(1)],
-  ['readings/0/redacted', undefined],
   ['readings/0/observer/note', 'x'],
   ['readings/0/observer/identity', undefined],
   ['readings/0/observer/kind', 'alien'],
@@ -57,7 +56,6 @@ const ODD: [string, JsonValue | undefined][] = [
   ['readings/0/subject', 'other'],
   ['readings/0/revision', 'r1'],
   ['readings/0/withdrawn_by', withdrawal(2)],
-  ['readings/0/redacted', true],
   ['readings/0/valid_until', at(3)],
   ['readings/0/observed_at', at(900)],
   ['stop', { id: 'stop_1' }],
@@ -164,7 +162,7 @@ describe.each([
 ])('what a step of %s accepts', (_, world) => {
   test('is what the audit verifies, whatever was asked', async () => {
     let decisions = 0;
-    for (let seed = 1; seed <= 12; seed += 1) {
+    for (let seed = 1; seed <= 16; seed += 1) {
       const { history, taken } = drawn(world, seed);
       if (!history) throw new Error('a history was taken and then refused');
       decisions += taken;

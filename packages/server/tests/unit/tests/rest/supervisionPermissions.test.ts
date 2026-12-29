@@ -101,7 +101,6 @@ describe('the permissions of supervisions and observations', () => {
       CreateActionStop: stop,
       CreateLegalHold: stop,
       CreateSupervisionPurge: purge,
-      PreviewSupervisionPurge: purge,
       CreateObservation: observation,
       SubmitSupervisionEvent: {
         event: { id: 'e', ...EVENT },

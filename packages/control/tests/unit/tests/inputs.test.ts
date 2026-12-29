@@ -119,9 +119,6 @@ describe('inputs', () => {
         withdrawn: () => {
           return { withdrawn_by: withdrawal(2) };
         },
-        redacted: () => {
-          return { redacted: true };
-        },
         renewed: (now) => {
           return { recorded_at: at(now), observed_at: at(now) };
         },
@@ -204,22 +201,6 @@ describe('inputs', () => {
       status: 'expired',
       chosen: ['obs_1'],
     });
-  });
-
-  test('a reading taken back is withdrawn, though its value was erased', () => {
-    const both = {
-      ...level(5, 9),
-      withdrawn_by: withdrawal(2),
-      redacted: true,
-    };
-    const supervision = start({ kind: LISTED, config: RESTOCK_CONFIG });
-    const { record } = run({
-      kind: LISTED,
-      supervision,
-      now: at(10),
-      readings: [both],
-    });
-    expect(record.inputs[0].status).toBe('withdrawn');
   });
 
   test('what an input asks for reads who sends the event', () => {

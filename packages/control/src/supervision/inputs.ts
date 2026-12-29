@@ -24,8 +24,7 @@ export type InputQuery = {
   causation: string | null;
 };
 
-type InputStatus =
-  'expired' | 'missing' | 'ok' | 'redacted' | 'unreadable' | 'withdrawn';
+type InputStatus = 'expired' | 'missing' | 'ok' | 'unreadable' | 'withdrawn';
 
 type Reading = {
   observation: Observation;
@@ -211,7 +210,6 @@ const readingOf = (args: {
   const deadline = deadlineOf(input, observation);
   const statusOf = (): InputStatus => {
     if (observation.withdrawn_by !== null) return 'withdrawn';
-    if (observation.redacted) return 'redacted';
     return deadline !== null && now >= deadline ? 'expired' : 'ok';
   };
   return { observation, status: statusOf(), deadline };

@@ -219,7 +219,6 @@ paths:
         - RESOURCE_NOT_FOUND
         - SUPERVISION_CONFIG_INVALID
         - SUPERVISION_KIND_UNSUPPORTED
-        - SUPERVISION_READERS_EXCEEDED
         - SUPERVISION_ROLE_FORBIDDEN
         - SUPERVISION_ROLE_OVERLAP
         - SUPERVISION_SUBJECT_TAKEN
@@ -275,9 +274,8 @@ paths:
         '422':
           description: >-
             The kind does not accept the config (`SUPERVISION_CONFIG_INVALID`),
-            one identity has two roles that must be apart
-            (`SUPERVISION_ROLE_OVERLAP`), or too many supervisions read the same
-            observation (`SUPERVISION_READERS_EXCEEDED`). Nothing is created.
+            or one identity has two roles that must be apart
+            (`SUPERVISION_ROLE_OVERLAP`). Nothing is created.
           content:
             application/json:
               schema:
@@ -892,53 +890,6 @@ paths:
             application/json:
               schema:
                 $ref: './errors.yaml#/components/schemas/ErrorResponse'
-        '413':
-          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
-        '429':
-          $ref: './errors.yaml#/components/responses/TooManyRequests'
-        '500':
-          $ref: './errors.yaml#/components/responses/InternalError'
-        '4XX':
-          $ref: './errors.yaml#/components/responses/AdmissionRefused'
-        '502':
-          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
-        '503':
-          $ref: './errors.yaml#/components/responses/AuditUnavailable'
-  /api/v1/supervision-purges/preview:
-    post:
-      tags:
-        - Supervisions
-      summary: Preview a purge
-      description: >-
-        Counts what the same purge would erase now, and says what would refuse
-        it. Nothing is erased.
-      operationId: previewSupervisionPurge
-      x-raises:
-        - API_KEY_PROJECT_SCOPE
-        - FORBIDDEN
-        - UNAUTHORIZED
-        - VALIDATION_FAILED
-      x-iam-action: supervisions:PreviewSupervisionPurge
-      x-iam-resource-type: supervision
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SupervisionPurgeRequest'
-      responses:
-        '200':
-          description: What it would erase
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SupervisionPurgePreview'
-        '400':
-          $ref: './errors.yaml#/components/responses/BadRequest'
-        '401':
-          $ref: './errors.yaml#/components/responses/Unauthorized'
-        '403':
-          $ref: './errors.yaml#/components/responses/Forbidden'
         '413':
           $ref: './errors.yaml#/components/responses/PayloadTooLarge'
         '429':
@@ -1832,7 +1783,7 @@ components:
                 example: level
               status:
                 type: string
-                enum: [expired, missing, ok, redacted, unreadable, withdrawn]
+                enum: [expired, missing, ok, unreadable, withdrawn]
                 example: ok
               chosen:
                 type: array
@@ -2317,35 +2268,3 @@ components:
           type: integer
           description: How many observations of the subject.
           example: 340
-    SupervisionPurgePreview:
-      type: object
-      required:
-        - project_id
-        - supervisions
-        - observations
-        - open_supervisions
-        - legal_hold
-      properties:
-        project_id:
-          x-naturali-engine-ref: projects
-          type: string
-          example: proj_V1StGXR8Z5jdHi6B
-        supervisions:
-          type: integer
-          description: How many supervisions, of the subject or reading it.
-          example: 2
-        observations:
-          type: integer
-          description: How many observations of the subject.
-          example: 340
-        open_supervisions:
-          type: array
-          description: >-
-            Up to 100 supervisions that refuse the purge while they are open.
-          items:
-            type: string
-            example: sup_V1StGXR8Z5jdHi6B
-        legal_hold:
-          type: boolean
-          description: Whether a legal hold of the project refuses the purge.
-          example: false

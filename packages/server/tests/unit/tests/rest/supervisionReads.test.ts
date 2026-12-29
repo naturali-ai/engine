@@ -832,7 +832,7 @@ describe('Reading supervisions', () => {
       const { record } = await sendAsHost({ id });
       const [candidate] = record.record.inputs[0].candidates;
       const { withdrawn_by } = candidate;
-      expect(candidate).toMatchObject({ redacted: false, stream_seq: 1 });
+      expect(candidate).toMatchObject({ stream_seq: 1 });
       expect(withdrawn_by).toEqual({
         observation_id: expect.stringMatching(/^obs_/),
         stream_seq: 2,

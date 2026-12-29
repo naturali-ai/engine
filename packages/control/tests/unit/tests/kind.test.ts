@@ -11,7 +11,7 @@ import {
   validateKind,
 } from 'src/index';
 
-import { composedAdmission } from '../explorer/admission';
+import { changeGate } from '../explorer/gate';
 import {
   accepted,
   bind,
@@ -20,6 +20,7 @@ import {
   kindJson,
   readJson,
   RESTOCK_CONFIG,
+  watchedShelf,
 } from '../fixtures/kinds';
 
 type Refusal = {
@@ -713,22 +714,17 @@ describe('validateConfig', () => {
     });
   });
 
-  const TICKET_CONFIG = {
-    subject: 'door:1',
-    roles: {
-      requester: bind('a'),
-      sensor: bind('m', 'service'),
-      provisioner: bind('p'),
+  const OF = {
+    restock: () => {
+      return { kind: accepted(kindJson('restock')), config: RESTOCK_CONFIG };
     },
+    'change-gate': () => {
+      return changeGate([]);
+    },
+    watched: watchedShelf,
   };
 
-  const OF: Record<string, { subject: string; roles: JsonObject }> = {
-    restock: RESTOCK_CONFIG,
-    'timed-ticket': TICKET_CONFIG,
-    'composed-admission': composedAdmission().config,
-  };
-
-  test.each<[string, string, JsonObject, string[]]>([
+  test.each<[string, keyof typeof OF, JsonObject, string[]]>([
     [
       'who observes and acts',
       'restock',
@@ -755,9 +751,9 @@ describe('validateConfig', () => {
     ],
     [
       'who arranges and may propose unattended',
-      'composed-admission',
-      { requester: bind('p') },
-      ['requester', 'provisioner'],
+      'change-gate',
+      { author: bind('p') },
+      ['author', 'provisioner'],
     ],
     ['who arranges and reviews', 'restock', { reviewer: bind('p') }, []],
     [
@@ -768,14 +764,13 @@ describe('validateConfig', () => {
     ],
     [
       'who observes and asks, where nothing is done',
-      'timed-ticket',
-      { requester: bind('m', 'service') },
+      'watched',
+      { reviewer: bind('m', 'service') },
       [],
     ],
   ])('gives apart the roles of %s', (_name, name, edit, overlapping) => {
-    const { roles, ...config } = OF[name];
-    const kind = accepted(kindJson(name));
-    const bound = { ...config, roles: { ...roles, ...edit } };
+    const { kind, config } = OF[name]();
+    const bound = { ...config, roles: { ...config.roles, ...edit } };
     const problems = overlapping.map((role) => {
       return expect.objectContaining({
         code: 'bad_role',

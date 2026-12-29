@@ -9,7 +9,6 @@ import {
   NOW,
 } from './model';
 import { once } from './parts';
-import { isDomainTime, requireModelledClock, timeKeysOf } from './times';
 import { isObject, isVar, refuse, type Use, usesOf, writesOf } from './uses';
 
 /** The keys of the memory that some row sets to the generation. */
@@ -76,7 +75,8 @@ const areGenerationsOpaque = (kind: Kind): boolean => {
   return areUsedSo && areWrittenSo && areFree;
 };
 
-const TIMES = /entered_at|observed_at|recorded_at|deadline|observation_id/;
+const TIMES =
+  /^now$|entered_at|observed_at|recorded_at|deadline|observation_id/;
 
 /** A whole value would carry times and generations along. */
 const WHOLE = /^(memory|event|event\.input|inputs(\.[^.]+(\.value)?)?)$/;
@@ -206,7 +206,6 @@ export const requireModelled = <W>({ kind, config }: Exploring<W>): void => {
     if (TIMES.test(path) || isWhole || isNested) refuse(path);
   }
   if (holdsTime([kind, config])) refuse('a time of its own');
-  requireModelledClock(kind);
   requireModelledInputs(kind, uses, lists);
 };
 
@@ -217,20 +216,6 @@ const numbersIn = (value: unknown, path: string): [string, number][] => {
   return Object.entries(value).flatMap(([key, item]) => {
     return numbersIn(item, `${path}.${key}`);
   });
-};
-
-/** A time in a reading is one of the domain, or the reduction would lose it. */
-const requireModelledValue = (
-  kind: Kind,
-  name: string,
-  value: JsonValue
-): void => {
-  const isRead = Object.entries(isObject(value) ? value : { value }).every(
-    ([key, item]) => {
-      return !holdsTime(item) || isDomainTime({ kind, name, key, item });
-    }
-  );
-  if (!isRead) refuse('a reading of a time');
 };
 
 /** Refuses a reading that the reduction would not keep as it is. */
@@ -271,39 +256,32 @@ export const requireModelledReading = (
   }
   if (!observed_at || observed_at > JUST_BEFORE)
     refuse('what is observed when recorded');
-  requireModelledValue(kind, name, value);
+  if (holdsTime(value)) refuse('a reading of a time');
   const holdsGeneration = numbersIn(value, '').some(([, number]) => {
     return number >= FIRST_GENERATION;
   });
   if (holdsGeneration) refuse('a reading of a generation');
 };
 
-const isMadeUp = (kind: Kind, from: unknown, held: unknown[]): boolean => {
+const isMadeUp = (from: unknown, held: unknown[]): boolean => {
   const timesIn = (value: unknown): string[] => {
     return JSON.stringify(value)?.match(/\d{4}-\d\d-\d\dT[^"]*/g) ?? [];
   };
-  const keys = timeKeysOf(kind);
-  const withoutThose = (value: unknown) => {
-    return mapLeaves(value, (leaf, key) => {
-      return keys.has(key) ? null : leaf;
-    });
-  };
   const [world, observes] = held;
-  const kept = mapLeaves(withoutThose(world), (leaf, key) => {
+  mapLeaves(world, (leaf, key) => {
     if (key !== 'observed_at' && holdsTime(leaf)) refuse(`a time as ${key}`);
     return leaf;
   });
-  const known = [NOW, JUST_BEFORE, ...timesIn(withoutThose(from))];
+  const known = [NOW, JUST_BEFORE, ...timesIn(from)];
   const recorded = observes && { ...observes, value: null };
-  return timesIn([kept, recorded]).some((time) => {
+  return timesIn([world, recorded]).some((time) => {
     return !known.includes(time);
   });
 };
 
 /**
  * Refuses a time that the world makes up: the distance from it to those of the
- * supervision would be lost. One the kind only compares with `now` has none to
- * lose.
+ * supervision would be lost.
  */
 export const requireModelledTimes = <W>(
   exploring: Exploring<W>,
@@ -313,7 +291,7 @@ export const requireModelledTimes = <W>(
 ): void => {
   if (world === from && !observes) return;
   const refused = once(exploring, ['times', from, world, observes], () => {
-    return isMadeUp(exploring.kind, from, [world, observes]);
+    return isMadeUp(from, [world, observes]);
   });
   if (refused) refuse('a time that the world makes up');
 };

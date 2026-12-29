@@ -50,11 +50,8 @@ export type SupervisionRecord = {
     status: string;
     chosen: string[];
     deadline: string | null;
-    /** Each with what became of it before the decision. */
-    candidates: (Evidence & {
-      redacted: boolean;
-      withdrawn_by: Evidence | null;
-    })[];
+    /** Each with what withdrew it before the decision. */
+    candidates: (Evidence & { withdrawn_by: Evidence | null })[];
   }[];
   decision: {
     status: string;
@@ -129,15 +126,13 @@ const inputRecord = (
     chosen,
     deadline,
     candidates: candidates.map((observation) => {
-      const { observation_id, stream_seq } = observation;
-      const { redacted, withdrawn_by } = observation;
+      const { observation_id, stream_seq, withdrawn_by } = observation;
       const { kind } = observation.observer;
       return {
         observation_id,
         stream_seq,
         commitment: observation.value_commitment,
         observer: { kind, commitment: observation.observer_commitment },
-        redacted,
         withdrawn_by,
       };
     }),

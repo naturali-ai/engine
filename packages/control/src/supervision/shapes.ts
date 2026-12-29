@@ -45,11 +45,8 @@ export const EVIDENCE = {
   observer: COMMITTED,
 };
 
-/** What became of an observation before the decision. */
-export const FATE = {
-  redacted: { type: 'boolean' },
-  withdrawn_by: { ...object(EVIDENCE), type: ['object', 'null'] },
-};
+/** What withdrew an observation before the decision. */
+export const WITHDRAWAL = { ...object(EVIDENCE), type: ['object', 'null'] };
 
 /** The highest place of each stream, or none yet. */
 export const SEEN = { type: 'object', additionalProperties: count };
@@ -73,7 +70,7 @@ export const SAID = {
 
 const OBSERVATION = object({
   ...SAID,
-  ...FATE,
+  withdrawn_by: WITHDRAWAL,
   observer: OBSERVER,
   value_commitment: text,
   observer_commitment: text,

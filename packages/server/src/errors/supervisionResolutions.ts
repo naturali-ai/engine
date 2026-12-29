@@ -16,8 +16,6 @@ export const SUPERVISION_RESOLUTIONS: Record<string, string> = {
   SUPERVISION_EVENT_REUSED: 'Send a new event under an `id` of its own.',
   SUPERVISION_KIND_UNSUPPORTED:
     'Publish the kind under another `key`, by the `evaluator` of this server, with {{POST /supervision-kinds}}, and supervise the subject by it.',
-  SUPERVISION_READERS_EXCEEDED:
-    'Close supervisions that no longer matter, or observe a narrower `subject`.',
   LEGAL_HOLD_ACTIVE:
     'Find the active ones with {{GET /legal-holds}}. Once the duty to keep ends, a person releases each with {{POST /legal-holds/{hold_id}/release}}.',
   SUPERVISION_OPEN:
