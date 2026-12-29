@@ -70,6 +70,7 @@ The request serves the actor, so it reaches that actor's items only:
 - [Usage](./usage.md#end-user-attribution) is the actor's own spend: events and rollups count it only, and a receipt of anyone else's generation or run is `404`.
 - An [OAuth connection](./oauth-connections.md#who-may-reach-a-connection) of another actor, or of no actor, is `404`.
 - An [orchestration run](./orchestrations.md#whose-run-it-is) another actor started, or no actor, is `404` and left out of a listing.
+- A [file](./files.md#whose-platform-written-content-it-is) or document the platform wrote under `/.system/` (a conversation's turn, a trace's step, a playbook export) for another actor, or for no actor, is `404` and left out of a listing, an export and a search.
 - A [quota](./quotas.md#data-model) keeps its definition readable; its `current_usage` is `null` unless the quota is the actor's own.
 - A listing of them returns the actor's own; an `actor_id` naming another actor is `400 ACTOR_MISMATCH`.
 - Creating an actor token is [`403 CREDENTIAL_NARROWED`](#the-token-grant).
@@ -79,7 +80,7 @@ The request serves the actor, so it reaches that actor's items only:
 - An address is created, and its `actor_id` set, only through [a link code](./actor-auth.md#linking-a-channel-address): either is `403 ADDRESS_LINK_REQUIRED`.
 - An operation that reads across the project's people is `403 SERVED_ACTOR_REFUSED`, whatever the policies grant: the [activity log](./activity.md), the [audit log](./audit-log.md), [webhook deliveries](./webhooks.md), [trigger firings](./triggers.md), [static sign-in codes](./actor-auth.md), the other [users](./users.md), and [`POST /api/v1/iam/principal-revocations`](/docs/api/iam/revoke-iam-principal).
 
-The same holds for a request an [On-Behalf-Of assertion](./tools.md) makes for an actor and for an agent's `builtin` or MCP call in the actor's turn. Each operation states which it is in its `x-naturali-engine-served-actor` of the [OpenAPI spec](/openapi.json): `own` (that actor's items only), `shared` (the project's configuration) or `refused`.
+The same holds for a request an [On-Behalf-Of assertion](./tools.md) makes for an actor and for an agent's `builtin` or MCP call in the actor's turn. Each operation states which it is in its `x-naturali-engine-served-actor` of the [OpenAPI spec](/openapi.json): `own` (of people's items, that actor's only; the project's stay under the policies), `shared` (the project's configuration) or `refused`.
 
 An application hands the access token to the person's client, which calls the API directly:
 

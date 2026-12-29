@@ -15,6 +15,7 @@ import {
   documentsRouter as _router,
 } from './documents';
 import { parsePagination, requireAuth, resolveReadProjectIds } from './helpers';
+import { servedReader } from './servedContent';
 
 /**
  * A document's typed edges, as a sub-resource of the document that asserts
@@ -85,6 +86,7 @@ export const registerDocumentRelationRoutes = (args: {
       ctx.body = await listDocumentRelations({
         documentId: ctx.params.document_id,
         projectIds: await documentScope(ctx),
+        reader: servedReader(ctx),
         ...parsePagination(ctx),
       });
     }
@@ -108,6 +110,7 @@ export const registerDocumentRelationRoutes = (args: {
         type: readRelationType(body.type),
         toDocumentId: readTargetDocumentId(body.to_document_id),
         projectIds: await documentScope(ctx),
+        reader: servedReader(ctx),
         assertTarget: assertDocumentReachable(ctx),
       });
     }
@@ -124,6 +127,7 @@ export const registerDocumentRelationRoutes = (args: {
         documentId: ctx.params.document_id,
         relationId: ctx.params.relation_id,
         projectIds: await documentScope(ctx),
+        reader: servedReader(ctx),
       });
 
       ctx.status = 204;

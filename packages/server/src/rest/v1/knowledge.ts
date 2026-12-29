@@ -18,6 +18,7 @@ import {
   readStructuredFilter,
   type StructuredFilter,
 } from 'src/lib/structuredFilter';
+import type { ContentReader } from 'src/lib/systemPathOwner';
 import { hasTagFilter, readSystemTagFilter, readTagBag } from 'src/lib/tags';
 
 import {
@@ -26,20 +27,24 @@ import {
   resolveReadProjectIds,
 } from './helpers';
 import { servedListActor } from './servedActor';
+import { servedReader } from './servedContent';
 
 /**
- * Whose memories a search reads: the served actor's, else the actor it
- * names; naming none, every memory the caller may read.
+ * Whom a search serves. A served actor narrows both its memories and what the
+ * engine wrote; an actor the call names narrows the memories alone.
  */
-const knowledgeOwner = (args: {
+const knowledgeScope = (args: {
   ctx: Context;
   actorId: string | undefined;
-}): MemoryOwner => {
+}): { owner: MemoryOwner; reader: ContentReader } => {
   const actorId = servedListActor({
     ctx: args.ctx,
     actorId: args.actorId || undefined,
   });
-  return actorId ? { actorId } : 'any';
+  return {
+    owner: actorId ? { actorId } : 'any',
+    reader: servedReader(args.ctx),
+  };
 };
 
 const knowledgeRouter = new Router<Context>();
@@ -180,12 +185,14 @@ knowledgeRouter.post('/knowledge/search', async (ctx: Context) => {
     projectPublicId: body.project_id,
     projectIds,
   });
+  const scope = knowledgeScope({ ctx, actorId: body.actor_id });
   const sourceRef = readSimilaritySourceRef(body);
   const similarTo: SimilaritySource | undefined = sourceRef
     ? await resolveSimilaritySource({
         source: sourceRef,
         projectIds,
         policySets,
+        reader: scope.reader,
       })
     : undefined;
 
@@ -223,7 +230,7 @@ knowledgeRouter.post('/knowledge/search', async (ctx: Context) => {
     paths: body.document_paths,
     documentIds: body.document_ids,
     memoryStoreIds: body.memory_store_ids,
-    owner: knowledgeOwner({ ctx, actorId: body.actor_id }),
+    ...scope,
     tags,
     systemTags,
     metadata,

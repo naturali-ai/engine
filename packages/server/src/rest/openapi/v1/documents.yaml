@@ -33,7 +33,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: documents:ListDocuments
       x-iam-resource-type: document
       parameters:
@@ -56,7 +56,9 @@ paths:
             never `/reports-archive/q1.txt`, and `/` selects the whole project.
             A leading slash is optional and a trailing one is ignored, so
             `reports`, `/reports` and `/reports/` are the same filter. `%` and
-            `_` are literal characters, not wildcards.
+            `_` are literal characters, not wildcards. Under `/.system/`, a
+            request serving an actor gets only the documents written for that
+            actor.
           schema:
             type: string
             example: '/reports/'
@@ -107,6 +109,13 @@ paths:
                 $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '403':
           description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: >-
+            The document `related_to` names is not found.
           content:
             application/json:
               schema:
@@ -515,7 +524,7 @@ paths:
         - FORBIDDEN
         - UNAUTHORIZED
         - VALIDATION_FAILED
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: documents:ExportDocuments
       x-iam-resource-type: document
       # Not a tool: the response is a stream with no JSON projection, and an
@@ -591,7 +600,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: documents:GetDocument
       x-iam-resource-type: document
       parameters:
@@ -660,7 +669,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: documents:DeleteDocument
       x-iam-resource-type: document
       parameters:
@@ -748,7 +757,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: documents:UpdateDocument
       x-iam-resource-type: document
       parameters:
@@ -879,7 +888,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: documents:GetDocument
       x-iam-resource-type: document
       parameters:
@@ -960,7 +969,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: documents:UpdateDocument
       x-iam-resource-type: document
       parameters:
@@ -1066,7 +1075,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: documents:UpdateDocument
       x-iam-resource-type: document
       parameters:
@@ -1140,7 +1149,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: documents:GetDocument
       x-iam-resource-type: document
       parameters:
@@ -1216,7 +1225,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: documents:WithdrawDocument
       x-iam-resource-type: document
       parameters:
@@ -1334,7 +1343,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: documents:ListDocumentVersions
       x-iam-resource-type: document
       parameters:
@@ -1419,7 +1428,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: documents:GetDocumentVersion
       x-iam-resource-type: document
       parameters:
@@ -1517,7 +1526,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: documents:RestoreDocumentVersion
       x-iam-resource-type: document
       parameters:
@@ -1948,7 +1957,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: documents:GetDocument
       x-iam-resource-type: document
       parameters:
@@ -2012,7 +2021,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: documents:UpdateDocument
       x-iam-resource-type: document
       parameters:
@@ -2088,7 +2097,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: documents:UpdateDocument
       x-iam-resource-type: document
       parameters:
@@ -2168,7 +2177,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: documents:UpdateDocumentSystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: document
@@ -2247,7 +2256,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: documents:UpdateDocumentSystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: document

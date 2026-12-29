@@ -18,6 +18,7 @@ import { playbooks } from './playbooks';
 import { playbookVersionStore } from './playbookVersionSnapshot';
 import { parsePlaybookDefinition } from './playbookWire';
 import { toResourceRef } from './resourceVersions';
+import type { ContentReader } from './systemPathOwner';
 
 const log = createDebug('naturali-engine:playbookKnowledgeSearch');
 
@@ -29,9 +30,10 @@ export type PlaybookKnowledgeQuery = {
   minScore?: number;
 };
 
-/** How a search reads: the knowledge policy and who pays for the query. */
+/** How a search reads: under what policy, for whom, and who pays for it. */
 export type KnowledgeSearchAccess = {
   policy: KnowledgeSearchPolicy;
+  reader: ContentReader;
   embeddingBilling: EmbeddingBilling;
 };
 
@@ -93,6 +95,7 @@ const searchDefinitionKnowledge = async (args: {
     query: args.ask.query,
     ...scope,
     owner: servedMemoryOwner(args.actorId),
+    reader: args.access.reader,
     minSimilarity: args.ask.minScore ?? config.minScore,
     rrfK: config.rrfK,
     recencyHalfLifeDays: config.recencyHalfLifeDays,

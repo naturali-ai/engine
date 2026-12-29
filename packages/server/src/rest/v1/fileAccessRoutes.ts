@@ -18,6 +18,7 @@ import { type AuthenticatedContext, requireAuth } from './helpers';
 import { requestPathWrite } from './pathWriteAccess';
 import { parseStringQuery } from './queryParams';
 import { resourceRefusal } from './resourceAccess';
+import { assertServedContent } from './servedContent';
 import { registerTagRoutes, type TagAccess } from './tagRoutes';
 
 const collectStreamToBuffer = async (args: {
@@ -59,6 +60,13 @@ const ensureAllowed = async (args: {
     system_tags: Record<string, string> | undefined;
   };
 }): Promise<void> => {
+  await assertServedContent({
+    ctx: args.ctx,
+    path: args.file.path,
+    notFound: () => {
+      return fileNotFound(args.ctx);
+    },
+  });
   const allowed = await canAccessFile({
     authUser: args.ctx.authUser,
     action: args.action,

@@ -2,6 +2,7 @@ import createDebug from 'debug';
 import { DomainError } from 'src/errors';
 
 import { findActor } from './actorResolution';
+import { type ContentReader, contentReader } from './systemPathOwner';
 
 /**
  * An item that belongs to one end user: a playbook case, a memory. Its
@@ -70,6 +71,16 @@ export const servedMemoryOwner = (
   actorId: string | null | undefined
 ): MemoryOwner => {
   return actorId ? { actorId } : 'unowned';
+};
+
+/** What a knowledge search that work serving `actorId` makes reads. */
+export const servedKnowledge = (
+  actorId: string | null | undefined
+): { owner: MemoryOwner; reader: ContentReader } => {
+  return {
+    owner: servedMemoryOwner(actorId),
+    reader: contentReader(actorId),
+  };
 };
 
 /** The `where` narrowing memories to `owner`'s. */

@@ -1,3 +1,4 @@
+import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import type { AuthUser } from '../Context';
@@ -7,7 +8,12 @@ import type { AgentAuthority } from './agentAuthority';
 import { fileAccessCheck } from './fileAuthorization';
 import { assertNotSingleUse } from './fileLifetime';
 import { fileReferenceUrl } from './modelInputBoundary';
-import { assertAllowedUnder, callerNamedAuthority } from './turnAuthority';
+import { readerPathConditions } from './systemPathOwner';
+import {
+  assertAllowedUnder,
+  callerNamedAuthority,
+  namedContentReader,
+} from './turnAuthority';
 import type { WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:message-file-parts');
@@ -40,7 +46,11 @@ const readableFile = async (args: FilePartArgs) => {
     args.turnProjectId
   );
   const file = await db.File.findOne({
-    where: { publicId: args.part.file_id, projectId: args.turnProjectId },
+    where: {
+      publicId: args.part.file_id,
+      projectId: args.turnProjectId,
+      [Op.and]: await readerPathConditions(namedContentReader(args)),
+    },
     include: [{ model: db.Project, as: 'project', attributes: ['publicId'] }],
   });
   if (!file?.project) {

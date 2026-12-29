@@ -22,6 +22,7 @@ import { emptyPage } from 'src/lib/pagination';
 import { contentBytes } from 'src/lib/quotaStorage';
 import { pathResourceSrns } from 'src/lib/srnNames';
 import { readStructuredQuery } from 'src/lib/structuredFilter';
+import { contentReader } from 'src/lib/systemPathOwner';
 import { readTagBag, readTagQuery, resourceTagCheck } from 'src/lib/tags';
 import { captureAuthority } from 'src/lib/workAuthority';
 
@@ -43,6 +44,8 @@ import { requestPathWrite, resolvePathWriteProjectId } from './pathWriteAccess';
 import { parseStringQuery } from './queryParams';
 import { compileReadPolicy } from './readPolicy';
 import { resourceRefusal } from './resourceAccess';
+import { servedListOwner } from './servedActor';
+import { assertServedContent } from './servedContent';
 import {
   declareBodyTags,
   readBodySystemTags,
@@ -65,8 +68,16 @@ export const assertDocumentPermission = async (
   } & ProjectOwned,
   action: string
 ): Promise<void> => {
-  // Every by-id route passes here, so none can act outside the pin.
+  // Every by-id route passes here, so none can act outside the pin or the
+  // actor the request serves.
   assertDocumentReachable(ctx)(doc);
+  await assertServedContent({
+    ctx,
+    path: doc.path,
+    notFound: () => {
+      return notFound({ noun: 'Document', id: doc.id });
+    },
+  });
   const resources = pathResourceSrns({
     projectId: doc.project_id!,
     type: 'document',
@@ -104,19 +115,25 @@ documentsRouter.get('/documents', async (ctx: Context) => {
   const metadata = readStructuredQuery({ name: 'metadata', query: ctx.query });
   const includeWithdrawn = ctx.query.include_withdrawn === 'true';
 
-  const { projectIds, projectPublicId } = await resolveListScope({
+  const { projectIds, projectPublicId, actorId } = await resolveListScope({
     ctx,
     action: 'documents:ListDocuments',
     resourceType: 'document',
     projectSelector: 'optional',
-    owner: 'nobody',
+    owner: servedListOwner(ctx),
   });
+
+  const reader = contentReader(actorId);
 
   // A neighbour filter resolves to row ids once, here, so the listing stays
   // one query: an empty list is a document with no neighbours, which narrows
   // to nothing rather than to everything.
   const relatedRowIds = relatedTo
-    ? await relatedDocumentRowIds({ documentId: relatedTo, projectIds })
+    ? await relatedDocumentRowIds({
+        documentId: relatedTo,
+        projectIds,
+        reader,
+      })
     : undefined;
 
   const { where: policyWhere, hasAccess } = await compileReadPolicy({
@@ -139,6 +156,7 @@ documentsRouter.get('/documents', async (ctx: Context) => {
     tags,
     metadata,
     includeWithdrawn,
+    reader,
     limit,
     cursor,
   });
@@ -151,12 +169,12 @@ documentsRouter.get('/documents/export', async (ctx: Context) => {
 
   // Per-project, as the audit-log export is: an unbounded cross-project dump
   // is a different egress surface than this endpoint offers.
-  const { projectIds, projectPublicId } = await resolveListScope({
+  const { projectIds, projectPublicId, actorId } = await resolveListScope({
     ctx,
     action: 'documents:ExportDocuments',
     resourceType: 'document',
     projectSelector: 'implied',
-    owner: 'nobody',
+    owner: servedListOwner(ctx),
   });
 
   const { where: policyWhere, hasAccess } = await compileReadPolicy({
@@ -176,6 +194,7 @@ documentsRouter.get('/documents/export', async (ctx: Context) => {
       projectIds: hasAccess ? projectIds : [],
       policyWhere,
       pathPrefix: parseStringQuery({ ctx, name: 'path_prefix' }),
+      reader: contentReader(actorId),
     }),
   });
 });

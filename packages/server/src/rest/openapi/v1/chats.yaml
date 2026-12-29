@@ -349,7 +349,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - WORK_AUTHORITY_MISSING
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: chats:CreateChatCompletion
       x-iam-resource-type: chat
       requestBody:

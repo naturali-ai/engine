@@ -65,6 +65,35 @@ export const takesActor = ({ file, operation, parameters }) => {
   );
 };
 
+const STORED_CONTENT_FIELD = /(^|_)(document|file)_(id|ids|paths?)$/;
+
+/** Whether a schema declares a matching property, at any depth. */
+const declares = (file, node, field, seen = new Set()) => {
+  if (typeof node !== 'object' || node === null || seen.has(node)) return false;
+  seen.add(node);
+  if (node.$ref) return declares(...resolve(file, node), field, seen);
+  return (
+    Object.keys(node.properties ?? {}).some((name) => {
+      return field.test(name);
+    }) ||
+    Object.values(node).some((value) => {
+      return declares(file, value, field, seen);
+    })
+  );
+};
+
+/**
+ * Whether an operation's body names a stored document or file. One acting on
+ * files and documents themselves is told by its resource type.
+ */
+export const namesStoredContent = ({ file, operation }) => {
+  const type = operation['x-iam-resource-type'];
+  return (
+    !['document', 'file'].includes(type) &&
+    declares(file, operation.requestBody, STORED_CONTENT_FIELD)
+  );
+};
+
 /** Every operation whose JSON body takes an `actor_id`. */
 export const actorTakingOperations = () => {
   return specOperations()

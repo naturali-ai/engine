@@ -6,6 +6,7 @@ export type PersonItems = {
   session_id: string;
   conversation_id: string;
   document_id: string;
+  file_id: string;
   case_id: string;
   decision_id: string;
   generation_id: string;
@@ -25,6 +26,7 @@ export type PersonItems = {
 
 export type ProjectItems = {
   project_id: string;
+  ai_provider_id: string;
   agent_id: string;
   playbook_id: string;
   memory_store_id: string;
@@ -110,6 +112,18 @@ const EMAIL = 'someone-else@example.com';
 
 const inStore: Scenario['request'] = ({ project }) => {
   return { query: { memory_store_id: project.memory_store_id } };
+};
+
+const SYSTEM_CONVERSATIONS = '/.system/conversations/';
+
+/** The turns the engine filed, of which a listing answers A's own. */
+const amongTurns: Scenario['request'] = ({ project }) => {
+  return {
+    query: {
+      project_id: project.project_id,
+      path_prefix: SYSTEM_CONVERSATIONS,
+    },
+  };
 };
 
 /**
@@ -231,9 +245,54 @@ export const SCENARIOS: Readonly<Record<string, Scenario>> = {
   ingestDocument: mismatch(({ project }) => {
     return { project_id: project.project_id, file_id: 'file_any' };
   }),
-  reingestDocument: mismatch(() => {
-    return {};
+  reingestDocument: hidden({}),
+
+  listDocuments: narrowed('document_id', amongTurns),
+  exportDocuments: narrowed('document_id', amongTurns),
+  getDocument: hidden(),
+  updateDocument: hidden({ title: 'taken' }),
+  deleteDocument: hidden(),
+  listDocumentRelations: hidden(),
+  createDocumentRelation: hidden({
+    type: 'supersedes',
+    to_document_id: 'doc_any',
   }),
+  deleteDocumentRelation: hidden(),
+  getDocumentStatus: hidden(),
+  withdrawDocument: hidden({}),
+  listDocumentVersions: hidden(),
+  getDocumentVersion: hidden(),
+  restoreDocumentVersion: hidden({}),
+  getDocumentTags: hidden(),
+  replaceDocumentTags: hidden(TAGS),
+  mergeDocumentTags: hidden(TAGS),
+  replaceDocumentSystemTags: operatorOnly,
+  mergeDocumentSystemTags: operatorOnly,
+
+  listFiles: narrowed('file_id', amongTurns),
+  getFile: hidden(),
+  deleteFile: hidden(),
+  downloadFile: hidden(),
+  downloadFileBase64: hidden(),
+  updateFileMetadata: hidden({ metadata: { a: 'b' } }),
+  getFileTags: hidden(),
+  replaceFileTags: hidden(TAGS),
+  mergeFileTags: hidden(TAGS),
+  replaceFileSystemTags: operatorOnly,
+  mergeFileSystemTags: operatorOnly,
+
+  createChatCompletion: refused(
+    404,
+    'RESOURCE_NOT_FOUND',
+    ({ theirs, project }) => {
+      return {
+        body: {
+          ai_provider_id: project.ai_provider_id,
+          messages: [{ role: 'user', document_id: theirs.document_id }],
+        },
+      };
+    }
+  ),
 
   listActorGroups: narrowed('actor_group_id'),
   createActorGroup: {
@@ -337,6 +396,9 @@ export const SCENARIOS: Readonly<Record<string, Scenario>> = {
   listMemoryStoreAssertions: narrowed('memory_id'),
   exportMemories: narrowed('memory_id'),
 
+  searchPlaybookKnowledge: narrowed('document_id', () => {
+    return { body: { limit: 50 } };
+  }),
   createPlaybookCase: mismatch(() => {
     return { subject: 'theirs' };
   }),

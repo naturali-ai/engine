@@ -13,6 +13,7 @@ import {
   compileAcrossPolicySets,
   type ScopePolicySet,
 } from './scopePolicySets';
+import { type ContentReader, readerPathConditions } from './systemPathOwner';
 import { liveDocumentWhere } from './systemPathScope';
 
 /**
@@ -88,6 +89,7 @@ const resolveDocumentSource = async (args: {
   documentId: string;
   projectIds?: number[];
   policySets: ScopePolicySet[];
+  reader: ContentReader;
 }): Promise<SimilaritySource> => {
   const policyWhere = compileWhere({
     policySets: args.policySets,
@@ -95,7 +97,10 @@ const resolveDocumentSource = async (args: {
   });
   if (!policyWhere) throw notFound({ noun: 'Document', id: args.documentId });
 
-  const fileWhere = projectScopeWhere({ projectIds: args.projectIds });
+  const fileWhere = {
+    ...projectScopeWhere({ projectIds: args.projectIds }),
+    [Op.and]: await readerPathConditions(args.reader),
+  };
   const document = await db.Document.findOne({
     where: {
       [Op.and]: [
@@ -108,7 +113,7 @@ const resolveDocumentSource = async (args: {
       {
         model: db.File,
         as: 'file',
-        where: Reflect.ownKeys(fileWhere).length > 0 ? fileWhere : undefined,
+        where: fileWhere,
         include: [{ model: db.Project, as: 'project' }],
       },
     ],
@@ -220,6 +225,8 @@ export const resolveSimilaritySource = async (args: {
   source: SimilaritySourceRef;
   projectIds?: number[];
   policySets: ScopePolicySet[];
+  /** Whom the search serves (`systemPathOwner.ts`). */
+  reader: ContentReader;
 }): Promise<SimilaritySource> => {
   log(
     'resolveSimilaritySource: documentId=%s memoryId=%s taskId=%s',
@@ -239,6 +246,7 @@ export const resolveSimilaritySource = async (args: {
         documentId: args.source.documentId,
         projectIds: args.projectIds,
         policySets: args.policySets,
+        reader: args.reader,
       })
     : resolveMemorySource({
         memoryId: args.source.memoryId,

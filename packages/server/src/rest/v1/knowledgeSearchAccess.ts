@@ -11,6 +11,7 @@ import { assertProjectSpendWithinQuota } from 'src/lib/quotaGates';
 import { readScopePolicySets } from 'src/lib/scopePolicySets';
 
 import { requireAuth, resolveEmbeddingSpendProjectId } from './helpers';
+import { servedReader } from './servedContent';
 
 /** The caller's `knowledge:SearchKnowledge` policy sets over `projectIds`. */
 const callerKnowledgePolicySets = (args: {
@@ -61,6 +62,7 @@ export const callerKnowledgeAccess = (args: {
   /** The action the route serves. */
   forAction: EmbeddingSpender;
 }) => {
+  const reader = servedReader(args.ctx);
   return async (projectId: number): Promise<KnowledgeSearchAccess> => {
     const policy = compileKnowledgeSearchPolicy({
       policySets: await callerKnowledgePolicySets({
@@ -68,9 +70,10 @@ export const callerKnowledgeAccess = (args: {
         projectIds: [projectId],
       }),
     });
-    if (policy.forbidden) return { policy, embeddingBilling: null };
+    if (policy.forbidden) return { policy, reader, embeddingBilling: null };
     return {
       policy,
+      reader,
       embeddingBilling: await callerKnowledgeBilling({
         ctx: args.ctx,
         projectIds: [projectId],
@@ -84,9 +87,13 @@ export const callerKnowledgeAccess = (args: {
 /**
  * How a case's knowledge is searched: under the authority its executors run
  * under, with a query billed to the playbook's project. The caller's own
- * policies neither widen nor narrow it.
+ * policies neither widen nor narrow it; the actor its request serves does.
  */
-export const playbookCaseKnowledgeAccess = (args: { query?: string }) => {
+export const playbookCaseKnowledgeAccess = (args: {
+  ctx: Context;
+  query?: string;
+}) => {
+  const reader = servedReader(args.ctx);
   return async (row: PlaybookCaseRow): Promise<KnowledgeSearchAccess> => {
     const { authority } = await resolveRunAs({ row });
     const policy = await resolveKnowledgePolicy({
@@ -95,7 +102,7 @@ export const playbookCaseKnowledgeAccess = (args: { query?: string }) => {
       knowledgeProjectPublicId: row.project.publicId,
     });
     if (policy.forbidden || !args.query) {
-      return { policy, embeddingBilling: null };
+      return { policy, reader, embeddingBilling: null };
     }
     await assertProjectSpendWithinQuota({
       subject: projectSubject({
@@ -106,6 +113,7 @@ export const playbookCaseKnowledgeAccess = (args: { query?: string }) => {
     });
     return {
       policy,
+      reader,
       embeddingBilling: projectEmbeddingBilling({ projectId: row.projectId }),
     };
   };

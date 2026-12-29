@@ -6,7 +6,10 @@ import { Op } from '@ttoss/postgresdb';
 
 import { db } from '../db';
 import { mapDocument } from './documentMapper';
-import { buildFileInclude } from './knowledgeDocumentScope';
+import {
+  buildFileInclude,
+  type KnowledgeFileInclude,
+} from './knowledgeDocumentScope';
 import {
   lexicalMatchWhere,
   lexicalRankExpression,
@@ -20,6 +23,7 @@ import type {
 } from './knowledgeRanking';
 import { clampKnowledgeSearchLimit } from './requestBounds';
 import { applyFilterWhere } from './structuredFilter';
+import type { ContentReader } from './systemPathOwner';
 import { liveDocumentWhere } from './systemPathScope';
 import {
   applySystemTagFilter,
@@ -219,7 +223,7 @@ const toLexicalCandidate = (
 
 const buildDocumentInclude = (args: {
   docWhere: Record<string, unknown>;
-  fileInclude: ReturnType<typeof buildFileInclude>;
+  fileInclude: KnowledgeFileInclude;
 }): ChunkIncludes => {
   const fileRequired = args.fileInclude.where !== undefined;
   return [
@@ -337,7 +341,7 @@ const findChunksByLexical = async (args: {
 const findChunksWithSearch = async (args: {
   probe: SearchProbe;
   docWhere: Record<string, unknown>;
-  fileInclude: ReturnType<typeof buildFileInclude>;
+  fileInclude: KnowledgeFileInclude;
   limit: number;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   topLevelWhere?: Record<string, any>;
@@ -373,7 +377,7 @@ const findChunksWithSearch = async (args: {
 
 const findChunksWithoutSearch = async (args: {
   docWhere: Record<string, unknown>;
-  fileInclude: ReturnType<typeof buildFileInclude>;
+  fileInclude: KnowledgeFileInclude;
   limit: number;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   topLevelWhere?: Record<string, any>;
@@ -441,6 +445,8 @@ export const resolveDocumentSearchLists = async (args: {
    * stores measure against the same vector, or against none.
    */
   probe: SearchProbe | undefined;
+  /** Whom the search serves (`systemPathOwner.ts`). */
+  reader: ContentReader;
   config: DocumentQueryConfig;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   policyWhere?: Record<string, any>;
@@ -461,8 +467,9 @@ export const resolveDocumentSearchLists = async (args: {
     ? args.policyWhere
     : undefined;
 
-  const fileInclude = buildFileInclude({
+  const fileInclude = await buildFileInclude({
     projectIds,
+    reader: args.reader,
     paths: config.paths,
     namesDocuments: (config.documentIds?.length ?? 0) > 0,
     namesSystemTags: hasTagFilter(config.systemTags),

@@ -8,6 +8,11 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
 import { paginatedList } from './pagination';
+import {
+  type ContentReader,
+  readerPathConditions,
+  readerReachesPath,
+} from './systemPathOwner';
 
 const log = createDebug('naturali-engine:documents');
 
@@ -19,10 +24,24 @@ type RelationRow = {
   createdAt: Date;
 };
 
-const relationIncludes = () => {
+/** Both ends, the target one the reader reaches. */
+const relationIncludes = async (reader: ContentReader) => {
   return [
     { model: db.Document, as: 'fromDocument' },
-    { model: db.Document, as: 'toDocument' },
+    {
+      model: db.Document,
+      as: 'toDocument',
+      required: true,
+      include: [
+        {
+          model: db.File,
+          as: 'file',
+          attributes: [],
+          required: true,
+          where: { [Op.and]: await readerPathConditions(reader) },
+        },
+      ],
+    },
   ];
 };
 
@@ -59,11 +78,13 @@ export const readRelationType = (value: unknown): DocumentRelationType => {
 /**
  * The document row a caller may act on, by public id. `projectIds` is the
  * caller's scope: a document outside it is reported missing rather than
- * refused, so an id in another project cannot be probed for existence.
+ * refused, so an id in another project cannot be probed for existence, and so
+ * is one `reader` does not reach.
  */
 const requireDocumentRow = async (args: {
   publicId: string;
   projectIds?: number[];
+  reader: ContentReader;
 }) => {
   const document = await db.Document.findOne({
     where: { publicId: args.publicId },
@@ -75,7 +96,12 @@ const requireDocumentRow = async (args: {
     args.projectIds === undefined ||
     (projectId !== undefined && args.projectIds.includes(projectId));
 
-  if (!document || !inScope) {
+  const reached = await readerReachesPath({
+    reader: args.reader,
+    path: document?.file?.path,
+  });
+
+  if (!document || !inScope || !reached) {
     throw notFound({ noun: 'Document', id: args.publicId });
   }
 
@@ -94,6 +120,7 @@ export const createDocumentRelation = async (args: {
   type: DocumentRelationType;
   toDocumentId: string;
   projectIds?: number[];
+  reader: ContentReader;
   /** Refuses a target outside the caller's pins as if it did not exist. */
   assertTarget?: (target: { path: string | null | undefined }) => void;
 }) => {
@@ -114,10 +141,12 @@ export const createDocumentRelation = async (args: {
   const from = await requireDocumentRow({
     publicId: args.fromDocumentId,
     projectIds: args.projectIds,
+    reader: args.reader,
   });
   const to = await requireDocumentRow({
     publicId: args.toDocumentId,
     projectIds: args.projectIds,
+    reader: args.reader,
   });
   args.assertTarget?.({ path: to.file?.path });
 
@@ -167,6 +196,7 @@ export const createDocumentRelation = async (args: {
 export const listDocumentRelations = async (args: {
   documentId: string;
   projectIds?: number[];
+  reader: ContentReader;
   limit?: number;
   cursor?: string;
 }) => {
@@ -175,7 +205,10 @@ export const listDocumentRelations = async (args: {
   const document = await requireDocumentRow({
     publicId: args.documentId,
     projectIds: args.projectIds,
+    reader: args.reader,
   });
+
+  const include = await relationIncludes(args.reader);
 
   return paginatedList({
     limit: args.limit,
@@ -187,7 +220,7 @@ export const listDocumentRelations = async (args: {
     query: ({ where, limit, order }) => {
       return db.DocumentRelation.findAll({
         where,
-        include: relationIncludes(),
+        include,
         limit,
         order,
       });
@@ -201,6 +234,7 @@ export const deleteDocumentRelation = async (args: {
   documentId: string;
   relationId: string;
   projectIds?: number[];
+  reader: ContentReader;
 }): Promise<void> => {
   log(
     'deleteDocumentRelation: document=%s relation=%s',
@@ -211,6 +245,7 @@ export const deleteDocumentRelation = async (args: {
   const document = await requireDocumentRow({
     publicId: args.documentId,
     projectIds: args.projectIds,
+    reader: args.reader,
   });
 
   const relation = await db.DocumentRelation.findOne({
@@ -237,10 +272,12 @@ export const deleteDocumentRelation = async (args: {
 export const relatedDocumentRowIds = async (args: {
   documentId: string;
   projectIds?: number[];
+  reader: ContentReader;
 }): Promise<number[]> => {
   const document = await requireDocumentRow({
     publicId: args.documentId,
     projectIds: args.projectIds,
+    reader: args.reader,
   });
 
   const rowId = document.id as number;

@@ -8,10 +8,15 @@ import {
   resultProvenance,
 } from './generationProvenance';
 import { pathResourceSrns } from './srnNames';
+import { readerReachesPath } from './systemPathOwner';
 import { resourceTagCheck } from './tags';
 import { type ToolOutputPart, toolOutputParts } from './toolResultFiles';
 import { callTool, tools } from './tools';
-import { assertAllowedUnder, callerNamedAuthority } from './turnAuthority';
+import {
+  assertAllowedUnder,
+  callerNamedAuthority,
+  namedContentReader,
+} from './turnAuthority';
 import type { WorkAuthority } from './workAuthority';
 
 export type ToolOutputMessageContent = {
@@ -134,7 +139,11 @@ const resolveDocumentContent = async (args: {
     projectIds: [args.turnProjectId],
   });
 
-  if (!document || !document.project_id) {
+  const reached = await readerReachesPath({
+    reader: namedContentReader(args),
+    path: document?.path,
+  });
+  if (!document?.project_id || !reached) {
     throw notFound({ noun: 'Document', id: args.content.document_id });
   }
 

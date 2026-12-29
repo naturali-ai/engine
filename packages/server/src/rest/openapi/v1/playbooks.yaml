@@ -524,7 +524,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
-      x-naturali-engine-served-actor: shared
+      x-naturali-engine-served-actor: own
       x-iam-action: playbooks:SearchPlaybookKnowledge
       x-iam-resource-type: playbook
       parameters:

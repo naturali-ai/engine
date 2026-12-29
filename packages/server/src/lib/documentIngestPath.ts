@@ -1,7 +1,9 @@
+import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
 import { normalizeCallerPath } from './filePaths';
+import { type ContentReader, readerPathConditions } from './systemPathOwner';
 
 const log = createDebug('naturali-engine:documents');
 
@@ -23,11 +25,13 @@ export const ingestedDocumentPath = (args: {
 
 /**
  * The filename an ingest of `fileId` files its document under, or `null` when
- * the target project holds no such file.
+ * the target project holds no such file the reader reaches.
  */
 export const findIngestSourceFilename = async (args: {
   fileId: string;
   projectPublicId: string;
+  /** Whom the ingest serves (`systemPathOwner.ts`). */
+  reader: ContentReader;
 }): Promise<string | null> => {
   log(
     'findIngestSourceFilename: fileId=%s project=%s',
@@ -35,7 +39,10 @@ export const findIngestSourceFilename = async (args: {
     args.projectPublicId
   );
   const file = await db.File.findOne({
-    where: { publicId: args.fileId },
+    where: {
+      publicId: args.fileId,
+      [Op.and]: await readerPathConditions(args.reader),
+    },
     attributes: ['filename'],
     include: [
       {

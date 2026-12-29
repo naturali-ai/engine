@@ -1,8 +1,11 @@
+import { Op } from '@ttoss/postgresdb';
+
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
 import { assertIngestible } from './fileLifetime';
 import { resolveIngestionRule } from './ingestionRules';
 import { SUPPORTED_CONTENT_TYPES } from './sourcePageResolver';
+import { type ContentReader, readerPathConditions } from './systemPathOwner';
 
 /**
  * Admission gate shared by first-time ingestion and re-ingestion: a content
@@ -30,14 +33,22 @@ export const assertFileTypeIngestible = async (args: {
   }
 };
 
-/** The source file, read only in the project the ingest files into. */
+/**
+ * The source file, read only in the project the ingest files into and for the
+ * actor it serves.
+ */
 export const loadIngestibleFile = async (args: {
   fileId: string;
   projectId: number;
+  reader: ContentReader;
 }): Promise<InstanceType<(typeof db)['File']>> => {
   const { fileId } = args;
   const file = await db.File.findOne({
-    where: { publicId: fileId, projectId: args.projectId },
+    where: {
+      publicId: fileId,
+      projectId: args.projectId,
+      [Op.and]: await readerPathConditions(args.reader),
+    },
     include: [{ model: db.Project, as: 'project' }],
   });
 

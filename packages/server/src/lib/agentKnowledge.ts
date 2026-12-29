@@ -2,7 +2,7 @@ import type { Tool } from 'ai';
 import { jsonSchema, tool } from 'ai';
 import createDebug from 'debug';
 
-import { resolveOwnerActorDbId, servedMemoryOwner } from './actorOwnership';
+import { resolveOwnerActorDbId, servedKnowledge } from './actorOwnership';
 import type { AgentAuthority } from './agentAuthority';
 import { ownerProjectId, type TypedAgent } from './agentGenerationTypes';
 import {
@@ -63,7 +63,10 @@ export const buildKnowledgeMessages = async (args: {
    */
   embeddingBilling: EmbeddingBilling;
   messages: Array<{ role: string; content: unknown }>;
-  /** The turn's end user: retrieval reads that actor's memories only. */
+  /**
+   * The turn's end user: retrieval reads that actor's memories and
+   * engine-written documents only.
+   */
   actorId?: string;
   /** Labels each document result with the ref its citations name. */
   citesSources: boolean;
@@ -114,7 +117,7 @@ export const buildKnowledgeMessages = async (args: {
     query,
     ...scope,
     alsoScopes,
-    owner: servedMemoryOwner(args.actorId),
+    ...servedKnowledge(args.actorId),
     // The agent record spells the cosine floor `min_score`, which is exactly
     // what `minSimilarity` is.
     minSimilarity: config.minScore,
