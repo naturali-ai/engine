@@ -176,6 +176,8 @@ const buildActorUpdates = (args: {
 
 export const listActors = async (args: {
   projectIds?: number[];
+  /** The one actor (public id) the listing is of; every one when absent. */
+  actorId?: string;
   externalId?: string;
   name?: string;
   agentId?: string;
@@ -192,6 +194,7 @@ export const listActors = async (args: {
 
   const where = buildActorListWhere({
     projectIds: args.projectIds,
+    actorId: args.actorId,
     externalId: args.externalId,
     name: args.name,
   });
@@ -217,6 +220,7 @@ export const listActors = async (args: {
     cursor: args.cursor,
     filters: {
       projectIds: args.projectIds,
+      actorId: args.actorId,
       externalId: args.externalId,
       name: args.name,
       agentId: args.agentId,

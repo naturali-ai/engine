@@ -147,6 +147,15 @@ const MODULES = [
     list: ['GET /usage/events', 'GET /usage/aggregate'],
     item: /\bresolveReceipt\(/,
   },
+  {
+    owns: (route) => {
+      return / \/actors(\/|$)/.test(route) && route !== 'POST /actors';
+    },
+    create: null,
+    list: ['GET /actors'],
+    listCall: /\bactorId: servedActor\(ctx\)/,
+    item: /\bauthorizeActor\(/,
+  },
 ];
 
 /**
@@ -206,7 +215,7 @@ const confinementOf = ({ route, module }) => {
   if (route === module.create) {
     return module.createCall ?? /\bservedCreateActor\(/;
   }
-  if (module.list.includes(route)) return LIST_ACTOR;
+  if (module.list.includes(route)) return module.listCall ?? LIST_ACTOR;
   return module.item;
 };
 
@@ -258,6 +267,7 @@ describe('served actor gates', () => {
       ['playbookAccess.ts', 'pinnedCase'],
       ['addresses.ts', 'servedAddress'],
       ['exceptions.ts', 'requireExceptionAccess'],
+      ['actorAccess.ts', 'authorizeActor'],
     ]) {
       assert.match(
         definition(file, name),
@@ -359,6 +369,23 @@ describe('served actor usage', () => {
         new RegExp(`\\bassertServedActorOwns\\(\\{[^}]*belongs: ${belongs}\\b`)
       );
     }
+  });
+});
+
+/** An actor's own record: every route of it, those a helper mounts included. */
+describe('served actor record', () => {
+  test('the tag routes authorize as the other actor routes do', () => {
+    assert.match(
+      definition('actorTags.ts', 'resolveActor'),
+      /\bauthorizeActor\(/
+    );
+  });
+
+  test('only authorizeActor finds the actor a route names', () => {
+    const readers = restFiles.filter((file) => {
+      return /\bactors\.findScope\b/.test(code(file));
+    });
+    assert.deepEqual(readers, ['actorAccess.ts']);
   });
 });
 

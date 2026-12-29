@@ -10,7 +10,6 @@ import {
 } from 'src/lib/actorIdentities';
 import type { IdentitySource } from 'src/lib/actorIdentityStore';
 import {
-  actors,
   getActor,
   listActors,
   resolveActorLinkedIds,
@@ -18,11 +17,11 @@ import {
   validateActorExclusivity,
 } from 'src/lib/actors';
 import { emptyPage } from 'src/lib/pagination';
-import { readsShowing } from 'src/lib/permissionCatalog';
 import { principalFromAuthUser } from 'src/lib/principals';
 import { readTagBag, readTagQuery, type SystemTags } from 'src/lib/tags';
 import { actorAsNamed } from 'src/middleware/currentActors';
 
+import { authorizeActor } from './actorAccess';
 import {
   type AuthenticatedContext,
   parsePagination,
@@ -32,27 +31,10 @@ import {
 import { resolveListScope } from './listScope';
 import { parseStringQuery } from './queryParams';
 import { compileReadPolicy } from './readPolicy';
-import { makeItemRouteAuthorizer } from './resourceAccess';
+import { servedActor } from './servedActor';
 import { declareBodyTags, readBodySystemTags } from './tagRoutes';
 
 const actorsRouter = new Router<Context>();
-
-/**
- * These routes name the actor's own SRN and its tags; the shared preamble adds
- * the tenant-boundary half, so a credential pinned to another project gets its
- * own `API_KEY_PROJECT_SCOPE` rather than an opaque `Forbidden`.
- *
- * `refuse` on the read too. Whether a denied read should hide the actor
- * instead — as tools and agents do — is a contract change of its own, not a
- * side effect of sharing a preamble.
- */
-const actorAccess = makeItemRouteAuthorizer({
-  findScope: actors.findScope,
-  resourceType: 'actor',
-  shownBy: readsShowing({ module: 'actors', noun: 'Actor' }),
-  param: 'actor_id',
-  label: 'Actor',
-});
 
 /** An identity the request links is the caller's: the principal it names. */
 const callerSource = (ctx: AuthenticatedContext): IdentitySource => {
@@ -100,6 +82,7 @@ actorsRouter.get('/actors', async (ctx: Context) => {
 
   ctx.body = await listActors({
     projectIds,
+    actorId: servedActor(ctx) ?? undefined,
     externalId,
     name,
     agentId,
@@ -113,10 +96,9 @@ actorsRouter.get('/actors', async (ctx: Context) => {
 });
 
 actorsRouter.get('/actors/:actor_id', async (ctx: Context) => {
-  await actorAccess.authorize({
+  await authorizeActor({
     ctx,
     action: 'actors:GetActor',
-    onDenied: 'refuse',
   });
 
   ctx.body = await getActor({ id: ctx.params.actor_id });
@@ -206,7 +188,7 @@ actorsRouter.post('/actors', async (ctx: Context) => {
 });
 
 actorsRouter.delete('/actors/:actor_id', async (ctx: Context) => {
-  await actorAccess.authorizeWrite({ ctx, action: 'actors:DeleteActor' });
+  await authorizeActor({ ctx, action: 'actors:DeleteActor' });
 
   ctx.body = await deleteActor({ named: actorAsNamed(ctx) });
 });
@@ -214,7 +196,7 @@ actorsRouter.delete('/actors/:actor_id', async (ctx: Context) => {
 actorsRouter.patch('/actors/:actor_id', async (ctx: Context) => {
   declareBodyTags(ctx);
   requireAuth(ctx);
-  await actorAccess.authorizeWrite({ ctx, action: 'actors:UpdateActor' });
+  await authorizeActor({ ctx, action: 'actors:UpdateActor' });
   const systemTags = await readBodySystemTags({
     ctx,
     action: 'actors:UpdateActorSystemTags',
@@ -245,10 +227,9 @@ actorsRouter.patch('/actors/:actor_id', async (ctx: Context) => {
 });
 
 actorsRouter.get('/actors/:actor_id/identities', async (ctx: Context) => {
-  await actorAccess.authorize({
+  await authorizeActor({
     ctx,
     action: 'actors:ListActorIdentities',
-    onDenied: 'refuse',
   });
   ctx.body = await listActorIdentities({
     id: ctx.params.actor_id,
@@ -258,7 +239,7 @@ actorsRouter.get('/actors/:actor_id/identities', async (ctx: Context) => {
 
 actorsRouter.post('/actors/:actor_id/identities', async (ctx: Context) => {
   requireAuth(ctx);
-  await actorAccess.authorizeWrite({
+  await authorizeActor({
     ctx,
     action: 'actors:LinkActorIdentity',
   });
@@ -275,13 +256,13 @@ actorsRouter.post('/actors/:actor_id/identities', async (ctx: Context) => {
 actorsRouter.delete(
   '/actors/:actor_id/identities/:identity',
   async (ctx: Context) => {
-    await actorAccess.authorizeWrite({
+    await authorizeActor({
       ctx,
       action: 'actors:UnlinkActorIdentity',
     });
     const allowLast = ctx.query.allow_last === 'true';
     if (allowLast) {
-      await actorAccess.authorizeWrite({
+      await authorizeActor({
         ctx,
         action: 'actors:UnlinkLastActorIdentity',
       });
