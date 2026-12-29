@@ -440,6 +440,16 @@
       "hint": "Fix the request and retry — the payload, parameters, or referenced ids are invalid. Compare the request against the operation in `/api/v1/openapi.json`.",
       "routes": []
     },
+    "DECISION_NOT_ASKABLE": {
+      "http_status": 409,
+      "hint": "Answer it with POST /api/v1/decisions/{decision_id}/answer.",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/decisions/{decision_id}/answer"
+        }
+      ]
+    },
     "DECISION_NOT_PENDING": {
       "http_status": 409,
       "hint": "Read the decision with GET /api/v1/decisions/{decision_id}: a `queued` or `running` one is still with its agent or tool, and a settled one carries its `answers` or `error`, and a `cancelled` one was replaced: a playbook node whose inputs changed names its new decision in `decision_id`. Only a `pending` decision takes an answer.",
