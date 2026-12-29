@@ -53,6 +53,13 @@ test('stored bytes are deleted only by the release of their rows', () => {
   );
 });
 
+test('step objects are listed only by the release of their traces', () => {
+  assert.deepEqual(filesMatching(/\bfindTraceStepFiles\b/), [
+    'lib/systemFileRelease.ts',
+    'lib/traceStepStore.ts',
+  ]);
+});
+
 test('a release is queued only by the modules that declare one', () => {
   assert.deepEqual(filesMatching(/\bqueueRelease\b/), [
     'lib/fileRelease.ts',

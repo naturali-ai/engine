@@ -11,13 +11,13 @@ import { discardRuleRuns } from './memoryRuleQueue';
 import { type ActingPrincipalType, principalColumns } from './principals';
 import { projectScopeWhere } from './projectScope';
 import { makeResourceAccessor } from './resourceAccessor';
-import { destroyStoredFiles, releaseStorageObjects } from './storageRelease';
+import { releaseStorageObjects } from './storageRelease';
+import { releaseSystemFiles } from './systemFileRelease';
 import {
   PURGED_GENERATION_CONTENT,
   PURGED_TRACE_CONTENT,
 } from './traceContentPolicy';
 import { readWrittenTrace, type Trace } from './traces';
-import { findTraceStepFiles } from './traceStepStore';
 
 const log = createDebug('naturali-engine:content-purge');
 
@@ -257,10 +257,11 @@ const commitTracePurge = async (args: {
  * content columns, and cascades to descendant traces and their generations.
  *
  * Storage-aware delete order: collect locations, then commit the DB changes
- * with the release of the bytes, so a concurrent read never references
- * content mid-delete. The step objects are listed after the commit: a writer
- * checks the markers before writing and again after, so an object either
- * lands before this listing or is deleted by its writer. Idempotent —
+ * with the release of the bytes and of the step objects, so a concurrent read
+ * never references content mid-delete. The step objects are listed when that
+ * release runs, after the commit: a writer checks the markers before writing
+ * and again after, so an object either lands before the listing or is deleted
+ * by its writer. Idempotent —
  * already-redacted traces keep their timestamps. Null when the trace is out of
  * scope.
  */
@@ -303,7 +304,7 @@ export const purgeTraceContent = async (args: {
         })
       : [];
 
-  const { purged, release } = await db.sequelize.transaction(
+  const { purged, releases } = await db.sequelize.transaction(
     async (transaction) => {
       await commitTracePurge({
         traceDbIds,
@@ -327,19 +328,24 @@ export const purgeTraceContent = async (args: {
       // cannot strand a live pointer.
       return {
         purged: record,
-        release: await releaseStorageObjects({ objects: files, transaction }),
+        releases: [
+          await releaseStorageObjects({ objects: files, transaction }),
+          await releaseSystemFiles({
+            module: 'traces',
+            args: {
+              // The legacy File rows go in this transaction, their bytes above.
+              fileIds: [],
+              traces: subtree.map((row) => {
+                return { projectId: row.projectId, publicId: row.publicId };
+              }),
+            },
+            transaction,
+          }),
+        ],
       };
     }
   );
-  await release();
-
-  await destroyStoredFiles(
-    await findTraceStepFiles({
-      traces: subtree.map((row) => {
-        return { projectId: row.projectId, publicId: row.publicId };
-      }),
-    })
-  );
+  for (const release of releases) await release();
 
   return purged;
 };
