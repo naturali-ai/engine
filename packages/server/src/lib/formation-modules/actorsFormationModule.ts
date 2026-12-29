@@ -1,7 +1,7 @@
 import { DomainError } from '../../errors';
 import { createActor } from '../actorCreation';
 import { deleteActor, findActorDeletionBlocker } from '../actorDeletion';
-import { currentActorId } from '../actorResolution';
+import { currentActorId, findActorAsNamed } from '../actorResolution';
 import {
   getActor,
   resolveActorLinkedIds,
@@ -32,6 +32,12 @@ export const actorsFormationModule = defineFormationModule({
     create: 'actors:CreateActor',
     update: 'actors:UpdateActor',
     delete: 'actors:DeleteActor',
+  },
+  actorOwned: {
+    namesActor: false,
+    ownerOf: async ({ id }) => {
+      return (await findActorAsNamed({ id })) ? id : undefined;
+    },
   },
   // An actor's `name` is required on update too: `updateActor` cannot infer a
   // linkage from a bag that names neither the actor nor its target.

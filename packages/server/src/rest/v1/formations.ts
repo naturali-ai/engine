@@ -25,7 +25,6 @@ import { missingParameterErrors } from 'src/lib/formationsHelpers';
 import { parameterValueErrors } from 'src/lib/formationsParameters';
 import type { FormationAuthorizationRequest } from 'src/lib/formationsTypes';
 import { namesRequestTag } from 'src/lib/iamConditionKeys';
-import { senderOf } from 'src/lib/identifiedPrincipal';
 import { itemCheckContext } from 'src/lib/itemActionKeys';
 import { readNullableMetadataBag } from 'src/lib/metadataBag';
 import { projectPathSrn, projectSrn } from 'src/lib/srnNames';
@@ -42,6 +41,7 @@ import {
   type DeployScope,
   deployScope,
   formationActorOf,
+  formationSenderOf,
 } from './formationAccess';
 import {
   credentialProjectPublicId,
@@ -51,6 +51,7 @@ import {
   resolveWriteProjectPublicId,
 } from './helpers';
 import { resolveListScope } from './listScope';
+import { servedActor } from './servedActor';
 import { registerSystemTagRoutes } from './tagRoutes';
 
 export const formationsRouter = new Router<Context>();
@@ -100,6 +101,7 @@ const formationAuthorizer = (args: {
 }): FormationAuthorizer => {
   const { authUser } = args.ctx;
   return {
+    serves: servedActor(args.ctx),
     check: async (request) => {
       // A path-addressed resource is asked on its name and its path alias, as
       // its REST routes ask; a refusal names the alias only when no id is known.
@@ -227,9 +229,7 @@ formationsRouter.post('/formations/plan', async (ctx: Context) => {
     formationId,
     parameters: body.parameters,
     authorize: formationAuthorizer({ ctx, projectPublicId }),
-    sender: () => {
-      return senderOf(ctx.authUser);
-    },
+    sender: formationSenderOf(ctx),
   });
   ctx.body = planResultToWire(plan);
 });

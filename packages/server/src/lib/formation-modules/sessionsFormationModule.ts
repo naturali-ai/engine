@@ -1,5 +1,6 @@
 import { db } from '../../db';
 import { DomainError, notFound } from '../../errors';
+import { actorGroupOf } from '../actorGroupCaps';
 import { assertEnumField } from '../enumField';
 import { lookupAgentInternalId } from '../formationLookups';
 import {
@@ -10,6 +11,7 @@ import { readMaxContextMessages } from '../sessionContextWindow';
 import { createSession } from '../sessionCreate';
 import {
   deleteSession,
+  findSessionAccess,
   getSession,
   SESSION_STATUSES,
   updateSession,
@@ -31,11 +33,15 @@ const getSessionAgentInternalId = async (
   return session.agentId;
 };
 
-/** The group caps the session's turns, so a changed one is never ignored. */
+/**
+ * The group caps the session's turns, so a changed one is never ignored. One
+ * left undeclared is the group its opener acted in, and stays.
+ */
 const assertSameActorGroup = async (args: {
   sessionId: string;
   declared: string | null;
 }): Promise<void> => {
+  if (args.declared === null) return;
   const session = await db.Session.findOne({
     where: { publicId: args.sessionId },
     attributes: ['actorGroupPublicId'],
@@ -81,6 +87,13 @@ export const sessionsFormationModule = defineFormationModule({
     delete: 'agents:DeleteSession',
   },
 
+  actorOwned: {
+    namesActor: true,
+    ownerOf: async ({ id }) => {
+      return (await findSessionAccess({ sessionId: id }))?.actorPublicId;
+    },
+  },
+
   extraChecks: (args) => {
     pushStringBagValueErrors({ ...args, field: 'tool_context' });
     pushWriteCheckErrors({
@@ -96,7 +109,7 @@ export const sessionsFormationModule = defineFormationModule({
     });
   },
 
-  create: async ({ properties, projectId }) => {
+  create: async ({ properties, projectId, actor }) => {
     const agentId = await lookupAgentInternalId({
       publicId: properties.agent_id as string,
       projectId,
@@ -109,6 +122,7 @@ export const sessionsFormationModule = defineFormationModule({
       name: toNullableString(properties.name),
       actorId: toNullableString(properties.actor_id),
       actorGroupId: toNullableString(properties.actor_group_id),
+      credentialGroup: actorGroupOf(actor.terms.caps)?.group ?? null,
       autoGenerate:
         typeof properties.auto_generate === 'boolean'
           ? properties.auto_generate

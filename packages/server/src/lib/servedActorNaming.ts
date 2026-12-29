@@ -15,12 +15,15 @@ export const actorMismatch = (actor: string): DomainError => {
   );
 };
 
+/** The end user a request or stored work serves, as either carries it. */
+type Serving = Pick<WorkAuthority, 'actor'> | null;
+
 /**
  * Whether work under `authority` may run for `actorId`: only for the actor it
  * serves, by its id or one leading to it; any, when it serves none.
  */
 export const mayRunForActor = async (args: {
-  authority: WorkAuthority | null;
+  authority: Serving;
   actorId: string | null;
 }): Promise<boolean> => {
   const served = args.authority?.actor ?? null;
@@ -37,7 +40,7 @@ export const mayRunForActor = async (args: {
  * names nothing is refused alike, so the answer never says which ids exist.
  */
 export const assertNamesServedActor = async (args: {
-  authority: WorkAuthority | null;
+  authority: Serving;
   actorId: string;
 }): Promise<void> => {
   const served = args.authority?.actor;

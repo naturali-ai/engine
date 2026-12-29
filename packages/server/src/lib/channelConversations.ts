@@ -229,6 +229,7 @@ export const ensureSession = async (args: {
     projectId: channel.projectId,
     agentId: agent.id as number,
     actorId: actor.publicId,
+    credentialGroup: null,
     autoGenerate: false,
     inactivityTtlSeconds: channel.sessionInactivityTtlSeconds ?? undefined,
     maxContextMessages: channel.maxContextMessages,

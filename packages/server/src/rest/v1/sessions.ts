@@ -1,7 +1,6 @@
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
 import { notFound } from 'src/errors';
-import { actingGroup } from 'src/lib/actorGroupContext';
 import { agents } from 'src/lib/agentAccessor';
 import { callerDenied } from 'src/lib/authorizationDenial';
 import { idempotencyCallerOf } from 'src/lib/idempotencyCaller';
@@ -208,10 +207,8 @@ sessionsRouter.post('/sessions', async (ctx: Context) => {
     name: body.name,
     tags: readTagBag(body.tags),
     actorId: servedCreateActor({ ctx, actorId: body.actor_id }),
-    actorGroupId: actingGroup({
-      credential: body.actor_id ? servedActorGroup(ctx) : null,
-      named: body.actor_group_id,
-    }),
+    actorGroupId: body.actor_group_id,
+    credentialGroup: servedActorGroup(ctx),
     autoGenerate: body.auto_generate,
     toolContext: parseNullableToolContextBody({
       raw: body.tool_context,

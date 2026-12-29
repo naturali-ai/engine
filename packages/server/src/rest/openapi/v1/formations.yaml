@@ -104,11 +104,14 @@ paths:
         Sending both `formation_id` and `name` is `400 VALIDATION_FAILED`.
       operationId: planFormation
       x-raises:
+        - ACTOR_MISMATCH
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - FORMATION_INVALID_PARAMETERS
         - FORMATION_MISSING_PARAMETERS
         - INVALID_TOOL_CONTEXT_KEY
+        - RESOURCE_NOT_FOUND
+        - SERVED_ACTOR_REFUSED
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-naturali-engine-served-actor: shared
@@ -218,6 +221,7 @@ paths:
         that body.
       operationId: applyFormation
       x-raises:
+        - ACTOR_MISMATCH
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - FORMATION_DEPLOY_INTERRUPTED
@@ -232,6 +236,7 @@ paths:
         - INVALID_TOOL_CONTEXT_KEY
         - NAME_CONFLICT
         - RESOURCE_NOT_FOUND
+        - SERVED_ACTOR_REFUSED
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-naturali-engine-served-actor: shared
@@ -414,6 +419,7 @@ paths:
         non-zero on that body so `create-formation && …` does not lie.
       operationId: createFormation
       x-raises:
+        - ACTOR_MISMATCH
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - FORMATION_INVALID_METADATA
@@ -426,6 +432,7 @@ paths:
         - INVALID_TOOL_CONTEXT_KEY
         - NAME_CONFLICT
         - RESOURCE_NOT_FOUND
+        - SERVED_ACTOR_REFUSED
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-naturali-engine-served-actor: shared
@@ -626,6 +633,7 @@ paths:
         `FORMATION_DEPLOY_INTERRUPTED` and deploys.
       operationId: updateFormation
       x-raises:
+        - ACTOR_MISMATCH
         - FORBIDDEN
         - FORMATION_DEPLOY_INTERRUPTED
         - FORMATION_DEPLOY_IN_PROGRESS
@@ -638,6 +646,7 @@ paths:
         - INTERNAL_ERROR
         - INVALID_TOOL_CONTEXT_KEY
         - RESOURCE_NOT_FOUND
+        - SERVED_ACTOR_REFUSED
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-naturali-engine-served-actor: shared
@@ -771,6 +780,7 @@ paths:
         `FORMATION_DEPLOY_INTERRUPTED` and runs.
       operationId: deleteFormation
       x-raises:
+        - ACTOR_MISMATCH
         - FORBIDDEN
         - FORMATION_DELETE_FAILED
         - FORMATION_DEPLOY_INTERRUPTED
@@ -778,6 +788,7 @@ paths:
         - FORMATION_RESOURCE_TYPE_UNREGISTERED
         - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
+        - SERVED_ACTOR_REFUSED
         - UNAUTHORIZED
       x-naturali-engine-served-actor: shared
       x-iam-action: formations:DeleteFormation

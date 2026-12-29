@@ -159,6 +159,7 @@ export const runPendingCleanups = async (args: {
       await applyDeleteResource({
         resourceType,
         physicalResourceId,
+        createdHere: false,
         projectId: args.projectId,
         actor: args.actor,
         logicalId,

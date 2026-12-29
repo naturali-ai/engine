@@ -162,6 +162,21 @@ export const actingGroup = (args: {
 };
 
 /**
+ * The group a session opens in: the one its opener's credential acts in, which
+ * a session of no actor's cannot, else the one the create names.
+ */
+export const openingGroup = (args: {
+  actorId?: string | null;
+  actorGroupId?: string | null;
+  credentialGroup: string | null;
+}): string | null => {
+  return actingGroup({
+    credential: args.actorId ? args.credentialGroup : null,
+    named: args.actorGroupId,
+  });
+};
+
+/**
  * The authority of a session's work for `actor`, held to the group the call
  * acts in: refused unless the actor is a member. An authority in no group on
  * a session in none stays as it is.

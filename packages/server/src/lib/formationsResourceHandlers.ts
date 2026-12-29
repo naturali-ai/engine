@@ -1,4 +1,8 @@
 import { DomainError } from '../errors';
+import {
+  assertServedDeclaration,
+  assertServedResource,
+} from './formationServedActor';
 import { normalizeDeclaredProperties } from './formationsProperties';
 import { getFormationModule } from './formationsRegistry';
 import type {
@@ -55,8 +59,15 @@ export const applyCreateResource = async (args: ApplyArgs): Promise<string> => {
     resourceType: args.resourceType,
     operation: 'create',
   });
+  const properties = normalizeDeclaredProperties(args.resolvedProperties);
+  await assertServedDeclaration({
+    ...args,
+    serves: args.actor.serves,
+    properties,
+    creating: true,
+  });
   const physicalResourceId = await formationModule.create({
-    properties: normalizeDeclaredProperties(args.resolvedProperties),
+    properties,
     projectId: args.projectId,
     actor: args.actor,
     logicalId: args.logicalId,
@@ -78,9 +89,18 @@ export const applyUpdateResource = async (
     resourceType: args.resourceType,
     operation: 'update',
   });
+  const properties = normalizeDeclaredProperties(args.resolvedProperties);
+  const { serves } = args.actor;
+  await assertServedResource({ ...args, serves });
+  await assertServedDeclaration({
+    ...args,
+    serves,
+    properties,
+    creating: false,
+  });
   const outcome = await formationModule.update({
     physicalResourceId: args.physicalResourceId,
-    properties: normalizeDeclaredProperties(args.resolvedProperties),
+    properties,
     projectId: args.projectId,
     actor: args.actor,
     logicalId: args.logicalId,
@@ -134,6 +154,8 @@ export const applyDeleteResource = async (
   args: {
     resourceType: string;
     physicalResourceId: string;
+    /** The deploy unwinds its own create, which it may whoever it serves. */
+    createdHere: boolean;
   } & FormationResourceContext &
     FormationActingPrincipal
 ): Promise<void> => {
@@ -141,6 +163,9 @@ export const applyDeleteResource = async (
     resourceType: args.resourceType,
     operation: 'delete',
   });
+  if (!args.createdHere) {
+    await assertServedResource({ ...args, serves: args.actor.serves });
+  }
   return formationModule.delete({
     physicalResourceId: args.physicalResourceId,
     projectId: args.projectId,

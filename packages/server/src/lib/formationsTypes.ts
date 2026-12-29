@@ -105,6 +105,8 @@ export type FormationResourceContext = {
  */
 export type FormationActor = {
   userId: number;
+  /** The actor the request serves; `null` when it serves none. */
+  serves: string | null;
   /** Who a version the deploy writes names as its author. */
   author: RequestPrincipal;
   /** Who the deployer is to a supervision. */
@@ -303,6 +305,8 @@ export type FormationAuthorizationRequest = {
  * the deploy engine would make every module principal-aware for no gain.
  */
 export type FormationAuthorizer = {
+  /** The actor the request serves (`formationServedActor.ts`). */
+  serves: string | null;
   check: (
     request: FormationAuthorizationRequest
   ) => Promise<FormationAuthorizationAnswer>;
@@ -342,8 +346,29 @@ export const authorizationDenialToWire = (
   };
 };
 
+/**
+ * How a type whose resources belong to an actor answers a deploy serving one,
+ * as its routes answer a request (`formationServedActor.ts`).
+ */
+export type FormationActorOwned = {
+  /** Whether a create names its owner in `actor_id`, and so must name one. */
+  namesActor: boolean;
+  /**
+   * The actor a stored resource answers to, `null` for none and `undefined`
+   * once it is gone. `serves` is for a type with more than one.
+   */
+  ownerOf: (args: {
+    id: string;
+    serves: string;
+  }) => Promise<string | null | undefined>;
+  /** Throws for properties no request serving an actor may write. */
+  assertDeclarable?: (properties: Record<string, unknown>) => void;
+};
+
 export type FormationModule = {
   resourceType: string;
+  /** Declared by every type whose resources belong to an actor. */
+  actorOwned?: FormationActorOwned;
   authorization: FormationModuleAuthorization;
   validateProperties?: (args: {
     properties: unknown;

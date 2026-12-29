@@ -5,7 +5,6 @@ import { emptyPage, type Page, paginatedList } from 'src/lib/pagination';
 
 import { DomainError, notFound } from '../errors';
 import { applyFormationTemplate } from './formationsApply';
-import { applyFormationConditions } from './formationsConditions';
 import {
   claimFormationDeploy,
   holdingFormationDeploy,
@@ -230,10 +229,8 @@ export const createFormation = async (args: {
   // `failed` stack the caller then has to clean up.
   const assertUpdateAsked = await authorizeFormationApply({
     authorize: args.authorize,
-    template: applyFormationConditions({
-      template: args.template,
-      parameters: args.parameters,
-    }).template,
+    source: { template: args.template, parameters: args.parameters },
+    projectId: args.projectId,
     existingResources: [],
     unchanged: new Set(),
   });

@@ -1,7 +1,10 @@
+import { findActorGroupMembership } from '../actorGroupContext';
 import {
+  actorGroups,
   createActorGroup,
   deleteActorGroup,
   getActorGroup,
+  refuseGroupPolicies,
   updateActorGroup,
 } from '../actorGroups';
 import { toNullableArray } from '../resource-inputs/normalizers';
@@ -17,24 +20,39 @@ export const actorGroupsFormationModule = defineFormationModule({
     delete: 'actor-groups:DeleteActorGroup',
   },
 
+  actorOwned: {
+    namesActor: false,
+    ownerOf: async ({ id, serves }) => {
+      const membership = await findActorGroupMembership({
+        group: id,
+        actor: serves,
+      });
+      if (membership?.groupRole === 'admin') return serves;
+      return (await actorGroups.findScope({ id })) ? null : undefined;
+    },
+    assertDeclarable: refuseGroupPolicies,
+  },
+
   create: ({ properties, projectId, actor }) => {
     return createActorGroup({
       projectId,
       name: properties.name,
       policyIds: toNullableArray<string>(properties.policy_ids),
       memberPolicyIds: toNullableArray<string>(properties.member_policy_ids),
-      founder: null,
+      founder: actor.serves,
       writer: actor,
     });
   },
 
   update: async ({ properties, physicalResourceId, actor }) => {
+    // The policies are the app's: a served actor's deploy leaves them as set.
+    const undeclared = actor.serves === null ? null : undefined;
     await updateActorGroup({
       id: physicalResourceId,
       name: properties.name,
-      policyIds: toNullableArray<string>(properties.policy_ids) ?? null,
+      policyIds: toNullableArray<string>(properties.policy_ids) ?? undeclared,
       memberPolicyIds:
-        toNullableArray<string>(properties.member_policy_ids) ?? null,
+        toNullableArray<string>(properties.member_policy_ids) ?? undeclared,
       writer: actor,
     });
   },

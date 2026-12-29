@@ -23,6 +23,13 @@ export const conversationsFormationModule = defineFormationModule({
     delete: 'conversations:DeleteConversation',
   },
 
+  actorOwned: {
+    namesActor: true,
+    ownerOf: async ({ id }) => {
+      return (await getConversation({ id }))?.actor_id;
+    },
+  },
+
   extraChecks: (args) => {
     pushWriteCheckErrors({
       ...args,

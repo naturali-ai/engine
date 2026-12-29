@@ -9,6 +9,7 @@ import type {
   DeployedResource,
   propertyComparisonFor,
 } from './formationsComparison';
+import { mayReachResource } from './formationServedActor';
 import {
   type FormationSrnOf,
   resolveParamExpressions,
@@ -62,7 +63,9 @@ const readLive = async (args: {
   resourceType: string;
   physicalResourceId: string;
   projectId: number;
+  serves: string | null;
 }): Promise<LiveState> => {
+  if (!(await mayReachResource(args))) return 'unknown';
   const module = getFormationModule({ resourceType: args.resourceType });
   if (!module?.read) return 'unknown';
   try {
@@ -160,6 +163,8 @@ export const planResourceChange = async (args: {
   template: FormationTemplate;
   physicalResourceId: string | undefined;
   projectId: number;
+  /** The actor the request serves, whose items alone the plan reads. */
+  serves: string | null;
   resolvedParams: Map<string, unknown>;
   /** The physical ids and SRNs the apply starts from (`seedResolvedNames`). */
   resolvedIds: Map<string, string>;
@@ -206,6 +211,7 @@ export const planResourceChange = async (args: {
     resourceType: decl.type,
     physicalResourceId,
     projectId: args.projectId,
+    serves: args.serves,
   });
   const current = currentOf({ live, lastAppliedProperties });
   return {

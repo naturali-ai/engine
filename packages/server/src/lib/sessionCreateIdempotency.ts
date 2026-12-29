@@ -1,6 +1,7 @@
 import createDebug from 'debug';
 
 import { db } from '../db';
+import { openingGroup } from './actorGroupContext';
 import { claimIdempotencyKey, idempotencyKeyReused } from './idempotencyClaim';
 import { sessionIncludes, type SessionRow } from './sessionAccessor';
 import { stableDigest } from './stableDigest';
@@ -31,6 +32,7 @@ export const createSessionRequestDigest = (args: {
   tags?: Record<string, string>;
   actorId?: string | null;
   actorGroupId?: string | null;
+  credentialGroup: string | null;
   autoGenerate?: boolean;
   toolContext?: Record<string, string> | null;
   inactivityTtlSeconds?: number;
@@ -43,7 +45,7 @@ export const createSessionRequestDigest = (args: {
     name: args.name ?? null,
     tags: args.tags ?? {},
     actorId: args.actorId ?? null,
-    ...groupField(args.actorGroupId),
+    ...groupField(openingGroup(args)),
     autoGenerate: args.autoGenerate ?? false,
     toolContext: args.toolContext ?? null,
     inactivityTtlSeconds: args.inactivityTtlSeconds ?? 0,
