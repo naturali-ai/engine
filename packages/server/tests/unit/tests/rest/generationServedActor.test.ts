@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 
 import { db } from 'src/db';
 import { actorTokenAudience } from 'src/lib/actorIssuer';
+import { isActorsGeneration } from 'src/lib/generationActor';
+import { isActorsTrace } from 'src/lib/traceActor';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { authenticatedTestClient, testClient } from '../../testClient';
@@ -301,6 +303,14 @@ describe('Generations and traces a request serving an actor reaches', () => {
       expect(res.body.error.code).toBe('GENERATION_NOT_FOUND');
     }
   );
+
+  test('an actor that does not exist owns nothing', async () => {
+    const actorId = 'actor_doesnotexist';
+    expect(await isActorsGeneration({ id: nobodys.generation, actorId })).toBe(
+      false
+    );
+    expect(await isActorsTrace({ id: nobodys.trace, actorId })).toBe(false);
+  });
 
   describe('GET /api/v1/traces', () => {
     test("lists only traces holding no one else's generation", async () => {
