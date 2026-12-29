@@ -47,7 +47,7 @@ export const releaseStorageObjects = async (args: {
   return queueRelease({
     release: storageObjects,
     args: {},
-    batched: { field: 'objects', list: objects },
+    batched: { objects },
     transaction: args.transaction,
   });
 };

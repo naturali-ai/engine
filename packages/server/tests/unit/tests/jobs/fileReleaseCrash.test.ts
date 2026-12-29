@@ -1,7 +1,3 @@
-import type { ChildProcess } from 'node:child_process';
-import fs from 'node:fs';
-import path from 'node:path';
-
 import { Op } from '@ttoss/postgresdb';
 import { db } from 'src/db';
 import * as documentDeletion from 'src/lib/documentDeletion';
@@ -16,9 +12,12 @@ import { startQueueWorker, stopQueueWorker } from 'src/lib/queues';
 import { saveTrace } from 'src/lib/traces';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
-import { query } from '../../fixtures/channels/crashHarness';
-import { startProcess } from '../../fixtures/channels/crashWorkerProcess';
 import { pollUntil } from '../../fixtures/poll';
+import {
+  finishedByAnother,
+  killedDeleting,
+  storedBytes,
+} from '../../fixtures/releaseCrash';
 import { authenticatedTestClient } from '../../testClient';
 
 /**
@@ -41,47 +40,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await stopQueueWorker({ timeoutMs: 1000 });
 });
-
-const exited = (child: ChildProcess): Promise<NodeJS.Signals | null> => {
-  if (child.exitCode !== null || child.signalCode !== null) {
-    return Promise.resolve(child.signalCode);
-  }
-  return new Promise((resolve) => {
-    child.removeAllListeners('exit').once('exit', (_code, signal) => {
-      resolve(signal);
-    });
-  });
-};
-
-const killedDeleting = async (target: string): Promise<void> => {
-  const child = await startProcess({
-    script: path.join(__dirname, '../../fixtures/releaseCrashProcess.ts'),
-    env: { RELEASE_CRASH_TARGET: target },
-  });
-  expect(await exited(child)).toBe('SIGKILL');
-};
-
-/** What another process finishes, its queued work made due. */
-const finishedByAnother = async (read: () => Promise<number>) => {
-  await query(`UPDATE queue_items SET available_at = 'epoch'`);
-  startQueueWorker();
-  try {
-    await pollUntil({
-      read,
-      done: (left) => {
-        return left === 0;
-      },
-    });
-  } finally {
-    await stopQueueWorker({ timeoutMs: 1000 });
-  }
-};
-
-const storedBytes = (storagePaths: string[]): number => {
-  return storagePaths.filter((storagePath) => {
-    return fs.existsSync(storagePath);
-  }).length;
-};
 
 test('killed deleting a conversation, its turn documents and their bytes go', async () => {
   const client = authenticatedTestClient(token);
