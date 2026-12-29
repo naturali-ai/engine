@@ -580,6 +580,27 @@ jobs:
       - name: Frozen install
         run: pnpm install --frozen-lockfile --ignore-scripts
 
+  release-changelog:
+    name: Release Changelog
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    # On `merge_group` HEAD^ is the base the release lands on, which may hold
+    # commits merged after `lerna version` ran.
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+
+      - name: Every releasable commit of the base is listed
+        run: node .github/scripts/releaseChangelog.mjs
+
   all-checks:
     name: All Checks Passed
     runs-on: ubuntu-latest
@@ -598,6 +619,7 @@ jobs:
       - previous-release-smoke
       - tutorials-test
       - release-lockfile
+      - release-changelog
     if: always()
 
     steps:
@@ -615,7 +637,8 @@ jobs:
             "${{ needs.smoke-test.result }}" \
             "${{ needs.previous-release-smoke.result }}" \
             "${{ needs.tutorials-test.result }}" \
-            "${{ needs.release-lockfile.result }}"; do
+            "${{ needs.release-lockfile.result }}" \
+            "${{ needs.release-changelog.result }}"; do
             if [[ "$result" != "success" && "$result" != "skipped" ]]; then
               echo "One or more jobs failed."
               exit 1

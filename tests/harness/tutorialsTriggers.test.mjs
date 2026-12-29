@@ -46,6 +46,7 @@ describe('tutorials CI triggers', () => {
       'website-build',
       JOB,
       'release-lockfile',
+      'release-changelog',
       'all-checks',
     ]);
   });

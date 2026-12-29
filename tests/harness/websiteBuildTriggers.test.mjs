@@ -51,7 +51,14 @@ describe('website build CI triggers', () => {
   test('a docs page starts the site build and no other heavy job', () => {
     assert.deepEqual(
       startedJobs({ files: [`${WEBSITE}/docs/introduction.md`] }),
-      ['changes', 'docs-lint', JOB, 'release-lockfile', 'all-checks']
+      [
+        'changes',
+        'docs-lint',
+        JOB,
+        'release-lockfile',
+        'release-changelog',
+        'all-checks',
+      ]
     );
   });
 
@@ -65,6 +72,7 @@ describe('website build CI triggers', () => {
       'changes',
       'docs-lint',
       'release-lockfile',
+      'release-changelog',
       'all-checks',
     ]);
   });

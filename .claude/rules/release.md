@@ -57,6 +57,24 @@ git push -u origin release/vX.Y.Z            # then open the PR
 
 Always `--no-push`: branch protection blocks direct pushes to `main`.
 
+### A release whose base moved
+
+`Release Changelog` (`pr.yml`, `.github/scripts/releaseChangelog.mjs`) refuses
+a release whose CHANGELOG section omits a releasable commit (a type the
+CHANGELOG lists, or a breaking change) of its base since the previous release.
+It names the commits. Re-cut it on the current `main`:
+
+```bash
+git fetch --tags origin
+git checkout release/vX.Y.Z && git reset --hard origin/main
+pnpm lerna version --yes --no-push           # same bump, now over every commit
+git tag -d "v$(node -p "require('./lerna.json').version")"
+git push --force-with-lease origin release/vX.Y.Z
+```
+
+Re-read the new section, then re-queue the PR; retitle it if the version
+changed.
+
 ### `--dry-run` still writes files
 
 It skips only commit/tag/push; `lerna.json`, every `package.json` and
