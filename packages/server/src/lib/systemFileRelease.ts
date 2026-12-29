@@ -24,8 +24,6 @@ import { findTraceStepFiles } from './traceStepStore';
 
 const log = createDebug('naturali-engine:systemFileRelease');
 
-const RELEASE_BATCH = 50;
-
 type TraceRef = { projectId: number; publicId: string };
 
 const traceList = (value: unknown): TraceRef[] => {
@@ -121,14 +119,12 @@ const SYSTEM_FILE_RELEASES: { [M in SystemModule]: Release } = {
     run: async (args) => {
       const documentIds = [...new Set(idList(args.documentIds))];
       log('conversations: %d documents', documentIds.length);
-      for (let start = 0; start < documentIds.length; start += RELEASE_BATCH) {
-        const documents = await db.Document.findAll({
-          where: { id: documentIds.slice(start, start + RELEASE_BATCH) },
-          attributes: ['publicId'],
-        });
-        for (const document of documents) {
-          await releaseTurnDocument({ id: document.publicId });
-        }
+      const documents = await db.Document.findAll({
+        where: { id: documentIds },
+        attributes: ['publicId'],
+      });
+      for (const document of documents) {
+        await releaseTurnDocument({ id: document.publicId });
       }
     },
   }),
@@ -166,7 +162,9 @@ const SYSTEM_FILE_RELEASES: { [M in SystemModule]: Release } = {
 
 /**
  * Queues the release of what `module` wrote for an owner, in the transaction
- * deleting the owner's rows; what it answers runs it once that commits.
+ * deleting the owner's rows; what it answers runs it once that commits. Each
+ * list of the arguments is queued in parts, so an item stays bounded whatever
+ * the owner holds.
  */
 export const releaseSystemFiles = async <M extends SystemModule>(args: {
   module: M;
@@ -174,9 +172,19 @@ export const releaseSystemFiles = async <M extends SystemModule>(args: {
   transaction: Transaction;
 }): Promise<() => Promise<void>> => {
   log('releaseSystemFiles: %s', args.module);
+  const fields = Object.entries(args.args);
   return queueRelease({
     release: SYSTEM_FILE_RELEASES[args.module],
-    args: args.args,
+    args: Object.fromEntries(
+      fields.filter(([, value]) => {
+        return !Array.isArray(value);
+      })
+    ),
+    batched: Object.fromEntries(
+      fields.filter((field): field is [string, unknown[]] => {
+        return Array.isArray(field[1]);
+      })
+    ),
     transaction: args.transaction,
   });
 };

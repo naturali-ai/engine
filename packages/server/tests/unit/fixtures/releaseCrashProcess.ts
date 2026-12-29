@@ -4,6 +4,7 @@
  */
 import { App } from '@ttoss/http-server';
 import { db, initializeDatabase } from 'src/db';
+import { deleteAgent } from 'src/lib/agentDelete';
 import { purgeTraceContent } from 'src/lib/contentPurge';
 import { destroyConversation } from 'src/lib/conversationTurnDocuments';
 import { deleteDocument } from 'src/lib/documentDeletion';
@@ -48,6 +49,8 @@ const start = async (): Promise<void> => {
         actsFor: null,
       },
     });
+  } else if (kind === 'agent') {
+    await deleteAgent({ id, force: true });
   } else if (kind === 'project') {
     await deleteProject({ id, force: true });
   }

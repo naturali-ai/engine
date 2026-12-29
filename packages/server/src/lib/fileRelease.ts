@@ -77,33 +77,41 @@ export const runQueuedRelease = async (args: {
   await release.run(fieldsOf(payload));
 };
 
-/** The arguments of each item: `batched.list` in parts, or `args` alone. */
+/**
+ * The arguments of each item: every list of `batched` in parts, the i-th part
+ * of each in the i-th item, or `args` alone when it names no list.
+ */
 const itemArgs = (args: {
   args: Payload;
-  batched?: { field: string; list: unknown[] };
+  batched?: Record<string, unknown[]>;
 }): Payload[] => {
-  if (!args.batched) return [args.args];
-  const { field, list } = args.batched;
+  const lists = Object.entries(args.batched ?? {});
+  if (lists.length === 0) return [args.args];
+  const longest = Math.max(
+    ...lists.map(([, list]) => {
+      return list.length;
+    })
+  );
   const items: Payload[] = [];
-  for (let start = 0; start < list.length; start += RELEASE_BATCH) {
-    items.push({
-      ...args.args,
-      [field]: list.slice(start, start + RELEASE_BATCH),
+  for (let start = 0; start < longest; start += RELEASE_BATCH) {
+    const parts = lists.map(([field, list]) => {
+      return [field, list.slice(start, start + RELEASE_BATCH)];
     });
+    items.push({ ...args.args, ...Object.fromEntries(parts) });
   }
   return items;
 };
 
 /**
  * Queues the release in the delete's transaction, one item per part of
- * `batched.list`. What it answers runs each item once the transaction
+ * `batched`'s lists. What it answers runs each item once the transaction
  * committed; a failure is left to the worker.
  */
 export const queueRelease = async (args: {
   release: Release;
   args: Payload;
   transaction: Transaction;
-  batched?: { field: string; list: unknown[] };
+  batched?: Record<string, unknown[]>;
 }): Promise<() => Promise<void>> => {
   const { release, transaction } = args;
   const availableAt = new Date(Date.now() + RELEASE_GRACE_MS);
