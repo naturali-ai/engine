@@ -45,6 +45,7 @@ Whoever creates an actor token names its grant in `policy_ids`: policies of the 
 
 - **Required.** Absent or empty is `400 VALIDATION_FAILED` (`meta.field: policy_ids`); an unknown id is `400 POLICY_NOT_FOUND`; a policy of another project is `400 POLICY_OUTSIDE_PROJECT`.
 - **The creator holds it.** The caller must hold every grant the policies carry, else `403 POLICY_GRANT_NOT_HELD`.
+- **The server creates it.** A request serving an actor (an actor token, an [`On-Behalf-Of`](./tools.md#writing-on-behalf-of-a-tool-call) assertion naming one, a session turn's call) is `403 CREDENTIAL_NARROWED`, whichever actor it names.
 - **Kept across refresh, read live.** A refresh keeps `policy_ids`; each request reads the policies as they stand, so an edit to one takes effect at the next request.
 - **Capped by the project.** The project's [`actor_policy_ids`](./projects.md#project-actor-cap), when set, narrows every actor token of the project; absent or empty, it narrows nothing.
 - **Refusals name the actor**: `meta.denied_by` is `{ "type": "actor", "id": "actor_…" }`.
@@ -52,7 +53,7 @@ Whoever creates an actor token names its grant in `policy_ids`: policies of the 
 
 ### Acting in a group
 
-`actor_group_id` names the [actor group](./actor-groups.md) every request the access tokens make acts in: the group's policies [cap it](./actor-groups.md#the-groups-cap) on top of the token grant. The actor must be a member, else `403 ACTOR_GROUP_MEMBERSHIP_REQUIRED`. A refresh keeps the group; to act in another one, or in none, create another actor token.
+`actor_group_id` names the [actor group](./actor-groups.md) every request the access tokens make acts in: the group's policies [cap it](./actor-groups.md#the-groups-cap) on top of the token grant. The actor must be a member, else `403 ACTOR_GROUP_MEMBERSHIP_REQUIRED`. A refresh keeps the group; to act in another one, or in none, your server creates another actor token with its own credential.
 
 ### Calling the API as the actor
 
@@ -71,7 +72,8 @@ The request serves the actor, so it reaches that actor's items only:
 - An [orchestration run](./orchestrations.md#whose-run-it-is) another actor started, or no actor, is `404` and left out of a listing.
 - A [quota](./quotas.md#data-model) keeps its definition readable; its `current_usage` is `null` unless the quota is the actor's own.
 - A listing of them returns the actor's own; an `actor_id` naming another actor is `400 ACTOR_MISMATCH`.
-- A create must name the actor in `actor_id`; naming another actor, or none, is `400 ACTOR_MISMATCH`.
+- Creating an actor token is [`403 CREDENTIAL_NARROWED`](#the-token-grant).
+- Any other create must name the actor in `actor_id`; naming another actor, or none, is `400 ACTOR_MISMATCH`.
 - Work it starts (a [tool call](./tools.md#calling-a-tool-directly), an [orchestration run](./orchestrations.md#the-actor-a-run-serves), a [document ingest](./documents.md#ingesting-for-an-end-user), a session message's turn) runs for the actor; an `actor_id` naming another is `400 ACTOR_MISMATCH`.
 - An address is created, and its `actor_id` set, only through [a link code](./actor-auth.md#linking-a-channel-address): either is `403 ADDRESS_LINK_REQUIRED`.
 
@@ -125,7 +127,7 @@ curl -X POST https://api.example.com/api/v1/sessions \
 
 ### Who may call
 
-Every route takes a project credential and is authorized on the actor (`srn:project/<project_id>/actor/<actor_id>`): `actors:CreateActorToken`, `actors:RefreshActorToken`, `actors:ListActorTokens`, `actors:DeleteActorToken`. A refresh the caller may not make is `403` and spends nothing. [`GET /api/v1/actor-tokens`](/docs/api/actor-tokens/list-actor-tokens) lists active actor tokens only, filtered by `actor_id`.
+Every route is authorized on the actor (`srn:project/<project_id>/actor/<actor_id>`): `actors:CreateActorToken`, `actors:RefreshActorToken`, `actors:ListActorTokens`, `actors:DeleteActorToken`. A refresh the caller may not make is `403` and spends nothing. [`GET /api/v1/actor-tokens`](/docs/api/actor-tokens/list-actor-tokens) lists active actor tokens only, filtered by `actor_id`.
 
 ## Examples
 
