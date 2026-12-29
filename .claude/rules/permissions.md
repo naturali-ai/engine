@@ -108,6 +108,27 @@ test that fails when a new site skips it.
   agent reads or writes is checked by the gate; `agentRunAs.test.ts` › a
   document the caller names is checked as the caller.
 
+## A request serving an actor reaches that actor's items
+
+- Every operation declares `x-naturali-engine-served-actor`: `own` (of people's
+  items, that actor's only; the project's stay under the policies), `shared`
+  (project configuration, no person's data) or `refused`.
+  `middleware/servedActor.ts` answers `403 SERVED_ACTOR_REFUSED` on `refused`
+  and on one that declares nothing, builtin and MCP calls included.
+- Pass `owner` to `resolveListScope` (`namedListOwner`, `servedListOwner`) and
+  to `makeItemRouteAuthorizer` (`belongs`). `'nobody'` states that the items
+  hold no person's data; never pass it on an `own` operation.
+- Add a scenario to `tests/unit/fixtures/servedActorScenarios.ts` for each new
+  `own` operation: actor A on actor B's item.
+- Declare the owner of a new `/.system/` directory in `DIRECTORY_OWNERS`
+  (`lib/systemPathOwner.ts`), and `actorOwned` on a formation module whose
+  items belong to an actor.
+- Checks: `tests/harness/servedActorDeclaration.test.mjs`,
+  `tests/harness/servedActor.test.mjs`,
+  `tests/harness/systemPathOwner.test.mjs`,
+  `tests/harness/formationServedActor.test.mjs`,
+  `rest/servedActorScenarios.test.ts`, `rest/servedActorRefusal.test.ts`.
+
 ## Admission only refuses
 
 - A declared write asks the deployment's admission service through
