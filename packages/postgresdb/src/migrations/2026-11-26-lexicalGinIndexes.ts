@@ -54,8 +54,8 @@ export const lexicalGinIndexes = defineMigration({
       if (!(await indexable({ context, table }))) continue;
       const index = lexicalContentIndex({ table });
       context.say(`indexing ${table}.content`);
-      // Not `CONCURRENTLY`: it cannot run inside the runner's transaction
-      // block. The build blocks writes to the table, not reads.
+      // A plain `CREATE INDEX`: the build blocks writes to the table, not
+      // reads. A build that must not uses `buildIndexConcurrently`.
       await context.run({
         sql: `CREATE INDEX IF NOT EXISTS ${index.name}
                 ON ${table} USING gin (${index.fields[0].val})

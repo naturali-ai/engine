@@ -161,6 +161,7 @@ import { supervisionCreatorCommitmentRequired } from './2026-12-28-supervisionCr
 import { supervisionSeenCountContracted } from './2026-12-28-supervisionSeenCountContracted';
 import { supervisionWatchObserver } from './2026-12-28-supervisionWatchObserver';
 import { supervisionWatchObserverContracted } from './2026-12-28-supervisionWatchObserverContracted';
+import { orchestrationRunActorIndex } from './2026-12-29-orchestrationRunActorIndex';
 
 /**
  * The schema changes `sync` cannot make, in the order they run. Order is a
@@ -343,4 +344,5 @@ export const MIGRATIONS: Migration[] = [
   supervisionSeenCountContracted,
   supervisionCreatorCommitmentRequired,
   generationReplyPendingIndex,
+  orchestrationRunActorIndex,
 ];
