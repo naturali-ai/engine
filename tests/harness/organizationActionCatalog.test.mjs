@@ -33,7 +33,7 @@ describe('organization action catalog', () => {
   test('only the lookup reads the built-in ones', () => {
     assert.deepEqual(filesMatching(/\blistGroupActionCheckedTypes\b/), [
       'lib/iamRegistrations.ts',
-      'lib/srnRegistry.ts',
+      'lib/srnTypeChecks.ts',
     ]);
   });
 

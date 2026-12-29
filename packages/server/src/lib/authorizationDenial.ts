@@ -62,6 +62,7 @@ const PRINCIPAL_LABELS: Record<DeniedPrincipal['type'], string> = {
   organization: 'organization',
   actor: 'actor',
   actor_group: 'actor group',
+  subscription: 'subscription',
   agent: 'agent',
   trigger: 'trigger',
   eval: 'eval',

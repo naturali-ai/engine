@@ -105,6 +105,8 @@ export { Share } from './Share';
 export { ShareAcceptance } from './ShareAcceptance';
 export { ShareCapCounter } from './ShareCapCounter';
 export { SpendBinding } from './SpendBinding';
+export { Subscription } from './Subscription';
+export { SubscriptionEvent } from './SubscriptionEvent';
 export { Supervision } from './Supervision';
 export { SupervisionKindVersion } from './SupervisionKindVersion';
 export { SupervisionRecord } from './SupervisionRecord';

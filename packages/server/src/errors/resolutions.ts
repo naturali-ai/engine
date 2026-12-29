@@ -126,6 +126,8 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     'Take each project out of the organization (`{{DELETE /organizations/{organization_id}/projects/{project_id}}}`), then delete the organization.',
   SHARE_CAP_EXCEEDED:
     "Wait `retry_after` seconds for the share's window to reset, or ask the publisher to raise its cap.",
+  PLAN_IN_USE:
+    'Move each subscription to another plan with an event naming it (`{{POST /subscriptions/events}}`), then delete the plan. To stop offering the plan, keep it and sell it to no one else.',
   SHARE_IN_USE:
     'Repoint or remove the resources `meta.references` lists, or pass `force=true` to revoke anyway and let them degrade.',
   SHARE_REVOKED:
@@ -145,7 +147,7 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
   PROJECT_NOT_PAUSED:
     'Nothing to do: the project is already running. Read `paused_at` on `{{GET /projects/{project_id}}}` before resuming.',
   QUOTA_EXCEEDED:
-    'Wait until the window resets — `Retry-After` (seconds) and `meta.resets_at` both carry the time — or raise the quota with `{{PATCH /quotas/{quota_id}}}`. For `meta.metric` `triggers`, delete a trigger with `{{DELETE /triggers/{trigger_id}}}` instead; for `channels`, disable a channel with `{{PATCH /channels/{channel_id}}}`.',
+    'Wait until the window resets — `Retry-After` (seconds) and `meta.resets_at` both carry the time — or raise the quota with `{{PATCH /quotas/{quota_id}}}`, or, for `meta.plan_id`, the plan with `{{PATCH /plans/{plan_id}}}`. For `meta.metric` `triggers`, delete a trigger with `{{DELETE /triggers/{trigger_id}}}` instead; for `channels`, disable a channel with `{{PATCH /channels/{channel_id}}}`.',
   QUOTA_UNENFORCEABLE:
     'Add price book entries covering the models this project runs (`{{PUT /usage/prices}}`), so the cost quota has something to aggregate. To accept unmeasurable spend instead, set `on_unpriced: "allow"` on the quota with `{{PATCH /quotas/{quota_id}}}` (or switch it to `monitor` mode to stop blocking entirely).',
   MODEL_NOT_PRICED:

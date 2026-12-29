@@ -13,6 +13,7 @@ export type RefuserType =
   | 'organization'
   | 'actor'
   | 'actor_group'
+  | 'subscription'
   | 'agent'
   | 'trigger'
   | 'eval'
@@ -50,6 +51,8 @@ export const FORBIDDEN_RESOLUTIONS: Record<RefuserType, string> = {
     "The actor token's `policy_ids` do not grant this action. Issue an actor token whose `policy_ids` grant it.",
   actor_group:
     "The actor group's `policy_ids` (`meta.denied_by.id`) do not grant this action: they cap every call its members make in the group. Add a policy granting it to the group's `policy_ids`, or call without the group.",
+  subscription:
+    "The plan of the subscription (`meta.denied_by.id`) does not grant this action in the subscription's current state. Subscribe to a plan whose `policy_ids` grant it, or settle the subscription.",
   agent: resourceGrant('agent'),
   trigger: resourceGrant('trigger'),
   eval: resourceGrant('eval'),

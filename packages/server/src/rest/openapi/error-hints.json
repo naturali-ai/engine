@@ -1313,6 +1313,16 @@
       "hint": "The request was accepted and then could not be carried out. The failure is in the work, not the request shape — read `meta` and the trace for which step failed before retrying.",
       "routes": []
     },
+    "PLAN_IN_USE": {
+      "http_status": 409,
+      "hint": "Move each subscription to another plan with an event naming it (`POST /api/v1/subscriptions/events`), then delete the plan. To stop offering the plan, keep it and sell it to no one else.",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/subscriptions/events"
+        }
+      ]
+    },
     "PLAYBOOK_CASE_BUSY": {
       "http_status": 409,
       "hint": "Wait for the executions `meta.executions` names to settle — close a workflow task, or let an orchestration run end — then retry the upgrade.",
@@ -1553,11 +1563,15 @@
     },
     "QUOTA_EXCEEDED": {
       "http_status": 429,
-      "hint": "Wait until the window resets — `Retry-After` (seconds) and `meta.resets_at` both carry the time — or raise the quota with `PATCH /api/v1/quotas/{quota_id}`. For `meta.metric` `triggers`, delete a trigger with `DELETE /api/v1/triggers/{trigger_id}` instead; for `channels`, disable a channel with `PATCH /api/v1/channels/{channel_id}`.",
+      "hint": "Wait until the window resets — `Retry-After` (seconds) and `meta.resets_at` both carry the time — or raise the quota with `PATCH /api/v1/quotas/{quota_id}`, or, for `meta.plan_id`, the plan with `PATCH /api/v1/plans/{plan_id}`. For `meta.metric` `triggers`, delete a trigger with `DELETE /api/v1/triggers/{trigger_id}` instead; for `channels`, disable a channel with `PATCH /api/v1/channels/{channel_id}`.",
       "routes": [
         {
           "method": "PATCH",
           "path": "/quotas/{quota_id}"
+        },
+        {
+          "method": "PATCH",
+          "path": "/plans/{plan_id}"
         },
         {
           "method": "DELETE",

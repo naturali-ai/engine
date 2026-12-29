@@ -521,7 +521,7 @@ An action key, `<module>:<Key>`, holds a value only the actions declaring it sup
 | `tasks:State`         | `tasks:CreateTask`                                   | The state the task is created in: the named `state`, else the workflow's initial                                                                                   |
 | `deciders:SourceType` | `deciders:AnswerDecision`, `deciders:CancelDecision` | The work an engine-opened decision holds: `generation`, `orchestration_run`, `task` or `playbook_case`; empty on a decision opened through the API                 |
 | `deciders:Source`     | `deciders:AnswerDecision`, `deciders:CancelDecision` | The SRN of the work an engine-opened decision holds, its [`source.resource`](./deciders.md#who-may-answer-an-approval); empty on a decision opened through the API |
-| `deciders:SourceNode` | `deciders:AnswerDecision`, `deciders:CancelDecision` | The id of the node that opened the decision, its `source.node`; empty when no node did |
+| `deciders:SourceNode` | `deciders:AnswerDecision`, `deciders:CancelDecision` | The id of the node that opened the decision, its `source.node`; empty when no node did                                                                             |
 
 - A statement naming an action key must name only actions that declare it: a wildcard (`tasks:*`, `*`) or any other action is `400 VALIDATION_FAILED` when the policy is written.
 - A check that does not carry the key, such as a [playbook](./playbooks.md) executor starting a workflow or the [writer rule](#the-writer-rule) of a carrier that would, treats it as absent: a `Deny` conditioned on it applies and an `Allow` conditioned on it grants nothing.
@@ -692,6 +692,7 @@ A request's authority is its **grant** ∩ every **cap**, inside the project its
 | [Project actor cap](./projects.md#project-actor-cap)              | cap   | `actor_policy_ids`                    | optional          | narrows nothing |
 | [Actor group](./actor-groups.md#the-groups-cap)                   | cap   | `policy_ids`                          | optional          | narrows nothing |
 | [Actor group member](./actor-groups.md#a-deployments-own-actions) | grant | `member_policy_ids`                   | optional          | allows nothing  |
+| [Subscription](./subscriptions.md#the-plans-cap)                  | cap   | the plan's `policy_ids` for its state | optional          | narrows nothing |
 | [Organization](./organizations.md#who-holds-what)                 | cap   | `policy_ids` and `control_policy_ids` | optional          | narrows nothing |
 | Another holder's grant                                            | cap   | the holder's grant                    | per holder        | allows nothing  |
 
@@ -707,8 +708,8 @@ A request narrowed beyond its key's own `policy_ids` (any token, a token with no
 
 A resource with no field for policies acts under a grant read, at each start, from what it names. Nothing sets it directly, and a target the resource stops naming leaves it at once.
 
-| Resource | Holds |
-| --- | --- |
+| Resource                                       | Holds                                                                                                 |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | [Channel](./channels.md#what-a-channel-may-do) | `agents:CreateAgentGeneration` on each agent it, its active routes and the addresses of its kind name |
 
 ### Policy Resolution by Caller Type
@@ -776,7 +777,7 @@ Every `403 FORBIDDEN` has one shape, whoever was refused: the caller's credentia
 }
 ```
 
-- `denied_by.type` is `user`, `api_key`, `actor` (an [actor access token](#actor-access-tokens), under its project's `actor_policy_ids`), `actor_group` (`id` the [group](./actor-groups.md#the-groups-cap) the call acts in, with `non_member` the actor when it is not a member of it), `agent`, `trigger`, `project` (`id` the project, for its [`agent_policy_ids`](./projects.md#project-agent-cap) capping an agent), `organization` (`id` the organization, for its [attached policies](./organizations.md#who-holds-what) capping every check in it), or `caller` where the check holds the caller's policies but not its id. A request narrowed beyond its credential names the set that refused: the `principal` an [IAM token](#iam-tokens) was minted for, for its bound, else `iam_token` (`id` its `jti`, `null` for work a token started), `on_behalf_of` for the credential that made the call an `On-Behalf-Of` assertion was sent for (the calling agent's `policy_ids` and its project's `agent_policy_ids` keep their own `agent` and `project` names through it), `generation` (`id` the generation) for that assertion's execution identity. The credential is named first when it refuses too. `denied_by.id` is `null` when it is unknown.
+- `denied_by.type` is `user`, `api_key`, `actor` (an [actor access token](#actor-access-tokens), under its project's `actor_policy_ids`), `actor_group` (`id` the [group](./actor-groups.md#the-groups-cap) the call acts in, with `non_member` the actor when it is not a member of it), `subscription` (`id` the [subscription](./subscriptions.md#the-plans-cap) whose plan caps the call), `agent`, `trigger`, `project` (`id` the project, for its [`agent_policy_ids`](./projects.md#project-agent-cap) capping an agent), `organization` (`id` the organization, for its [attached policies](./organizations.md#who-holds-what) capping every check in it), or `caller` where the check holds the caller's policies but not its id. A request narrowed beyond its credential names the set that refused: the `principal` an [IAM token](#iam-tokens) was minted for, for its bound, else `iam_token` (`id` its `jti`, `null` for work a token started), `on_behalf_of` for the credential that made the call an `On-Behalf-Of` assertion was sent for (the calling agent's `policy_ids` and its project's `agent_policy_ids` keep their own `agent` and `project` names through it), `generation` (`id` the generation) for that assertion's execution identity. The credential is named first when it refuses too. `denied_by.id` is `null` when it is unknown.
 - `hint` points at the set `denied_by` names: an actor token's `policy_ids`, an actor group's, an agent's, a project's cap. A deployment's own `FORBIDDEN` hint replaces them all.
 - `resource` is `null` for a check that names none (an admin-only route, a resource-less boundary check). A refusal of several actions (a formation template, several secrets) names the first in `action`/`resource` and every one in the message.
 - The same body reaches an agent as a refused tool's result, the [MCP endpoint](../mcp/introduction.md) as an `isError` result whose text is `FORBIDDEN: <message>` and whose `structuredContent` is `{ status: 403, error }` with this body's `error`, and an `mcp` or `http` tool's caller when the server it calls answers this body: that denial is relayed with the same code, action and message.

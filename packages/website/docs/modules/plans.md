@@ -11,7 +11,7 @@ A Plan names the limits and permissions a subscriber is under in each state of i
 
 ## Overview
 
-A plan belongs to a project and is identified by a public `id` prefixed with `plan_`. Its subscriber is an [actor](./actors.md) or an [actor group](./actor-groups.md). It holds no price and no payment provider, so whichever gateway charges for it, the same plan decides what the subscriber gets. A plan alone limits nobody: it applies through a subscription.
+A plan belongs to a project and is identified by a public `id` prefixed with `plan_`. Its subscriber is an [actor](./actors.md) or an [actor group](./actor-groups.md). It holds no price and no payment provider, so whichever gateway charges for it, the same plan decides what the subscriber gets. A plan alone limits nobody: it applies through a [subscription](./subscriptions.md).
 
 > See the [Permissions Reference](../permissions.md) for the IAM action strings for this module.
 
@@ -38,7 +38,7 @@ A plan belongs to a project and is identified by a public `id` prefixed with `pl
 | ---------- | ------------------------------------------------------------- |
 | `active`   | The subscription is paid, or past due within the grace period |
 | `past_due` | A payment is missing and `grace_period_seconds` have gone by  |
-| `ended`    | The subscription is over                                      |
+| `ended`    | The subscription is over, or paused                           |
 
 Both lists are required in every state, so a state that limits or forbids nothing says so with an empty one. `ended` with two empty lists leaves a former subscriber under no limit of the plan.
 
@@ -66,7 +66,11 @@ The caller must hold every grant the policies carry, else `403 POLICY_GRANT_NOT_
 
 ### Changing a plan
 
-[`PATCH /api/v1/plans/{plan_id}`](/docs/api/plans/update-plan) replaces each state it sends whole and leaves the others.
+[`PATCH /api/v1/plans/{plan_id}`](/docs/api/plans/update-plan) replaces each state it sends whole and leaves the others. A change applies to every subscriber's next check.
+
+### Deleting a plan
+
+A plan with subscriptions, ended ones included, cannot be deleted: `409 PLAN_IN_USE`.
 
 ## Access Rules
 

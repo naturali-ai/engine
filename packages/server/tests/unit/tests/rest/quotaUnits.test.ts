@@ -372,6 +372,7 @@ describe('units quotas', () => {
         expect.arrayContaining([
           {
             quota_id: groups,
+            subscription_id: null,
             scope: 'actor_group',
             scope_ref: null,
             window: 'calendar_month',

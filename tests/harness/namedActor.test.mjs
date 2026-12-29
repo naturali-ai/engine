@@ -45,6 +45,7 @@ const RUNS_NOTHING = [
   'POST /playbooks/:playbook_id/cases',
   'POST /quotas/units',
   'POST /sessions',
+  'POST /subscriptions/events',
 ];
 
 /** The body of `export const <name> =` up to its closing `};`. */

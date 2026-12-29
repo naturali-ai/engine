@@ -1,7 +1,5 @@
-import type { db } from '../db';
 import type { CallSubject } from './callSubject';
-
-type QuotaInstance = InstanceType<(typeof db)['Quota']>;
+import type { QuotaTerms } from './quotaTerms';
 
 // Which scope to report when several quotas breach at once — the most specific
 // wins. `actor` outranks `agent` because it names one end user, the most
@@ -32,7 +30,7 @@ export const namedByScope = (args: {
  * holds the call.
  */
 export const spendQuotaMatches = (args: {
-  quota: QuotaInstance;
+  quota: QuotaTerms;
   subject: CallSubject;
 }): boolean => {
   const { scope, scopeRef } = args.quota;

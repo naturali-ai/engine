@@ -43,6 +43,7 @@ const NAMED_THROUGH_ASSERTION: Record<DeniedPrincipal['type'], boolean> = {
   project: true,
   organization: true,
   actor_group: true,
+  subscription: true,
   agent: true,
   trigger: true,
   eval: true,

@@ -7,9 +7,8 @@ import { Op } from '@ttoss/postgresdb';
 
 import { db } from '../db';
 import type { Transaction } from './dbTransaction';
+import { countsOutsideGroups, type HeldQuota } from './quotaTerms';
 import { type QuotaWindow, windowStartsAt } from './quotaWindows';
-
-type QuotaInstance = InstanceType<(typeof db)['Quota']>;
 
 const NARROWED_COLUMN: Record<string, 'actorPublicId' | 'actorGroupPublicId'> =
   { actor: 'actorPublicId', actor_group: 'actorGroupPublicId' };
@@ -19,7 +18,7 @@ const NARROWED_COLUMN: Record<string, 'actorPublicId' | 'actorGroupPublicId'> =
  * whose budget is read, which a `project` quota does not narrow by.
  */
 export const usedUnits = async (args: {
-  quota: QuotaInstance;
+  quota: HeldQuota;
   heldBy: string | null;
   now: Date;
   transaction?: Transaction;
@@ -33,6 +32,7 @@ export const usedUnits = async (args: {
       unit: quota.unit,
       createdAt: { [Op.gte]: windowStartsAt({ window, now }) },
       ...(column ? { [column]: heldBy } : {}),
+      ...(countsOutsideGroups(quota) ? { actorGroupPublicId: null } : {}),
     },
     transaction: args.transaction,
   });

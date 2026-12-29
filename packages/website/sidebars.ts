@@ -81,6 +81,7 @@ const sidebars: SidebarsConfig = {
             'modules/spend-bindings',
             'modules/actor-groups',
             'modules/plans',
+            'modules/subscriptions',
             'modules/actor-spend-bindings',
             'modules/embeddings',
             'modules/ingestion-rules',

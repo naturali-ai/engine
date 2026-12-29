@@ -67,6 +67,17 @@ export const MODULES = [
   },
   {
     owns: (route) => {
+      return (
+        / \/subscriptions(\/|$)/.test(route) &&
+        route !== 'POST /subscriptions/events'
+      );
+    },
+    create: null,
+    list: ['GET /subscriptions'],
+    item: /\bsubscriptionAccess\.authorizeRead\(/,
+  },
+  {
+    owns: (route) => {
       return / \/addresses(\/|$)/.test(route);
     },
     create: 'POST /addresses',

@@ -1,0 +1,382 @@
+openapi: 3.0.3
+info:
+  title: naturali engine Subscriptions API
+  version: 1.0.0
+  description: >-
+    Subscriptions: the plan an actor or an actor group is under, and its state,
+    as the events of any payment gateway state them.
+  contact:
+    name: naturali engine Team
+    url: https://github.com/naturali-ai/engine
+servers:
+  - url: '{baseUrl}'
+    description:
+      Base URL of your naturali engine deployment (e.g. https://your-naturali-engine.com
+      or http://localhost:5047)
+    variables:
+      baseUrl:
+        description: The base URL of your naturali engine deployment
+        default: http://localhost:5047
+tags:
+  - name: Subscriptions
+    description: Put a subscriber under a plan, and keep it in the state its gateway reports
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/subscriptions:
+    get:
+      tags:
+        - Subscriptions
+      summary: List subscriptions
+      description: >-
+        Returns the subscriptions in scope, oldest first. A request serving an
+        actor reads its own and those of the groups it is in.
+      operationId: listSubscriptions
+      x-raises:
+        - ACTOR_MISMATCH
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - INVALID_CURSOR
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
+      x-iam-action: subscriptions:ListSubscriptions
+      x-iam-resource-type: subscription
+      parameters:
+        - name: project_id
+          in: query
+          required: false
+          description: Project public ID (proj_ prefix)
+          schema:
+            type: string
+            example: proj_V1StGXR8Z5jdHi6B
+        - name: actor_id
+          in: query
+          required: false
+          description: Only this actor's subscriptions and those of the groups it is in
+          schema:
+            type: string
+            example: actor_V1StGXR8Z5jdHi6B
+        - name: actor_group_id
+          in: query
+          required: false
+          description: Only this actor group's subscriptions
+          schema:
+            type: string
+            example: agrp_V1StGXR8Z5jdHi6B
+        - $ref: ./pagination.yaml#/components/parameters/Limit
+        - $ref: ./pagination.yaml#/components/parameters/Cursor
+      responses:
+        '200':
+          description: The subscriptions in scope
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: ./pagination.yaml#/components/schemas/Page
+                  - properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Subscription'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        4XX:
+          $ref: ./errors.yaml#/components/responses/AdmissionRefused
+        '502':
+          $ref: ./errors.yaml#/components/responses/AdmissionUnavailable
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+  /api/v1/subscriptions/events:
+    post:
+      tags:
+        - Subscriptions
+      summary: Apply a subscription event
+      description: >-
+        The only write of a subscription: one event of its gateway, stating the
+        subscription whole. The first event of an `external_reference` creates
+        it. An `event_id` received before changes nothing, nor does an event
+        that occurred before the last one applied; `outcome` says which.
+      operationId: applySubscriptionEvent
+      x-raises:
+        - ACTOR_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-naturali-engine-served-actor: refused
+      x-iam-action: subscriptions:ApplySubscriptionEvent
+      x-iam-resource-type: subscription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplySubscriptionEventRequest'
+      responses:
+        '200':
+          description: What the event did, and the subscription after it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionEventResult'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '413':
+          $ref: ./errors.yaml#/components/responses/PayloadTooLarge
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        4XX:
+          $ref: ./errors.yaml#/components/responses/AdmissionRefused
+        '502':
+          $ref: ./errors.yaml#/components/responses/AdmissionUnavailable
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+  /api/v1/subscriptions/{subscription_id}:
+    get:
+      tags:
+        - Subscriptions
+      summary: Get a subscription
+      description: >-
+        Returns one subscription, with the state of its plan it is under now.
+      operationId: getSubscription
+      x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+      x-naturali-engine-served-actor: own
+      x-iam-action: subscriptions:GetSubscription
+      x-iam-resource-type: subscription
+      parameters:
+        - name: subscription_id
+          in: path
+          required: true
+          description: Subscription public ID (sub_ prefix)
+          schema:
+            type: string
+            example: sub_V1StGXR8Z5jdHi6B
+      responses:
+        '200':
+          description: The subscription
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subscription'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./errors.yaml#/components/responses/NotFound
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        4XX:
+          $ref: ./errors.yaml#/components/responses/AdmissionRefused
+        '502':
+          $ref: ./errors.yaml#/components/responses/AdmissionUnavailable
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    SubscriptionStatus:
+      type: string
+      enum: [active, past_due, paused, ended]
+      description: >-
+        What the gateway reports. `past_due` stays under the plan's `active`
+        state through its grace period; `paused` is under `ended`.
+      example: active
+    Subscription:
+      type: object
+      required:
+        - id
+        - srn
+        - project_id
+        - plan_id
+        - actor_id
+        - actor_group_id
+        - external_reference
+        - status
+        - plan_state
+        - past_due_since
+        - current_period_start
+        - current_period_end
+        - last_event_at
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          description: Subscription public ID
+          example: sub_V1StGXR8Z5jdHi6B
+        srn:
+          $ref: ./srn.yaml#/components/schemas/ResourceSrn
+        project_id:
+          x-naturali-engine-ref: projects
+          type: string
+          description: The project whose plan it is
+          example: proj_V1StGXR8Z5jdHi6B
+        plan_id:
+          x-naturali-engine-ref: plans
+          type: string
+          description: The plan the subscriber is under
+          example: plan_V1StGXR8Z5jdHi6B
+        actor_id:
+          type: string
+          nullable: true
+          description: The subscriber, when it is an actor; else null
+          example: null
+        actor_group_id:
+          type: string
+          nullable: true
+          description: The subscriber, when it is an actor group; else null
+          example: agrp_V1StGXR8Z5jdHi6B
+        external_reference:
+          type: string
+          description: The gateway's own id for the subscription, unique in the project
+          example: gateway-subscription-42
+        status:
+          $ref: '#/components/schemas/SubscriptionStatus'
+        plan_state:
+          type: string
+          enum: [active, past_due, ended]
+          description: The state of the plan whose quotas and policies apply now
+          example: active
+        past_due_since:
+          type: string
+          format: date-time
+          nullable: true
+          description: When it became past due, which the plan's grace period counts from; null in any other status
+          example: null
+        current_period_start:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the period the gateway charged for began
+          example: '2026-01-01T00:00:00.000Z'
+        current_period_end:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the period the gateway charged for ends; reaching it changes nothing by itself
+          example: '2026-02-01T00:00:00.000Z'
+        last_event_at:
+          type: string
+          format: date-time
+          description: When the last event applied occurred; an older one changes nothing
+          example: '2026-01-01T00:00:00.000Z'
+        created_at:
+          type: string
+          format: date-time
+          description: When the subscription was created
+        updated_at:
+          type: string
+          format: date-time
+          description: When an event last changed the subscription
+    ApplySubscriptionEventRequest:
+      type: object
+      additionalProperties: false
+      description: >-
+        The subscription as it stands at the event. What the event leaves out
+        is cleared. Exactly one of `actor_id` and `actor_group_id` is sent.
+      required:
+        - external_reference
+        - event_id
+        - occurred_at
+        - plan_id
+        - status
+      properties:
+        project_id:
+          x-naturali-engine-ref: projects
+          type: string
+          description: The project of the plan; a project credential's own when absent
+          example: proj_V1StGXR8Z5jdHi6B
+        external_reference:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: The gateway's own id for the subscription; it names one subscriber for good
+          example: gateway-subscription-42
+        event_id:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: The gateway's own id for the event; one received before changes nothing
+          example: gateway-event-7
+        occurred_at:
+          type: string
+          format: date-time
+          description: When the event occurred at the gateway, never when it was delivered
+          example: '2026-01-01T00:00:00.000Z'
+        actor_id:
+          x-naturali-engine-ref: actors
+          type: string
+          description: The subscriber, when it is an actor
+          example: actor_V1StGXR8Z5jdHi6B
+        actor_group_id:
+          x-naturali-engine-ref: actor-groups
+          type: string
+          description: The subscriber, when it is an actor group
+          example: agrp_V1StGXR8Z5jdHi6B
+        plan_id:
+          x-naturali-engine-ref: plans
+          type: string
+          description: The plan the subscriber is under from this event on
+          example: plan_V1StGXR8Z5jdHi6B
+        status:
+          $ref: '#/components/schemas/SubscriptionStatus'
+        current_period_start:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the period the gateway charged for began
+          example: '2026-01-01T00:00:00.000Z'
+        current_period_end:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the period the gateway charged for ends
+          example: '2026-02-01T00:00:00.000Z'
+    SubscriptionEventResult:
+      type: object
+      required:
+        - outcome
+        - subscription
+      properties:
+        outcome:
+          type: string
+          enum: [applied, replayed, outdated]
+          description: >-
+            `applied` when the event changed the subscription, `replayed` when
+            its id was received before, `outdated` when a newer event was
+            applied already.
+          example: applied
+        subscription:
+          $ref: '#/components/schemas/Subscription'

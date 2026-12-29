@@ -80,6 +80,7 @@ export const ACTOR_UNION_RULES: Record<
   }),
   'ActorGroupMember.actorId': both({ does: 'moves', by: 'groupMembers' }),
   'ActorGroupMember.actorPublicId': both({ does: 'moves', by: 'groupMembers' }),
+  'Subscription.actorId': both({ does: 'moves' }),
   'Document.pendingActorId': both({ does: 'moves' }),
   'Generation.startedByActorId': both({
     does: 'kept',

@@ -7,7 +7,6 @@
  * error body without one importing the other.
  */
 
-import type { db } from '../db';
 import {
   DomainError,
   organizationQuotaRefusal,
@@ -17,12 +16,15 @@ import {
 import type { UnpricedRow } from './costEnforceability';
 import type { RecordCountMetric } from './quotaShape';
 import {
+  type HeldQuota,
+  isSubscriptionQuota,
+  type SubscriptionQuota,
+} from './quotaTerms';
+import {
   type QuotaWindow,
   retryAfterSeconds,
   windowResetsAt,
 } from './quotaWindows';
-
-type QuotaInstance = InstanceType<(typeof db)['Quota']>;
 
 /**
  * Why the quota refused the work.
@@ -41,9 +43,28 @@ type QuotaInstance = InstanceType<(typeof db)['Quota']>;
 export type QuotaBreachReason =
   'limit_exceeded' | 'unpriced_usage' | 'storage_exceeded';
 
+/** What states the breached quota: its own record, or a plan. */
+type BreachSource =
+  { quotaId: string } | { subscription: SubscriptionQuota['subscription'] };
+
+/** The quota's own id, or the subscription and plan that state it. */
+const sourceMeta = (source: BreachSource): Record<string, string> => {
+  return 'quotaId' in source
+    ? { quota_id: source.quotaId }
+    : {
+        subscription_id: source.subscription.publicId,
+        plan_id: source.subscription.planPublicId,
+      };
+};
+
+const sourceLabel = (source: BreachSource): string => {
+  return 'quotaId' in source
+    ? `quota ${source.quotaId}`
+    : `quota of subscription ${source.subscription.publicId}`;
+};
+
 /** The attribution every breach carries, whatever kind of cap raised it. */
 type BreachedQuota = {
-  quotaId: string;
   scope: string;
   scopeRef: string | null;
   metric: string;
@@ -58,6 +79,7 @@ type BreachedQuota = {
  * on `reason` instead of guarding a value that is always there.
  */
 export type WindowedQuotaBreach = BreachedQuota & {
+  source: BreachSource;
   reason: 'limit_exceeded' | 'unpriced_usage';
   resetsAt: Date;
   retryAfter: number;
@@ -71,14 +93,16 @@ export type WindowedQuotaBreach = BreachedQuota & {
 
 /** The breach of a windowed quota, its reset read from the quota's window. */
 export const windowedBreach = (args: {
-  quota: QuotaInstance;
+  quota: HeldQuota;
   now: Date;
   reason: WindowedQuotaBreach['reason'];
 }): WindowedQuotaBreach => {
   const { quota, now } = args;
   const resetsAt = windowResetsAt({ window: quota.window as QuotaWindow, now });
   return {
-    quotaId: quota.publicId,
+    source: isSubscriptionQuota(quota)
+      ? { subscription: quota.subscription }
+      : { quotaId: quota.publicId },
     scope: quota.scope,
     scopeRef: quota.scopeRef,
     metric: quota.metric,
@@ -93,7 +117,7 @@ export const windowedBreach = (args: {
 
 /** A windowed quota whose window holds `used`, at or past its limit. */
 export const limitBreach = (args: {
-  quota: QuotaInstance;
+  quota: HeldQuota;
   used: number;
   now: Date;
 }): WindowedQuotaBreach => {
@@ -105,12 +129,14 @@ export const limitBreach = (args: {
 
 /** A breach of a stock cap: no window, no retry, and a footprint to report. */
 type StorageQuotaBreach = BreachedQuota & {
+  quotaId: string;
   reason: 'storage_exceeded';
   currentBytes: number;
 };
 
 /** A breach of a record count: no window either, and the count it read. */
 export type CountQuotaBreach = BreachedQuota & {
+  quotaId: string;
   reason: 'count_exceeded';
   metric: RecordCountMetric;
   used: number;
@@ -228,10 +254,10 @@ const unpricedError = (breach: WindowedQuotaBreach): DomainError => {
     `${
       organization
         ? "The organization's cost quota"
-        : `Cost quota ${breach.quotaId}`
+        : `Cost ${sourceLabel(breach.source)}`
     } cannot be enforced: the current window metered usage but priced none of it.`,
     {
-      ...(organization ? {} : { quota_id: breach.quotaId }),
+      ...(organization ? {} : sourceMeta(breach.source)),
       metric: breach.metric,
       limit: breach.limit,
       window: breach.window,
@@ -286,7 +312,7 @@ export const quotaBreachError = (breach: QuotaBreach): DomainError => {
       breach.scopeRef ? ` ${breach.scopeRef}` : ''
     }.`,
     {
-      quota_id: breach.quotaId,
+      ...sourceMeta(breach.source),
       metric: breach.metric,
       limit: breach.limit,
       window: breach.window,

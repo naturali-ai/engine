@@ -160,6 +160,10 @@ export const NATURALI_ENGINE_EVENTS = {
     'quotas.exceeded':
       'A quota limit was exceeded; the payload carries the quota plus the breached `window_key` and the `observed_value`.',
   },
+  subscription: {
+    'subscriptions.quota_exceeded':
+      'A quota of the plan a subscriber is under was exceeded; the payload carries the subscription plus the `quota`, the breached `window_key` and the `observed_value`.',
+  },
   session: {
     'sessions.created': 'A session was created.',
     'sessions.updated': 'A session was updated.',

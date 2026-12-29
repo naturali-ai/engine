@@ -148,6 +148,19 @@ export const getActorGroup = async (args: {
   return mapActorGroup(await actorGroups.getByPublicId(args));
 };
 
+/** The internal ids of the groups the actor is a member of. */
+export const actorGroupIdsOf = async (args: {
+  actorId: string;
+}): Promise<number[]> => {
+  const memberships = await db.ActorGroupMember.findAll({
+    where: { actorPublicId: args.actorId },
+    attributes: ['actorGroupId'],
+  });
+  return memberships.map((membership) => {
+    return membership.actorGroupId;
+  });
+};
+
 /** The groups in scope, or those `actorId` is a member of. */
 export const listActorGroups = async (args: {
   projectIds?: number[];
@@ -155,11 +168,8 @@ export const listActorGroups = async (args: {
   limit?: number;
   cursor?: string;
 }) => {
-  const memberships = args.actorId
-    ? await db.ActorGroupMember.findAll({
-        where: { actorPublicId: args.actorId },
-        attributes: ['actorGroupId'],
-      })
+  const memberOf = args.actorId
+    ? await actorGroupIdsOf({ actorId: args.actorId })
     : null;
   return paginatedList({
     limit: args.limit,
@@ -167,15 +177,7 @@ export const listActorGroups = async (args: {
     filters: { projectIds: args.projectIds, actorId: args.actorId },
     where: {
       ...projectScopeWhere({ projectIds: args.projectIds }),
-      ...(memberships
-        ? {
-            id: {
-              [Op.in]: memberships.map((membership) => {
-                return membership.actorGroupId;
-              }),
-            },
-          }
-        : {}),
+      ...(memberOf ? { id: { [Op.in]: memberOf } } : {}),
     },
     order: [['createdAt', 'ASC']],
     model: db.ActorGroup,

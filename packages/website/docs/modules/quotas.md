@@ -427,7 +427,7 @@ For `requests`, rolling windows are fixed windows keyed by the truncated timesta
 
 ### Precedence
 
-When several quotas match, **every** `enforce` quota is checked and any breach blocks (fail closed). The most specific scope (`actor` > `actor_group` > `agent` > `api_key` > `project`) is reported in the error body; a more specific quota never loosens a broader one.
+When several quotas match, **every** `enforce` quota is checked and any breach blocks (fail closed). The most specific scope (`actor` > `actor_group` > `agent` > `api_key` > `project`) is reported in the error body; a more specific quota never loosens a broader one. The quotas of the [plan](./plans.md) the actor or group [subscribes](./subscriptions.md) to are checked beside them; a breach of one names its `subscription_id` and `plan_id` in place of `quota_id`.
 
 ### Breach contract
 

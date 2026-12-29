@@ -99,6 +99,11 @@ export type WorkAuthority = Omit<CredentialTerms, 'pinned'> & {
    */
   actor: string | null;
   /**
+   * The actor a turn answers, whose subscription holds its work
+   * (`subscriptionCaps`); unlike `actor`, it confines nothing to that actor.
+   */
+  turnActor: string | null;
+  /**
    * The session whose turn began the chain: a generation records it as its
    * `origin_session_id` (`withOriginSession`). Server-set only.
    */
@@ -131,6 +136,7 @@ export const serializeWorkAuthority = (authority: WorkAuthority): object => {
       : {}),
     ...(authority.toolContext ? { tool_context: authority.toolContext } : {}),
     ...(authority.actor ? { actor: authority.actor } : {}),
+    ...(authority.turnActor ? { turn_actor: authority.turnActor } : {}),
     ...(authority.originSession
       ? { origin_session: authority.originSession }
       : {}),
@@ -268,7 +274,7 @@ type ChainField =
   'project' | 'trigger' | 'work' | 'actsFor' | 'toolContext' | 'callerContext';
 type Chain = Pick<
   WorkAuthority,
-  ChainField | 'actsForIssuedAt' | 'actor' | 'originSession'
+  ChainField | 'actsForIssuedAt' | 'actor' | 'turnActor' | 'originSession'
 >;
 
 /** A stored layer: absent is none, a malformed one does not read. */
@@ -293,6 +299,7 @@ const parseChain = (value: Record<string, unknown>): Chain | null => {
     actsFor: parseActsFor(value.acts_for),
     toolContext: parseLayer(value.tool_context),
     actor: nullableStr(value.actor ?? null),
+    turnActor: nullableStr(value.turn_actor ?? null),
     originSession: nullableStr(value.origin_session ?? null),
     callerContext: readStoredCallerContext(value.caller_context),
   };
@@ -386,6 +393,7 @@ const requestChain = (authUser: AuthUser): Omit<Chain, 'project'> => {
       : { actsForIssuedAt: authUser.actsForIssuedAt }),
     toolContext: authUser.toolContextLayer ?? null,
     actor: authUser.actor ?? null,
+    turnActor: null,
     originSession: authUser.originSession ?? null,
     callerContext: authUser.callerContext,
   };
@@ -463,6 +471,7 @@ const chainOf = (chain?: WorkAuthority | null): Omit<Chain, 'project'> => {
       actsFor: null,
       toolContext: null,
       actor: null,
+      turnActor: null,
       originSession: null,
       callerContext: {},
     };
@@ -473,6 +482,7 @@ const chainOf = (chain?: WorkAuthority | null): Omit<Chain, 'project'> => {
     actsFor,
     toolContext,
     actor,
+    turnActor,
     originSession,
     callerContext,
   } = chain;
@@ -482,6 +492,7 @@ const chainOf = (chain?: WorkAuthority | null): Omit<Chain, 'project'> => {
     actsFor,
     toolContext,
     actor,
+    turnActor,
     originSession,
     callerContext,
   };

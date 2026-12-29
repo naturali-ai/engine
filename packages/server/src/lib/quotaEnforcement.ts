@@ -20,8 +20,15 @@ import { countedProviderIds, targetsProviders } from './quotaProviderSelector';
 import { evaluateRunQuotas } from './quotaRuns';
 import { scopeRank, spendQuotaMatches } from './quotaScopeMatch';
 import { countsEachProject } from './quotaShape';
+import {
+  countsOutsideGroups,
+  type HeldQuota,
+  type QuotaRow,
+  type QuotaTerms,
+} from './quotaTerms';
 import { incrementCounter, notifyOnce } from './quotaWindowCounters';
 import { type QuotaWindow, windowKeyFor, windowStartsAt } from './quotaWindows';
+import { subscriptionQuotasOf } from './subscriptionQuotas';
 
 export type { UnpricedRow };
 // The breach vocabulary and its response body live in `quotaBreach.ts`;
@@ -36,7 +43,7 @@ export {
 
 const log = createDebug('naturali-engine:quotas');
 
-type QuotaInstance = InstanceType<(typeof db)['Quota']>;
+type QuotaInstance = QuotaRow;
 
 /** The events one quota evaluation is about: its projects, a window, and its scope narrowing. */
 type WindowScope = {
@@ -44,6 +51,8 @@ type WindowScope = {
   agentId: number | null;
   actorId: number | null;
   actorGroupId: string | null;
+  /** Only what was used in no group. */
+  outsideGroups: boolean;
   /** The meter a `cost_usd` cap answers for; null is every meter. */
   meterType: string | null;
   windowStart: Date;
@@ -59,6 +68,7 @@ const windowScopeWhere = (
   if (args.agentId != null) where.agentId = args.agentId;
   if (args.actorId != null) where.actorId = args.actorId;
   if (args.actorGroupId != null) where.actorGroupPublicId = args.actorGroupId;
+  if (args.outsideGroups) where.actorGroupPublicId = null;
   if (args.meterType != null) where.meterType = args.meterType;
   return where;
 };
@@ -230,7 +240,7 @@ const FULLY_MEASURED: PricingCoverage = {
  * counter — is what keeps quotas and metering from ever disagreeing.
  */
 const aggregateGenerationMetric = async (
-  args: WindowScope & { quota: QuotaInstance }
+  args: WindowScope & { quota: QuotaTerms }
 ): Promise<WindowAggregate> => {
   const where = windowScopeWhere(args);
 
@@ -324,7 +334,7 @@ const aggregateGenerationMetric = async (
  * itself; `monitor` observes and never blocks, here as everywhere.
  */
 const blackoutBreach = (args: {
-  quota: QuotaInstance;
+  quota: HeldQuota;
   now: Date;
   coverage: PricingCoverage;
 }): WindowedQuotaBreach | null => {
@@ -342,7 +352,7 @@ const blackoutBreach = (args: {
 
 /** The projects a quota sums: its organization's, or the one it is in. */
 const quotaProjectIds = async (args: {
-  quota: QuotaInstance;
+  quota: QuotaTerms;
   projectId: number | null;
 }): Promise<number[]> => {
   const { organizationId } = args.quota;
@@ -364,7 +374,7 @@ const quotaProjectIds = async (args: {
  * `actorInternalId` and `actorGroupId` narrow it where the quota's scope does.
  */
 export const quotaWindowAggregate = async (args: {
-  quota: QuotaInstance;
+  quota: HeldQuota;
   projectId: number | null;
   agentInternalId: number | null;
   actorInternalId: number | null;
@@ -387,6 +397,7 @@ export const quotaWindowAggregate = async (args: {
     agentId: scopeToAgent ? args.agentInternalId : null,
     actorId: scopeToActor ? args.actorInternalId : null,
     actorGroupId: scopeToGroup ? args.actorGroupId : null,
+    outsideGroups: countsOutsideGroups(quota),
     meterType: quota.meterType,
     windowStart: windowStartsAt({ window, now: args.now }),
   });
@@ -395,7 +406,7 @@ export const quotaWindowAggregate = async (args: {
 // Fires `quotas.exceeded` once per window in both modes, but returns the breach
 // only for `enforce` — a `monitor` breach webhooks without blocking.
 export const evaluateGenerationQuota = async (args: {
-  quota: QuotaInstance;
+  quota: HeldQuota;
   agentInternalId: number | null;
   actorInternalId: number | null;
   /** Public id: usage names its group by that alone. */
@@ -461,10 +472,17 @@ export const evaluateSpendQuotas = async (args: {
 
   // A quota counting only some providers is asked where the model call names
   // its providers (`evaluateProviderSpendQuotas`).
-  const matching = quotas.filter((quota) => {
+  const matching: HeldQuota[] = quotas.filter((quota) => {
     if (targetsProviders(quota)) return false;
     return spendQuotaMatches({ quota, subject: args.subject });
   });
+  matching.push(
+    ...(await subscriptionQuotasOf({
+      subject: args.subject,
+      metrics: ['tokens', 'cost_usd'],
+      now,
+    }))
+  );
 
   const breaches: WindowedQuotaBreach[] = [];
   for (const quota of matching) {

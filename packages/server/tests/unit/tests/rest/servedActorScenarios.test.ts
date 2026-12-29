@@ -218,6 +218,26 @@ describe('Operations a request serving an actor reaches its own items on', () =>
     };
   };
 
+  const subscribeGroup = async (args: { name: string; group: string }) => {
+    const nothing = { quotas: [], policy_ids: [] };
+    const plan = await create('/api/v1/plans', {
+      project_id: project.project_id,
+      name: args.name,
+      states: { active: nothing, past_due: nothing, ended: nothing },
+    });
+    const res = await admin().post('/api/v1/subscriptions/events').send({
+      project_id: project.project_id,
+      external_reference: args.name,
+      event_id: args.name,
+      occurred_at: new Date().toISOString(),
+      actor_group_id: args.group,
+      plan_id: plan,
+      status: 'active',
+    });
+    expect(res.status).toBe(200);
+    return res.body.subscription.id;
+  };
+
   const createPersonItems = async (args: {
     name: string;
     sequence: number;
@@ -268,8 +288,10 @@ describe('Operations a request serving an actor reaches its own items on', () =>
       agentId,
       sessionId: session,
     });
+    const subscribed = await subscribeGroup({ name, group });
     return {
       actor_id: actorId,
+      subscription_id: subscribed,
       session_id: session,
       conversation_id: conversation,
       document_id: message.body.document_id,

@@ -14,7 +14,16 @@ import { loggableError } from './loggableError';
 import { loadCurrentUsage } from './quotaCurrentUsage';
 import { readWrittenQuota } from './quotas';
 import { countsEachProject } from './quotaShape';
+import {
+  type HeldQuota,
+  isSubscriptionQuota,
+  type QuotaRow,
+} from './quotaTerms';
 import { emitLoadedRecordEvent } from './recordEvents';
+import {
+  isSubscriptionWindowFired,
+  markSubscriptionWindowFired,
+} from './subscriptionQuotaEvents';
 
 const log = createDebug('naturali-engine:quotas');
 
@@ -22,7 +31,12 @@ const log = createDebug('naturali-engine:quotas');
 // fires this and nothing else, an `enforce` one fires it alongside the 429.
 export const QUOTA_EXCEEDED_EVENT = 'quotas.exceeded';
 
-type QuotaInstance = InstanceType<(typeof db)['Quota']>;
+/** The record a quota is read from: its own, or the subscription's. */
+const heldQuotaId = (quota: HeldQuota): string => {
+  return isSubscriptionQuota(quota)
+    ? quota.subscription.publicId
+    : quota.publicId;
+};
 
 /**
  * Files a `quota_unpriced` exception for a `cost_usd` quota whose window metered
@@ -48,16 +62,17 @@ type QuotaInstance = InstanceType<(typeof db)['Quota']>;
  * item.
  */
 export const reportUnpricedCostQuota = async (args: {
-  quota: QuotaInstance;
+  quota: HeldQuota;
   coverage: PricingCoverage;
   /** The project whose work met the gap; an organization's quota files there. */
   projectId: number;
 }): Promise<void> => {
   const { quota, coverage } = args;
+  const quotaId = heldQuotaId(quota);
 
   log(
     'reportUnpricedCostQuota: quota=%s window=%s metered=%d unpricedEvents=%d unpricedRows=%d',
-    quota.publicId,
+    quotaId,
     quota.window,
     coverage.meteredEventCount,
     coverage.unpricedEventCount,
@@ -67,10 +82,10 @@ export const reportUnpricedCostQuota = async (args: {
   await fileException({
     projectId: args.projectId,
     kind: 'quota_unpriced',
-    title: `Cost quota ${quota.publicId} cannot be enforced: the window metered usage no price row covered`,
-    dedupKey: `quota_unpriced:${quota.publicId}`,
+    title: `Cost quota ${quotaId} cannot be enforced: the window metered usage no price row covered`,
+    dedupKey: `quota_unpriced:${quotaId}`,
     detail: {
-      quotaId: quota.publicId,
+      quotaId,
       metric: quota.metric,
       scope: quota.scope,
       scopeRef: quota.scopeRef,
@@ -86,20 +101,33 @@ export const reportUnpricedCostQuota = async (args: {
   });
 };
 
-const monitorBreachEntry = (args: {
-  quota: QuotaInstance;
+type Breach = {
   projectId: number;
   windowKey: string;
   observedValue: number;
-  projectPublicId: string;
-}): SystemAuditEntry => {
+  now: Date;
+};
+
+type StoredBreach = Breach & { projectPublicId: string };
+
+const monitorBreachEntry = (
+  args: StoredBreach & { quota: HeldQuota }
+): SystemAuditEntry => {
   const { quota } = args;
   return {
     projectId: args.projectId,
     projectPublicId: args.projectPublicId,
-    action: 'quotas:MonitorBreach',
-    resourceType: 'quota',
-    resourceId: quota.publicId,
+    ...(isSubscriptionQuota(quota)
+      ? {
+          action: 'subscriptions:MonitorBreach',
+          resourceType: 'subscription',
+          resourceId: quota.subscription.publicId,
+        }
+      : {
+          action: 'quotas:MonitorBreach',
+          resourceType: 'quota',
+          resourceId: quota.publicId,
+        }),
     detail: {
       kind: 'quota_monitor_breach',
       metric: quota.metric,
@@ -119,14 +147,9 @@ const monitorBreachEntry = (args: {
  * Marks the window fired, with the event that announces it. A quota counting
  * each project apart keeps that on each project's counter (`notifyOnce`).
  */
-const markWindowFired = async (args: {
-  quota: QuotaInstance;
-  projectId: number;
-  projectPublicId: string;
-  windowKey: string;
-  observedValue: number;
-  now: Date;
-}): Promise<void> => {
+const markWindowFired = async (
+  args: StoredBreach & { quota: QuotaRow }
+): Promise<void> => {
   const { quota } = args;
   // Aggregated before the transaction, which only marks the window.
   const usage = await loadCurrentUsage({ quota, now: args.now });
@@ -160,25 +183,40 @@ const markWindowFired = async (args: {
   });
 };
 
-/**
- * Fires `quotas.exceeded` once per window, in `projectId`: a project's quota
- * fires in its own project, an organization's in the project whose work
- * crossed it. A `monitor` breach never blocks, so
- * its audit entry is its only durable trace beyond the webhook: its intent is
- * stored before the window is marked fired. When it, or the event, cannot be
- * stored, nothing is marked and the next breaching request fires again. `enforce` breaches
- * surface as the `429` the audit middleware records. Answers whether the
- * window's breach is announced.
- */
-export const fireQuotaExceeded = async (args: {
-  quota: QuotaInstance;
-  projectId: number;
-  windowKey: string;
-  observedValue: number;
-  now: Date;
-}): Promise<boolean> => {
+const announceBreach = (
+  args: StoredBreach & { quota: HeldQuota }
+): Promise<void> => {
   const { quota } = args;
-  if (quota.firedWindowKey === args.windowKey) return true;
+  return isSubscriptionQuota(quota)
+    ? markSubscriptionWindowFired({ ...args, quota })
+    : markWindowFired({ ...args, quota });
+};
+
+const isWindowFired = async (args: {
+  quota: HeldQuota;
+  windowKey: string;
+}): Promise<boolean> => {
+  const { quota, windowKey } = args;
+  return isSubscriptionQuota(quota)
+    ? isSubscriptionWindowFired({ quota, windowKey })
+    : quota.firedWindowKey === windowKey;
+};
+
+/**
+ * Fires `quotas.exceeded`, or `subscriptions.quota_exceeded` for a plan's
+ * quota, once per window, in `projectId`: a project's quota fires in its own
+ * project, an organization's in the project whose work crossed it. A `monitor`
+ * breach never blocks, so its audit entry is its only durable trace beyond the
+ * webhook: its intent is stored before the window is marked fired. When it, or
+ * the event, cannot be stored, nothing is marked and the next breaching
+ * request fires again. `enforce` breaches surface as the `429` the audit
+ * middleware records. Answers whether the window's breach is announced.
+ */
+export const fireQuotaExceeded = async (
+  args: Breach & { quota: HeldQuota }
+): Promise<boolean> => {
+  const { quota } = args;
+  if (await isWindowFired({ ...args, quota })) return true;
 
   const projectPublicId = await resolveProjectPublicId({
     projectId: args.projectId,
@@ -198,7 +236,7 @@ export const fireQuotaExceeded = async (args: {
   }
 
   try {
-    await markWindowFired({ ...args, projectPublicId });
+    await announceBreach({ ...args, projectPublicId });
   } catch (error) {
     log('fireQuotaExceeded: breach not fired %o', loggableError(error));
     if (intent && auditEntry) {
@@ -212,8 +250,8 @@ export const fireQuotaExceeded = async (args: {
   }
 
   log(
-    'fireQuotaExceeded: quota=%s scope=%s metric=%s window=%s mode=%s value=%d',
-    quota.publicId,
+    'fireQuotaExceeded: %s scope=%s metric=%s window=%s mode=%s value=%d',
+    heldQuotaId(quota),
     quota.scope,
     quota.metric,
     quota.window,

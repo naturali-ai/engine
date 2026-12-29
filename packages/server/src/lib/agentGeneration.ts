@@ -20,11 +20,7 @@ import { EVAL_USAGE_SOURCE } from './evaluationRunExecution';
 import { SCORER_USAGE_SOURCE } from './evaluationToolScorer';
 import { isFileClaimRefusal } from './fileLifetime';
 import type { GenerationConversation } from './generationAttribution';
-import {
-  withOriginSession,
-  withServedActor,
-  withTurnActorGroup,
-} from './generationAttribution';
+import { withOriginSession, withServedActor } from './generationAttribution';
 import { type ChainLineage, resolveChainOrRefuse } from './generationChain';
 import { runRecordedTurn } from './generationDispatch';
 import {
@@ -48,6 +44,7 @@ import { assertSubjectAdmitted } from './quotaGates';
 import { admitSharedCall } from './shareCaps';
 import { assertValidToolContext } from './toolContext';
 import { resolveTraceContentModeForAgent } from './traceContentPolicy';
+import { withTurnActorGroup } from './turnActorGroup';
 import type { WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:generation');

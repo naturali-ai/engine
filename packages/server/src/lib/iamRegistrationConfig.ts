@@ -8,10 +8,10 @@ import { listModuleNames } from './permissionCatalog';
 import { isSrnTypeName } from './srn';
 import {
   findSrnType,
-  listBuiltInGroupTypes,
   type SrnTypeRegistration,
   WHOLE_ROOT,
 } from './srnRegistry';
+import { listBuiltInGroupTypes } from './srnTypeChecks';
 
 const MODULE_PATTERN = /^[a-z][a-z0-9-]*$/;
 const OPERATION_PATTERN = /^[A-Z][A-Za-z0-9]*$/;
