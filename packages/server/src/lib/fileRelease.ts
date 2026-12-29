@@ -4,7 +4,7 @@ import createDebug from 'debug';
 
 import type { Transaction } from './dbTransaction';
 import { loggableError } from './loggableError';
-import { discardItems, enqueue, type Queue, type QueueItem } from './queue';
+import { discardItems, enqueueMany, type Queue, type QueueItem } from './queue';
 
 /**
  * What a deletion releases once its rows are gone (files, stored bytes) is an
@@ -14,6 +14,9 @@ import { discardItems, enqueue, type Queue, type QueueItem } from './queue';
  */
 
 const log = createDebug('naturali-engine:fileRelease');
+
+/** The most elements of a list one queued item carries. */
+export const RELEASE_BATCH = 50;
 
 /** Long enough for the deleting process to run it first. */
 const RELEASE_GRACE_MS = 60_000;
@@ -74,32 +77,61 @@ export const runQueuedRelease = async (args: {
   await release.run(fieldsOf(payload));
 };
 
+/** The arguments of each item: `batched.list` in parts, or `args` alone. */
+const itemArgs = (args: {
+  args: Payload;
+  batched?: { field: string; list: unknown[] };
+}): Payload[] => {
+  if (!args.batched) return [args.args];
+  const { field, list } = args.batched;
+  const items: Payload[] = [];
+  for (let start = 0; start < list.length; start += RELEASE_BATCH) {
+    items.push({
+      ...args.args,
+      [field]: list.slice(start, start + RELEASE_BATCH),
+    });
+  }
+  return items;
+};
+
 /**
- * Queues the release in the delete's transaction. What it answers runs the
- * release once the transaction committed; a failure is left to the worker.
+ * Queues the release in the delete's transaction, one item per part of
+ * `batched.list`. What it answers runs each item once the transaction
+ * committed; a failure is left to the worker.
  */
 export const queueRelease = async (args: {
   release: Release;
   args: Payload;
   transaction: Transaction;
+  batched?: { field: string; list: unknown[] };
 }): Promise<() => Promise<void>> => {
   const { release, transaction } = args;
-  // Its own group, so the process that runs it discards it alone.
-  const group = randomUUID();
-  await enqueue({
+  const availableAt = new Date(Date.now() + RELEASE_GRACE_MS);
+  // Each its own group, so the process that runs one discards it alone.
+  const items = itemArgs(args).map((payload) => {
+    return { payload, group: randomUUID() };
+  });
+  if (items.length === 0) return async () => {};
+  await enqueueMany({
     queue: fileReleaseQueue,
-    payload: { kind: release.kind, args: args.args },
-    group,
-    availableAt: new Date(Date.now() + RELEASE_GRACE_MS),
+    items: items.map(({ group, payload }) => {
+      return {
+        payload: { kind: release.kind, args: payload },
+        group,
+        availableAt,
+      };
+    }),
     transaction,
   });
   return async () => {
-    try {
-      await release.run(args.args);
-    } catch (error) {
-      log('release %s failed: %o', release.kind, loggableError(error));
-      return;
+    for (const { group, payload } of items) {
+      try {
+        await release.run(payload);
+      } catch (error) {
+        log('release %s failed: %o', release.kind, loggableError(error));
+        continue;
+      }
+      await discardItems({ queue: fileReleaseQueue, groups: [group] });
     }
-    await discardItems({ queue: fileReleaseQueue, groups: [group] });
   };
 };

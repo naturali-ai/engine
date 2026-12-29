@@ -6,6 +6,7 @@ import { App } from '@ttoss/http-server';
 import { db, initializeDatabase } from 'src/db';
 import { destroyConversation } from 'src/lib/conversationTurnDocuments';
 import { deleteDocument } from 'src/lib/documentDeletion';
+import { deleteProject } from 'src/lib/projects';
 
 type HookOptions = {
   transaction?: { afterCommit: (fn: () => void) => void } | null;
@@ -32,6 +33,8 @@ const start = async (): Promise<void> => {
     });
   } else if (kind === 'document') {
     await deleteDocument({ id });
+  } else if (kind === 'project') {
+    await deleteProject({ id, force: true });
   }
   process.exit(0);
 };
