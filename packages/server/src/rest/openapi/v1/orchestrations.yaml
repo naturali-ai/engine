@@ -806,6 +806,7 @@ paths:
         - ACTOR_GROUP_MEMBERSHIP_REQUIRED
         - ACTOR_GROUP_MISMATCH
         - ACTOR_ISSUER_NOT_CONFIGURED
+        - ACTOR_MISMATCH
         - ACTOR_NOT_FOUND
         - ACTOR_SPEND_UNPAYABLE
         - ADMISSION_REFUSED
@@ -978,7 +979,7 @@ paths:
       description: >-
         Returns orchestration runs the caller can access, optionally filtered by
         orchestration, by parent run, by status, or by whether the run has a
-        parent at all.
+        parent at all. A request serving an actor lists that actor's runs only.
 
 
         Note when aggregating: a run's `usage` covers its whole subtree, so
@@ -1287,6 +1288,7 @@ paths:
         - ACTOR_GROUP_MEMBERSHIP_REQUIRED
         - ACTOR_GROUP_MISMATCH
         - ACTOR_ISSUER_NOT_CONFIGURED
+        - ACTOR_MISMATCH
         - ACTOR_NOT_FOUND
         - ACTOR_SPEND_UNPAYABLE
         - ADMISSION_REFUSED
@@ -1429,7 +1431,7 @@ paths:
       tags:
         - Orchestrations
       summary: Get an orchestration run
-      description: Returns the status, state, and artifacts of a specific run.
+      description: Returns the status, state, and artifacts of a specific run. To a request serving an actor, a run of another actor, or of none, is a `404` on this route and every route under it.
       operationId: getOrchestrationRun
       x-raises:
         - AGENT_NOT_FOUND
@@ -1927,7 +1929,8 @@ components:
             as `item_tool_context` is. A string names the actor, checked as the
             run's `actor_id` is; `null` keeps the run's own actor for that
             item. Anything else fails the item with `LOOP_ITEM_ACTOR_INVALID`,
-            and an actor outside the project with `ACTOR_NOT_FOUND`, before
+            an actor outside the project with `ACTOR_NOT_FOUND`, and one other
+            than the actor the run's work serves with `ACTOR_MISMATCH`, before
             any child starts: under `on_item_error: fail` the node fails, under
             `collect` the item's entry in `results` carries the error. Ignored
             for other node types.
@@ -2696,7 +2699,8 @@ components:
             `item_actor_id` names another actor per item. The actor must belong
             to the orchestration's project, or the run is refused with `400
             ACTOR_NOT_FOUND`; the caller needs `actors:GetActor` on it, or `403
-            FORBIDDEN`. No run is created on either refusal.
+            FORBIDDEN`. A request serving an actor names no other, or `400
+            ACTOR_MISMATCH`. No run is created on a refusal.
           example: actor_abc123
         metadata:
           description: >-

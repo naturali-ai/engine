@@ -8,11 +8,11 @@ import {
   EXCEPTION_STATUSES,
   getException,
   listExceptions,
+  type MappedException,
   resolveException,
 } from 'src/lib/exceptions';
 import { projectSrn } from 'src/lib/srnNames';
 
-import type { ProjectOwned } from './helpers';
 import {
   parseEnumListQuery,
   parseEnumQuery,
@@ -23,17 +23,48 @@ import {
 import { resolveListScope } from './listScope';
 import { parseStringQuery } from './queryParams';
 import { requireAllowed } from './resourceAccess';
+import { assertServedActorItem, servedListActor } from './servedActor';
 
 const exceptionsRouter = new Router<Context>();
 
-// Item-level SRN so a project-scoped principal (whose policy grants an SRN
-// pattern, never the bare `*`) is authorized on get/acknowledge/resolve.
-const exceptionSrn = (exception: { id: string } & ProjectOwned): string => {
-  return projectSrn({
-    projectId: exception.project_id!,
-    type: 'exception',
-    id: exception.id,
+/**
+ * The exception an item route names, once the caller may perform `action` on
+ * it. A request serving an actor reaches only that actor's own.
+ */
+const requireExceptionAccess = async (args: {
+  ctx: Context;
+  action: string;
+}): Promise<MappedException> => {
+  const { ctx, action } = args;
+  const id = ctx.params.exception_id;
+  const exceptionNotFound = () => {
+    return notFound({ noun: 'Exception', id, code: 'EXCEPTION_NOT_FOUND' });
+  };
+  const exception = await getException({ id });
+  const projectPublicId = exception.project_id!;
+
+  await requireAllowed({
+    ctx,
+    check: {
+      projectPublicId,
+      action,
+      // Item-level SRN so a project-scoped principal, whose policy grants an
+      // SRN pattern and never the bare `*`, is authorized.
+      resource: projectSrn({
+        projectId: projectPublicId,
+        type: 'exception',
+        id: exception.id,
+      }),
+    },
+    notFound: exceptionNotFound(),
   });
+  assertServedActorItem({
+    ctx,
+    actorId: exception.actor_id,
+    notFound: exceptionNotFound,
+  });
+
+  return exception;
 };
 
 exceptionsRouter.get('/exceptions', async (ctx: Context) => {
@@ -59,7 +90,10 @@ exceptionsRouter.get('/exceptions', async (ctx: Context) => {
       allowed: EXCEPTION_SEVERITIES,
     }),
     kind: parseEnumQuery({ ctx, name: 'kind', allowed: EXCEPTION_KINDS }),
-    actorId: parseStringQuery({ ctx, name: 'actor_id' }),
+    actorId: servedListActor({
+      ctx,
+      actorId: parseStringQuery({ ctx, name: 'actor_id' }),
+    }),
     ...parsePagination(ctx),
   });
 });
@@ -67,23 +101,10 @@ exceptionsRouter.get('/exceptions', async (ctx: Context) => {
 exceptionsRouter.get('/exceptions/:exception_id', async (ctx: Context) => {
   requireAuth(ctx);
 
-  const exception = await getException({ id: ctx.params.exception_id });
-
-  await requireAllowed({
+  ctx.body = await requireExceptionAccess({
     ctx,
-    check: {
-      projectPublicId: exception.project_id!,
-      action: 'exceptions:GetException',
-      resource: exceptionSrn(exception),
-    },
-    notFound: notFound({
-      noun: 'Exception',
-      id: ctx.params.exception_id,
-      code: 'EXCEPTION_NOT_FOUND',
-    }),
+    action: 'exceptions:GetException',
   });
-
-  ctx.body = exception;
 });
 
 exceptionsRouter.post(
@@ -91,20 +112,9 @@ exceptionsRouter.post(
   async (ctx: Context) => {
     requireAuth(ctx);
 
-    const exception = await getException({ id: ctx.params.exception_id });
-
-    await requireAllowed({
+    await requireExceptionAccess({
       ctx,
-      check: {
-        projectPublicId: exception.project_id!,
-        action: 'exceptions:AcknowledgeException',
-        resource: exceptionSrn(exception),
-      },
-      notFound: notFound({
-        noun: 'Exception',
-        id: ctx.params.exception_id,
-        code: 'EXCEPTION_NOT_FOUND',
-      }),
+      action: 'exceptions:AcknowledgeException',
     });
 
     ctx.body = await acknowledgeException({
@@ -119,20 +129,9 @@ exceptionsRouter.post(
   async (ctx: Context) => {
     requireAuth(ctx);
 
-    const exception = await getException({ id: ctx.params.exception_id });
-
-    await requireAllowed({
+    await requireExceptionAccess({
       ctx,
-      check: {
-        projectPublicId: exception.project_id!,
-        action: 'exceptions:ResolveException',
-        resource: exceptionSrn(exception),
-      },
-      notFound: notFound({
-        noun: 'Exception',
-        id: ctx.params.exception_id,
-        code: 'EXCEPTION_NOT_FOUND',
-      }),
+      action: 'exceptions:ResolveException',
     });
 
     const body = ctx.request.body as { note?: string };

@@ -30,6 +30,7 @@ paths:
       description: Returns a project's active actor tokens, without tokens.
       operationId: listActorTokens
       x-raises:
+        - ACTOR_MISMATCH
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - INVALID_CURSOR
@@ -46,7 +47,9 @@ paths:
             example: proj_V1StGXR8Z5jdHi6B
         - name: actor_id
           in: query
-          description: Only this actor's actor tokens
+          description: >-
+            Only this actor's actor tokens. For a request serving an actor it
+            is always that actor; naming another is `400 ACTOR_MISMATCH`.
           schema:
             type: string
             example: actor_V1StGXR8Z5jdHi6B
@@ -93,6 +96,7 @@ paths:
         - ACTOR_GROUP_MEMBERSHIP_REQUIRED
         - ACTOR_GROUP_MISMATCH
         - ACTOR_ISSUER_NOT_CONFIGURED
+        - ACTOR_MISMATCH
         - ACTOR_NOT_FOUND
         - ACTOR_TOKEN_INVALID
         - API_KEY_PROJECT_SCOPE
@@ -117,7 +121,9 @@ paths:
                 actor_id:
                   x-naturali-engine-ref: actors
                   type: string
-                  description: The actor the actor token is for.
+                  description: >-
+                    The actor the actor token is for. A request serving an
+                    actor names that actor, else `400 ACTOR_MISMATCH`.
                   example: actor_V1StGXR8Z5jdHi6B
                 audience:
                   type: string
@@ -189,7 +195,8 @@ paths:
         Exchanges a refresh token for a new access token and refresh token.
         The presented refresh token stops working; presenting it again revokes
         the actor token. An unknown, expired, spent or revoked refresh token is
-        `401 ACTOR_TOKEN_INVALID`.
+        `401 ACTOR_TOKEN_INVALID`, and so is another actor's to a request
+        serving an actor.
       operationId: refreshActorToken
       x-raises:
         - ACTOR_ISSUER_NOT_CONFIGURED
@@ -261,7 +268,8 @@ paths:
       description: >-
         Revokes the actor token: its refresh token and every access token it
         issued stop working. Deleting the actor, or a policy the actor token
-        carries, revokes it too.
+        carries, revokes it too. Another actor's is `404` to a request serving
+        an actor.
       operationId: deleteActorToken
       x-raises:
         - API_KEY_PROJECT_SCOPE

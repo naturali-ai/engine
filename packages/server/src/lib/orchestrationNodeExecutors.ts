@@ -18,7 +18,6 @@ import { runToolNodeGate } from './orchestrationToolGuardrail';
 import { stripMarkdownJsonFence } from './outputSchema';
 import { isPlainObject } from './plainObject';
 import { isStringRecord } from './tags';
-import { servedActorId } from './toolContext';
 import { callTool } from './tools';
 import type { WorkAuthority } from './workAuthority';
 
@@ -262,8 +261,8 @@ export const executeToolNode = async (args: {
           inputs,
           projectId: args.projectId,
           authority,
-          actorId: servedActorId(toolContext) ?? null,
           orchestrationRunId: args.orchestrationRunId,
+          toolContext,
         });
   if (gated.kind === 'result') return gated.result;
 

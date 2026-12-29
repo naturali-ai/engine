@@ -415,6 +415,19 @@ export const servedActorId = (
   return toolContext?.actor_id;
 };
 
+/**
+ * Who a server-pinned bag says the call runs for, and nothing else in it: the
+ * caller's own keys may be credentials meant for one tool.
+ */
+export const identityToolContext = (
+  toolContext: Record<string, string> | undefined
+): Record<string, string> | undefined => {
+  const identity = Object.entries(toolContext ?? {}).filter(([key]) => {
+    return RESERVED_LOWER.has(key);
+  });
+  return identity.length > 0 ? Object.fromEntries(identity) : undefined;
+};
+
 export const filterToolContext = (args: {
   toolContext?: Record<string, string>;
   contextKeys?: string[] | null;

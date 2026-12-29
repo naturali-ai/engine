@@ -10,6 +10,7 @@ import {
 
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
 import { sealedColumn } from '../utils/sealedColumn';
+import { Actor } from './Actor';
 import { Orchestration } from './Orchestration';
 import { OrchestrationCheckpoint } from './OrchestrationCheckpoint';
 import { OrchestrationNodeExecution } from './OrchestrationNodeExecution';
@@ -27,6 +28,10 @@ import { Project } from './Project';
     {
       name: 'orchestration_runs_parent_run_id_idx',
       fields: ['parent_run_id'],
+    },
+    {
+      name: 'orchestration_runs_actor_id_idx',
+      fields: ['actor_id'],
     },
     // The at-most-once guarantee itself: a caller retrying an ambiguous
     // timeout races its own first request, and only the database can settle
@@ -154,6 +159,22 @@ export class OrchestrationRun extends Model {
   // has none, and such work is refused.
   @Column(sealedColumn({ attribute: 'authority', field: 'authority_sealed' }))
   declare authority: object | null;
+
+  // The actor of `authority`, which is sealed, so that a listing can filter by
+  // it. Null for a run that serves nobody.
+  @ForeignKey(() => {
+    return Actor;
+  })
+  @Column({ type: DataType.INTEGER, allowNull: true })
+  declare actorId: number | null;
+
+  @BelongsTo(
+    () => {
+      return Actor;
+    },
+    { onDelete: 'SET NULL' }
+  )
+  declare actor: Actor | null;
 
   // Set only while `sleeping`: the scheduler wakes runs whose `wakeAt` is due
   // and continues them from `wakeContext`.

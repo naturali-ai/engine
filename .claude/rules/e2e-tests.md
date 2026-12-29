@@ -56,6 +56,13 @@ MODEL_BACKEND=ollama TUTORIAL_ID=client-tools pnpm run tutorials-tests
 - Compare timings on Ollama only between runs on the same CPU backend (logged:
   `libggml-cpu-icelake`, `libggml-cpu-haswell`; Haswell is slower).
 
+## Images
+
+A test job pulls the images of `.github/testImages.json` from the project's
+mirror on GHCR, by digest; a local run pulls their tags from Docker Hub. To
+change one, change its tag where it runs and its tag and digest there
+(`tests/harness/testImageSource.test.mjs`); the merge fills the mirror.
+
 ## Tutorials tests
 
 ```bash

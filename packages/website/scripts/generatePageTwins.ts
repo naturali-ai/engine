@@ -7,9 +7,7 @@
  * `src/pages`. Without this step a standalone page has an HTML representation
  * and no Markdown one — and the CloudFront viewer request function, which
  * cannot check whether a file exists, rewrites `Accept: text/markdown` on
- * `/about` to `/about.md` and serves a 404. Declaring such a page HTML-only
- * would be the other way out, but these pages are prose an agent has every
- * reason to want as Markdown.
+ * `/about` to `/about.md` and serves a 404.
  *
  * The page file is the single source: the twin is the same bytes with the
  * Docusaurus front matter removed.

@@ -155,13 +155,15 @@ Inside an iterator (`some`, `all`, `none`, `map`, `filter`, `reduce`), a `var` i
 
 The caller passes a free-form `guardrail_context` object on the generation request or orchestration-run start; the platform never interprets it. A guardrail may also name a `context_tool_id`, an ordinary [tool](./tools.md) in its own project (`400 TOOL_NOT_FOUND` otherwise) that runs server-side: a `client` tool, or a `builtin` or `mcp` tool whose `preset_parameters` name no `action`, is `400 VALIDATION_FAILED` the platform calls immediately before classifying each gated call, so long-parked runs read fresh context. `context_mode` combines the two: `merge` (default) shallow-merges top-level keys over the caller-supplied object, the tool's value winning; `replace` substitutes it entirely.
 
-The context tool is called on every gated call, uncached, metered for the end user the gated call serves, with the proposed call as its input, nested under one key:
+The context tool is called on every gated call, uncached, with the proposed call as its input, nested under one key:
 
 ```json
 { "call": { "action": "<action>", "tool": { "id": "tool_…", "name": "…" }, "args": { … } } }
 ```
 
 `call.args` are the guard's `args.*`: preset parameters applied, [approval justification](./deciders.md#approvals) fields removed. The shape is the same on every gate site (agent turn, [client tool](#client-tools), [orchestration tool node](#orchestration-tool-nodes), [direct call or pipeline step](#direct-calls-and-pipeline-steps)) and in a [dry run](#dry-run-evaluation). Its only top-level key is `call`, so the input never supplies the `action` a `builtin` context tool reads its operation from: set that in `preset_parameters.action`. A tool that ignores its input works unchanged. `http` tools receive the input as the request body.
+
+The context tool is called for the person the gated call runs for: it carries the call's `session_id`, `actor_id` and `actor_external_id`, as [context headers](./tools.md#context-headers-x-naturali-engine-context-) and in `{{context:actor_id}}` presets, and [`auth.type: actor_token`](./tools.md#who-a-call-is-for-actor_token-and-caller_token) sends that actor's token. The call is [metered](./usage.md#end-user-attribution) for that person too; an actor that [cannot pay](./actor-spend-bindings.md#refusing-spend) for it is refused the gated call with `402 ACTOR_SPEND_UNPAYABLE`. So a guardrail can class a call by who the person is, such as by a setting they chose in your app. The rest of the caller's `tool_context` is not sent. A call that runs for no actor, a dry run included, has no identity to carry: an `actor_token` context tool fails, and `context.*` stays without its answer.
 
 Use it for rules about the call's target entity, which `runtime.*` does not key by argument — the context tool reads `call.args.optimization_id` and returns both figures:
 

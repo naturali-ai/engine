@@ -1,5 +1,8 @@
 import fs from 'node:fs';
 
+import { actorTokenAudience } from 'src/lib/actorIssuer';
+
+import { withActorTokens } from '../../fixtures/actorTokenEnv';
 import { setupProjectWithUsers, testGrant } from '../../fixtures/bootstrap';
 import {
   startStubChatProvider,
@@ -216,6 +219,70 @@ describe('Document ingestion — end-user attribution', () => {
 
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('SESSION_NOT_FOUND');
+    });
+
+    describe('for a request serving an actor', () => {
+      let actorId: string;
+
+      /** An ingest by an actor access token of `actorId`. */
+      const ingestAsActor = async (body: Record<string, unknown>) => {
+        let res: Awaited<ReturnType<typeof ingest>> | undefined;
+        await withActorTokens(async () => {
+          const minted = await asAdmin()
+            .post('/api/v1/actor-tokens')
+            .send({
+              actor_id: actorId,
+              audience: actorTokenAudience(),
+              policy_ids: await testGrant({ token: adminToken }),
+            });
+          expect(minted.status).toBe(201);
+          res = await ingest(body, minted.body.access_token);
+        });
+        return res!;
+      };
+
+      beforeAll(async () => {
+        actorId = await createActor();
+      });
+
+      test('naming another actor is 400 ACTOR_MISMATCH and ingests nothing', async () => {
+        const before = chat.completions();
+        const res = await ingestAsActor({ actor_id: await createActor() });
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('ACTOR_MISMATCH');
+        expect(chat.completions()).toBe(before);
+      });
+
+      test("another actor's session, or one of no actor, is 400 SESSION_NOT_FOUND", async () => {
+        const before = chat.completions();
+        for (const sessionId of [
+          await createSession(await createActor()),
+          await createSession(),
+        ]) {
+          const res = await ingestAsActor({ session_id: sessionId });
+          expect(res.status).toBe(400);
+          expect(res.body.error.code).toBe('SESSION_NOT_FOUND');
+        }
+        expect(chat.completions()).toBe(before);
+      });
+
+      test('naming its own actor, session or neither runs for it', async () => {
+        for (const body of [
+          { actor_id: actorId },
+          { session_id: await createSession(actorId) },
+          {},
+        ]) {
+          const res = await ingestAsActor(body);
+          expect(res.status).toBe(201);
+          const [converter] = (
+            await meteredFor({
+              query: `actor_id=${actorId}`,
+              documentId: res.body.id,
+            })
+          ).converter;
+          expect(converter.actor_id).toBe(actorId);
+        }
+      });
     });
 
     test('naming neither meters no end user', async () => {

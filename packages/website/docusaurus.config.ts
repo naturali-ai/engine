@@ -286,7 +286,7 @@ const config: Config = {
           label: 'Reference',
         },
         {
-          to: '/benchmark',
+          href: 'https://naturali.ai/benchmark',
           label: 'Benchmark',
           position: 'left',
         },
@@ -294,11 +294,19 @@ const config: Config = {
           href: 'https://github.com/naturali-ai/engine',
           label: 'GitHub',
           position: 'right',
+          className: 'navbar__icon navbar__icon--github',
+        },
+        {
+          href: 'https://discord.gg/6ey9k9BeBs',
+          label: 'Discord',
+          position: 'right',
+          className: 'navbar__icon navbar__icon--discord',
         },
         {
           href: 'https://x.com/naturali_ai',
           label: 'X',
           position: 'right',
+          className: 'navbar__icon navbar__icon--x',
         },
       ],
     },
@@ -368,6 +376,10 @@ const config: Config = {
           title: 'Community',
           items: [
             {
+              label: 'Discord',
+              href: 'https://discord.gg/6ey9k9BeBs',
+            },
+            {
               label: 'GitHub Discussions',
               href: 'https://github.com/naturali-ai/engine/discussions',
             },
@@ -383,6 +395,14 @@ const config: Config = {
             {
               label: 'GitHub',
               href: 'https://github.com/naturali-ai/engine',
+            },
+            {
+              label: 'Experts UI',
+              href: 'https://github.com/naturali-ai/experts',
+            },
+            {
+              label: 'Agent skills',
+              href: 'https://github.com/naturali-ai/skills',
             },
             {
               label: 'Changelog',

@@ -34,6 +34,7 @@ paths:
       description: Returns exception items for a project, filterable by status, severity, kind, and actor.
       operationId: listExceptions
       x-raises:
+        - ACTOR_MISMATCH
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - INVALID_CURSOR
@@ -89,7 +90,8 @@ paths:
           required: false
           description: >-
             Only the exceptions raised by one end user's generations. An actor
-            that does not exist matches nothing.
+            that does not exist matches nothing. For a request serving an actor
+            it is always that actor; naming another is `400 ACTOR_MISMATCH`.
           schema:
             type: string
             example: actor_V1StGXR8Z5jdHi6B

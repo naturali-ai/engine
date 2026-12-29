@@ -116,6 +116,8 @@ const buildGuardResult = async (args: {
   agentId: string;
   generationId: string;
   authority: WorkAuthority | null;
+  /** Whose turn is refused: unnamed, its trace would be no actor's own. */
+  actorId: string | undefined;
   parentTraceId?: string | null;
   rootTraceId?: string | null;
 }): Promise<GenerationResult> => {
@@ -128,6 +130,7 @@ const buildGuardResult = async (args: {
     parentTraceId: args.parentTraceId ?? null,
     rootTraceId: args.rootTraceId ?? null,
     authority: args.authority,
+    actorId: args.actorId,
     actsAsAgent: null,
     clock: null,
     systemAdditions: null,
@@ -212,6 +215,7 @@ export const buildDepthGuardIfExhausted = async (args: {
   maxDepth: number;
   traceId: string;
   authority: WorkAuthority | null;
+  actorId?: string;
   parentTraceId?: string | null;
   rootTraceId?: string | null;
 }): Promise<GenerationResult | null> => {
@@ -232,6 +236,7 @@ export const buildDepthGuardIfExhausted = async (args: {
     agentId: args.agentId,
     generationId: generatePublicId(PUBLIC_ID_PREFIXES.generation),
     authority: args.authority,
+    actorId: args.actorId,
     parentTraceId: args.parentTraceId ?? null,
     rootTraceId: args.rootTraceId ?? null,
   });

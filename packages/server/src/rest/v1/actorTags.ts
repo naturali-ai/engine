@@ -1,12 +1,9 @@
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
-import { notFound } from 'src/errors';
 import { getActor, getActorTags, updateActorTags } from 'src/lib/actors';
-import { projectSrn } from 'src/lib/srnNames';
-import { resourceTagCheck } from 'src/lib/tags';
 
+import { authorizeActor } from './actorAccess';
 import type { AuthenticatedContext } from './helpers';
-import { requireAllowed } from './resourceAccess';
 import { registerTagRoutes, type TagAccess } from './tagRoutes';
 
 const actorTagsRouter = new Router<Context>();
@@ -15,28 +12,11 @@ const resolveActor = async (args: {
   ctx: AuthenticatedContext;
   access: TagAccess;
 }) => {
-  const actor = await getActor({ id: args.ctx.params.actor_id });
-
-  await requireAllowed({
+  await authorizeActor({
     ctx: args.ctx,
-    check: {
-      projectPublicId: actor.project_id!,
-      action: args.access === 'read' ? 'actors:GetActor' : 'actors:UpdateActor',
-      resource: projectSrn({
-        projectId: actor.project_id!,
-        type: 'actor',
-        id: actor.id,
-      }),
-      ...resourceTagCheck({
-        resourceType: 'actor',
-        tags: actor.tags,
-        systemTags: actor.system_tags,
-      }),
-    },
-    notFound: notFound({ noun: 'Actor', id: args.ctx.params.actor_id }),
+    action: args.access === 'read' ? 'actors:GetActor' : 'actors:UpdateActor',
   });
-
-  return actor;
+  return getActor({ id: args.ctx.params.actor_id });
 };
 
 registerTagRoutes({

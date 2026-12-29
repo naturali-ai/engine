@@ -1,6 +1,5 @@
 import createDebug from 'debug';
 
-import type { GenerationEndUser } from './generationAttribution';
 import type { ProvenanceCounts } from './generationProvenance';
 import type { CollectedGuardrail } from './guardrailCollection';
 import { collectDocumentVarPaths } from './guardrailDocument';
@@ -14,6 +13,7 @@ import {
 import { loggableError } from './loggableError';
 import { isPlainObject } from './plainObject';
 import { isStepRefusal } from './stepRefusal';
+import { identityToolContext } from './toolContext';
 import { callTool } from './tools';
 import { withTimeout } from './withTimeout';
 import type { WorkAuthority } from './workAuthority';
@@ -233,9 +233,11 @@ export const proposedCall = (args: {
 /**
  * Calls a guardrail's `context_tool_id` at evaluation time under the calling
  * agent's credentials (the resolver's `authority`), returning its output object
- * for the `context.*` namespace. Called on every gated call, uncached: an answer
- * about one call's target is wrong for the next, and two identical writes must
- * each read the state the other leaves. Bounded by a per-call timeout.
+ * for the `context.*` namespace. It carries who the gated call runs for, so an
+ * `actor_token` or a `{{context:actor_id}}` preset names that person, and that
+ * person spends it (`withServedEndUser`). Called on every gated call, uncached:
+ * an answer about one call's target is wrong for the next, and two identical
+ * writes must each read the state the other leaves. Bounded by a per-call timeout.
  * An actor that cannot pay for it is refused the proposed call itself.
  * Fail-closed: any other failure, timeout, or non-object result yields `null`,
  * which the caller treats as "no tool context" (a missing `context.*` key then fails
@@ -247,7 +249,7 @@ const fetchContextTool = async (args: {
   contextToolId: string;
   call: GuardrailProposedCall;
   authority: WorkAuthority | null;
-  endUser: GenerationEndUser;
+  callToolContext: Record<string, string> | undefined;
 }): Promise<Record<string, unknown> | null> => {
   try {
     const raw = await withTimeout({
@@ -262,13 +264,8 @@ const fetchContextTool = async (args: {
         // top-level `action` off its input as the operation to run.
         input: { call: args.call },
         authority: args.authority,
-        toolContext: undefined,
-        // The end user alone: an agent's calls, which a guard counts, are those
-        // it asked for.
-        attribution: {
-          sessionId: args.endUser.sessionId,
-          actorId: args.endUser.actorId,
-        },
+        toolContext: identityToolContext(args.callToolContext),
+        attribution: {},
       }),
       ms: contextToolTimeoutMs(),
       label: 'context tool',
@@ -300,8 +297,8 @@ export const resolveEffectiveContext = async (args: {
   call: GuardrailProposedCall;
   projectId: number;
   authority: WorkAuthority | null;
-  /** Who the proposed call is for, and so who its context tool's call is for. */
-  endUser: GenerationEndUser;
+  /** The gated call's own server-pinned `tool_context`. */
+  callToolContext: Record<string, string> | undefined;
 }): Promise<{
   context: Record<string, unknown>;
   source: GuardrailContextSource;
@@ -321,7 +318,7 @@ export const resolveEffectiveContext = async (args: {
     contextToolId: args.guardrail.contextToolId,
     call: args.call,
     authority: args.authority,
-    endUser: args.endUser,
+    callToolContext: args.callToolContext,
   });
 
   if (toolContext === null) {

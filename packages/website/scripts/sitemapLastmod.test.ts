@@ -35,7 +35,6 @@ test('every generated reference page maps to the spec it is generated from', () 
 
 test('every source a page maps to exists in the repository', () => {
   const pathnames = [
-    '/benchmark',
     '/about',
     '/privacy',
     '/docs/api',
@@ -45,8 +44,6 @@ test('every source a page maps to exists in the repository', () => {
     '/docs/openapi-specs',
     '/docs/formations-types',
     '/docs/formations-types/agent',
-    '/docs/compare',
-    '/docs/compare/letta',
     '/docs/sdk/services',
     '/docs/mcp/tools',
     '/docs/cli/commands',

@@ -6,7 +6,9 @@ import {
   type AgentToolTurn,
   startAgentToolTurn,
 } from '../../fixtures/agentToolTurn';
+import { approveDecision } from '../../fixtures/approvalDecisions';
 import { ledgerClient } from '../../fixtures/ledgers';
+import { pollFor } from '../../fixtures/poll';
 import { proposeCalls } from '../../fixtures/scriptedModel';
 import { authenticatedTestClient } from '../../testClient';
 
@@ -277,6 +279,49 @@ describe('POST /api/v1/tools/{tool_id}/call for an actor', () => {
   });
 });
 
+describe('POST /api/v1/tools/{tool_id}/call serving one actor, naming another', () => {
+  let turn: AgentToolTurn;
+  let api: ReturnType<typeof resources>;
+
+  beforeAll(async () => {
+    turn = await startAgentToolTurn({ prefix: 'toolcallother' });
+    api = resources(turn);
+  });
+
+  afterAll(async () => {
+    await turn.close();
+  });
+
+  test("an actor token cannot spend another actor's credit", async () => {
+    await withActorTokens(async () => {
+      const tool = await api.pricedTool();
+      const served = await api.createActor();
+      const other = await api.createActor();
+      const policy = await turn.createPolicy({
+        statement: [
+          { effect: 'Allow', action: ['tools:CallTool', 'actors:GetActor'] },
+        ],
+      });
+      const token = await api.actorToken({
+        actor_id: served,
+        policy_ids: [policy],
+      });
+
+      const refused = await api.call(tool.id, { actor_id: other }, token);
+      const own = await api.call(tool.id, { actor_id: served }, token);
+
+      expect(refused.status).toBe(400);
+      expect(refused.body.error).toMatchObject({
+        code: 'ACTOR_MISMATCH',
+        meta: { actor_id: served },
+      });
+      expect(own.status).toBe(200);
+      expect(api.hits(tool)).toBe(1);
+      expect(servedBy(await api.events(tool.id))).toEqual([served]);
+    });
+  });
+});
+
 describe('a tool call of work that serves an actor', () => {
   let turn: AgentToolTurn;
   let api: ReturnType<typeof resources>;
@@ -362,6 +407,80 @@ describe('a tool call of work that serves an actor', () => {
     expect(await api.events(context.id)).toEqual([
       expect.objectContaining({ actor_id: actorId, session_id: sessionId }),
     ]);
+  });
+});
+
+describe('an approved tool call', () => {
+  let turn: AgentToolTurn;
+  let api: ReturnType<typeof resources>;
+
+  beforeAll(async () => {
+    turn = await startAgentToolTurn({ prefix: 'toolapprovedactor' });
+    api = resources(turn);
+  });
+
+  afterAll(async () => {
+    await turn.close();
+  });
+
+  test('is metered for the actor whose turn proposed it, as its steps and their context tools are', async () => {
+    const context = await api.pricedTool();
+    const step = await api.pricedTool({
+      guardrail_ids: [
+        await turn.createGuardrail(
+          { class: 'execute' },
+          { context_tool_id: context.id }
+        ),
+      ],
+    });
+    const held = await api.pricedTool({
+      type: 'pipeline',
+      execute: undefined,
+      parameters: { type: 'object', properties: {} },
+      pipeline: { steps: [{ id: 'step', tool_id: step.id }] },
+      guardrail_ids: [
+        await turn.createGuardrail({ class: 'require_decision' }),
+      ],
+    });
+    const agentId = await turn.createAgent({
+      tool_bindings: [{ tool_id: held.id }],
+    });
+    const actorId = await api.createActor();
+    const sessionId = await api.created('sessions', {
+      agent_id: agentId,
+      actor_id: actorId,
+    });
+    await turn
+      .api()
+      .post(`/api/v1/sessions/${sessionId}/messages`)
+      .send({
+        message: proposeCalls([{ name: held.name, args: {} }]).content,
+      });
+    const proposed = await turn
+      .api()
+      .post(`/api/v1/sessions/${sessionId}/generate?wait=true`)
+      .send({});
+    expect(proposed.status).toBe(200);
+    const [{ decision_id: decisionId }] = JSON.parse(proposed.body.content);
+    const answered = await approveDecision({
+      token: turn.adminToken,
+      id: decisionId,
+      tool_context: { actor_id: await api.createActor() },
+    });
+    expect(answered.status).toBe(200);
+
+    const metered = await pollFor({
+      read: () => {
+        return api.events(held.id);
+      },
+      pick: (events) => {
+        return events.length > 0 ? events : undefined;
+      },
+    });
+
+    expect(servedBy(metered)).toEqual([actorId]);
+    expect(servedBy(await api.events(step.id))).toEqual([actorId]);
+    expect(servedBy(await api.events(context.id))).toEqual([actorId]);
   });
 });
 

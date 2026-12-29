@@ -21,7 +21,6 @@ import {
 } from './agentToolUnavailable';
 import type { GenerationProvenance } from './generationProvenance';
 import { markedToolResult } from './toolCallOutcome';
-import { servedActorId } from './toolContext';
 import { toolErrorAnswer } from './toolErrorRelay';
 import { withReadableFileOutputs } from './toolResultFiles';
 import { turnAuthority } from './turnAuthority';
@@ -184,9 +183,9 @@ export const resolveAgentToolSurface = async (args: {
     projectGuardrailIds: args.typedAgent.project.guardrailIds,
     agentGuardrailIds: args.typedAgent.guardrailIds,
     sessionId: args.sessionId ?? null,
-    actorId: servedActorId(args.toolContext) ?? null,
     authority: args.authority,
     guardrailContext: args.guardrailContext,
+    toolContext: args.toolContext,
     provenance: args.provenance,
   });
 

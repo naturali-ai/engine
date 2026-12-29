@@ -45,7 +45,6 @@ export const SELF_DESCRIBING_SOURCES = [
   'packages/website/docusaurus.config.ts',
   'packages/website/src/data/structuredData.ts',
   'packages/website/src/data/agentInstructions.ts',
-  'packages/website/src/data/solutions/naturali-engine.json',
   'packages/website/docs/introduction.md',
   'packages/website/src/pages/about.md',
   'packages/server/src/mcp/server.ts',

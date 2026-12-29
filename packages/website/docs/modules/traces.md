@@ -251,6 +251,8 @@ Refusals keep the shapes [IAM](./iam.md#what-a-denial-looks-like) defines: a rea
 
 A request that [serves an actor](./actors.md#work-an-actors-turn-starts) reaches that actor's own traces only: those whose every generation has the actor as its `actor_id`. A trace that also [groups](#grouping-generations-under-one-trace) another actor's generation, or one of no actor, is `404` on every `/traces/{trace_id}` route and left out of a listing, and an `actor_id` naming another actor is `400 ACTOR_MISMATCH`. A tree starts at the actor's topmost trace and holds only the actor's, and a purge cascades to the actor's only.
 
+Nor does such a request add to a trace outside the actor's: on [`POST /agents/{agent_id}/generate`](/docs/api/agents/create-agent-generation), a `trace_id`, `parent_trace_id` or `root_trace_id` naming one is the same `404`, and no generation is recorded. An id naming no trace yet is accepted.
+
 Listing traces stays project-scoped: [`GET /api/v1/traces`](/docs/api/traces/list-traces) asks whether the caller may list traces in a project at all, so a policy that names individual traces grants no listing.
 
 ## Configuration

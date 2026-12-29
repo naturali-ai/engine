@@ -4,8 +4,9 @@ import { getAuthConfig } from 'testcontainers/build/container-runtime';
 
 import { readPullStream } from './pullStream';
 
-/** The database image every package's tests run on. */
-export const TEST_POSTGRES_IMAGE = 'pgvector/pgvector:0.8.7-pg18-trixie';
+/** The database image every package's tests run on; CI names its mirrored copy. */
+export const TEST_POSTGRES_IMAGE =
+  process.env.PGVECTOR_IMAGE || 'pgvector/pgvector:0.8.7-pg18-trixie';
 
 const pullTestImage = async (args: { image: string }) => {
   const client = await getContainerRuntimeClient();

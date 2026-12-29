@@ -85,6 +85,7 @@ export const ACTOR_UNION_RULES: Record<
     does: 'kept',
     why: 'a record of who started it; its payer is resolved when it is read (`subjectOfRows`)',
   }),
+  'OrchestrationRun.actorId': both({ does: 'moves' }),
   'UsageEvent.actorId': both({
     does: 'kept',
     why: "what was spent stays on who spent it, so no past use counts against the staying actor's quota",

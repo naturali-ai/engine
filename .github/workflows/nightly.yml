@@ -18,11 +18,12 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+      packages: read
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: ./.github/actions/docker-hub-login
+      - uses: ./.github/actions/test-images
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
@@ -64,6 +65,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+      packages: read
 
     strategy:
       fail-fast: false
@@ -73,7 +75,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: ./.github/actions/docker-hub-login
+      - uses: ./.github/actions/test-images
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_PULL_TOKEN }}

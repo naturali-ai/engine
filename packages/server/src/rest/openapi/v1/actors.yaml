@@ -27,7 +27,7 @@ paths:
       tags:
         - Actors
       summary: List actors
-      description: Returns all actors the caller has access to. If projectId is provided, returns only actors in that project. project keys are scoped to a single project automatically. JWT users without projectId receive actors across all their accessible projects.
+      description: Returns all actors the caller has access to. If projectId is provided, returns only actors in that project. project keys are scoped to a single project automatically. JWT users without projectId receive actors across all their accessible projects. A request serving an actor lists that actor only.
       operationId: listActors
       x-raises:
         - API_KEY_PROJECT_SCOPE
@@ -164,7 +164,7 @@ paths:
                   example: 'Alice'
                 external_id:
                   type: string
-                  description: Optional external identifier (e.g. WhatsApp phone number), also linked as one of the actor's identities. If an actor of the project already holds it as an identity, that actor is returned (idempotent — 200 OK).
+                  description: Optional external identifier (e.g. WhatsApp phone number), also linked as one of the actor's identities. If an actor of the project already holds it as an identity, that actor is returned (idempotent — 200 OK); to a request serving another actor it is `409 IDENTITY_ALREADY_LINKED`, naming no actor.
                   example: '+15551234567'
                 instructions:
                   type: string
@@ -213,8 +213,8 @@ paths:
                 $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '409':
           description: >-
-            IDENTITY_ALREADY_LINKED — `external_id` is another actor's
-            identity.
+            IDENTITY_ALREADY_LINKED — the request serves an actor and
+            `external_id` is another actor's identity.
           content:
             application/json:
               schema:
@@ -236,7 +236,7 @@ paths:
       tags:
         - Actors
       summary: Get an actor by ID
-      description: Returns an actor by its ID
+      description: Returns an actor by its ID. To a request serving an actor, any other actor is a `404` on this route and every route under it.
       operationId: getActor
       x-raises:
         - AGENT_NOT_FOUND
@@ -497,8 +497,12 @@ paths:
       description: Returns all tags attached to the actor
       operationId: getActorTags
       x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: actors:GetActor
@@ -551,8 +555,12 @@ paths:
       description: Replaces all tags on the actor with the provided tags (not merged)
       operationId: replaceActorTags
       x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: actors:UpdateActor
@@ -617,8 +625,12 @@ paths:
       description: Merges provided tags into the actor's existing tags (existing tags are preserved unless overridden)
       operationId: mergeActorTags
       x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: actors:UpdateActor
@@ -687,8 +699,12 @@ paths:
         Unrestricted credential only.
       operationId: replaceActorSystemTags
       x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: actors:UpdateActorSystemTags
@@ -756,8 +772,12 @@ paths:
         `system_tags`. Unrestricted credential only.
       operationId: mergeActorSystemTags
       x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: actors:UpdateActorSystemTags

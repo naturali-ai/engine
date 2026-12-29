@@ -76,11 +76,14 @@ export type ResolverGuardrailContext = {
   generationId: string | null;
   projectId: number;
   projectPublicId: string;
-  sessionId: string | null;
-  /** The actor the call serves; a session names its own when this is null. */
-  actorId: string | null;
+  sessionId?: string | null;
   authority: WorkAuthority | null;
   callerContext: Record<string, unknown>;
+  /**
+   * The gated call's server-pinned `tool_context`, whose identity a context
+   * tool is called with. Required, so no gate drops the person by omission.
+   */
+  toolContext: Record<string, string> | undefined;
   orchestrationRunId?: string | null;
   run?: NaturaliEngineRunContext | null;
   baseGuardrails: CollectedGuardrail[];
@@ -104,10 +107,10 @@ export const buildResolverGuardrailContext = async (args: {
   projectPublicId: string;
   projectGuardrailIds?: string[] | null;
   agentGuardrailIds?: string[] | null;
-  sessionId: string | null;
-  actorId: string | null;
+  sessionId?: string | null;
   authority: WorkAuthority | null;
   guardrailContext?: Record<string, unknown> | null;
+  toolContext: Record<string, string> | undefined;
   orchestrationRunId?: string | null;
   run?: NaturaliEngineRunContext | null;
   provenance: GenerationProvenance;
@@ -123,12 +126,12 @@ export const buildResolverGuardrailContext = async (args: {
     generationId: args.generationId,
     projectId: args.projectId,
     projectPublicId: args.projectPublicId,
-    sessionId: args.sessionId,
-    actorId: args.actorId,
+    sessionId: args.sessionId ?? null,
     authority: args.authority,
     callerContext: isPlainObject(args.guardrailContext)
       ? args.guardrailContext
       : {},
+    toolContext: args.toolContext,
     orchestrationRunId: args.orchestrationRunId ?? null,
     run: args.run ?? null,
     baseGuardrails,
@@ -187,7 +190,7 @@ const evaluateAll = async (args: {
         call,
         projectId: args.context.projectId,
         authority: args.context.authority,
-        endUser: args.context,
+        callToolContext: args.context.toolContext,
       }
     );
     const evaluationContext = {

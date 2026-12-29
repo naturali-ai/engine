@@ -8,12 +8,16 @@ const log = createDebug('naturali-engine:actors');
 
 export const buildActorListWhere = (args: {
   projectIds?: number[];
+  actorId?: string;
   externalId?: string;
   name?: string;
 }): Record<string, unknown> => {
   // A signpost is no actor of the project's.
   const where: Record<string, unknown> = { mergedIntoId: null };
   Object.assign(where, projectScopeWhere({ projectIds: args.projectIds }));
+  if (args.actorId !== undefined) {
+    where.publicId = args.actorId;
+  }
   if (args.externalId !== undefined) {
     where.externalId = args.externalId;
   }
