@@ -23,7 +23,7 @@ import { parsePagination, requireAuth, resolveWriteProjectId } from './helpers';
 import { resolveListScope } from './listScope';
 import { parseStringQuery } from './queryParams';
 import { makeItemRouteAuthorizer } from './resourceAccess';
-import { servedActor, servedListActor } from './servedActor';
+import { namedListOwner, servedActor } from './servedActor';
 
 const actorGroupsRouter = new Router<Context>();
 
@@ -33,6 +33,13 @@ const itemAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'actor-groups', noun: 'ActorGroup' }),
   param: 'actor_group_id',
   label: 'Actor group',
+  owner: {
+    belongs: async ({ id, actorId }) => {
+      return (
+        (await findActorGroupMembership({ group: id, actor: actorId })) !== null
+      );
+    },
+  },
 });
 
 /**
@@ -93,16 +100,19 @@ const refuseServedPolicies = (args: {
 
 actorGroupsRouter.get('/actor-groups', async (ctx: Context) => {
   requireAuth(ctx);
-  const actorId = parseStringQuery({ ctx, name: 'actor_id' });
-  const { projectIds } = await resolveListScope({
+  const { projectIds, actorId } = await resolveListScope({
     ctx,
     action: 'actor-groups:ListActorGroups',
     resourceType: 'actor_group',
     projectSelector: 'optional',
+    owner: namedListOwner({
+      ctx,
+      actorId: parseStringQuery({ ctx, name: 'actor_id' }),
+    }),
   });
   ctx.body = await listActorGroups({
     projectIds,
-    actorId: servedListActor({ ctx, actorId }),
+    actorId,
     ...parsePagination(ctx),
   });
 });

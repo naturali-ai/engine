@@ -133,6 +133,7 @@ chatsRouter.get('/chats', async (ctx: Context) => {
     action: 'chats:ListChats',
     resourceType: 'chat',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
 
   ctx.body = await listChats({

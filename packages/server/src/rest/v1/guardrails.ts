@@ -44,6 +44,7 @@ const guardrailAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'guardrails', noun: 'Guardrail' }),
   param: 'guardrail_id',
   label: 'Guardrail',
+  owner: 'nobody',
 });
 
 const parseStringOrUndefined = (v: unknown): string | undefined => {
@@ -146,6 +147,7 @@ guardrailsRouter.get('/guardrails', async (ctx: Context) => {
     action: 'guardrails:ListGuardrails',
     resourceType: 'guardrail',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
 
   ctx.body = await listGuardrails({ projectIds, ...parsePagination(ctx) });

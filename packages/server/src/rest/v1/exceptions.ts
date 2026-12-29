@@ -23,7 +23,7 @@ import {
 import { resolveListScope } from './listScope';
 import { parseStringQuery } from './queryParams';
 import { requireAllowed } from './resourceAccess';
-import { assertServedActorItem, servedListActor } from './servedActor';
+import { assertServedActorItem, namedListOwner } from './servedActor';
 
 const exceptionsRouter = new Router<Context>();
 
@@ -70,11 +70,15 @@ const requireExceptionAccess = async (args: {
 exceptionsRouter.get('/exceptions', async (ctx: Context) => {
   requireAuth(ctx);
 
-  const { projectIds } = await resolveListScope({
+  const { projectIds, actorId } = await resolveListScope({
     ctx,
     action: 'exceptions:ListExceptions',
     resourceType: 'exception',
     projectSelector: 'optional',
+    owner: namedListOwner({
+      ctx,
+      actorId: parseStringQuery({ ctx, name: 'actor_id' }),
+    }),
   });
 
   ctx.body = await listExceptions({
@@ -90,10 +94,7 @@ exceptionsRouter.get('/exceptions', async (ctx: Context) => {
       allowed: EXCEPTION_SEVERITIES,
     }),
     kind: parseEnumQuery({ ctx, name: 'kind', allowed: EXCEPTION_KINDS }),
-    actorId: servedListActor({
-      ctx,
-      actorId: parseStringQuery({ ctx, name: 'actor_id' }),
-    }),
+    actorId,
     ...parsePagination(ctx),
   });
 });

@@ -61,6 +61,7 @@ const datasetAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'evaluations', noun: 'Dataset' }),
   param: 'dataset_id',
   label: 'Dataset',
+  owner: 'nobody',
 });
 
 export const evalAccess = makeItemRouteAuthorizer({
@@ -69,6 +70,7 @@ export const evalAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'evaluations', noun: 'Eval' }),
   param: 'eval_id',
   label: 'Eval',
+  owner: 'nobody',
 });
 
 export const evalRunAccess = makeItemRouteAuthorizer({
@@ -79,6 +81,7 @@ export const evalRunAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'evaluations', noun: 'Eval' }),
   param: 'eval_id',
   label: 'Eval',
+  owner: 'nobody',
 });
 
 const parseStringOrUndefined = (value: unknown): string | undefined => {
@@ -123,6 +126,7 @@ evaluationsRouter.get('/datasets', async (ctx: Context) => {
     action: 'evaluations:ListDatasets',
     resourceType: 'dataset',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
 
   ctx.body = await listDatasets({ projectIds, ...parsePagination(ctx) });
@@ -241,6 +245,7 @@ evaluationsRouter.get('/evals', async (ctx: Context) => {
     action: 'evaluations:ListEvals',
     resourceType: 'eval',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
 
   ctx.body = await listEvals({ projectIds, ...parsePagination(ctx) });

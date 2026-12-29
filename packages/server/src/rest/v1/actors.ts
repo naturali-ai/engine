@@ -31,7 +31,7 @@ import {
 import { resolveListScope } from './listScope';
 import { parseStringQuery } from './queryParams';
 import { compileReadPolicy } from './readPolicy';
-import { servedActor } from './servedActor';
+import { servedActor, servedListOwner } from './servedActor';
 import { declareBodyTags, readBodySystemTags } from './tagRoutes';
 
 const actorsRouter = new Router<Context>();
@@ -61,11 +61,12 @@ actorsRouter.get('/actors', async (ctx: Context) => {
   const tags = readTagQuery(ctx.query.tags);
   const { limit, cursor } = parsePagination(ctx);
 
-  const { projectIds, projectPublicId } = await resolveListScope({
+  const { projectIds, projectPublicId, actorId } = await resolveListScope({
     ctx,
     action: 'actors:ListActors',
     resourceType: 'actor',
     projectSelector: 'optional',
+    owner: servedListOwner(ctx),
   });
 
   const { where: policyWhere, hasAccess } = await compileReadPolicy({
@@ -82,7 +83,7 @@ actorsRouter.get('/actors', async (ctx: Context) => {
 
   ctx.body = await listActors({
     projectIds,
-    actorId: servedActor(ctx) ?? undefined,
+    actorId,
     externalId,
     name,
     agentId,

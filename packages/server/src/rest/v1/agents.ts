@@ -282,6 +282,7 @@ agentsRouter.get('/agents', async (ctx: Context) => {
     action: 'agents:ListAgents',
     resourceType: 'agent',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
 
   const page = await listAgents({ projectIds, ...parsePagination(ctx) });

@@ -45,6 +45,7 @@ workflowsRouter.get('/workflows', async (ctx: Context) => {
     action: 'workflows:ListWorkflows',
     resourceType: 'workflow',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
   const { where: policyWhere, hasAccess } = await compileReadPolicy({
     ctx,

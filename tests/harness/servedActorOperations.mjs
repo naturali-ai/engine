@@ -28,9 +28,7 @@ export const specs = Object.fromEntries(
 
 /** `METHOD /path/:param` under `/api/v1`, as a router registers it. */
 const routeOf = (method, template) => {
-  const local = template
-    .replace(/^\/api\/v1/, '')
-    .replace(/\{(\w+)\}/g, ':$1');
+  const local = template.replace(/^\/api\/v1/, '').replace(/\{(\w+)\}/g, ':$1');
   return `${method.toUpperCase()} ${local}`;
 };
 

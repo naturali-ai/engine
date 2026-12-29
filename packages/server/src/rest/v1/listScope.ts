@@ -3,6 +3,7 @@ import { DomainError } from 'src/errors';
 import type { SrnParent } from 'src/lib/srnNames';
 
 import { resolveReadProjectIds, resolveWriteProjectPublicId } from './helpers';
+import type { ListOwner } from './servedActor';
 
 /**
  * How a list route reads `?project_id`:
@@ -19,6 +20,26 @@ export type ListScope = {
   /** `undefined` is no project filter; `[]` matches no project. */
   projectIds: number[] | undefined;
   projectPublicId: string | undefined;
+};
+
+/** The scope of a list of people's items. */
+export type OwnedListScope = ListScope & {
+  /** The one actor the list filters by: the served one, else the one named. */
+  actorId: string | undefined;
+};
+
+type ListScopeArgs<Owner extends ListOwner | 'nobody'> = {
+  ctx: Context;
+  action: string;
+  resourceType: string;
+  /** The parent a nested `resourceType` sits under; with no `id`, every parent. */
+  resourceParent?: SrnParent;
+  projectSelector: ProjectSelector;
+  /**
+   * Whose items the list answers. `nobody` states that they are the project's,
+   * no person's, or that the operation is closed to a served actor.
+   */
+  owner: Owner;
 };
 
 const queryProjectPublicId = (ctx: Context): string | undefined => {
@@ -45,19 +66,21 @@ const selectedProjectPublicId = (args: {
 };
 
 /**
- * The project scope of every list route. `projectSelector` is required, so a
- * new list states whether it spans projects. A caller permitted in no project
- * gets `[]`, an empty page, never a `403`;
+ * The scope of every list route. `projectSelector` and `owner` are required,
+ * so a new list states whether it spans projects and whose items it answers; a
+ * list of people's items gets the actor to filter by. A caller permitted in
+ * no project gets `[]`, an empty page, never a `403`;
  * `tests/harness/listScopeChokepoint.test.mjs` holds list routes to it.
  */
-export const resolveListScope = async (args: {
-  ctx: Context;
-  action: string;
-  resourceType: string;
-  /** The parent a nested `resourceType` sits under; with no `id`, every parent. */
-  resourceParent?: SrnParent;
-  projectSelector: ProjectSelector;
-}): Promise<ListScope> => {
+export function resolveListScope(
+  args: ListScopeArgs<'nobody'>
+): Promise<ListScope>;
+export function resolveListScope(
+  args: ListScopeArgs<ListOwner>
+): Promise<OwnedListScope>;
+export async function resolveListScope(
+  args: ListScopeArgs<ListOwner | 'nobody'>
+): Promise<ListScope | OwnedListScope> {
   const projectPublicId = selectedProjectPublicId(args);
   const projectIds = await resolveReadProjectIds({
     ctx: args.ctx,
@@ -66,6 +89,6 @@ export const resolveListScope = async (args: {
     resourceType: args.resourceType,
     resourceParent: args.resourceParent,
   });
-
-  return { projectIds, projectPublicId };
-};
+  if (args.owner === 'nobody') return { projectIds, projectPublicId };
+  return { projectIds, projectPublicId, actorId: args.owner.actorId };
+}

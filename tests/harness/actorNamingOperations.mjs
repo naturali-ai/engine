@@ -1,27 +1,6 @@
-import fs from 'node:fs';
-import { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const serverRoot = fileURLToPath(
-  new URL('../../packages/server', import.meta.url)
-);
-const { load } = createRequire(path.join(serverRoot, 'package.json'))(
-  'js-yaml'
-);
-const specDir = path.join(serverRoot, 'src/rest/openapi/v1');
-const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
-
-const specs = Object.fromEntries(
-  fs
-    .readdirSync(specDir)
-    .filter((file) => {
-      return file.endsWith('.yaml');
-    })
-    .map((file) => {
-      return [file, load(fs.readFileSync(path.join(specDir, file), 'utf-8'))];
-    })
-);
+import { specOperations, specs } from './servedActorOperations.mjs';
 
 /** `[file, node]` with every `$ref` followed, across spec files. */
 const resolve = (file, node) => {
@@ -60,32 +39,42 @@ const namesActor = (file, schema) => {
   return array?.items ? properties(at, array.items).has('actor_id') : false;
 };
 
-/** `METHOD /path/:param` under `/api/v1`, as a route handler spells it. */
-const operationName = (method, route) => {
-  const local = route.replace(/^\/api\/v1/, '').replace(/\{(\w+)\}/g, ':$1');
-  return `${method.toUpperCase()} ${local}`;
+/** Whether an operation's success answer names an actor. */
+const answersActor = ({ file, operation }) => {
+  return ['200', '201'].some((status) => {
+    const [at, response] = resolve(file, operation.responses?.[status]);
+    const schema = response?.content?.['application/json']?.schema;
+    return schema !== undefined && namesActor(at, schema);
+  });
 };
 
 /** Whether an operation's JSON body takes an `actor_id`. */
-const takesActor = (file, operation) => {
-  const [at, body] = resolve(file, operation?.requestBody);
+const bodyTakesActor = (file, operation) => {
+  const [at, body] = resolve(file, operation.requestBody);
   const schema = body?.content?.['application/json']?.schema;
   return schema !== undefined && properties(at, schema).has('actor_id');
 };
 
+/** Whether an operation takes an `actor_id`, in its path, query or body. */
+export const takesActor = ({ file, operation, parameters }) => {
+  return (
+    bodyTakesActor(file, operation) ||
+    parameters.some((parameter) => {
+      return resolve(file, parameter)[1]?.name === 'actor_id';
+    })
+  );
+};
+
 /** Every operation whose JSON body takes an `actor_id`. */
 export const actorTakingOperations = () => {
-  const found = [];
-  for (const [file, spec] of Object.entries(specs)) {
-    for (const [route, item] of Object.entries(spec.paths ?? {})) {
-      for (const method of METHODS) {
-        if (takesActor(file, item[method])) {
-          found.push(operationName(method, route));
-        }
-      }
-    }
-  }
-  return found.sort();
+  return specOperations()
+    .filter(({ file, operation }) => {
+      return bodyTakesActor(file, operation);
+    })
+    .map(({ route }) => {
+      return route;
+    })
+    .sort();
 };
 
 /**
@@ -93,20 +82,10 @@ export const actorTakingOperations = () => {
  * or on each item of the page), as `METHOD /path/:param` under `/api/v1`.
  */
 export const actorNamingOperations = () => {
-  const found = new Set();
-  for (const [file, spec] of Object.entries(specs)) {
-    for (const [route, item] of Object.entries(spec.paths ?? {})) {
-      for (const method of METHODS) {
-        const responses = item[method]?.responses ?? {};
-        const named = ['200', '201'].some((status) => {
-          const [at, response] = resolve(file, responses[status]);
-          const schema = response?.content?.['application/json']?.schema;
-          return schema !== undefined && namesActor(at, schema);
-        });
-        if (!named) continue;
-        found.add(operationName(method, route));
-      }
-    }
-  }
-  return [...found].sort();
+  return specOperations()
+    .filter(answersActor)
+    .map(({ route }) => {
+      return route;
+    })
+    .sort();
 };

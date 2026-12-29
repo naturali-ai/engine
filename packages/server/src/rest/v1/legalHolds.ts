@@ -35,6 +35,7 @@ legalHoldsRouter.get('/legal-holds', async (ctx: Context) => {
     action: 'supervisions:ListLegalHolds',
     resourceType: 'legal_hold',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
   ctx.body = await listLegalHolds({ projectIds, ...parsePagination(ctx) });
 });

@@ -14,6 +14,11 @@ const itemAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'actors', noun: 'Actor' }),
   param: 'actor_id',
   label: 'Actor',
+  owner: {
+    belongs: async ({ id, actorId }) => {
+      return id === actorId;
+    },
+  },
 });
 
 /**

@@ -128,6 +128,7 @@ channelRoutesRouter.get('/channel-routes', async (ctx: Context) => {
     resourceType: 'channel_route',
     resourceParent: { type: 'channel' },
     projectSelector: 'optional',
+    owner: 'nobody',
   });
   const { where: policyWhere, hasAccess } = await compileReadPolicy({
     ctx,

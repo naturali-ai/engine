@@ -28,26 +28,23 @@ import {
 } from './helpers';
 import { resolveListScope } from './listScope';
 import { makeItemRouteAuthorizer } from './resourceAccess';
-import { servedCreateActor, servedListActor } from './servedActor';
-import { servedActorAccess } from './servedActorAccess';
+import { namedListOwner, servedCreateActor } from './servedActor';
 
 const oauthConnectionsRouter = new Router<Context>();
 
-const oauthConnectionAccess = servedActorAccess({
-  access: makeItemRouteAuthorizer({
-    findScope: oauthConnections.findScope,
-    resourceType: 'oauth_connection',
-    shownBy: readsShowing({
-      module: 'oauth-connections',
-      noun: 'OauthConnection',
-    }),
-    param: 'oauth_connection_id',
-    label: 'OAuth connection',
+const oauthConnectionAccess = makeItemRouteAuthorizer({
+  findScope: oauthConnections.findScope,
+  resourceType: 'oauth_connection',
+  shownBy: readsShowing({
+    module: 'oauth-connections',
+    noun: 'OauthConnection',
   }),
   param: 'oauth_connection_id',
-  noun: 'OAuth connection',
-  belongs: async ({ id, actorId }) => {
-    return (await getOauthConnection({ id })).actor_id === actorId;
+  label: 'OAuth connection',
+  owner: {
+    belongs: async ({ id, actorId }) => {
+      return (await getOauthConnection({ id })).actor_id === actorId;
+    },
   },
 });
 
@@ -85,18 +82,16 @@ const callbackRedirect = (args: {
 
 oauthConnectionsRouter.get('/oauth-connections', async (ctx: Context) => {
   requireAuth(ctx);
-  const { projectIds } = await resolveListScope({
+  const { projectIds, actorId } = await resolveListScope({
     ctx,
     action: 'oauth-connections:ListOauthConnections',
     resourceType: 'oauth_connection',
     projectSelector: 'optional',
+    owner: namedListOwner({ ctx, actorId: queryString(ctx.query.actor_id) }),
   });
   ctx.body = await listOauthConnections({
     projectIds,
-    actorId: servedListActor({
-      ctx,
-      actorId: queryString(ctx.query.actor_id),
-    }),
+    actorId,
     oauthClientId: queryString(ctx.query.oauth_client_id),
     ...parsePagination(ctx),
   });

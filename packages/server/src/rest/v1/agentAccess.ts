@@ -16,6 +16,7 @@ const agentAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'agents', noun: 'Agent' }),
   param: 'agent_id',
   label: 'Agent',
+  owner: 'nobody',
 });
 
 /** `Get` / `List` on one agent: a refusal is indistinguishable from absence. */

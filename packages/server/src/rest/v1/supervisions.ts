@@ -85,6 +85,7 @@ supervisionsRouter.get('/supervision-kinds', async (ctx: Context) => {
     action: 'supervisions:ListSupervisionKinds',
     resourceType: 'supervision_kind',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
   ctx.body = await listSupervisionKinds({
     projectIds,
@@ -140,6 +141,7 @@ supervisionsRouter.get('/supervisions', async (ctx: Context) => {
     action: 'supervisions:ListSupervisions',
     resourceType: 'supervision',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
   ctx.body = await listSupervisions({
     projectIds,
@@ -339,6 +341,7 @@ supervisionsRouter.get('/action-stops', async (ctx: Context) => {
     action: 'supervisions:ListActionStops',
     resourceType: 'action_stop',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
   ctx.body = await listActionStops({ projectIds, ...parsePagination(ctx) });
 });

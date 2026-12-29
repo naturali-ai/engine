@@ -20,6 +20,7 @@ const staticCodeAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'actor-auth', noun: 'StaticCode' }),
   param: 'static_code_id',
   label: 'Static code',
+  owner: 'nobody',
 });
 
 const actorAuthStaticCodesRouter = new Router<Context>();
@@ -39,6 +40,7 @@ actorAuthStaticCodesRouter.get(
       action: 'actor-auth:ListStaticCodes',
       resourceType: 'actor_auth_static_code',
       projectSelector: 'optional',
+      owner: 'nobody',
     });
     ctx.body = await listStaticCodes({ projectIds, ...parsePagination(ctx) });
   }

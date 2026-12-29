@@ -63,6 +63,7 @@ aiProvidersRouter.get('/ai-providers', async (ctx: Context) => {
     action: 'ai-providers:ListAiProviders',
     resourceType: 'ai_provider',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
 
   const page = await listAiProviders({

@@ -14,8 +14,7 @@ import {
 import { resolveListScope } from './listScope';
 import { parseStringQuery } from './queryParams';
 import { makeItemRouteAuthorizer } from './resourceAccess';
-import { servedActor, servedListActor } from './servedActor';
-import { servedActorAccess } from './servedActorAccess';
+import { namedListOwner, servedActor } from './servedActor';
 
 export const tracesRouter = new Router<Context>();
 
@@ -24,17 +23,13 @@ export const tracesRouter = new Router<Context>();
  * than the project wildcard a statement naming one trace can never match, and
  * a request serving an actor reaches only that actor's own.
  */
-const traceAccess = servedActorAccess({
-  access: makeItemRouteAuthorizer({
-    findScope: traceRows.findScope,
-    resourceType: 'trace',
-    shownBy: readsShowing({ module: 'traces', noun: 'Trace' }),
-    param: 'trace_id',
-    label: 'Trace',
-  }),
+const traceAccess = makeItemRouteAuthorizer({
+  findScope: traceRows.findScope,
+  resourceType: 'trace',
+  shownBy: readsShowing({ module: 'traces', noun: 'Trace' }),
   param: 'trace_id',
-  noun: 'Trace',
-  belongs: isActorsTrace,
+  label: 'Trace',
+  owner: { belongs: isActorsTrace },
 });
 
 /** Whose traces the request reaches beyond the one it names. */
@@ -46,20 +41,21 @@ const traceOwner = (ctx: Context): TraceOwner => {
 tracesRouter.get('/traces', async (ctx: Context) => {
   requireAuth(ctx);
 
-  const { projectIds } = await resolveListScope({
+  const { projectIds, actorId } = await resolveListScope({
     ctx,
     action: 'traces:ListTraces',
     resourceType: 'trace',
     projectSelector: 'optional',
+    owner: namedListOwner({
+      ctx,
+      actorId: parseStringQuery({ ctx, name: 'actor_id' }),
+    }),
   });
 
   ctx.body = await listTraces({
     projectIds,
     parentTraceId: parseStringQuery({ ctx, name: 'parent_trace_id' }),
-    actorId: servedListActor({
-      ctx,
-      actorId: parseStringQuery({ ctx, name: 'actor_id' }),
-    }),
+    actorId,
     owner: traceOwner(ctx),
     ...parsePagination(ctx),
   });

@@ -29,6 +29,7 @@ export const publisherShareAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'shares', noun: 'Share' }),
   param: 'share_id',
   label: 'Share',
+  owner: 'nobody',
 });
 
 export const authorizeShareParty = async (args: {

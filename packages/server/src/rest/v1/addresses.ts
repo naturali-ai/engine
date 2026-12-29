@@ -20,50 +20,23 @@ import { parsePagination, requireAuth, resolveWriteProjectId } from './helpers';
 import { resolveListScope } from './listScope';
 import { parseStringQuery } from './queryParams';
 import { compileReadPolicy } from './readPolicy';
-import { makeItemRouteAuthorizer, type ResourceAccess } from './resourceAccess';
-import {
-  assertServedActorItem,
-  servedActor,
-  servedListActor,
-} from './servedActor';
+import { makeItemRouteAuthorizer } from './resourceAccess';
+import { namedListOwner, servedActor } from './servedActor';
 
 const addressesRouter = new Router<Context>();
 
-const addressItemAccess = makeItemRouteAuthorizer({
+const addressAccess = makeItemRouteAuthorizer({
   findScope: addressRecords.findScope,
   resourceType: 'address',
   shownBy: readsShowing({ module: 'addresses', noun: 'Address' }),
   param: 'address_id',
   label: 'Address',
+  owner: {
+    belongs: async ({ id, actorId }) => {
+      return (await findAddressActorId({ id })) === actorId;
+    },
+  },
 });
-
-type AddressAuthorize = (args: {
-  ctx: Context;
-  action: string;
-}) => Promise<ResourceAccess>;
-
-/** The served actor rides on authorization: an address outside it is `404`. */
-const servedAddress = (authorize: AddressAuthorize): AddressAuthorize => {
-  return async (args) => {
-    const access = await authorize(args);
-    if (servedActor(args.ctx) !== null) {
-      const id: string = args.ctx.params.address_id;
-      assertServedActorItem({
-        ctx: args.ctx,
-        actorId: await findAddressActorId({ id }),
-        notFound: () => {
-          return addressRecords.notFound(id);
-        },
-      });
-    }
-    return access;
-  };
-};
-
-const addressAccess = {
-  authorizeRead: servedAddress(addressItemAccess.authorizeRead),
-  authorizeWrite: servedAddress(addressItemAccess.authorizeWrite),
-};
 
 /** Only a link code binds an address to the actor a request serves. */
 const assertLinkBinds = (args: { ctx: Context; binds: boolean }): void => {
@@ -89,11 +62,15 @@ const addressBody = (body: UpdateBody): AddressBody => {
 
 addressesRouter.get('/addresses', async (ctx: Context) => {
   requireAuth(ctx);
-  const { projectIds, projectPublicId } = await resolveListScope({
+  const { projectIds, projectPublicId, actorId } = await resolveListScope({
     ctx,
     action: 'addresses:ListAddresses',
     resourceType: 'address',
     projectSelector: 'optional',
+    owner: namedListOwner({
+      ctx,
+      actorId: parseStringQuery({ ctx, name: 'actor_id' }),
+    }),
   });
   const { where: policyWhere, hasAccess } = await compileReadPolicy({
     ctx,
@@ -106,10 +83,7 @@ addressesRouter.get('/addresses', async (ctx: Context) => {
     ? await listAddresses({
         projectIds,
         identifier: parseStringQuery({ ctx, name: 'identifier' }),
-        actorId: servedListActor({
-          ctx,
-          actorId: parseStringQuery({ ctx, name: 'actor_id' }),
-        }),
+        actorId,
         policyWhere,
         ...parsePagination(ctx),
       })

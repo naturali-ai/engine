@@ -62,6 +62,7 @@ const queueStatsFor = async (ctx: Context) => {
     action: 'orchestrations:GetQueueStats',
     resourceType: 'orchestration',
     projectSelector: 'none',
+    owner: 'nobody',
   });
   return {
     stats: await getOrchestrationQueueDriver().stats({ projectIds }),

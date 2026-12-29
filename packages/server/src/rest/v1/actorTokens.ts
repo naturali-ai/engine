@@ -16,8 +16,8 @@ import { parsePagination, requireAuth, resolveWriteProjectId } from './helpers';
 import { resolveListScope } from './listScope';
 import {
   assertServedActorItem,
+  namedListOwner,
   servedActor,
-  servedListActor,
 } from './servedActor';
 
 const actorTokensRouter = new Router<Context>();
@@ -34,18 +34,16 @@ const queryString = (value: unknown): string | undefined => {
  */
 actorTokensRouter.get('/actor-tokens', async (ctx: Context) => {
   requireAuth(ctx);
-  const { projectIds } = await resolveListScope({
+  const { projectIds, actorId } = await resolveListScope({
     ctx,
     action: 'actors:ListActorTokens',
     resourceType: 'actor',
     projectSelector: 'optional',
+    owner: namedListOwner({ ctx, actorId: queryString(ctx.query.actor_id) }),
   });
   ctx.body = await listActorTokens({
     projectIds,
-    actorId: servedListActor({
-      ctx,
-      actorId: queryString(ctx.query.actor_id),
-    }),
+    actorId,
     ...parsePagination(ctx),
   });
 });

@@ -56,6 +56,7 @@ const toolAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'tools', noun: 'Tool' }),
   param: 'tool_id',
   label: 'Tool',
+  owner: 'nobody',
 });
 
 const parseStringOrUndefined = (v: unknown): string | undefined => {
@@ -207,6 +208,7 @@ toolsRouter.get('/tools', async (ctx: Context) => {
     action: 'tools:ListTools',
     resourceType: 'tool',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
 
   const page = await listTools({

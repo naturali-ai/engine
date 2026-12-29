@@ -24,6 +24,7 @@ const oauthClientAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'oauth-clients', noun: 'OauthClient' }),
   param: 'oauth_client_id',
   label: 'OAuth client',
+  owner: 'nobody',
 });
 
 type OauthClientBody = {
@@ -66,6 +67,7 @@ oauthClientsRouter.get('/oauth-clients', async (ctx: Context) => {
     action: 'oauth-clients:ListOauthClients',
     resourceType: 'oauth_client',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
   ctx.body = await listOauthClients({
     projectIds,

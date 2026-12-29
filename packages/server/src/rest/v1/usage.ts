@@ -31,7 +31,7 @@ import {
 import { resolveListScope } from './listScope';
 import { parseStringQuery } from './queryParams';
 import { makeItemRouteAuthorizer } from './resourceAccess';
-import { servedListActor } from './servedActor';
+import { namedListOwner } from './servedActor';
 import { assertServedActorOwns } from './servedActorAccess';
 
 export const usageRouter = new Router<Context>();
@@ -48,6 +48,7 @@ const thresholdAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'usage', noun: 'Threshold' }),
   param: 'threshold_id',
   label: 'Usage threshold',
+  owner: 'nobody',
 });
 
 type UpsertPricesBody = {
@@ -69,10 +70,10 @@ type UpsertPricesBody = {
  * The narrowings both usage reads accept, in the internal camelCase the libs
  * take. One reader for both so the two surfaces cannot drift into accepting
  * different filters; unknown parameters are rejected upstream by
- * `strictFieldsMiddleware` against each route's declared parameters. For a
- * request serving an actor, both read that actor's usage only.
+ * `strictFieldsMiddleware` against each route's declared parameters. The
+ * actor is the list scope's, which confines a request serving one.
  */
-const usageNarrowings = (ctx: Context): UsageNarrowings => {
+const usageNarrowings = (ctx: Context): Omit<UsageNarrowings, 'actorId'> => {
   return {
     meterType: parseStringQuery({ ctx, name: 'meter_type' }),
     model: parseStringQuery({ ctx, name: 'model' }),
@@ -81,10 +82,6 @@ const usageNarrowings = (ctx: Context): UsageNarrowings => {
     actionId: parseStringQuery({ ctx, name: 'action_id' }),
     outcome: parseStringQuery({ ctx, name: 'outcome' }),
     sessionId: parseStringQuery({ ctx, name: 'session_id' }),
-    actorId: servedListActor({
-      ctx,
-      actorId: parseStringQuery({ ctx, name: 'actor_id' }),
-    }),
     agentId: parseStringQuery({ ctx, name: 'agent_id' }),
     aiProviderId: parseStringQuery({ ctx, name: 'ai_provider_id' }),
     orchestrationRunId: parseStringQuery({ ctx, name: 'orchestration_run_id' }),
@@ -111,16 +108,21 @@ const usageNarrowings = (ctx: Context): UsageNarrowings => {
 usageRouter.get('/usage/events', async (ctx: Context) => {
   requireAuth(ctx);
 
-  const { projectIds } = await resolveListScope({
+  const { projectIds, actorId } = await resolveListScope({
     ctx,
     action: 'usage:ListEvents',
     resourceType: 'usage',
     projectSelector: 'none',
+    owner: namedListOwner({
+      ctx,
+      actorId: parseStringQuery({ ctx, name: 'actor_id' }),
+    }),
   });
 
   const result = await listUsageEvents({
     projectIds,
     ...usageNarrowings(ctx),
+    actorId,
     ...parsePagination(ctx),
   });
 
@@ -157,11 +159,15 @@ usageRouter.get('/usage/aggregate', async (ctx: Context) => {
   const groupBy = parseStringQuery({ ctx, name: 'group_by' });
   const include = parseStringQuery({ ctx, name: 'include' });
 
-  const { projectIds, projectPublicId } = await resolveListScope({
+  const { projectIds, projectPublicId, actorId } = await resolveListScope({
     ctx,
     action: 'usage:GetAggregate',
     resourceType: 'usage',
     projectSelector: 'implied',
+    owner: namedListOwner({
+      ctx,
+      actorId: parseStringQuery({ ctx, name: 'actor_id' }),
+    }),
   });
   const projectId = projectIds?.[0];
   if (projectId === undefined || projectPublicId === undefined) {
@@ -180,6 +186,7 @@ usageRouter.get('/usage/aggregate', async (ctx: Context) => {
     groupBy,
     include,
     ...usageNarrowings(ctx),
+    actorId,
     ...parsePagination(ctx),
   });
 });
@@ -201,6 +208,7 @@ usageRouter.get('/usage/thresholds', async (ctx: Context) => {
     action: 'usage:ListThresholds',
     resourceType: USAGE_THRESHOLD_TYPE,
     projectSelector: 'optional',
+    owner: 'nobody',
   });
 
   ctx.body = await listThresholds({
@@ -372,6 +380,7 @@ usageRouter.get('/usage/receipt', async (ctx: Context) => {
     action: 'usage:GetReceipt',
     resourceType: 'usage',
     projectSelector: 'none',
+    owner: 'nobody',
   });
 
   const generationId = parseStringQuery({ ctx, name: 'generation_id' });

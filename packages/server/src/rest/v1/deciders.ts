@@ -53,6 +53,7 @@ import {
 } from './helpers';
 import { resolveListScope } from './listScope';
 import { makeItemRouteAuthorizer } from './resourceAccess';
+import { servedListOwner } from './servedActor';
 
 const decidersRouter = new Router<Context>();
 
@@ -63,6 +64,7 @@ const deciderAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'deciders', noun: 'Decider' }),
   param: 'decider_id',
   label: 'Decider',
+  owner: 'nobody',
 });
 
 const parseString = (value: unknown): string | undefined => {
@@ -126,6 +128,7 @@ decidersRouter.get('/deciders', async (ctx: Context) => {
     action: 'deciders:ListDeciders',
     resourceType: 'decider',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
 
   ctx.body = await listDeciders({ projectIds, ...parsePagination(ctx) });
@@ -341,16 +344,17 @@ decidersRouter.post('/decisions', async (ctx: Context) => {
  */
 decidersRouter.get('/decisions', async (ctx: Context) => {
   requireAuth(ctx);
-  const { projectIds } = await resolveListScope({
+  const { projectIds, actorId } = await resolveListScope({
     ctx,
     action: 'deciders:ListDecisions',
     resourceType: 'decision',
     projectSelector: 'optional',
+    owner: servedListOwner(ctx),
   });
 
   ctx.body = await listDecisions({
     projectIds,
-    actorWhere: await decisionListActor(ctx),
+    actorWhere: await decisionListActor(actorId),
     deciderId: parseString(ctx.query.decider_id),
     statuses: parseEnumListQuery({
       ctx,
@@ -383,17 +387,18 @@ decidersRouter.get('/decisions', async (ctx: Context) => {
 // Registered before `/decisions/:decision_id`, so `recurrences` is not an id.
 decidersRouter.get('/decisions/recurrences', async (ctx: Context) => {
   requireAuth(ctx);
-  const { projectIds } = await resolveListScope({
+  const { projectIds, actorId } = await resolveListScope({
     ctx,
     action: 'deciders:ListDecisionRecurrences',
     resourceType: 'decision',
     projectSelector: 'optional',
+    owner: servedListOwner(ctx),
   });
   const minCount = Number.parseInt(String(ctx.query.min_count ?? ''), 10);
 
   ctx.body = await listDecisionRecurrences({
     projectIds,
-    actorWhere: await decisionListActor(ctx),
+    actorWhere: await decisionListActor(actorId),
     statuses: parseEnumListQuery({
       ctx,
       name: 'status',
