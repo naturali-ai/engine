@@ -32,6 +32,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: model-routes:ListModelRoutes
       x-iam-resource-type: model_route
       parameters:
@@ -101,6 +102,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: model-routes:CreateModelRoute
       x-iam-resource-type: model_route
       requestBody:
@@ -219,6 +221,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: model-routes:GetModelRoute
       x-iam-resource-type: model_route
       parameters:
@@ -281,6 +284,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: model-routes:UpdateModelRoute
       x-iam-resource-type: model_route
       parameters:
@@ -383,6 +387,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: model-routes:DeleteModelRoute
       x-iam-resource-type: model_route
       parameters:

@@ -46,6 +46,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: chains:ListChains
       x-iam-resource-type: chain
       parameters:
@@ -131,6 +132,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: chains:GetChain
       x-iam-resource-type: chain
       parameters:

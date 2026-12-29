@@ -36,6 +36,7 @@ const metadataSchemaAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'metadata-schemas', noun: 'MetadataSchema' }),
   param: 'metadata_schema_id',
   label: 'Metadata schema',
+  owner: 'nobody',
 });
 
 type WriteBody = {
@@ -53,6 +54,7 @@ metadataSchemasRouter.get('/metadata-schemas', async (ctx: Context) => {
     action: 'metadata-schemas:ListMetadataSchemas',
     resourceType: 'metadata_schema',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
 
   ctx.body = await listMetadataSchemas({

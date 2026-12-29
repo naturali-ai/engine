@@ -101,6 +101,7 @@ sharesRouter.get('/shares', async (ctx: Context) => {
       action: 'shares:ListShares',
       resourceType: 'received_share',
       projectSelector: 'implied',
+      owner: 'nobody',
     });
     ctx.body =
       projectIds?.length && projectPublicId
@@ -118,6 +119,7 @@ sharesRouter.get('/shares', async (ctx: Context) => {
     action: 'shares:ListShares',
     resourceType: 'share',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
   ctx.body = await listPublishedShares({
     projectIds,

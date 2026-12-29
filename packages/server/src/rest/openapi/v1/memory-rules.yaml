@@ -40,6 +40,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: memories:ListMemoryRules
       x-iam-resource-type: memory_store
       x-iam-also-checked-on:
@@ -124,6 +125,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: memories:CreateMemoryRule
       x-iam-resource-type: memory_store
       requestBody:
@@ -261,6 +263,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: memories:GetMemoryRule
       x-iam-resource-type: memory_store
       x-iam-also-checked-on:
@@ -328,6 +331,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: memories:UpdateMemoryRule
       x-iam-resource-type: memory_store
       x-iam-also-checked-on:
@@ -441,6 +445,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: memories:DeleteMemoryRule
       x-iam-resource-type: memory_store
       x-iam-also-checked-on:

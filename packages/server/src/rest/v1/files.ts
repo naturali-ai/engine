@@ -71,6 +71,7 @@ filesRouter.get('/files', async (ctx: Context) => {
     action: 'files:GetFile',
     resourceType: 'file',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
 
   const { where: policyWhere, hasAccess } = await compileReadPolicy({

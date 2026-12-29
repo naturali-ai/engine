@@ -46,6 +46,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: orchestrations:CreateOrchestration
       x-iam-resource-type: orchestration
       requestBody:
@@ -104,6 +105,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: orchestrations:ListOrchestrations
       x-iam-resource-type: orchestration
       parameters:
@@ -184,6 +186,7 @@ paths:
       x-raises:
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: orchestrations:ValidateOrchestration
       x-iam-resource-type: orchestration
       requestBody:
@@ -248,6 +251,7 @@ paths:
         - QUEUE_DRIVER_MISCONFIGURED
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: orchestrations:GetQueueStats
       x-iam-resource-type: orchestration
       security:
@@ -298,6 +302,7 @@ paths:
         - QUEUE_DRIVER_MISCONFIGURED
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: orchestrations:GetQueueStats
       x-iam-resource-type: orchestration
       security:
@@ -355,6 +360,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: orchestrations:GetOrchestration
       x-iam-resource-type: orchestration
       parameters:
@@ -416,6 +422,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: orchestrations:UpdateOrchestration
       x-iam-resource-type: orchestration
       parameters:
@@ -490,6 +497,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: orchestrations:DeleteOrchestration
       x-iam-resource-type: orchestration
       parameters:
@@ -559,6 +567,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: orchestrations:ListOrchestrationVersions
       x-iam-resource-type: orchestration
       parameters:
@@ -634,6 +643,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: orchestrations:GetOrchestrationVersion
       x-iam-resource-type: orchestration
       parameters:
@@ -722,6 +732,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: orchestrations:RestoreOrchestrationVersion
       x-iam-resource-type: orchestration
       parameters:
@@ -897,6 +908,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: own
       x-iam-action: orchestrations:StartRun
       x-iam-resource-type: orchestration
       parameters:
@@ -993,6 +1005,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: orchestrations:ListRuns
       x-iam-resource-type: orchestration_run
       parameters:
@@ -1119,6 +1132,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: orchestrations:CancelRun
       x-iam-resource-type: orchestration_run
       parameters:
@@ -1209,6 +1223,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: orchestrations:PauseRun
       x-iam-resource-type: orchestration_run
       parameters:
@@ -1377,6 +1392,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: own
       x-iam-action: orchestrations:ResumeRun
       x-iam-resource-type: orchestration_run
       parameters:
@@ -1444,6 +1460,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: orchestrations:GetRun
       x-iam-resource-type: orchestration_run
       parameters:
@@ -1507,6 +1524,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: orchestrations:GetRun
       x-iam-resource-type: orchestration_run
       parameters:

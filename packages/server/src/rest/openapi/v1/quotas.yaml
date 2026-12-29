@@ -34,6 +34,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: quotas:ListQuotas
       x-iam-resource-type: quota
       parameters:
@@ -199,6 +200,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: quotas:CreateQuota
       x-iam-resource-type: quota
       requestBody:
@@ -389,6 +391,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: quotas:GetQuota
       x-iam-resource-type: quota
       parameters:
@@ -448,6 +451,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: quotas:UpdateQuota
       x-iam-resource-type: quota
       parameters:
@@ -540,6 +544,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: quotas:DeleteQuota
       x-iam-resource-type: quota
       parameters:

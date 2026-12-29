@@ -38,6 +38,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: spend-bindings:ListSpendBindings
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: spend_binding
@@ -96,6 +97,7 @@ paths:
         - SPEND_BINDING_CONFLICT
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: spend-bindings:CreateSpendBinding
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: spend_binding
@@ -147,6 +149,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: spend-bindings:GetSpendBinding
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: spend_binding
@@ -193,6 +196,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: spend-bindings:UpdateSpendBinding
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: spend_binding
@@ -242,6 +246,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: spend-bindings:DeleteSpendBinding
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: spend_binding
@@ -290,6 +295,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: spend-bindings:ChargeSpendBinding
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: spend_binding
@@ -361,6 +367,7 @@ paths:
         - SPEND_LIMIT_REACHED
         - SPEND_UNPAYABLE
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: spend-bindings:CheckSpendBinding
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: spend_binding

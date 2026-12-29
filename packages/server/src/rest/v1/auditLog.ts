@@ -43,6 +43,7 @@ const auditEntryAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'audit', noun: 'AuditEntry' }),
   param: 'entry_id',
   label: 'Audit entry',
+  owner: 'nobody',
 });
 
 /** Each audit action's organization action, checked on `srn:organization/<organization_id>/audit`. */
@@ -95,6 +96,7 @@ const listScope = async (
     action: 'audit:ListAuditEntries',
     resourceType: 'audit',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
   return { projectIds };
 };
@@ -220,6 +222,7 @@ auditLogRouter.get('/audit-log/export', async (ctx: Context) => {
     action: 'audit:ExportAuditEntries',
     resourceType: 'audit',
     projectSelector: 'implied',
+    owner: 'nobody',
   });
 
   // The generator emits the snake_case read contract directly.

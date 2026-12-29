@@ -65,3 +65,28 @@ export const assertServedActorItem = (args: {
 }): void => {
   if (outsideServedActor(args)) throw args.notFound();
 };
+
+const resolvedOwner = Symbol('list owner');
+
+/**
+ * Whose items a list answers. Only the two functions below build one, so a
+ * list cannot filter by an actor the request may not name.
+ */
+export type ListOwner = {
+  readonly [resolvedOwner]: true;
+  /** The one actor the list filters by; `undefined` is every actor. */
+  readonly actorId: string | undefined;
+};
+
+/** The served actor, else the one the call names; naming another is refused. */
+export const namedListOwner = (args: {
+  ctx: Context;
+  actorId: string | undefined;
+}): ListOwner => {
+  return { [resolvedOwner]: true, actorId: servedListActor(args) };
+};
+
+/** The served actor, for a list whose call names none. */
+export const servedListOwner = (ctx: Context): ListOwner => {
+  return { [resolvedOwner]: true, actorId: servedActor(ctx) ?? undefined };
+};

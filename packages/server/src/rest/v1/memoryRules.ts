@@ -208,6 +208,7 @@ memoryRulesRouter.get('/memory-rules', async (ctx: Context) => {
     action: 'memories:ListMemoryRules',
     resourceType: 'memory_store',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
   const { where: policyWhere, hasAccess } = await compileReadPolicy({
     ctx,

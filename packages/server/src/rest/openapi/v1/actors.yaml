@@ -35,6 +35,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: actors:ListActors
       x-iam-resource-type: actor
       parameters:
@@ -133,6 +134,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: actors:CreateActor
       x-iam-resource-type: actor
       requestBody:
@@ -246,6 +248,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: own
       x-iam-action: actors:GetActor
       x-iam-resource-type: actor
       parameters:
@@ -318,6 +321,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: own
       x-iam-action: actors:DeleteActor
       x-iam-resource-type: actor
       parameters:
@@ -393,6 +397,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: actors:UpdateActor
       x-iam-resource-type: actor
       parameters:
@@ -505,6 +510,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: actors:GetActor
       x-iam-resource-type: actor
       parameters:
@@ -563,6 +569,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: actors:UpdateActor
       x-iam-resource-type: actor
       parameters:
@@ -633,6 +640,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: actors:UpdateActor
       x-iam-resource-type: actor
       parameters:
@@ -707,6 +715,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: actors:UpdateActorSystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: actor
@@ -780,6 +789,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: actors:UpdateActorSystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: actor
@@ -855,6 +865,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: actors:ListActorIdentities
       x-iam-resource-type: actor
       parameters:
@@ -913,6 +924,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: own
       x-iam-action: actors:LinkActorIdentity
       x-iam-resource-type: actor
       parameters:
@@ -992,6 +1004,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: own
       x-iam-action: actors:UnlinkActorIdentity
       x-iam-resource-type: actor
       parameters:

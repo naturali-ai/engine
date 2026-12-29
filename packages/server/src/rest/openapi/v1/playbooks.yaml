@@ -35,6 +35,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: playbooks:ListPlaybooks
       x-iam-resource-type: playbook
       parameters:
@@ -126,6 +127,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: playbooks:CreatePlaybook
       x-iam-resource-type: playbook
       requestBody:
@@ -214,6 +216,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: playbooks:ValidatePlaybook
       x-iam-resource-type: playbook
       requestBody:
@@ -283,6 +286,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: playbooks:GetPlaybook
       x-iam-resource-type: playbook
       parameters:
@@ -363,6 +367,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: shared
       x-iam-action: playbooks:UpdatePlaybook
       x-iam-resource-type: playbook
       parameters:
@@ -441,6 +446,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: playbooks:DeletePlaybook
       x-iam-resource-type: playbook
       parameters:
@@ -518,6 +524,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
       x-iam-action: playbooks:SearchPlaybookKnowledge
       x-iam-resource-type: playbook
       parameters:
@@ -602,6 +609,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: shared
       x-iam-action: playbooks:ListPlaybookVersions
       x-iam-resource-type: playbook
       parameters:
@@ -678,6 +686,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: shared
       x-iam-action: playbooks:GetPlaybookVersion
       x-iam-resource-type: playbook
       parameters:
@@ -754,6 +763,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: shared
       x-iam-action: playbooks:RestorePlaybookVersion
       x-iam-resource-type: playbook
       parameters:
@@ -860,6 +870,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: own
       x-iam-action: playbooks:CreatePlaybookCase
       x-iam-resource-type: playbook_case
       parameters:
@@ -937,6 +948,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: playbooks:ListPlaybookCases
       x-iam-resource-type: playbook_case
       parameters:
@@ -1043,6 +1055,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: own
       x-iam-action: playbooks:GetPlaybookCase
       x-iam-resource-type: playbook_case
       parameters:
@@ -1135,6 +1148,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: own
       x-iam-action: playbooks:DeletePlaybookCase
       x-iam-resource-type: playbook_case
       parameters:
@@ -1223,6 +1237,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: own
       x-iam-action: playbooks:WritePlaybookCaseInputs
       x-iam-resource-type: playbook_case
       parameters:
@@ -1312,6 +1327,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: own
       x-iam-action: playbooks:GetPlaybookCaseMissing
       x-iam-resource-type: playbook_case
       parameters:
@@ -1400,6 +1416,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: own
       x-iam-action: playbooks:SearchPlaybookCaseKnowledge
       x-iam-resource-type: playbook_case
       parameters:
@@ -1471,6 +1488,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: playbooks:ListPlaybookCaseEntries
       x-iam-resource-type: playbook_case
       parameters:
@@ -1577,6 +1595,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: own
       x-iam-action: playbooks:RunPlaybookCaseNode
       x-iam-resource-type: playbook_case
       parameters:
@@ -1657,6 +1676,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: playbooks:ListPlaybookCaseExecutions
       x-iam-resource-type: playbook_case
       parameters:
@@ -1723,6 +1743,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: playbooks:GetPlaybookCaseExecution
       x-iam-resource-type: playbook_case
       parameters:
@@ -1804,6 +1825,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: own
       x-iam-action: playbooks:ExportPlaybookCaseNode
       x-iam-resource-type: playbook_case
       parameters:
@@ -1897,6 +1919,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: own
       x-iam-action: playbooks:ListPlaybookCaseExports
       x-iam-resource-type: playbook_case
       parameters:
@@ -1971,6 +1994,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: own
       x-iam-action: playbooks:GetPlaybookCaseExport
       x-iam-resource-type: playbook_case
       parameters:
@@ -2057,6 +2081,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: own
       x-iam-action: playbooks:UpgradePlaybookCase
       x-iam-resource-type: playbook_case
       parameters:
@@ -2140,6 +2165,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: playbooks:ListPlaybookCaseUpgrades
       x-iam-resource-type: playbook_case
       parameters:
@@ -2206,6 +2232,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: own
       x-iam-action: playbooks:PausePlaybookCase
       x-iam-resource-type: playbook_case
       parameters:
@@ -2277,6 +2304,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: own
       x-iam-action: playbooks:ResumePlaybookCase
       x-iam-resource-type: playbook_case
       parameters:

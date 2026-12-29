@@ -21,7 +21,6 @@ import {
   assertServedActorItem,
   outsideServedActor,
   servedActor,
-  servedListActor,
 } from './servedActor';
 
 /** Every `/playbooks/:playbook_id` route authorizes against the playbook's SRN. */
@@ -31,6 +30,7 @@ export const playbookAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'playbooks', noun: 'Playbook' }),
   param: 'playbook_id',
   label: 'Playbook',
+  owner: 'nobody',
 });
 
 /** A playbook's cases: `…/playbook/<playbook_id>/playbook_case`. */
@@ -41,6 +41,7 @@ export const playbookCaseCollectionAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'playbooks', noun: 'Playbook' }),
   param: 'playbook_id',
   label: 'Playbook',
+  owner: 'nobody',
 });
 
 /**
@@ -92,7 +93,7 @@ const caseAuthorizer: Record<
   },
 };
 
-const playbookCasePins = resourcePins({
+export const playbookCasePins = resourcePins({
   listOperation: 'listPlaybookCases',
 });
 
@@ -134,17 +135,6 @@ const sessionCase = (authorize: CaseAuthorize): CaseAuthorize => {
     });
     return access;
   };
-};
-
-/**
- * The actor a case listing filters by: the served actor, else the
- * `?actor_id` pin. A pin naming another actor than the served one is refused.
- */
-export const caseListActor = (ctx: Context): string | undefined => {
-  return servedListActor({
-    ctx,
-    actorId: playbookCasePins.read(ctx, 'actor_id'),
-  });
 };
 
 /**

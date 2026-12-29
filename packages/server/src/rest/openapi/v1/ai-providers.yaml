@@ -37,6 +37,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ai-providers:ListAiProviders
       x-iam-resource-type: ai_provider
       parameters:
@@ -113,6 +114,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ai-providers:CreateAiProvider
       x-iam-resource-type: ai_provider
       requestBody:
@@ -260,6 +262,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ai-providers:GetAiProvider
       x-iam-resource-type: ai_provider
       parameters:
@@ -317,6 +320,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ai-providers:UpdateAiProvider
       x-iam-resource-type: ai_provider
       parameters:
@@ -457,6 +461,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ai-providers:DeleteAiProvider
       x-iam-resource-type: ai_provider
       parameters:
@@ -583,6 +588,7 @@ paths:
         - TOOL_EGRESS_BLOCKED
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ai-providers:ListAiProviderModels
       x-iam-resource-type: ai_provider
       parameters:
@@ -668,6 +674,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ai-providers:GetAiProviderPrices
       x-iam-resource-type: ai_provider
       parameters:
@@ -732,6 +739,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ai-providers:ManageAiProviderPrices
       x-iam-resource-type: ai_provider
       x-naturali-engine-agent-exclude: true
@@ -807,6 +815,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ai-providers:UpdateAiProviderSystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: ai_provider
@@ -876,6 +885,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: ai-providers:UpdateAiProviderSystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: ai_provider

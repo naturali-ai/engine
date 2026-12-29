@@ -42,9 +42,9 @@ import { authorizeResource, requireAllowed } from './resourceAccess';
 import { resourcePins } from './resourcePins';
 import {
   assertServedActorItem,
+  namedListOwner,
   servedActorGroup,
   servedCreateActor,
-  servedListActor,
 } from './servedActor';
 import { sessionSubResourcesRouter } from './sessionSubResources';
 import { authorizeSharedUse } from './sharedAccess';
@@ -237,17 +237,20 @@ sessionsRouter.get('/sessions', async (ctx: Context) => {
   requireAuth(ctx);
 
   const agentId = sessionPins.read(ctx, 'agent_id');
-  const actorId = parseStringQuery({ ctx, name: 'actor_id' });
   const actorGroupId = parseStringQuery({ ctx, name: 'actor_group_id' });
   const tags = readTagQuery(ctx.query.tags);
   const systemTags = readSystemTagQuery(ctx.query.system_tags);
 
-  const { projectIds, projectPublicId } = await resolveListScope({
+  const { projectIds, projectPublicId, actorId } = await resolveListScope({
     ctx,
     action: 'agents:ListSessions',
     resourceType: 'session',
     resourceParent: { type: 'agent', id: agentId },
     projectSelector: 'optional',
+    owner: namedListOwner({
+      ctx,
+      actorId: parseStringQuery({ ctx, name: 'actor_id' }),
+    }),
   });
 
   // A list authorizes before it has rows, so the policy is compiled into the
@@ -277,7 +280,7 @@ sessionsRouter.get('/sessions', async (ctx: Context) => {
   ctx.body = await listSessions({
     projectIds,
     agentId,
-    actorId: servedListActor({ ctx, actorId }),
+    actorId,
     actorGroupId,
     statuses: parseEnumListQuery({
       ctx,

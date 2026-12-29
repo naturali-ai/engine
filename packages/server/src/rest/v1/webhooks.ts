@@ -31,6 +31,7 @@ webhooksRouter.get('/webhooks', async (ctx: Context) => {
     action: 'webhooks:ListWebhooks',
     resourceType: 'webhook',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
 
   ctx.body = await listWebhooks({

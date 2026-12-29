@@ -36,6 +36,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: addresses:ListAddresses
       x-iam-resource-type: address
       parameters:
@@ -122,6 +123,7 @@ paths:
         - UNAUTHORIZED
         - UNKNOWN_CONFIG_KEY
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: addresses:CreateAddress
       x-iam-resource-type: address
       requestBody:
@@ -197,6 +199,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: own
       x-iam-action: addresses:GetAddress
       x-iam-resource-type: address
       parameters:
@@ -273,6 +276,7 @@ paths:
         - UNAUTHORIZED
         - UNKNOWN_CONFIG_KEY
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: addresses:UpdateAddress
       x-iam-resource-type: address
       parameters:
@@ -353,6 +357,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: own
       x-iam-action: addresses:DeleteAddress
       x-iam-resource-type: address
       parameters:

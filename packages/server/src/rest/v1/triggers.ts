@@ -60,6 +60,7 @@ triggersRouter.get('/triggers', async (ctx: Context) => {
     action: 'triggers:ListTriggers',
     resourceType: 'trigger',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
   ctx.body = await listTriggers({
     projectIds,
@@ -76,6 +77,7 @@ triggersRouter.get('/triggers/count', async (ctx: Context) => {
     action: 'triggers:ListTriggers',
     resourceType: 'trigger',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
   ctx.body = await countTriggers({
     projectIds,

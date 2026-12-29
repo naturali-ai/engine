@@ -33,6 +33,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: memories:ListMemories
       x-iam-resource-type: memory
       x-iam-also-checked-on:
@@ -147,6 +148,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: own
       x-iam-action: memories:CreateMemory
       x-iam-resource-type: memory_store
       requestBody:
@@ -334,6 +336,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: memories:GetMemory
       x-iam-resource-type: memory_store
       x-iam-also-checked-on:
@@ -409,6 +412,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: own
       x-iam-action: memories:UpdateMemory
       x-iam-resource-type: memory_store
       x-iam-also-checked-on:
@@ -522,6 +526,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: memories:DeleteMemory
       x-iam-resource-type: memory_store
       x-iam-also-checked-on:
@@ -602,6 +607,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: own
       x-iam-action: memories:RetractMemory
       x-iam-resource-type: memory_store
       x-iam-also-checked-on:
@@ -698,6 +704,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: memories:ListMemoryAssertions
       x-iam-resource-type: memory_store
       x-iam-also-checked-on:
@@ -769,6 +776,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: memories:GetMemory
       x-iam-resource-type: memory_store
       x-iam-also-checked-on:
@@ -828,6 +836,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: memories:UpdateMemory
       x-iam-resource-type: memory_store
       x-iam-also-checked-on:
@@ -903,6 +912,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: memories:UpdateMemory
       x-iam-resource-type: memory_store
       x-iam-also-checked-on:
@@ -982,6 +992,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: memories:UpdateMemorySystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: memory_store
@@ -1058,6 +1069,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: memories:UpdateMemorySystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: memory_store

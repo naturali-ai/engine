@@ -6,6 +6,10 @@ import { fileURLToPath } from 'node:url';
 
 import { actorNamingOperations } from './actorNamingOperations.mjs';
 import { MODULES } from './servedActorModules.mjs';
+import {
+  SERVED_ACTOR_EXTENSION,
+  specOperations,
+} from './servedActorOperations.mjs';
 import { stripComments } from './sourceText.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -38,7 +42,7 @@ const NOT_ACTOR_ITEMS = {
 };
 
 const LIST_ACTOR =
-  /\b(servedListActor|caseListActor|memoryListActor|knowledgeOwner|decisionListActor|usageNarrowings)\(/;
+  /\b(servedListActor|memoryListActor|knowledgeOwner)\(|\bresolveListScope\(\{[^;]*\bowner: (named|served)ListOwner\(/;
 
 const ownedBy = (route) => {
   return MODULES.find((module) => {
@@ -46,20 +50,18 @@ const ownedBy = (route) => {
   });
 };
 
-/** Every route handler of an actor-owned module, with its source. */
-const ownedRoutes = () => {
+/** Every route handler, with its source. */
+const allRoutes = () => {
   const routes = [];
   for (const file of restFiles) {
     const source = code(file);
     const matches = [...source.matchAll(ROUTE)];
     for (const [index, match] of matches.entries()) {
       const route = `${match[1].toUpperCase()} ${match[2]}`;
-      const module = ownedBy(route);
-      if (!module) continue;
       routes.push({
         file,
         route,
-        module,
+        module: ownedBy(route),
         handler: source.slice(match.index, matches[index + 1]?.index),
       });
     }
@@ -67,11 +69,28 @@ const ownedRoutes = () => {
   return routes;
 };
 
+/** The routes of an actor-owned module. */
+const ownedRoutes = () => {
+  return allRoutes().filter(({ module }) => {
+    return module !== undefined;
+  });
+};
+
+const operations = new Map(
+  specOperations().map(({ route, operation }) => {
+    return [route, operation];
+  })
+);
+
+const isOwn = (route) => {
+  return operations.get(route)?.[SERVED_ACTOR_EXTENSION] === 'own';
+};
+
 const confinementOf = ({ route, module }) => {
   if (route === module.create) {
     return module.createCall ?? /\bservedCreateActor\(/;
   }
-  if (module.list.includes(route)) return module.listCall ?? LIST_ACTOR;
+  if (module.list.includes(route)) return LIST_ACTOR;
   return module.item;
 };
 
@@ -120,7 +139,6 @@ describe('served actor gates', () => {
       ['conversationHelpers.ts', 'requireConversationAccess'],
       ['memoryEntryAccess.ts', 'resolveEntryForAction'],
       ['playbookAccess.ts', 'pinnedCase'],
-      ['addresses.ts', 'servedAddress'],
       ['exceptions.ts', 'requireExceptionAccess'],
       ['actorAccess.ts', 'authorizeActor'],
     ]) {
@@ -132,8 +150,10 @@ describe('served actor gates', () => {
     }
   });
 
-  test('each item owned through other rows is gated by servedActorAccess', () => {
+  test('each item owned through other rows states its owner', () => {
     for (const [file, name] of [
+      ['actorGroups.ts', 'itemAccess'],
+      ['addresses.ts', 'addressAccess'],
       ['decisionAccess.ts', 'decisionAccess'],
       ['generations.ts', 'generationAccess'],
       ['oauthConnections.ts', 'oauthConnectionAccess'],
@@ -141,12 +161,19 @@ describe('served actor gates', () => {
     ]) {
       assert.match(
         code(file),
-        new RegExp(`const ${name} = servedActorAccess\\(`)
+        new RegExp(
+          `const ${name} = makeItemRouteAuthorizer\\(\\{[^;]*\\bbelongs\\b`
+        )
       );
     }
+  });
+
+  test('the shared gates confine by the owner they are given', () => {
+    assert.match(code('resourceAccess.ts'), /\bassertServedOwner\(/);
+    assert.match(code('resourceAccess.ts'), /\bisOutsideServedActor\(/);
     assert.match(
-      definition('servedActorAccess.ts', 'servedActorAccess'),
-      /confined\(access\.authorizeRead\)[\s\S]*confined\(access\.authorizeWrite\)/
+      definition('servedActor.ts', 'namedListOwner'),
+      /\bservedListActor\(/
     );
   });
 
@@ -172,15 +199,16 @@ describe('served actor gates', () => {
 
   test('each listing narrows through servedListActor', () => {
     for (const [file, name] of [
-      ['playbookAccess.ts', 'caseListActor'],
       ['memoryPins.ts', 'memoryListActor'],
       ['knowledge.ts', 'knowledgeOwner'],
-      ['usage.ts', 'usageNarrowings'],
     ]) {
       assert.match(definition(file, name), /\bservedListActor\(/);
     }
   });
+});
 
+/** The served actor and the pins are read at the gates only. */
+describe('served actor readers', () => {
   test('only servedActor.ts reads the served actor', () => {
     const readers = restFiles.filter((file) => {
       return file !== CHOKEPOINT && /authUser\??\.actor\b/.test(code(file));
@@ -191,7 +219,7 @@ describe('served actor gates', () => {
   test('no route reads an actor pin itself', () => {
     const readers = restFiles.filter((file) => {
       return (
-        !['memoryPins.ts', 'playbookAccess.ts'].includes(file) &&
+        !['memoryPins.ts', 'playbookCases.ts'].includes(file) &&
         /Pins\.read\(\s*ctx,\s*'actor_id'/.test(code(file))
       );
     });
@@ -271,6 +299,40 @@ describe('served actor record', () => {
       return /\bactors\.findScope\b/.test(code(file));
     });
     assert.deepEqual(readers, ['actorAccess.ts']);
+  });
+});
+
+const OWNED_SCOPE =
+  /const \{([^}]*)\} = await resolveListScope\(\{([^;]*)\}\);/g;
+
+/** Whether a list of `file` states an owner and drops the actor it gets. */
+const dropsOwner = (file) => {
+  return [...code(file).matchAll(OWNED_SCOPE)].some(([, names, args]) => {
+    return /ListOwner\(/.test(args) && !/\bactorId\b/.test(names);
+  });
+};
+
+/** What a call states of an owner agrees with what its operation declares. */
+describe('served actor owners', () => {
+  test("no list of an own operation is stated as nobody's", () => {
+    const stated = allRoutes().filter(({ route, module, handler }) => {
+      const confinesItem = module && !module.list.includes(route);
+      return (
+        isOwn(route) &&
+        !confinesItem &&
+        /\bresolveListScope\(\{[^;]*\bowner: 'nobody'/.test(handler)
+      );
+    });
+    assert.deepEqual(
+      stated.map(({ route }) => {
+        return route;
+      }),
+      []
+    );
+  });
+
+  test('every list stating an owner reads the actor it narrows to', () => {
+    assert.deepEqual(restFiles.filter(dropsOwner), []);
   });
 });
 

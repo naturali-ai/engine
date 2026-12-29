@@ -40,6 +40,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: exceptions:ListExceptions
       x-iam-resource-type: exception
       parameters:
@@ -145,6 +146,7 @@ paths:
         - EXCEPTION_NOT_FOUND
         - FORBIDDEN
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: own
       x-iam-action: exceptions:GetException
       x-iam-resource-type: exception
       parameters:
@@ -198,6 +200,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: own
       x-iam-action: exceptions:AcknowledgeException
       x-iam-resource-type: exception
       parameters:
@@ -258,6 +261,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: own
       x-iam-action: exceptions:ResolveException
       x-iam-resource-type: exception
       parameters:

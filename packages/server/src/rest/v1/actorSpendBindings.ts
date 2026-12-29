@@ -27,6 +27,7 @@ const bindingAccess = makeItemRouteAuthorizer({
   }),
   param: 'actor_spend_binding_id',
   label: 'Actor spend binding',
+  owner: 'nobody',
 });
 
 /** The shape the request schema admits; `strictFields` refuses any other. */
@@ -48,6 +49,7 @@ actorSpendBindingsRouter.get('/actor-spend-bindings', async (ctx: Context) => {
     action: 'actor-spend-bindings:ListActorSpendBindings',
     resourceType: 'actor_spend_binding',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
   ctx.body = await listActorSpendBindings({
     projectIds,

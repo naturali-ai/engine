@@ -31,6 +31,7 @@ export const collectionAccess = makeItemRouteAuthorizer({
   resourceType: 'collection',
   param: 'collection_id',
   label: 'Collection',
+  owner: 'nobody',
   shownBy: readsShowing({ module: 'collections', noun: 'Collection' }),
 });
 

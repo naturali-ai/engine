@@ -50,6 +50,7 @@ ledgersRouter.get('/ledgers', async (ctx: Context) => {
     action: 'ledgers:ListLedgers',
     resourceType: 'ledger',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
   ctx.body = await listLedgers({ projectIds, ...parsePagination(ctx) });
 });

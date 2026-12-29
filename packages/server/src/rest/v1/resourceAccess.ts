@@ -58,6 +58,11 @@ import {
   type AuthenticatedContext,
   requireAuth,
 } from './helpers';
+import {
+  assertServedOwner,
+  isOutsideServedActor,
+  type ItemOwner,
+} from './servedActorAccess';
 
 /**
  * What the route hands its lib calls afterwards. Authorization is settled by
@@ -481,6 +486,9 @@ export type ItemQuestion = ItemRouteArgs & { params: Record<string, string> };
  * against `…/eval/<eval_id>/eval_run/<eval_run_id>`, or the runs collection
  * on a route naming no run. A child id no name can hold is checked on the
  * collection, which allows no more.
+ *
+ * `owner` is required, so a new item route states whose the item is; behind a
+ * `belongs`, a request serving another actor reads and writes it as `404`.
  */
 export const makeItemRouteAuthorizer = (config: {
   /** Usually `<accessor>.findScope` from the module's `lib/` accessor. */
@@ -498,6 +506,8 @@ export const makeItemRouteAuthorizer = (config: {
   errorCode?: NotFoundCode;
   /** See {@link authorizeResource}'s `shownBy`. */
   shownBy: readonly string[];
+  /** Whose the item is; `nobody` states it is the project's, no person's. */
+  owner: ItemOwner;
 }) => {
   /** The resource a route's path parameters name. */
   const target = async (params: Record<string, string>) => {
@@ -521,9 +531,10 @@ export const makeItemRouteAuthorizer = (config: {
   const authorize = async (
     args: ItemRouteArgs & { onDenied: 'hide' | 'refuse' }
   ): Promise<ResourceAccess> => {
-    return authorizeResource({
-      ctx: args.ctx,
-      ...(await target(args.ctx.params)),
+    const { ctx } = args;
+    const allowed = await authorizeResource({
+      ctx,
+      ...(await target(ctx.params)),
       label: config.label,
       errorCode: config.errorCode,
       shownBy: config.shownBy,
@@ -531,6 +542,8 @@ export const makeItemRouteAuthorizer = (config: {
       onDenied: args.onDenied,
       actionContext: args.actionContext,
     });
+    await assertServedOwner({ ...config, ctx, id: ctx.params[config.param] });
+    return allowed;
   };
 
   return {
@@ -555,7 +568,12 @@ export const makeItemRouteAuthorizer = (config: {
       const { scope, ...named } = await target(args.params);
       if (
         !scope ||
-        outsideCredential({ ctx, projectPublicId: scope.projectPublicId })
+        outsideCredential({ ctx, projectPublicId: scope.projectPublicId }) ||
+        (await isOutsideServedActor({
+          ctx,
+          id: args.params[config.param],
+          owner: config.owner,
+        }))
       ) {
         return false;
       }

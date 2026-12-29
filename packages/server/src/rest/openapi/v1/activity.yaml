@@ -44,6 +44,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: refused
       x-iam-action: activity:ListActivity
       x-iam-resource-type: activity
       parameters:
@@ -163,6 +164,7 @@ paths:
         - FORBIDDEN
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: refused
       x-iam-action: activity:ExportActivity
       x-iam-resource-type: activity
       # Not a tool: the response is a stream with no JSON projection, and an

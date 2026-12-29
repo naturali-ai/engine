@@ -25,6 +25,7 @@ const chainAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'chains', noun: 'Chain' }),
   param: 'chain_id',
   label: 'Chain',
+  owner: 'nobody',
   errorCode: 'CHAIN_NOT_FOUND',
 });
 
@@ -40,6 +41,7 @@ chainsRouter.get('/chains', async (ctx: Context) => {
     action: 'chains:ListChains',
     resourceType: 'chain',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
 
   ctx.body = await listChains({

@@ -40,6 +40,7 @@ activityRouter.get('/activity', async (ctx: Context) => {
     action: 'activity:ListActivity',
     resourceType: 'activity',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
 
   ctx.body = await listActivity({
@@ -58,6 +59,7 @@ activityRouter.get('/activity/export', async (ctx: Context) => {
     action: 'activity:ExportActivity',
     resourceType: 'activity',
     projectSelector: 'implied',
+    owner: 'nobody',
   });
 
   sendNdjson({

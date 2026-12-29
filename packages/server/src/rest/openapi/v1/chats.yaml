@@ -40,6 +40,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: chats:CreateChat
       x-iam-resource-type: chat
       requestBody:
@@ -115,6 +116,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: chats:ListChats
       x-iam-resource-type: chat
       parameters:
@@ -171,6 +173,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: chats:GetChat
       x-iam-resource-type: chat
       parameters:
@@ -218,6 +221,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: chats:DeleteChat
       x-iam-resource-type: chat
       parameters:
@@ -345,6 +349,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: shared
       x-iam-action: chats:CreateChatCompletion
       x-iam-resource-type: chat
       requestBody:

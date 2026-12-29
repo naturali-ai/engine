@@ -28,6 +28,7 @@ const datasetItemAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'evaluations', noun: 'Dataset' }),
   param: 'dataset_id',
   label: 'Dataset',
+  owner: 'nobody',
 });
 
 /**

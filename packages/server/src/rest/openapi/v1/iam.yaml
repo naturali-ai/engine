@@ -47,6 +47,7 @@ paths:
       x-raises:
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       requestBody:
         required: true
         content:
@@ -103,6 +104,7 @@ paths:
         - INVALID_TOOL_CONTEXT_KEY
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: iam:CreateToken
       x-iam-resource-type: iam_token
       x-naturali-engine-agent-exclude: true
@@ -160,6 +162,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: iam:CreateCallerContextToken
       x-naturali-engine-agent-exclude: true
       requestBody:
@@ -219,6 +222,7 @@ paths:
         - FORBIDDEN
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: refused
       x-iam-action: iam:RevokePrincipal
       x-iam-resource-type: iam_principal
       x-naturali-engine-agent-exclude: true
@@ -266,6 +270,7 @@ paths:
       operationId: getIamCaller
       x-raises:
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-naturali-engine-agent-exclude: true
       responses:
         '200':
@@ -312,6 +317,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-naturali-engine-agent-exclude: true
       requestBody:
         required: true
@@ -369,6 +375,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-naturali-engine-agent-exclude: true
       requestBody:
         required: true

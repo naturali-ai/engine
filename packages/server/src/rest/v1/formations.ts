@@ -303,14 +303,13 @@ formationsRouter.post('/formations/apply', async (ctx: Context) => {
     ctx.body = await updateFromBody({ ctx, body, scope, formationId });
     return;
   }
-  const created = await createFromBody({
+  ctx.body = await createFromBody({
     ctx,
     body,
     scope,
     action: 'formations:ApplyFormation',
   });
   ctx.status = 201;
-  ctx.body = created;
 });
 
 formationsRouter.post('/formations', async (ctx: Context) => {
@@ -322,14 +321,13 @@ formationsRouter.post('/formations', async (ctx: Context) => {
     action: 'formations:CreateFormation',
   });
 
-  const created = await createFromBody({
+  ctx.body = await createFromBody({
     ctx,
     body,
     scope,
     action: 'formations:CreateFormation',
   });
   ctx.status = 201;
-  ctx.body = created;
 });
 
 formationsRouter.get('/formations', async (ctx: Context) => {
@@ -340,6 +338,7 @@ formationsRouter.get('/formations', async (ctx: Context) => {
     action: 'formations:ListFormations',
     resourceType: 'formation',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
 
   ctx.body = await listFormations({

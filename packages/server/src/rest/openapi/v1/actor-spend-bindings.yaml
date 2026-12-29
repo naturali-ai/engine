@@ -40,6 +40,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: actor-spend-bindings:ListActorSpendBindings
       x-iam-resource-type: actor_spend_binding
       parameters:
@@ -101,6 +102,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: actor-spend-bindings:CreateActorSpendBinding
       x-iam-resource-type: actor_spend_binding
       requestBody:
@@ -155,6 +157,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: actor-spend-bindings:GetActorSpendBinding
       x-iam-resource-type: actor_spend_binding
       parameters:
@@ -201,6 +204,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: actor-spend-bindings:UpdateActorSpendBinding
       x-iam-resource-type: actor_spend_binding
       parameters:
@@ -253,6 +257,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: actor-spend-bindings:DeleteActorSpendBinding
       x-iam-resource-type: actor_spend_binding
       parameters:

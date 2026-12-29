@@ -24,7 +24,7 @@ import {
 import { resolveListScope } from './listScope';
 import { parseStringQuery } from './queryParams';
 import { compileReadPolicy } from './readPolicy';
-import { servedCreateActor, servedListActor } from './servedActor';
+import { namedListOwner, servedCreateActor } from './servedActor';
 import { readBodySystemTags } from './tagRoutes';
 
 const conversationsRouter = new Router<Context>();
@@ -32,15 +32,18 @@ const conversationsRouter = new Router<Context>();
 conversationsRouter.get('/conversations', async (ctx: Context) => {
   requireAuth(ctx);
 
-  const actorId = parseStringQuery({ ctx, name: 'actor_id' });
   const tags = readTagQuery(ctx.query.tags);
   const { limit, cursor } = parsePagination(ctx);
 
-  const { projectIds, projectPublicId } = await resolveListScope({
+  const { projectIds, projectPublicId, actorId } = await resolveListScope({
     ctx,
     action: 'conversations:ListConversations',
     resourceType: 'conversation',
     projectSelector: 'optional',
+    owner: namedListOwner({
+      ctx,
+      actorId: parseStringQuery({ ctx, name: 'actor_id' }),
+    }),
   });
 
   const { where: policyWhere, hasAccess } = await compileReadPolicy({
@@ -57,7 +60,7 @@ conversationsRouter.get('/conversations', async (ctx: Context) => {
 
   ctx.body = await listConversations({
     projectIds,
-    actorId: servedListActor({ ctx, actorId }),
+    actorId,
     tags,
     policyWhere,
     limit,

@@ -31,6 +31,7 @@ const secretAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'secrets', noun: 'Secret' }),
   param: 'secret_id',
   label: 'Secret',
+  owner: 'nobody',
 });
 
 secretsRouter.get('/secrets', async (ctx: Context) => {
@@ -41,6 +42,7 @@ secretsRouter.get('/secrets', async (ctx: Context) => {
     action: 'secrets:ListSecrets',
     resourceType: 'secret',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
 
   ctx.body = await listSecrets({

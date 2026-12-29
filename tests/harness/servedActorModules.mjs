@@ -137,7 +137,6 @@ export const MODULES = [
     },
     create: null,
     list: ['GET /actors'],
-    listCall: /\bactorId: servedActor\(ctx\)/,
     item: /\bauthorizeActor\(/,
   },
   {
@@ -149,7 +148,6 @@ export const MODULES = [
     },
     create: null,
     list: ['GET /orchestration-runs'],
-    listCall: /\bactorId: servedActor\(ctx\)/,
     item: /\bauthorizeRun(Read|Write)\(/,
   },
 ];

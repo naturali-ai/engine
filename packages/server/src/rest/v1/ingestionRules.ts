@@ -33,6 +33,7 @@ const ingestionRuleAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'ingestion-rules', noun: 'IngestionRule' }),
   param: 'ingestion_rule_id',
   label: 'Ingestion rule',
+  owner: 'nobody',
 });
 
 type CreateBody = {
@@ -64,6 +65,7 @@ ingestionRulesRouter.get('/ingestion-rules', async (ctx: Context) => {
     action: 'ingestion-rules:ListIngestionRules',
     resourceType: 'ingestion_rule',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
   ctx.body = await listIngestionRules({ projectIds, limit, cursor });
 });

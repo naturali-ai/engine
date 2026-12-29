@@ -54,6 +54,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: shared
       x-iam-action: embeddings:CreateEmbeddings
       x-iam-resource-type: embedding
       requestBody:

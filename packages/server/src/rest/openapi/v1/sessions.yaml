@@ -57,6 +57,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: agents:CreateSession
       x-iam-resource-type: session
       parameters:
@@ -136,6 +137,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: agents:ListSessions
       x-iam-resource-type: session
       parameters:
@@ -235,6 +237,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: agents:GetSession
       x-iam-resource-type: session
       parameters:
@@ -276,6 +279,7 @@ paths:
         - SECRET_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: agents:UpdateSession
       x-iam-resource-type: session
       parameters:
@@ -336,6 +340,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: own
       x-iam-action: agents:DeleteSession
       x-iam-resource-type: session
       parameters:
@@ -379,6 +384,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: agents:GetSession
       x-iam-resource-type: session
       parameters:
@@ -522,6 +528,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: own
       x-iam-action: agents:SendSessionMessage
       x-iam-resource-type: session
       parameters:
@@ -706,6 +713,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: own
       x-iam-action: agents:SendSessionMessage
       x-iam-resource-type: session
       parameters:
@@ -947,6 +955,7 @@ paths:
         - VALIDATION_FAILED
         - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: own
       x-iam-action: agents:SubmitSessionToolOutputs
       x-iam-resource-type: session
       parameters:
@@ -1031,6 +1040,7 @@ paths:
         - SECRET_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: agents:CreateSession
       x-iam-resource-type: session
       parameters:
@@ -1100,6 +1110,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: agents:GetSession
       x-iam-resource-type: session
       parameters:
@@ -1148,6 +1159,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: agents:GetSession
       x-iam-resource-type: session
       parameters:
@@ -1186,6 +1198,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: agents:UpdateSession
       x-iam-resource-type: session
       parameters:
@@ -1236,6 +1249,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: agents:UpdateSession
       x-iam-resource-type: session
       parameters:
@@ -1291,6 +1305,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: agents:UpdateSessionSystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: session
@@ -1344,6 +1359,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: agents:UpdateSessionSystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: session

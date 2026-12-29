@@ -52,6 +52,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: generations:ListGenerations
       x-iam-resource-type: generation
       parameters:
@@ -210,6 +211,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: own
       x-iam-action: generations:GetGeneration
       x-iam-resource-type: generation
       parameters:
@@ -276,6 +278,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: generations:UpdateGeneration
       x-iam-resource-type: generation
       parameters:
@@ -380,6 +383,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: own
       x-iam-action: generations:PurgeGenerationContent
       x-iam-resource-type: generation
       parameters:
@@ -448,6 +452,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: generations:GetGeneration
       x-iam-resource-type: generation
       parameters:
@@ -534,6 +539,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: generations:GetGeneration
       x-iam-resource-type: generation
       parameters:
@@ -622,6 +628,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: generations:GetGeneration
       x-iam-resource-type: generation
       parameters:

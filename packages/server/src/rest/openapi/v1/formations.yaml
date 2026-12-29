@@ -37,6 +37,7 @@ paths:
       x-raises:
         - INVALID_TOOL_CONTEXT_KEY
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: formations:ValidateFormation
       x-iam-resource-type: formation
       requestBody:
@@ -110,6 +111,7 @@ paths:
         - INVALID_TOOL_CONTEXT_KEY
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: formations:PlanFormation
       x-iam-resource-type: formation
       requestBody:
@@ -232,6 +234,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: formations:ApplyFormation
       x-iam-resource-type: formation
       requestBody:
@@ -347,6 +350,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: formations:ListFormations
       x-iam-resource-type: formation
       parameters:
@@ -424,6 +428,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: formations:CreateFormation
       x-iam-resource-type: formation
       requestBody:
@@ -529,6 +534,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: formations:GetFormation
       x-iam-resource-type: formation
       parameters:
@@ -634,6 +640,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: formations:UpdateFormation
       x-iam-resource-type: formation
       parameters:
@@ -772,6 +779,7 @@ paths:
         - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: formations:DeleteFormation
       x-iam-resource-type: formation
       parameters:
@@ -856,6 +864,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: formations:UpdateFormationSystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: formation
@@ -925,6 +934,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: formations:UpdateFormationSystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: formation
@@ -996,6 +1006,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: formations:ListFormationEvents
       x-iam-resource-type: formation
       parameters:

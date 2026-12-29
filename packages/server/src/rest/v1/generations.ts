@@ -34,8 +34,8 @@ import {
   makeItemRouteAuthorizer,
   type ResourceAccess,
 } from './resourceAccess';
-import { servedListActor } from './servedActor';
-import { assertServedActorOwns, servedActorAccess } from './servedActorAccess';
+import { namedListOwner } from './servedActor';
+import { assertServedActorOwns } from './servedActorAccess';
 
 export const generationsRouter = new Router<Context>();
 
@@ -44,17 +44,13 @@ export const generationsRouter = new Router<Context>();
  * own SRN rather than the project wildcard a statement naming one generation can
  * never match, and a request serving an actor reaches only that actor's.
  */
-const generationAccess = servedActorAccess({
-  access: makeItemRouteAuthorizer({
-    findScope: generations.findScope,
-    resourceType: 'generation',
-    shownBy: readsShowing({ module: 'generations', noun: 'Generation' }),
-    param: 'generation_id',
-    label: 'Generation',
-  }),
+const generationAccess = makeItemRouteAuthorizer({
+  findScope: generations.findScope,
+  resourceType: 'generation',
+  shownBy: readsShowing({ module: 'generations', noun: 'Generation' }),
   param: 'generation_id',
-  noun: 'Generation',
-  belongs: isActorsGeneration,
+  label: 'Generation',
+  owner: { belongs: isActorsGeneration },
 });
 
 /**
@@ -114,21 +110,21 @@ export const authorizeGenerationResume = async (args: {
 generationsRouter.get('/generations', async (ctx: Context) => {
   requireAuth(ctx);
 
-  const { projectIds } = await resolveListScope({
+  const { projectIds, actorId } = await resolveListScope({
     ctx,
     action: 'generations:ListGenerations',
     resourceType: 'generation',
     projectSelector: 'none',
+    owner: namedListOwner({
+      ctx,
+      actorId: parseStringQuery({ ctx, name: 'actor_id' }),
+    }),
   });
 
   const agentId = parseStringQuery({ ctx, name: 'agent_id' });
   const traceId = parseStringQuery({ ctx, name: 'trace_id' });
   const sessionId = parseStringQuery({ ctx, name: 'session_id' });
   const originSessionId = parseStringQuery({ ctx, name: 'origin_session_id' });
-  const actorId = servedListActor({
-    ctx,
-    actorId: parseStringQuery({ ctx, name: 'actor_id' }),
-  });
   const initiatorGenerationId = parseStringQuery({
     ctx,
     name: 'initiator_generation_id',

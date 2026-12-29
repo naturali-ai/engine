@@ -59,7 +59,7 @@ import {
 import { orchestrationVersionsRouter } from './orchestrationVersions';
 import { parseStringQuery } from './queryParams';
 import { compileReadPolicy, namedListParent } from './readPolicy';
-import { servedActor } from './servedActor';
+import { servedListOwner } from './servedActor';
 
 export const orchestrationsRouter = new Router<Context>();
 
@@ -170,6 +170,7 @@ orchestrationsRouter.get('/orchestrations', async (ctx: Context) => {
     action: 'orchestrations:ListOrchestrations',
     resourceType: 'orchestration',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
 
   ctx.body = await listOrchestrations({
@@ -328,12 +329,13 @@ orchestrationsRouter.post('/orchestration-runs', async (ctx: Context) => {
 orchestrationsRouter.get('/orchestration-runs', async (ctx: Context) => {
   requireAuth(ctx);
   const orchestrationId = parseStringQuery({ ctx, name: 'orchestration_id' });
-  const { projectIds, projectPublicId } = await resolveListScope({
+  const { projectIds, projectPublicId, actorId } = await resolveListScope({
     ctx,
     action: 'orchestrations:ListRuns',
     resourceType: 'orchestration_run',
     resourceParent: { type: 'orchestration', id: orchestrationId },
     projectSelector: 'optional',
+    owner: servedListOwner(ctx),
   });
   const { where: policyWhere, hasAccess } = await compileReadPolicy({
     ctx,
@@ -387,7 +389,7 @@ orchestrationsRouter.get('/orchestration-runs', async (ctx: Context) => {
     parentRunId,
     nested,
     statuses,
-    actorId: servedActor(ctx) ?? undefined,
+    actorId,
     projectIds: hasAccess ? (projectIds ?? undefined) : [],
     policyWhere,
     ...parsePagination(ctx),

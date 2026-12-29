@@ -41,6 +41,7 @@ paths:
 
         Discovery precedes authentication by definition, so this endpoint takes no credential.
       operationId: getOauthAuthorizationServerMetadata
+      x-naturali-engine-served-actor: shared
       security: []
       responses:
         '200':
@@ -62,6 +63,7 @@ paths:
         `/mcp` answers `401` with a `WWW-Authenticate: Bearer resource_metadata="…"` header pointing
         here, which is how an OAuth-aware MCP client bootstraps the flow.
       operationId: getOauthProtectedResourceMetadata
+      x-naturali-engine-served-actor: shared
       security: []
       responses:
         '200':
@@ -84,6 +86,7 @@ paths:
         A client that registers with `token_endpoint_auth_method: none` is public and receives no
         secret; any other method yields a `client_secret` that does not expire.
       operationId: registerOauthClient
+      x-naturali-engine-served-actor: shared
       security: []
       requestBody:
         required: true
@@ -126,6 +129,7 @@ paths:
         an unknown `client_id` or an unregistered `redirect_uri` answers `400` directly, because
         there is no trustworthy place to send the user.
       operationId: authorizeOauthClient
+      x-naturali-engine-served-actor: shared
       security: []
       parameters:
         - name: client_id
@@ -218,6 +222,7 @@ paths:
         The access token it returns is a JWT the engine issues: send it as `Authorization: Bearer <token>`
         to `/mcp` and to the REST API. Refresh tokens are single-use and rotated on every exchange.
       operationId: createOauthToken
+      x-naturali-engine-served-actor: shared
       security: []
       requestBody:
         required: true

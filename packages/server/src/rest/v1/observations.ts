@@ -55,6 +55,7 @@ observationsRouter.get('/observations', async (ctx: Context) => {
     action: 'observations:ListObservations',
     resourceType: 'observation',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
   ctx.body = await listObservations({
     projectIds,

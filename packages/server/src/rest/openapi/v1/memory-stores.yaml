@@ -32,6 +32,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: memories:ListMemoryStores
       x-iam-resource-type: memory_store
       parameters:
@@ -93,6 +94,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: memories:CreateMemoryStore
       x-iam-resource-type: memory_store
       requestBody:
@@ -214,6 +216,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: memories:GetMemoryStore
       x-iam-resource-type: memory_store
       parameters:
@@ -271,6 +274,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: memories:UpdateMemoryStore
       x-iam-resource-type: memory_store
       parameters:
@@ -396,6 +400,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: shared
       x-iam-action: memories:DeleteMemoryStore
       x-iam-resource-type: memory_store
       parameters:
@@ -460,6 +465,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: memories:ListMemoryAssertions
       x-iam-resource-type: memory_store
       parameters:
@@ -583,6 +589,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: memories:ExportMemories
       x-iam-resource-type: memory_store
       x-iam-also-checked-on:
@@ -661,6 +668,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: memories:GetMemoryStore
       x-iam-resource-type: memory_store
       parameters:
@@ -715,6 +723,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: memories:UpdateMemoryStore
       x-iam-resource-type: memory_store
       parameters:
@@ -785,6 +794,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: memories:UpdateMemoryStore
       x-iam-resource-type: memory_store
       parameters:
@@ -859,6 +869,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: memories:UpdateMemoryStoreSystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: memory_store
@@ -932,6 +943,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: memories:UpdateMemoryStoreSystemTags
       x-naturali-engine-agent-exclude: true
       x-iam-resource-type: memory_store

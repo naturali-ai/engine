@@ -39,6 +39,7 @@ paths:
         - FORBIDDEN
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: actors:GetActorIssuer
       x-iam-resource-type: actor
       parameters:
@@ -79,6 +80,7 @@ paths:
       operationId: getActorIssuerJwks
       x-raises:
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       # A verifier's document, not an action an agent takes.
       x-naturali-engine-mcp-exclude: true
       security: []
@@ -117,6 +119,7 @@ paths:
       operationId: getActorIssuerConfiguration
       x-raises:
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       # A verifier's document, not an action an agent takes.
       x-naturali-engine-mcp-exclude: true
       security: []

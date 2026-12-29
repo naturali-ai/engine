@@ -29,6 +29,7 @@ const channelAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'channels', noun: 'Channel' }),
   param: 'channel_id',
   label: 'Channel',
+  owner: 'nobody',
 });
 
 type UpdateBody = {
@@ -63,6 +64,7 @@ channelsRouter.get('/channel-kinds', async (ctx: Context) => {
     action: 'channels:ListChannelKinds',
     resourceType: 'channel',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
   const { hasAccess } = await compileReadPolicy({
     ctx,
@@ -85,6 +87,7 @@ channelsRouter.get('/channels', async (ctx: Context) => {
     action: 'channels:ListChannels',
     resourceType: 'channel',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
   const { where: policyWhere, hasAccess } = await compileReadPolicy({
     ctx,

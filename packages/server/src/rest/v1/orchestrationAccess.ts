@@ -33,6 +33,7 @@ const orchestrationAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'orchestrations', noun: 'Orchestration' }),
   param: 'orchestration_id',
   label: 'Orchestration',
+  owner: 'nobody',
   errorCode: 'ORCHESTRATION_NOT_FOUND',
 });
 

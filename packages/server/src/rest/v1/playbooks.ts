@@ -155,6 +155,7 @@ playbooksRouter.get('/playbooks', async (ctx: Context) => {
     action: 'playbooks:ListPlaybooks',
     resourceType: 'playbook',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
 
   ctx.body = await listPlaybooks({ projectIds, ...parsePagination(ctx) });

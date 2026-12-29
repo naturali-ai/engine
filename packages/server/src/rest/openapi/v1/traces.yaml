@@ -41,6 +41,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: traces:ListTraces
       x-iam-resource-type: trace
       parameters:
@@ -122,6 +123,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: own
       x-iam-action: traces:GetTrace
       x-iam-resource-type: trace
       parameters:
@@ -186,6 +188,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: own
       x-iam-action: traces:GetTraceTree
       x-iam-resource-type: trace
       parameters:
@@ -266,6 +269,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
         - VERSION_CONFLICT
+      x-naturali-engine-served-actor: own
       x-iam-action: traces:PurgeTraceContent
       x-iam-resource-type: trace
       parameters:

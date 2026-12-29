@@ -28,6 +28,7 @@ const modelRouteAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'model-routes', noun: 'ModelRoute' }),
   param: 'route_id',
   label: 'Model route',
+  owner: 'nobody',
 });
 
 /**
@@ -72,6 +73,7 @@ modelRoutesRouter.get('/model-routes', async (ctx: Context) => {
     action: 'model-routes:ListModelRoutes',
     resourceType: 'model_route',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
 
   ctx.body = await listModelRoutes({ projectIds, ...parsePagination(ctx) });

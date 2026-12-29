@@ -51,6 +51,7 @@ paths:
         - FORBIDDEN
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: shared
       x-iam-action: actor-auth:SendActorSignInCode
       x-iam-resource-type: actor_sign_in_code
       requestBody:
@@ -151,6 +152,7 @@ paths:
         - TOO_MANY_ATTEMPTS
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: actor-auth:VerifyActorSignInCode
       x-iam-resource-type: actor_sign_in_code
       requestBody:
@@ -258,6 +260,7 @@ paths:
         - TOO_MANY_ATTEMPTS
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: actor-auth:RedeemActorSignInCode
       x-iam-resource-type: actor_sign_in_code
       requestBody:
@@ -348,6 +351,7 @@ paths:
         - SERVED_ACTOR_REQUIRED
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: actor-auth:SendActorLinkCode
       x-iam-resource-type: actor_sign_in_code
       requestBody:
@@ -437,6 +441,7 @@ paths:
         - TOO_MANY_ATTEMPTS
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: actor-auth:VerifyActorLinkCode
       x-iam-resource-type: actor_sign_in_code
       requestBody:
@@ -559,6 +564,7 @@ paths:
         - UNAUTHORIZED
         - UNKNOWN_CHANNEL_KIND
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
       x-iam-action: actor-auth:CreateActorChannelLinkCode
       x-iam-resource-type: actor_sign_in_code
       x-naturali-engine-agent-exclude: true
@@ -662,6 +668,7 @@ paths:
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: refused
       x-iam-action: actor-auth:ListStaticCodes
       x-iam-resource-type: actor_auth_static_code
       parameters:
@@ -718,6 +725,7 @@ paths:
         - STATIC_CODE_EXISTS
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: refused
       x-iam-action: actor-auth:CreateStaticCode
       x-iam-resource-type: actor_auth_static_code
       x-naturali-engine-agent-exclude: true
@@ -799,6 +807,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: refused
       x-iam-action: actor-auth:GetStaticCode
       x-iam-resource-type: actor_auth_static_code
       parameters:
@@ -842,6 +851,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+      x-naturali-engine-served-actor: refused
       x-iam-action: actor-auth:UpdateStaticCode
       x-iam-resource-type: actor_auth_static_code
       x-naturali-engine-agent-exclude: true
@@ -920,6 +930,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+      x-naturali-engine-served-actor: refused
       x-iam-action: actor-auth:DeleteStaticCode
       x-iam-resource-type: actor_auth_static_code
       x-naturali-engine-agent-exclude: true

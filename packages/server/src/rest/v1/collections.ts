@@ -54,6 +54,7 @@ collectionsRouter.get('/collections', async (ctx: Context) => {
     action: 'collections:ListCollections',
     resourceType: 'collection',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
   ctx.body = await listCollections({ projectIds, ...parsePagination(ctx) });
 });

@@ -42,6 +42,7 @@ const quotaAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'quotas', noun: 'Quota' }),
   param: 'quota_id',
   label: 'Quota',
+  owner: 'nobody',
 });
 
 /**
@@ -160,6 +161,7 @@ quotasRouter.get('/quotas', async (ctx: Context) => {
     action: 'quotas:ListQuotas',
     resourceType: 'quota',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
 
   ctx.body = await listQuotas({

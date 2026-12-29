@@ -8,24 +8,21 @@ import type { CanAnswerDecision } from 'src/lib/playbookCaseDecisions';
 
 import { requireAuth } from './helpers';
 import { makeItemRouteAuthorizer } from './resourceAccess';
-import { servedActorAccess } from './servedActorAccess';
 
 /**
  * `/decisions/:decision_id` authorizes against the decision's own SRN, and a
  * request serving an actor reaches only that actor's decisions.
  */
-export const decisionAccess = servedActorAccess({
-  access: makeItemRouteAuthorizer({
-    findScope: decisions.findScope,
-    resourceType: 'decision',
-    shownBy: readsShowing({ module: 'deciders', noun: 'Decision' }),
-    param: 'decision_id',
-    label: 'Decision',
-  }),
+export const decisionAccess = makeItemRouteAuthorizer({
+  findScope: decisions.findScope,
+  resourceType: 'decision',
+  shownBy: readsShowing({ module: 'deciders', noun: 'Decision' }),
   param: 'decision_id',
-  noun: 'Decision',
-  belongs: async ({ id, actorId }) => {
-    return (await findDecisionActorId({ id })) === actorId;
+  label: 'Decision',
+  owner: {
+    belongs: async ({ id, actorId }) => {
+      return (await findDecisionActorId({ id })) === actorId;
+    },
   },
 });
 

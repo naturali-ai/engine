@@ -86,6 +86,7 @@ const listFiltersQuery = async (ctx: Context) => {
     resourceType: 'task',
     resourceParent: { type: 'workflow', id: workflowId },
     projectSelector: 'optional',
+    owner: 'nobody',
   });
   const { where: policyWhere, hasAccess } = await compileReadPolicy({
     ctx,

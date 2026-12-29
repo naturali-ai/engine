@@ -134,6 +134,7 @@ memoryStoresRouter.get('/memory-stores', async (ctx: Context) => {
     action: 'memories:ListMemoryStores',
     resourceType: 'memory_store',
     projectSelector: 'optional',
+    owner: 'nobody',
   });
 
   const { where: policyWhere, hasAccess } = await compileReadPolicy({

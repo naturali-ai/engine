@@ -76,6 +76,9 @@ The request serves the actor, so it reaches that actor's items only:
 - Any other create must name the actor in `actor_id`; naming another actor, or none, is `400 ACTOR_MISMATCH`.
 - Work it starts (a [tool call](./tools.md#calling-a-tool-directly), an [orchestration run](./orchestrations.md#the-actor-a-run-serves), a [document ingest](./documents.md#ingesting-for-an-end-user), a session message's turn) runs for the actor; an `actor_id` naming another is `400 ACTOR_MISMATCH`.
 - An address is created, and its `actor_id` set, only through [a link code](./actor-auth.md#linking-a-channel-address): either is `403 ADDRESS_LINK_REQUIRED`.
+- An operation that reads across the project's people is `403 SERVED_ACTOR_REFUSED`, whatever the policies grant: the [activity log](./activity.md), the [audit log](./audit-log.md), [webhook deliveries](./webhooks.md), [trigger firings](./triggers.md), [static sign-in codes](./actor-auth.md), the other [users](./users.md), and [`POST /api/v1/iam/principal-revocations`](/docs/api/iam/revoke-iam-principal).
+
+The same holds for a request an [On-Behalf-Of assertion](./tools.md) makes for an actor and for an agent's `builtin` or MCP call in the actor's turn. Each operation states which it is in its `x-naturali-engine-served-actor` of the [OpenAPI spec](/openapi.json): `own` (that actor's items only), `shared` (the project's configuration) or `refused`.
 
 An application hands the access token to the person's client, which calls the API directly:
 
