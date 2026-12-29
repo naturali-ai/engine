@@ -449,6 +449,157 @@ describe('actor issuer and execute.auth actor_token', () => {
       expect(decodeSegment(token.split('.')[1]).sub).toBe(actorId);
     });
   });
+
+  describe("a guardrail's context tool — actor_token", () => {
+    const BLOCKED_READERS = {
+      class: {
+        if: [
+          { '==': [{ var: 'context.mode' }, 'read'] },
+          'block',
+          'require_decision',
+        ],
+      },
+    };
+
+    /** A refund whose guardrail asks an `actor_token` tool for `context.mode`. */
+    const gatedRefund = async (contextTool?: Record<string, unknown>) => {
+      const asked = contextTool
+        ? await turn.createTool({ parameters: undefined, ...contextTool })
+        : await actorTokenTool();
+      const path = `/${asked.name}`;
+      turn.target.reply(path, { body: { mode: 'read' } });
+      const guardrailId = await turn.createGuardrail(BLOCKED_READERS, {
+        context_tool_id: asked.id,
+      });
+      const refund = await turn.createTool({ guardrail_ids: [guardrailId] });
+      const agentId = await turn.createAgent({
+        tool_bindings: [{ tool_id: refund.id }],
+      });
+      return { path, refund, agentId };
+    };
+
+    const subjectsAt = (path: string) => {
+      return turn.target.requestsAt(path).map((request) => {
+        return decodeSegment(bearerOf(request.headers).split('.')[1]).sub;
+      });
+    };
+
+    /** One session turn for `actorId` in which the model proposes a refund. */
+    const refundInSession = async (args: {
+      actorId: string;
+      agentId: string;
+      refund: { name: string };
+      toolContext?: Record<string, string>;
+    }): Promise<void> => {
+      const session = await turn
+        .api()
+        .post('/api/v1/sessions')
+        .send({
+          agent_id: args.agentId,
+          actor_id: args.actorId,
+          ...(args.toolContext ? { tool_context: args.toolContext } : {}),
+        });
+      expect(session.status).toBe(201);
+      const message = await turn
+        .api()
+        .post(`/api/v1/sessions/${session.body.id}/messages`)
+        .send({
+          message: JSON.stringify({
+            calls: [{ name: args.refund.name, args: { amount: 2 } }],
+          }),
+        });
+      expect(message.status).toBe(201);
+      const generated = await turn
+        .api()
+        .post(`/api/v1/sessions/${session.body.id}/generate?wait=true`)
+        .send({});
+      expect(generated.status).toBe(200);
+      expect(JSON.stringify(generated.body)).toContain('blocked');
+    };
+
+    test("a session turn's actor is the token's subject, and the answer classes the call", async () => {
+      const actorId = await createActor();
+      const { path, refund, agentId } = await gatedRefund();
+
+      await refundInSession({ actorId, agentId, refund });
+
+      expect(subjectsAt(path)).toEqual([actorId]);
+      expect(turn.target.requestsAt(`/${refund.name}`)).toHaveLength(0);
+    });
+
+    test("a direct call's actor is the token's subject", async () => {
+      const actorId = await createActor();
+      const { path, refund } = await gatedRefund();
+
+      const res = await turn
+        .api()
+        .post(`/api/v1/tools/${refund.id}/call`)
+        .send({ input: { amount: 1 }, actor_id: actorId });
+
+      expect(res.status).toBe(422);
+      expect(res.body.error.code).toBe('TOOL_DISPATCH_FAILED');
+      expect(res.body.error.meta.outcome).toBe('block');
+      expect(subjectsAt(path)).toEqual([actorId]);
+    });
+
+    test("a run's tool node asks as the actor the run serves", async () => {
+      const actorId = await createActor();
+      const { path, refund } = await gatedRefund();
+      const orchestration = await turn
+        .api()
+        .post('/api/v1/orchestrations')
+        .send({
+          name: turn.unique('actor-run'),
+          project_id: turn.projectId,
+          nodes: [{ id: 'act', type: 'tool', tool_id: refund.id }],
+          edges: [],
+        });
+      expect(orchestration.status).toBe(201);
+
+      const run = await turn.api().post('/api/v1/orchestration-runs').send({
+        wait: true,
+        orchestration_id: orchestration.body.id,
+        actor_id: actorId,
+        input: {},
+      });
+
+      expect(run.status).toBe(201);
+      expect(subjectsAt(path)).toEqual([actorId]);
+      expect(turn.target.requestsAt(`/${refund.name}`)).toHaveLength(0);
+    });
+
+    test('a turn with no actor sends the context tool nothing', async () => {
+      const { path, refund, agentId } = await gatedRefund();
+
+      const { results } = await turn.generate({
+        agentId,
+        calls: [{ name: refund.name, args: { amount: 1 } }],
+      });
+
+      expect(results[0].status).toBe('pending_decision');
+      expect(turn.target.requestsAt(path)).toHaveLength(0);
+    });
+
+    test("only the identity reaches it, never the caller's tool_context", async () => {
+      const actorId = await createActor();
+      const { path, refund, agentId } = await gatedRefund({
+        preset_parameters: { person: '{{context:actor_id}}' },
+      });
+
+      await refundInSession({
+        actorId,
+        agentId,
+        refund,
+        toolContext: { shop_token: 'shop-1' },
+      });
+
+      const [request] = turn.target.requestsAt(path);
+      expect(turn.target.bodiesAt(path)[0]).toMatchObject({ person: actorId });
+      expect(Object.values(request.headers)).toContain(actorId);
+      expect(Object.values(request.headers)).not.toContain('shop-1');
+    });
+  });
+
   describe("a playbook case's tool node — actor_token", () => {
     /** A case of a playbook whose one node calls `toolId` with no input. */
     const caseRunning = async (args: { toolId: string; actorId?: string }) => {

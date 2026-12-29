@@ -256,6 +256,7 @@ export const runToolNodeGate = async (args: {
   authority: WorkAuthority | null;
   orchestrationRunId?: string | null;
   nodeAttempt?: number | null;
+  toolContext: Record<string, string> | undefined;
 }): Promise<ToolNodeGateResult> => {
   const toolId = args.node.toolId;
   if (!toolId) return { kind: 'execute', input: args.inputs, guardrailIds: [] };
@@ -274,6 +275,7 @@ export const runToolNodeGate = async (args: {
     sessionId: null,
     authority: args.authority,
     callerContext: {},
+    toolContext: args.toolContext,
     orchestrationRunId: args.orchestrationRunId ?? null,
     run: { nodeAttempt: args.nodeAttempt ?? null },
     baseGuardrails: [],

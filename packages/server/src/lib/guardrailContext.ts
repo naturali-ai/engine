@@ -12,6 +12,7 @@ import {
 } from './guardrailRuntimeMetrics';
 import { loggableError } from './loggableError';
 import { isPlainObject } from './plainObject';
+import { identityToolContext } from './toolContext';
 import { callTool } from './tools';
 import { withTimeout } from './withTimeout';
 import type { WorkAuthority } from './workAuthority';
@@ -231,7 +232,8 @@ export const proposedCall = (args: {
 /**
  * Calls a guardrail's `context_tool_id` at evaluation time under the calling
  * agent's credentials (the resolver's `authority`), returning its output object
- * for the `context.*` namespace. Called on every gated call, uncached: an answer
+ * for the `context.*` namespace. It carries who the gated call runs for, so an
+ * `actor_token` or a `{{context:actor_id}}` preset names that person. Called on every gated call, uncached: an answer
  * about one call's target is wrong for the next, and two identical writes must
  * each read the state the other leaves. Bounded by a per-call timeout.
  * Fail-closed: any failure, timeout, or non-object result yields `null`, which
@@ -244,6 +246,7 @@ const fetchContextTool = async (args: {
   contextToolId: string;
   call: GuardrailProposedCall;
   authority: WorkAuthority | null;
+  callToolContext: Record<string, string> | undefined;
 }): Promise<Record<string, unknown> | null> => {
   try {
     const raw = await withTimeout({
@@ -258,7 +261,7 @@ const fetchContextTool = async (args: {
         // top-level `action` off its input as the operation to run.
         input: { call: args.call },
         authority: args.authority,
-        toolContext: undefined,
+        toolContext: identityToolContext(args.callToolContext),
         attribution: {},
       }),
       ms: contextToolTimeoutMs(),
@@ -288,6 +291,8 @@ export const resolveEffectiveContext = async (args: {
   call: GuardrailProposedCall;
   projectId: number;
   authority: WorkAuthority | null;
+  /** The gated call's own server-pinned `tool_context`. */
+  callToolContext: Record<string, string> | undefined;
 }): Promise<{
   context: Record<string, unknown>;
   source: GuardrailContextSource;
@@ -307,6 +312,7 @@ export const resolveEffectiveContext = async (args: {
     contextToolId: args.guardrail.contextToolId,
     call: args.call,
     authority: args.authority,
+    callToolContext: args.callToolContext,
   });
 
   if (toolContext === null) {
