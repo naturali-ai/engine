@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { PENDING_CONTRACTIONS } from '../../packages/postgresdb/src/migrations/pendingContractions.ts';
-import { newestTaggedVersion } from './releaseTags.mjs';
+import {
+  filesInRelease,
+  git,
+  isTagPushed,
+  newestTaggedVersion,
+  publishedVersions,
+} from './releaseTags.mjs';
 
 /**
  * `.claude/rules/postgresdb.md` § Every migration keeps the previous release
@@ -17,10 +22,6 @@ import { newestTaggedVersion } from './releaseTags.mjs';
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const MIGRATIONS_DIR = 'packages/postgresdb/src/migrations';
 const MARKER = /expand-contract: (\d{4}-\d{2}-\d{2}-[a-z0-9-]+)/g;
-
-const git = (args) => {
-  return execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8' });
-};
 
 /** Migration `name` → its file, relative to the repository root. */
 const migrationFiles = () => {
@@ -35,44 +36,9 @@ const migrationFiles = () => {
   return byName;
 };
 
-/** Published versions, newest first; the first is `lerna.json`'s. */
-const publishedVersions = () => {
-  const changelog = fs.readFileSync(
-    path.join(repoRoot, 'CHANGELOG.md'),
-    'utf8'
-  );
-  return [...changelog.matchAll(/^#{1,2} \[(\d+\.\d+\.\d+)\]/gm)].map(
-    (match) => {
-      return match[1];
-    }
-  );
-};
-
-/**
- * The migration files a published release carries. A shallow checkout (CI)
- * lacks the tag, so it is fetched on a miss; anything else fails closed.
- */
+/** The migration files a published release carries. */
 const migrationFilesInRelease = (version) => {
-  const tag = `v${version}`;
-  try {
-    git(['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{commit}`]);
-  } catch {
-    const shallow =
-      git(['rev-parse', '--is-shallow-repository']).trim() === 'true';
-    git([
-      'fetch',
-      '--quiet',
-      '--no-tags',
-      ...(shallow ? ['--depth=1'] : []),
-      'origin',
-      `refs/tags/${tag}:refs/tags/${tag}`,
-    ]);
-  }
-  return new Set(
-    git(['ls-tree', '-r', '--name-only', tag, '--', MIGRATIONS_DIR])
-      .split('\n')
-      .filter(Boolean)
-  );
+  return new Set(filesInRelease({ version, directory: MIGRATIONS_DIR }));
 };
 
 /** Every `expand-contract: <name>` marker outside the migrations. */
@@ -258,13 +224,6 @@ describe('pending contractions', () => {
     );
   });
 });
-
-const isTagPushed = (version) => {
-  return (
-    git(['ls-remote', '--tags', 'origin', `refs/tags/v${version}`]).trim() !==
-    ''
-  );
-};
 
 test('an unreleased migration writing stored rows has a contract to come', () => {
   const latest = newestTaggedVersion({

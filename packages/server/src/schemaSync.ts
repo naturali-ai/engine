@@ -49,7 +49,8 @@ const withBoundedLockWaits = async (args: {
  * Syncs the schema without ever holding a table's writers for longer than
  * `LOCK_TIMEOUT_MS`: a statement that waits past it gives way, and the
  * sync starts over, which repeats nothing already done. Fails once `timeoutMs`
- * has passed.
+ * has passed. Its `CREATE INDEX` holds writers for the whole build, so an index
+ * new on a table that holds rows is a migration's (`indexBuilds.test.mjs`).
  */
 export const syncSchemaGivingWay = async (args: {
   sequelize: Sequelize;

@@ -100,10 +100,9 @@ export const tagBagGinIndexes = defineMigration({
 
       context.say(`indexing ${table}.tags`);
 
-      // Not `CONCURRENTLY`: it cannot run inside a transaction block, and the
-      // runner is what decides the transaction. A plain build holds a lock
-      // that blocks writes to the table and lets reads through, for as long as
-      // one pass over the rows takes.
+      // A plain `CREATE INDEX` holds a lock that blocks writes to the table
+      // and lets reads through, for as long as one pass over the rows takes.
+      // A build that must not uses `buildIndexConcurrently`.
       //
       // `IF NOT EXISTS` so a retry after a failure part-way through the list
       // skips what the previous attempt finished: the ledger records only a

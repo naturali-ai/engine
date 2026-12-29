@@ -6,7 +6,8 @@ import { defineMigration } from '@ttoss/postgresdb';
  * the `public_id` tiebreak, and these are the columns its `WHERE` and
  * `ORDER BY` read.
  *
- * Not `CONCURRENTLY`: it cannot run inside the runner's transaction block.
+ * A plain `CREATE INDEX`, which holds the table's writers for the build; a
+ * build that must not uses `buildIndexConcurrently` (`indexBuild.ts`).
  */
 const LIST_INDEXES = [
   { table: 'generations', sortKey: 'started_at' },

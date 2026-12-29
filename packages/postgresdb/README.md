@@ -167,6 +167,7 @@ contract one release apart: `.claude/rules/postgresdb.md`, first section.
 | `2026-12-28-record-ids-bigint-contracted`            | the contract of `2026-12-27-record-ids-bigint`: reruns the backfill, builds each copy's unique index and a validated `NOT NULL` check without blocking writes, then in one short transaction swaps the copy in under the column's name, key, default and sequence and drops the trigger. A table with no copy is widened in place                                                            |
 | `2026-12-28-supervision-content-erasable`            | the content columns of supervisions, their records and observations nullable; erased content is null and its row stays                                                                                                                                                                                                                                                                       |
 | `2026-12-28-supervision-creator-commitment-required` | the contract of `2026-12-28-supervision-content-erasable`: fills `supervisions.creator_commitment` and sets it `NOT NULL`, in one transaction under an exclusive lock                                                                                                                                                                                                                        |
+| `2026-12-29-orchestration-run-actor-index`           | `orchestration_runs.actor_id`, its foreign key added `NOT VALID` then validated, and its index built with `CREATE INDEX CONCURRENTLY`, so neither holds the table's writers                                                                                                                                                                                                                  |
 
 Run them from the server package, which owns the entrypoint:
 
@@ -313,6 +314,10 @@ The test compares each name against the one Sequelize would derive, so a name th
 **`@Index` is silently inert in this package.** The models ship compiled, and the bundler's `__decorate` helper invokes property decorators with a third `descriptor` argument; in that call shape sequelize-typescript registers nothing. The decorator reads as an index in review and produces none in the database, so its column stays unindexed.
 
 Declare every index in `@Table`, where it demonstrably works.
+
+### An Index New on a Table That Holds Rows Is Built Concurrently
+
+`sync` builds a declared index with a plain `CREATE INDEX`, which holds the table's writers for the whole build. An index a model adds to a table the latest release has is built first by a migration through `buildIndexConcurrently` (`src/migrations/indexBuild.ts`), so `sync` finds it by name. `tests/harness/indexBuilds.test.mjs` fails on one that no migration builds and that its `BLOCKING_BUILDS` does not list with why it may block.
 
 ### Renaming or Removing an Index Strands the Old One
 
