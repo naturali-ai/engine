@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.227.0](https://github.com/naturali-ai/engine/compare/v0.226.0...v0.227.0) (2026-12-29)
+
+**Note:** Version bump only for package @naturali/engine-sdk
+
 ## [0.226.0](https://github.com/naturali-ai/engine/compare/v0.225.0...v0.226.0) (2026-12-29)
 
 **Note:** Version bump only for package @naturali/engine-sdk
