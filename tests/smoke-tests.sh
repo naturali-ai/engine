@@ -40,7 +40,7 @@ expect_cli_error_status() {
 }
 
 # An event sent while the clock decides the same supervision is refused as
-# busy: the same event is sent again.
+# busy: the same event is sent again after the refusal's `meta.retry_after_ms`.
 submit_supervision_event() {
   SUP_EVENT_ERROR=$(mktemp)
   for _ in $(seq 1 30); do
@@ -48,8 +48,9 @@ submit_supervision_event() {
       rm -f "$SUP_EVENT_ERROR"
       return 0
     fi
-    jq -e '.error.code == "SUPERVISION_BUSY"' "$SUP_EVENT_ERROR" >/dev/null 2>&1 || break
-    sleep 0.2
+    SUP_RETRY_AFTER=$(jq -e 'select(.error.code == "SUPERVISION_BUSY")
+      | .error.meta.retry_after_ms | numbers / 1000' "$SUP_EVENT_ERROR" 2>/dev/null) || break
+    sleep "$SUP_RETRY_AFTER"
   done
   cat "$SUP_EVENT_ERROR" >&2
   rm -f "$SUP_EVENT_ERROR"
