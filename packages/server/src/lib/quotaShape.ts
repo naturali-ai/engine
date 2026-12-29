@@ -10,6 +10,7 @@
 import { validateMeterType } from './quotaMeterScope';
 import { validateOnUnpriced } from './quotaPricingPosture';
 import { validateProviderSelector } from './quotaProviderSelector';
+import { validateQuotaUnit } from './quotaUnitShape';
 import { QUOTA_WINDOWS, STOCK_QUOTA_WINDOW } from './quotaWindows';
 
 export const QUOTA_SCOPES = [
@@ -29,6 +30,7 @@ export const QUOTA_METRICS = [
   'runs',
   'triggers',
   'channels',
+  'units',
 ] as const;
 export const QUOTA_MODES = ['enforce', 'monitor'] as const;
 
@@ -123,6 +125,8 @@ export const validateQuotaLimit = (args: {
  * - `triggers` counts the trigger records of the project, or of every project
  *   of the organization.
  * - `channels` counts the active channels of the same two.
+ * - `units` counts what the app reports, each report naming its actor, its
+ *   group, both or neither.
  *
  * Widening a row here is backward-compatible; narrowing one is not.
  */
@@ -141,6 +145,7 @@ const SCOPES_BY_METRIC: Record<QuotaMetric, readonly QuotaScope[]> = {
   runs: ['project', 'organization'],
   triggers: ['project', 'organization'],
   channels: ['project', 'organization'],
+  units: ['project', 'actor', 'actor_group'],
 };
 
 /** The organization metrics whose breach is found in a project's work, and recorded there. */
@@ -199,6 +204,20 @@ const validateQuotaWindow = (args: {
     : `window must be one of ${QUOTA_WINDOWS.join(' / ')}.`;
 };
 
+/** The fields only one metric takes. */
+const validateMetricFields = (args: {
+  metric: QuotaMetric;
+  onUnpriced: unknown;
+  meterType: unknown;
+  unit: unknown;
+}): string | null => {
+  return (
+    validateOnUnpriced(args) ??
+    validateMeterType(args) ??
+    validateQuotaUnit(args)
+  );
+};
+
 /**
  * Validates the immutable shape of a quota at create time. Returns a message on
  * the first problem, or `null` when valid. Pure — shared as the single source of
@@ -212,6 +231,7 @@ export const validateQuotaShape = (args: {
   limit: unknown;
   onUnpriced?: unknown;
   meterType?: unknown;
+  unit?: unknown;
   providerSystemTags?: unknown;
   excludeProviderSystemTags?: unknown;
 }): string | null => {
@@ -238,16 +258,14 @@ export const validateQuotaShape = (args: {
     mode: args.mode,
   });
   if (modeError) return modeError;
-  const onUnpricedError = validateOnUnpriced({
-    metric: args.metric,
-    onUnpriced: args.onUnpriced,
+  const { metric, onUnpriced, meterType, unit } = args;
+  const metricFieldError = validateMetricFields({
+    metric,
+    onUnpriced,
+    meterType,
+    unit,
   });
-  if (onUnpricedError) return onUnpricedError;
-  const meterTypeError = validateMeterType({
-    metric: args.metric,
-    meterType: args.meterType,
-  });
-  if (meterTypeError) return meterTypeError;
+  if (metricFieldError) return metricFieldError;
   const selectorError = validateProviderSelector({
     scope: args.scope,
     metric: args.metric,

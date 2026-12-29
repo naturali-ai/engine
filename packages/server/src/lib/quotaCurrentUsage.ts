@@ -1,7 +1,7 @@
 /**
  * What a quota reports as `current_usage`: the count its metric keeps, or the
- * total its check compares (`tokens`, `cost_usd`, `storage_bytes`); `null` for
- * a budget held per actor, per actor group or per project.
+ * total its check compares (`tokens`, `cost_usd`, `units`, `storage_bytes`);
+ * `null` for a budget held per actor, per actor group or per project.
  */
 import { db } from '../db';
 import { findActor } from './actorResolution';
@@ -9,6 +9,7 @@ import { quotaWindowAggregate } from './quotaEnforcement';
 import { usedRecords } from './quotaRecordCount';
 import { RUNS_METRIC, usedRuns } from './quotaRunCount';
 import { countsEachProject, isRecordCountMetric } from './quotaShape';
+import { usedUnits } from './quotaUnitCount';
 import {
   type QuotaWindow,
   STOCK_QUOTA_WINDOW,
@@ -31,7 +32,8 @@ export type CurrentUsage = {
 
 const HELD_PER_ENTITY = new Set(['actor', 'actor_group']);
 
-const SPEND_METRICS = new Set(['tokens', 'cost_usd']);
+/** The metrics a window sums over whom the quota's scope names. */
+const WINDOW_TOTAL_METRICS = new Set(['tokens', 'cost_usd', 'units']);
 
 /** The stored footprint `assertStorageQuota` compares, before a write's delta. */
 const storedBytes = async (args: { quota: QuotaInstance }): Promise<number> => {
@@ -101,6 +103,9 @@ const windowTotal = async (args: {
       resetsAt: windowResetsAt({ window, now }),
     };
   };
+  if (quota.metric === 'units') {
+    return usage(await usedUnits({ quota, heldBy: quota.scopeRef, now }));
+  }
   const narrowing = await scopeNarrowing({ quota });
   if (!narrowing) return usage(0);
   const { total } = await quotaWindowAggregate({
@@ -141,7 +146,7 @@ export const loadCurrentUsage = async (args: {
       resetsAt: windowResetsAt({ ...args, window }),
     };
   }
-  if (SPEND_METRICS.has(metric)) return windowTotal(args);
+  if (WINDOW_TOTAL_METRICS.has(metric)) return windowTotal(args);
   if (metric !== 'requests') return null;
 
   const windowKey = windowKeyFor({

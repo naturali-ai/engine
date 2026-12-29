@@ -43,6 +43,7 @@ const RUNS_NOTHING = [
   'POST /memories',
   'POST /oauth-connections',
   'POST /playbooks/:playbook_id/cases',
+  'POST /quotas/units',
   'POST /sessions',
 ];
 

@@ -7,6 +7,7 @@
  * error body without one importing the other.
  */
 
+import type { db } from '../db';
 import {
   DomainError,
   organizationQuotaRefusal,
@@ -15,6 +16,13 @@ import {
 } from '../errors';
 import type { UnpricedRow } from './costEnforceability';
 import type { RecordCountMetric } from './quotaShape';
+import {
+  type QuotaWindow,
+  retryAfterSeconds,
+  windowResetsAt,
+} from './quotaWindows';
+
+type QuotaInstance = InstanceType<(typeof db)['Quota']>;
 
 /**
  * Why the quota refused the work.
@@ -57,6 +65,42 @@ export type WindowedQuotaBreach = BreachedQuota & {
   unpricedRows?: UnpricedRow[];
   /** The window's measured value, where the cap reports it. */
   used?: number;
+  /** The unit a `units` cap counts. */
+  unit?: string;
+};
+
+/** The breach of a windowed quota, its reset read from the quota's window. */
+export const windowedBreach = (args: {
+  quota: QuotaInstance;
+  now: Date;
+  reason: WindowedQuotaBreach['reason'];
+}): WindowedQuotaBreach => {
+  const { quota, now } = args;
+  const resetsAt = windowResetsAt({ window: quota.window as QuotaWindow, now });
+  return {
+    quotaId: quota.publicId,
+    scope: quota.scope,
+    scopeRef: quota.scopeRef,
+    metric: quota.metric,
+    ...(quota.unit === null ? {} : { unit: quota.unit }),
+    window: quota.window,
+    limit: Number(quota.limit),
+    resetsAt,
+    retryAfter: retryAfterSeconds({ resetsAt, now }),
+    reason: args.reason,
+  };
+};
+
+/** A windowed quota whose window holds `used`, at or past its limit. */
+export const limitBreach = (args: {
+  quota: QuotaInstance;
+  used: number;
+  now: Date;
+}): WindowedQuotaBreach => {
+  return {
+    ...windowedBreach({ ...args, reason: 'limit_exceeded' }),
+    used: args.used,
+  };
 };
 
 /** A breach of a stock cap: no window, no retry, and a footprint to report. */
@@ -247,6 +291,7 @@ export const quotaBreachError = (breach: QuotaBreach): DomainError => {
       limit: breach.limit,
       window: breach.window,
       resets_at: breach.resetsAt.toISOString(),
+      ...(breach.unit === undefined ? {} : { unit: breach.unit }),
       ...(breach.used === undefined ? {} : { used: breach.used }),
     }
   );

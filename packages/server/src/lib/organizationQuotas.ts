@@ -69,6 +69,7 @@ export const createOrganizationQuota = async (args: {
       scope: 'organization',
       scopeRef: organization.publicId,
       metric: args.metric,
+      unit: null,
       window: args.window,
       limit: String(Number(args.limit)),
       mode,

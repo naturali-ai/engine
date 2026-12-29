@@ -31,6 +31,7 @@ const ADVISORY_LOCK_NAMESPACES = {
   projectDeletion: 0x50a7_c011,
   actionStop: 0x50a7_c012,
   legalHold: 0x50a7_c013,
+  projectUnitReports: 0x50a7_c014,
 } as const;
 
 export type AdvisoryLockNamespace = keyof typeof ADVISORY_LOCK_NAMESPACES;

@@ -84,6 +84,8 @@ export const mapQuota = (quota: QuotaInstance, currentUsage: CurrentUsage) => {
     scope: quota.scope,
     scope_ref: quota.scopeRef,
     metric: quota.metric,
+    // Null on every metric but `units`.
+    unit: quota.unit,
     window: quota.window,
     limit: Number(quota.limit),
     mode: quota.mode,
@@ -153,6 +155,7 @@ export const createQuota = async (args: {
   mode?: string;
   onUnpriced?: string;
   meterType?: string | null;
+  unit?: string | null;
   providerSystemTags?: unknown;
   excludeProviderSystemTags?: unknown;
 }): Promise<ReturnType<typeof mapQuota>> => {
@@ -195,6 +198,7 @@ export const createQuota = async (args: {
       scope: args.scope,
       scopeRef,
       metric: args.metric,
+      unit: args.unit ?? null,
       window: args.window,
       limit: String(Number(args.limit)),
       mode,
@@ -207,7 +211,7 @@ export const createQuota = async (args: {
       excludeProviderSystemTags,
     },
     conflictMessage:
-      'A quota with the same scope, scope_ref, metric, window, meter_type and provider selector already exists in this project.',
+      'A quota with the same scope, scope_ref, metric, unit, window, meter_type and provider selector already exists in this project.',
   });
 
   log('createQuota: created id=%s', quota.publicId);
@@ -311,6 +315,7 @@ export const updateQuota = async (args: {
   metric?: unknown;
   window?: unknown;
   meterType?: unknown;
+  unit?: unknown;
   providerSystemTags?: unknown;
   excludeProviderSystemTags?: unknown;
 }): Promise<ReturnType<typeof mapQuota>> => {
@@ -324,24 +329,8 @@ export const updateQuota = async (args: {
   // Enforced before any field is written, so a rejected update leaves the quota
   // exactly as it was rather than applying `limit`/`mode` piecemeal.
   const immutableError = validateQuotaImmutableFields({
-    next: {
-      scope: args.scope,
-      scopeRef: args.scopeRef,
-      metric: args.metric,
-      window: args.window,
-      meterType: args.meterType,
-      providerSystemTags: args.providerSystemTags,
-      excludeProviderSystemTags: args.excludeProviderSystemTags,
-    },
-    current: {
-      scope: quota.scope,
-      scopeRef: quota.scopeRef,
-      metric: quota.metric,
-      window: quota.window,
-      meterType: quota.meterType,
-      providerSystemTags: quota.providerSystemTags,
-      excludeProviderSystemTags: quota.excludeProviderSystemTags,
-    },
+    next: args,
+    current: quota,
   });
   if (immutableError) {
     log('updateQuota: rejected immutable change id=%s', args.id);

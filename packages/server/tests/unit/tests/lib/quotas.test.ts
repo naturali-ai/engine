@@ -313,6 +313,7 @@ describe('validateQuotaImmutableFields', () => {
     metric: 'tokens',
     window: 'rolling_1h',
     meterType: null,
+    unit: null,
   };
 
   test('accepts an update that restates every immutable field unchanged', () => {
@@ -412,6 +413,7 @@ describe('validateQuotaImmutableFields', () => {
           metric: 'tokens',
           window: 'calendar_month',
           meterType: null,
+          unit: null,
         },
       })
     ).toMatch(/scope_ref/);
@@ -427,6 +429,7 @@ describe('validateQuotaImmutableFields', () => {
           metric: 'tokens',
           window: 'calendar_month',
           meterType: null,
+          unit: null,
         },
       })
     ).toMatch(/scope_ref/);

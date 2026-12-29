@@ -9,7 +9,11 @@ import {
   type UnpricedRow,
 } from './costEnforceability';
 import { loggableError } from './loggableError';
-import type { WindowedQuotaBreach } from './quotaBreach';
+import {
+  limitBreach,
+  windowedBreach,
+  type WindowedQuotaBreach,
+} from './quotaBreach';
 import { fireQuotaExceeded, reportUnpricedCostQuota } from './quotaEvents';
 import { resolveOnUnpriced } from './quotaPricingPosture';
 import { countedProviderIds, targetsProviders } from './quotaProviderSelector';
@@ -17,13 +21,7 @@ import { evaluateRunQuotas } from './quotaRuns';
 import { scopeRank, spendQuotaMatches } from './quotaScopeMatch';
 import { countsEachProject } from './quotaShape';
 import { incrementCounter, notifyOnce } from './quotaWindowCounters';
-import {
-  type QuotaWindow,
-  retryAfterSeconds,
-  windowKeyFor,
-  windowResetsAt,
-  windowStartsAt,
-} from './quotaWindows';
+import { type QuotaWindow, windowKeyFor, windowStartsAt } from './quotaWindows';
 
 export type { UnpricedRow };
 // The breach vocabulary and its response body live in `quotaBreach.ts`;
@@ -65,29 +63,6 @@ const windowScopeWhere = (
   return where;
 };
 
-// Builds the QuotaBreach attribution record for a breached windowed quota.
-const buildBreach = (args: {
-  quota: QuotaInstance;
-  window: QuotaWindow;
-  now: Date;
-  reason: WindowedQuotaBreach['reason'];
-  unpricedRows?: UnpricedRow[];
-}): WindowedQuotaBreach => {
-  const resetsAt = windowResetsAt({ window: args.window, now: args.now });
-  return {
-    quotaId: args.quota.publicId,
-    scope: args.quota.scope,
-    scopeRef: args.quota.scopeRef,
-    metric: args.quota.metric,
-    window: args.quota.window,
-    limit: Number(args.quota.limit),
-    resetsAt,
-    retryAfter: retryAfterSeconds({ resetsAt, now: args.now }),
-    reason: args.reason,
-    ...(args.unpricedRows ? { unpricedRows: args.unpricedRows } : {}),
-  };
-};
-
 // Increments one request quota's window counter, fires `quotas.exceeded` on the
 // first breach per window (both modes), and returns the breach only when it is
 // an `enforce` quota (so a `monitor` breach fires the webhook but never blocks).
@@ -126,8 +101,9 @@ const evaluateRequestQuota = async (args: {
     log('evaluateRequestQuota: breach not notified %o', loggableError(error));
   }
   if (quota.mode !== 'enforce') return null;
-  const breach = buildBreach({ quota, window, now, reason: 'limit_exceeded' });
-  return eachProject ? { ...breach, used: count } : breach;
+  return eachProject
+    ? limitBreach({ quota, used: count, now })
+    : windowedBreach({ quota, now, reason: 'limit_exceeded' });
 };
 
 /**
@@ -349,7 +325,6 @@ const aggregateGenerationMetric = async (
  */
 const blackoutBreach = (args: {
   quota: QuotaInstance;
-  window: QuotaWindow;
   now: Date;
   coverage: PricingCoverage;
 }): WindowedQuotaBreach | null => {
@@ -359,13 +334,10 @@ const blackoutBreach = (args: {
     resolveOnUnpriced(quota.onUnpriced) === 'block' &&
     args.coverage.unpricedEventCount >= UNPRICED_BLACKOUT_MIN_EVENTS;
   if (!refuses) return null;
-  return buildBreach({
-    quota,
-    window: args.window,
-    now: args.now,
-    reason: 'unpriced_usage',
+  return {
+    ...windowedBreach({ quota, now: args.now, reason: 'unpriced_usage' }),
     unpricedRows: args.coverage.unpricedRows,
-  });
+  };
 };
 
 /** The projects a quota sums: its organization's, or the one it is in. */
@@ -453,7 +425,7 @@ export const evaluateGenerationQuota = async (args: {
   // blackout threshold the aggregate is 0 by construction, so falling through
   // would pass anyway — returning here just says so explicitly.
   if (coverage.blackedOut) {
-    return blackoutBreach({ quota, window, now, coverage });
+    return blackoutBreach({ quota, now, coverage });
   }
 
   if (total < Number(quota.limit)) return null;
@@ -466,10 +438,7 @@ export const evaluateGenerationQuota = async (args: {
     now,
   });
   return quota.mode === 'enforce'
-    ? {
-        ...buildBreach({ quota, window, now, reason: 'limit_exceeded' }),
-        used: total,
-      }
+    ? limitBreach({ quota, used: total, now })
     : null;
 };
 
