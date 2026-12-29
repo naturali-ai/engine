@@ -17,6 +17,9 @@ export type PreferredPrompt = {
   otherwise: CallMessage[] | null;
 };
 
+// Any `400`: vendors word a refused preference each their own way, so a missed
+// wording would fail the turn, while an unrelated `400`, answered before any
+// output, costs one more refused call.
 const isRefusal = (error: unknown): boolean => {
   return APICallError.isInstance(error) && error.statusCode === 400;
 };

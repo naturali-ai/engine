@@ -329,6 +329,7 @@ describe('Agent vendor options', () => {
         model: 'claude-haiku-4-5',
         prompt_caching: { enabled: true },
         tool_bindings: [{ tool_id: toolId }],
+        step_rules: null,
       });
     });
 
@@ -409,6 +410,33 @@ describe('Agent vendor options', () => {
 
       expect(signaturesSent(requestBodies[0])).toHaveLength(2);
       expect(signaturesSent(requestBodies[1])).toEqual([]);
+    });
+
+    test('a step under tool_choice none answers after its turn reasoned with tools', async () => {
+      await patchAgent({ step_rules: [{ step: 2, tool_choice: 'none' }] });
+      const sessionId = await createSession();
+
+      await turn(sessionId);
+
+      expect(requestBodies).toHaveLength(2);
+      expect(requestBodies[1].tools).toBeUndefined();
+      expect(signaturesSent(requestBodies[1])).toEqual([]);
+      expect(JSON.stringify(requestBodies[1].messages)).toContain(
+        '[tool lookup_tool returned'
+      );
+    });
+
+    test('a turn under tool_choice none answers after a turn that reasoned with tools', async () => {
+      const sessionId = await createSession();
+      await turn(sessionId);
+      await patchAgent({ step_rules: [{ step: 1, tool_choice: 'none' }] });
+      requestBodies = [];
+
+      await turn(sessionId);
+
+      expect(requestBodies).toHaveLength(1);
+      expect(requestBodies[0].tools).toBeUndefined();
+      expect(signaturesSent(requestBodies[0])).toEqual([]);
     });
 
     test('a fork keeps answering after its agent instructions change', async () => {

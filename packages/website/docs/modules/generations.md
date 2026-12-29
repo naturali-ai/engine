@@ -294,13 +294,13 @@ A turn with [`citation_config`](./agents.md#citations) on records what its answe
 
 A model's answer carries vendor-specific state its next call needs back: a reasoning signature, an item id, encrypted reasoning. The runtime stores it beside the turn's messages and rejoins it only when it builds a model call, so `output.response_messages`, the [transcript](#transcript), the stored trace steps, stream frames, webhooks and a `builtin` read of any of them carry no `providerOptions`, for every provider.
 
-A vendor binds reasoning to the prompt it was issued under. Within one turn, each step sends the previous step's reasoning back. A later turn of a session replays a finished turn's text, tool calls and tool results, and its reasoning only when all of these hold:
+A vendor binds reasoning to the prompt it was issued under. Within one turn, each step sends the previous step's reasoning back, except a [`"none"` step](./agents.md#tool-choice), which is sent with neither tools nor the turn's reasoning. A later turn of a session replays a finished turn's text, tool calls and tool results, and its reasoning only when all of these hold:
 
 - the agent has [`prompt_caching`](./agents.md#prompt-caching) on;
 - the model is an Anthropic one, on Anthropic or Bedrock;
 - the model, its reasoning effort, the tools, the system prompt and every message before the reasoning are byte for byte what they were when it was issued, and no file among them is sent by link.
 
-Otherwise the reasoning, and the vendor state paired with it, is left out of the call. Editing an agent, switching its model or failing over in a [model route](./model-routes.md) therefore never stops its open sessions from answering. If the provider still refuses a call that replays reasoning with a `400`, the call goes out once more without it. The transcript's `input` shows a replayed turn without its reasoning either way.
+Otherwise the reasoning, and the vendor state paired with it, is left out of the call. Editing an agent, switching its model or failing over in a [model route](./model-routes.md) therefore never stops its open sessions from answering. If the provider refuses a call that replays reasoning with any `400`, the call goes out once more without it, whatever the refusal names. The transcript's `input` shows a replayed turn without its reasoning either way.
 
 ### Transcript
 
