@@ -115,7 +115,7 @@ const composeInputs = (args) => {
 
     assertKnownKeys({
       value: service.build,
-      known: ['context', 'target'],
+      known: ['args', 'context', 'target'],
       where: `${where} build`,
     });
     const dockerfile = posix.join(at(service.build.context), 'Dockerfile');

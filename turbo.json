@@ -3,6 +3,7 @@
   "concurrency": "4",
   "cacheMaxSize": "200MB",
   "globalEnv": ["ENVIRONMENT"],
+  "globalPassThroughEnv": ["PGVECTOR_IMAGE", "RYUK_CONTAINER_IMAGE"],
   "globalDependencies": ["package.json", ".github/workflows/pr.yml"],
   "tasks": {
     "build": {

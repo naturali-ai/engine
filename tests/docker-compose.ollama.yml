@@ -3,7 +3,7 @@
 # silently, so the shim stays in front of it and implements that one field.
 services:
   ollama:
-    image: ollama/ollama:0.40.26
+    image: ${OLLAMA_IMAGE:-ollama/ollama:0.40.26}
     volumes:
       - ${HOME}/.ollama:/root/.ollama
     stop_grace_period: 2s

@@ -89,7 +89,7 @@ describe('the caches the merge queue reads', () => {
     assert.equal(using(warm, './.github/actions/setup-ollama'), undefined);
   });
 
-  test('the job can only read the repository', () => {
-    assert.deepEqual(warm.permissions, { contents: 'read' });
+  test('the job can only read the repository and its images', () => {
+    assert.deepEqual(warm.permissions, { contents: 'read', packages: 'read' });
   });
 });

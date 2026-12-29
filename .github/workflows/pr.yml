@@ -93,6 +93,8 @@ jobs:
     name: Docs Lint
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -117,13 +119,16 @@ jobs:
     name: Build and Test
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: read
     needs: changes
     if: "needs.changes.outputs.code == 'true'"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: ./.github/actions/docker-hub-login
+      - uses: ./.github/actions/test-images
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
@@ -208,6 +213,8 @@ jobs:
     name: Website Build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     needs: changes
     if: "needs.changes.outputs.code != 'true' && needs.changes.outputs.website == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Website Build')"
 
@@ -231,6 +238,9 @@ jobs:
     name: Server Tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: read
     needs: changes
     if: "needs.changes.outputs.server_tests == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Server Tests')"
 
@@ -243,7 +253,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: ./.github/actions/docker-hub-login
+      - uses: ./.github/actions/test-images
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
@@ -308,13 +318,16 @@ jobs:
     name: Server Test Heap
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
     needs: changes
     if: "needs.changes.outputs.server_tests == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Server Test Heap')"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: ./.github/actions/docker-hub-login
+      - uses: ./.github/actions/test-images
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
@@ -339,6 +352,8 @@ jobs:
     name: Server Coverage
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     needs: [changes, server-tests]
     if: "needs.changes.outputs.server_tests == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Server Coverage')"
 
@@ -369,13 +384,16 @@ jobs:
     name: Knowledge Retrieval Eval
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
     needs: changes
     if: "needs.changes.outputs.knowledge_eval == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Knowledge Retrieval Eval')"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: ./.github/actions/docker-hub-login
+      - uses: ./.github/actions/test-images
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
@@ -406,13 +424,16 @@ jobs:
     name: Smoke Tests
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
     needs: changes
     if: "needs.changes.outputs.smoke_tests == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Smoke Tests')"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: ./.github/actions/docker-hub-login
+      - uses: ./.github/actions/test-images
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
@@ -452,16 +473,21 @@ jobs:
     name: Previous Release Smoke Tests
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
     needs: changes
     if: "needs.changes.outputs.code == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Previous Release Smoke Tests') && needs.changes.outputs.schema == 'true'"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: ./.github/actions/docker-hub-login
+      - uses: ./.github/actions/test-images
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
+          # The published release.
+          needs-docker-hub: 'true'
 
       - name: Free disk space
         uses: ./.github/actions/free-disk-space
@@ -488,6 +514,9 @@ jobs:
     name: Tutorials Tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
     needs: changes
     if: "needs.changes.outputs.tutorials == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Tutorials Tests')"
 
@@ -501,7 +530,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: ./.github/actions/docker-hub-login
+      - uses: ./.github/actions/test-images
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
@@ -533,6 +562,8 @@ jobs:
     name: Release Lockfile
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     # `lerna version` rewrites the lockfile and `main.yml` builds the release
     # with a frozen install. It runs on every PR.
 
@@ -553,6 +584,7 @@ jobs:
     name: All Checks Passed
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions: {}
     needs:
       - changes
       - docs-lint
