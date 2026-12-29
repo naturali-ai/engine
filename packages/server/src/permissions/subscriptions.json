@@ -1,0 +1,20 @@
+{
+  "module": "subscriptions",
+  "operations": [
+    {
+      "operationId": "listSubscriptions",
+      "action": "subscriptions:ListSubscriptions",
+      "description": "List the subscriptions in a project"
+    },
+    {
+      "operationId": "applySubscriptionEvent",
+      "action": "subscriptions:ApplySubscriptionEvent",
+      "description": "Apply an event of a payment gateway to a subscription"
+    },
+    {
+      "operationId": "getSubscription",
+      "action": "subscriptions:GetSubscription",
+      "description": "Get a subscription by ID"
+    }
+  ]
+}

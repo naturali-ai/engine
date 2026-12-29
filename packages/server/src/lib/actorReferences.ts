@@ -41,6 +41,7 @@ export const ACTOR_REFERENCES = {
   'ChannelUnlinkQuestion.actorId': { fate: 'cascades' },
   'ActorGroupMember.actorId': { fate: 'cascades' },
   'ActorGroupMember.actorPublicId': { fate: 'cascades' },
+  'Subscription.actorId': { fate: 'cascades' },
   'Document.pendingActorId': { fate: 'cleared' },
   'Generation.startedByActorId': { fate: 'cleared' },
   'OrchestrationRun.actorId': { fate: 'cleared' },

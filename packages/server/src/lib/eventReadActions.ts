@@ -26,6 +26,7 @@ export const EVENT_READ_ACTIONS: Readonly<
   legal_hold: 'supervisions:GetLegalHold',
   memory: 'memories:GetMemory',
   observation: 'observations:GetObservation',
+  subscription: 'subscriptions:GetSubscription',
   supervision: 'supervisions:GetSupervision',
   oauth_connection: 'oauth-connections:GetOauthConnection',
   orchestration_run: 'orchestrations:GetRun',

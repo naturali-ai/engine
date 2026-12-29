@@ -473,6 +473,7 @@ describe('Actor token principal', () => {
           actsFor: null,
           toolContext: null,
           actor: null,
+          turnActor: null,
           originSession: null,
           callerContext: {},
         })

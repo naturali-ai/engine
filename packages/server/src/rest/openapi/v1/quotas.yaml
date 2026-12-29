@@ -49,7 +49,16 @@ paths:
           description: Only quotas of this scope
           schema:
             type: string
-            enum: [project, api_key, agent, actor, actor_group, organization, ai_provider]
+            enum:
+              [
+                project,
+                api_key,
+                agent,
+                actor,
+                actor_group,
+                organization,
+                ai_provider,
+              ]
         - name: scope_ref
           in: query
           description: >-
@@ -235,7 +244,16 @@ paths:
                   example: proj_V1StGXR8Z5jdHi6B
                 scope:
                   type: string
-                  enum: [project, api_key, agent, actor, actor_group, organization, ai_provider]
+                  enum:
+                    [
+                      project,
+                      api_key,
+                      agent,
+                      actor,
+                      actor_group,
+                      organization,
+                      ai_provider,
+                    ]
                   description: The scope the quota applies to
                 scope_ref:
                   type: string
@@ -252,7 +270,17 @@ paths:
                   example: key_V1StGXR8Z5jdHi6B
                 metric:
                   type: string
-                  enum: [requests, tokens, cost_usd, storage_bytes, runs, triggers, channels, units]
+                  enum:
+                    [
+                      requests,
+                      tokens,
+                      cost_usd,
+                      storage_bytes,
+                      runs,
+                      triggers,
+                      channels,
+                      units,
+                    ]
                   description: The metric being capped
                   example: requests
                 unit:
@@ -319,7 +347,14 @@ paths:
                   example: block
                 meter_type:
                   type: string
-                  enum: [llm_tokens, compute_execution, api_request, storage, tool_execution]
+                  enum:
+                    [
+                      llm_tokens,
+                      compute_execution,
+                      api_request,
+                      storage,
+                      tool_execution,
+                    ]
                   description: >-
                     Only for metric cost_usd (400 on any other metric). The
                     meter this cap answers for. Omit it and the cap sums every
@@ -839,7 +874,16 @@ components:
         billing_class: [platform]
     QuotaUnitReport:
       type: object
-      required: [project_id, unit, quantity, actor_id, actor_group_id, idempotency_key, created_at]
+      required:
+        [
+          project_id,
+          unit,
+          quantity,
+          actor_id,
+          actor_group_id,
+          idempotency_key,
+          created_at,
+        ]
       properties:
         project_id:
           x-naturali-engine-ref: projects
@@ -865,7 +909,8 @@ components:
           description: When the units were counted, which sets their window.
     QuotaUnitAllowance:
       type: object
-      required: [project_id, unit, quantity, actor_id, actor_group_id, allowed, quotas]
+      required:
+        [project_id, unit, quantity, actor_id, actor_group_id, allowed, quotas]
       properties:
         project_id:
           x-naturali-engine-ref: projects
@@ -893,12 +938,34 @@ components:
             $ref: '#/components/schemas/QuotaUnitBudget'
     QuotaUnitBudget:
       type: object
-      description: One quota's current window, for the actor, group or project asked about.
-      required: [quota_id, scope, scope_ref, window, mode, limit, used, remaining, excess, resets_at]
+      description: >-
+        One quota's current window, for the actor, group or project asked
+        about. A quota of the plan it subscribes to names its subscription.
+      required:
+        [
+          quota_id,
+          subscription_id,
+          scope,
+          scope_ref,
+          window,
+          mode,
+          limit,
+          used,
+          remaining,
+          excess,
+          resets_at,
+        ]
       properties:
         quota_id:
           type: string
+          nullable: true
+          description: The quota; null for one a plan names.
           example: quota_V1StGXR8Z5jdHi6B
+        subscription_id:
+          type: string
+          nullable: true
+          description: The subscription whose plan names the quota; null for a quota of its own.
+          example: null
         scope:
           type: string
           enum: [project, actor, actor_group]
@@ -946,7 +1013,16 @@ components:
             The project the quota caps; null for `scope: organization`.
         scope:
           type: string
-          enum: [project, api_key, agent, actor, actor_group, organization, ai_provider]
+          enum:
+            [
+              project,
+              api_key,
+              agent,
+              actor,
+              actor_group,
+              organization,
+              ai_provider,
+            ]
         scope_ref:
           type: string
           nullable: true
@@ -958,7 +1034,17 @@ components:
             and for `actor_group` scope one budget *per* group.
         metric:
           type: string
-          enum: [requests, tokens, cost_usd, storage_bytes, runs, triggers, channels, units]
+          enum:
+            [
+              requests,
+              tokens,
+              cost_usd,
+              storage_bytes,
+              runs,
+              triggers,
+              channels,
+              units,
+            ]
         unit:
           type: string
           nullable: true
@@ -979,7 +1065,14 @@ components:
         meter_type:
           type: string
           enum:
-            [llm_tokens, compute_execution, api_request, storage, tool_execution, null]
+            [
+              llm_tokens,
+              compute_execution,
+              api_request,
+              storage,
+              tool_execution,
+              null,
+            ]
           nullable: true
           description: >-
             The meter a cost_usd cap answers for. Null is every priced meter,

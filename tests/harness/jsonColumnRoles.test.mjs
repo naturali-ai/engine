@@ -201,6 +201,7 @@ const ROLES = {
     'Plan.endedQuotas',
     'Plan.pastDueQuotas',
     'SpendBinding.chargesProviderSystemTags',
+    'Subscription.firedQuotaWindows',
     'Task.activeDispatch',
     'Task.lastResult',
     'Task.payload',

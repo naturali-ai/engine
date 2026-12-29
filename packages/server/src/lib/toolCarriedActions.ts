@@ -9,11 +9,8 @@ import { DomainError } from '../errors';
 import { findBuiltinAction } from './builtinActionCatalog';
 import { findMcpToolRegistration } from './mcpToolRegistrations';
 import { validatePipelineConfig } from './pipelineTools';
-import {
-  listModuleCheckedTypes,
-  MODULES_CHECKED_OFF_PROJECT,
-  WHOLE_ROOT,
-} from './srnRegistry';
+import { MODULES_CHECKED_OFF_PROJECT, WHOLE_ROOT } from './srnRegistry';
+import { listModuleCheckedTypes } from './srnTypeChecks';
 import { type CarriedAction, startOf } from './writerRule';
 
 export type CarriedTool = {

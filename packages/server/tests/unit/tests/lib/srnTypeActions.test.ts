@@ -11,12 +11,12 @@ import { listAllActions } from 'src/lib/permissionCatalog';
 import {
   BUILT_IN_SRN_TYPES,
   findSrnType,
-  listModuleCheckedTypes,
   MODULES_CHECKED_OFF_PROJECT,
   organizationPlacementError,
   USAGE_THRESHOLD_TYPE,
   WHOLE_ROOT,
 } from 'src/lib/srnRegistry';
+import { listModuleCheckedTypes } from 'src/lib/srnTypeChecks';
 import { carriedActionsOfTool } from 'src/lib/toolCarriedActions';
 
 /** Each module some registry type's `checkedBy` names, with those types. */

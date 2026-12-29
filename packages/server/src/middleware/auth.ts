@@ -32,6 +32,7 @@ import {
   credentialRowsOf,
   type PreloadedRows,
   resolveTerms,
+  subscriptionCaps,
   workTerms,
 } from './authTerms';
 
@@ -76,7 +77,11 @@ type Next = () => Promise<void>;
  * A resolved credential: who it is, its stated terms, and the rows read to
  * authenticate it.
  */
-type Resolved = ResolvedCredential & { preloaded?: PreloadedRows };
+type Resolved = ResolvedCredential & {
+  preloaded?: PreloadedRows;
+  /** The actor of the turn stored work belongs to. */
+  turnActor?: string | null;
+};
 
 const withAuthority = async (args: {
   resolved: Resolved | undefined;
@@ -98,11 +103,19 @@ const withAuthority = async (args: {
   });
   if (!terms) return undefined;
   const { db, callerContext } = args;
+  const subscription = await subscriptionCaps({
+    caps: current.terms.caps,
+    actor: current.actor ?? args.resolved.turnActor ?? null,
+  });
   return {
     ...args.resolved.authUser,
     terms: current.terms,
     ...(current.actor ? { actor: current.actor } : {}),
-    ...buildAuthority({ terms, db, callerContext }),
+    ...buildAuthority({
+      terms: { ...terms, caps: [...terms.caps, ...subscription] },
+      db,
+      callerContext,
+    }),
   };
 };
 
@@ -342,6 +355,7 @@ const resolveWork = async (args: {
   const user = await workUser({ db: args.db, principal });
   if (user === undefined) return;
   return {
+    turnActor: authority.turnActor ?? authority.actor,
     authUser: {
       ...(user
         ? {

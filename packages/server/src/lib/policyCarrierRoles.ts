@@ -150,6 +150,12 @@ export const POLICY_CARRIER_ROLES = {
     field: 'member_policy_ids',
     required: 'optional',
   },
+  subscription: {
+    label: 'Subscription',
+    role: 'cap',
+    field: "the plan's policy_ids for its state",
+    required: 'optional',
+  },
   organization: {
     label: 'Organization',
     role: 'cap',

@@ -17,13 +17,14 @@ import { limitBreach, quotaBreachError } from './quotaBreach';
 import { firstBreach } from './quotaEnforcement';
 import { fireQuotaExceeded } from './quotaEvents';
 import { namedByScope, spendQuotaMatches } from './quotaScopeMatch';
+import { type HeldQuota, isSubscriptionQuota } from './quotaTerms';
 import { usedUnits } from './quotaUnitCount';
 import { validateUnitName } from './quotaUnitShape';
 import { type QuotaWindow, windowKeyFor, windowResetsAt } from './quotaWindows';
+import { subscriptionQuotasOf } from './subscriptionQuotas';
 
 const log = createDebug('naturali-engine:quotas');
 
-type QuotaInstance = InstanceType<(typeof db)['Quota']>;
 type ReportInstance = InstanceType<(typeof db)['QuotaUnitReport']>;
 
 const MAX_QUANTITY = 1_000_000;
@@ -76,7 +77,7 @@ const resolveUnitSubject = async (args: UnitRequest): Promise<CallSubject> => {
   return subject;
 };
 
-type UnitBudget = { quota: QuotaInstance; used: number; limit: number };
+type UnitBudget = { quota: HeldQuota; used: number; limit: number };
 
 /** Every `units` quota the subject answers to, with what its window holds. */
 const unitBudgets = async (args: {
@@ -86,14 +87,24 @@ const unitBudgets = async (args: {
   transaction?: Transaction;
 }): Promise<UnitBudget[]> => {
   const { subject, unit, now, transaction } = args;
-  const quotas = await db.Quota.findAll({
+  const rows = await db.Quota.findAll({
     where: { projectId: subject.projectId, metric: 'units', unit },
     order: [['id', 'ASC']],
     transaction,
   });
+  const metrics = ['units'] as const;
+  const quotas: HeldQuota[] = [
+    ...rows.filter((quota) => {
+      return spendQuotaMatches({ quota, subject });
+    }),
+    ...(
+      await subscriptionQuotasOf({ subject, metrics, now, transaction })
+    ).filter((quota) => {
+      return quota.unit === unit;
+    }),
+  ];
   const budgets: UnitBudget[] = [];
   for (const quota of quotas) {
-    if (!spendQuotaMatches({ quota, subject })) continue;
     const heldBy = namedByScope({ scope: quota.scope, subject });
     const used = await usedUnits({ quota, heldBy, now, transaction });
     budgets.push({ quota, used, limit: Number(quota.limit) });
@@ -274,7 +285,9 @@ export const readUnitAllowance = async (args: UnitRequest) => {
     allowed: refusing(exceededBy({ budgets, quantity })).length === 0,
     quotas: budgets.map(({ quota, used, limit }) => {
       return {
-        quota_id: quota.publicId,
+        ...(isSubscriptionQuota(quota)
+          ? { quota_id: null, subscription_id: quota.subscription.publicId }
+          : { quota_id: quota.publicId, subscription_id: null }),
         scope: quota.scope,
         scope_ref: quota.scopeRef,
         window: quota.window,

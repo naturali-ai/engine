@@ -16,6 +16,21 @@ export const isUniqueViolation = (error: unknown): boolean => {
   );
 };
 
+/** `foreign_key_violation`, and `restrict_violation` from Postgres 18 on. */
+const FOREIGN_KEY_SQLSTATES: readonly unknown[] = ['23503', '23001'];
+
+/** `true` when Postgres refused the write for a row a foreign key points at. */
+export const isForeignKeyViolation = (error: unknown): boolean => {
+  if (typeof error !== 'object' || error === null) return false;
+  const { parent } = error as { parent?: unknown };
+  return (
+    typeof parent === 'object' &&
+    parent !== null &&
+    'code' in parent &&
+    FOREIGN_KEY_SQLSTATES.includes(parent.code)
+  );
+};
+
 /**
  * `true` when `error` is a unique-constraint violation on the index `index`.
  * Postgres names the violated unique index in `constraint`, which Sequelize

@@ -1,7 +1,9 @@
 import createDebug from 'debug';
 
 import { db } from '../db';
+import { DomainError } from '../errors';
 import { paginatedList } from './pagination';
+import { PLAN_STATE_COLUMNS } from './planColumns';
 import {
   PLAN_STATES,
   type PlanQuota,
@@ -14,6 +16,7 @@ import {
 import { projectScopeWhere } from './projectScope';
 import { makeResourceAccessor } from './resourceAccessor';
 import { rowSrn } from './srnNames';
+import { isForeignKeyViolation } from './uniqueViolation';
 import { assertWriterHolds, type Writer } from './writerRule';
 
 const log = createDebug('naturali-engine:plans');
@@ -53,12 +56,6 @@ const mapPlan = (row: PlanRow) => {
 
 export type MappedPlan = ReturnType<typeof mapPlan>;
 
-const STATE_COLUMNS = {
-  active: { quotas: 'activeQuotas', policyIds: 'activePolicyIds' },
-  past_due: { quotas: 'pastDueQuotas', policyIds: 'pastDuePolicyIds' },
-  ended: { quotas: 'endedQuotas', policyIds: 'endedPolicyIds' },
-} as const satisfies Record<PlanState, Record<string, string>>;
-
 /** The columns of each state written, whose policies its writer holds. */
 const stateColumns = async (args: {
   states: Partial<Record<PlanState, PlanStateTerms>>;
@@ -78,8 +75,8 @@ const stateColumns = async (args: {
         field: `states.${state}.policy_ids`,
       },
     });
-    columns[STATE_COLUMNS[state].quotas] = terms.quotas;
-    columns[STATE_COLUMNS[state].policyIds] = policies.map((policy) => {
+    columns[PLAN_STATE_COLUMNS[state].quotas] = terms.quotas;
+    columns[PLAN_STATE_COLUMNS[state].policyIds] = policies.map((policy) => {
       return policy.publicId;
     });
   }
@@ -170,5 +167,19 @@ export const deletePlan = async (args: {
 }): Promise<void> => {
   log('deletePlan: id=%s', args.id);
   const row = await plans.getByPublicId(args);
-  await row.destroy();
+  // The foreign key refuses it, so a subscription written meanwhile counts too.
+  try {
+    await row.destroy();
+  } catch (error) {
+    if (!isForeignKeyViolation(error)) throw error;
+    throw new DomainError(
+      'PLAN_IN_USE',
+      `Plan '${row.publicId}' has subscriptions and cannot be deleted.`,
+      {
+        subscription_count: await db.Subscription.count({
+          where: { planId: row.id },
+        }),
+      }
+    );
+  }
 };

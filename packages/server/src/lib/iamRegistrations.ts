@@ -27,14 +27,16 @@ import {
 import { listAllActions, listBuiltInCatalogModules } from './permissionCatalog';
 import {
   declareSrnTypeActions,
-  listBuiltInGroupActions,
-  listGroupActionCheckedTypes,
-  listModuleCheckedTypes,
   PLATFORM,
   registerSrnTypes,
   retractSrnTypeActions,
   unregisterSrnTypes,
 } from './srnRegistry';
+import {
+  listBuiltInGroupActions,
+  listGroupActionCheckedTypes,
+  listModuleCheckedTypes,
+} from './srnTypeChecks';
 
 export {
   type IamModuleRegistration,

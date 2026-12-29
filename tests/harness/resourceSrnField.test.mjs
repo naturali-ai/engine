@@ -94,6 +94,7 @@ const RESOURCE_OPERATIONS = {
   spend_binding: ['getSpendBinding', 'listSpendBindings'],
   actor_group: ['getActorGroup', 'listActorGroups'],
   plan: ['getPlan', 'listPlans'],
+  subscription: ['getSubscription', 'listSubscriptions'],
   actor_spend_binding: ['getActorSpendBinding', 'listActorSpendBindings'],
 };
 

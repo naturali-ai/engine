@@ -58,7 +58,9 @@ const readQuota = (args: { quota: unknown; field: string }) => {
 export type PlanQuota = ReturnType<typeof readQuota>;
 
 /** Two caps measuring one thing over one window are one cap, stated twice. */
-const quotaIdentity = (quota: PlanQuota): string => {
+export const planQuotaIdentity = (
+  quota: Pick<PlanQuota, 'metric' | 'unit' | 'window' | 'meter_type'>
+): string => {
   return JSON.stringify([
     quota.metric,
     quota.unit,
@@ -78,7 +80,7 @@ const readQuotas = (args: { value: unknown; field: string }): PlanQuota[] => {
   const quotas = value.map((quota: unknown, index) => {
     return readQuota({ quota, field: `${field}.${index}` });
   });
-  if (new Set(quotas.map(quotaIdentity)).size !== quotas.length) {
+  if (new Set(quotas.map(planQuotaIdentity)).size !== quotas.length) {
     throw refuse({
       field,
       message: `${field} names one metric, unit, window and meter_type twice.`,

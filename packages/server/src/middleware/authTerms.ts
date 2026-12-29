@@ -1,9 +1,12 @@
 import type { Context } from '../Context';
+import { actorGroupOf } from '../lib/actorGroupCaps';
 import { actorGroupBound } from '../lib/actorGroupContext';
+import { currentActorId } from '../lib/actorResolution';
 import type { DeniedPrincipal } from '../lib/authorizationDenial';
 import { findRequestProject } from '../lib/requestRows';
 import { RESOURCE_GRANT_READINGS } from '../lib/resourceGrantCarriers';
 import { derivedGrantDocument, resourcePolicyIds } from '../lib/resourceGrants';
+import { subscriptionTermsOf } from '../lib/subscriptionState';
 import type {
   AuthorityCap,
   AuthorityGrant,
@@ -387,6 +390,38 @@ export const resolveTerms = async (args: {
     caps,
     replayed: args.replayed,
   };
+};
+
+/**
+ * What the plan its payer subscribes to allows a call: the group's it acts in,
+ * else its actor's, read live; none for no subscription.
+ */
+export const subscriptionCaps = async (args: {
+  caps: readonly AuthorityCap[];
+  actor: string | null;
+}): Promise<Cap[]> => {
+  const group = actorGroupOf(args.caps);
+  const actor =
+    group?.actor ?? (args.actor && (await currentActorId(args.actor)));
+  if (!actor) return [];
+  const terms = await subscriptionTermsOf({
+    subscriber: group
+      ? { type: 'actor_group', publicId: group.group }
+      : { type: 'actor', publicId: actor },
+    now: new Date(),
+  });
+  if (!terms) return [];
+  return [
+    {
+      principal: { type: 'subscription', id: terms.publicId },
+      kind: 'other',
+      bound: capBound({
+        carrier: 'subscription',
+        policyIds: terms.policyIds,
+        actorId: actor,
+      }),
+    },
+  ];
 };
 
 /** A work authority's terms: its starter's, pinned to the work's project. */

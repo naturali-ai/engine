@@ -85,6 +85,7 @@ const authorityOn = (args: {
     actsFor: { type: 'actor', id: from },
     toolContext: null,
     actor,
+    turnActor: null,
     originSession: null,
     callerContext: {},
   };

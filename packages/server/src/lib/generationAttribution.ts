@@ -1,8 +1,7 @@
 import type { AuthUser } from '../Context';
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
-import { actorGroupOf, actorGroupOfWork } from './actorGroupCaps';
-import { withActorGroup } from './actorGroupContext';
+import { actorGroupOfWork } from './actorGroupCaps';
 import { findActor, followActor } from './actorResolution';
 import type { ConversationWindow } from './conversationWindow';
 import {
@@ -247,29 +246,6 @@ export const withServedActor = <
 ): T => {
   if (args.sessionId || args.actorId || !args.authority?.actor) return args;
   return { ...args, actorId: args.authority.actor };
-};
-
-/**
- * A turn acts in the group its session or its authority names, held to the
- * group's policies and refused unless its actor is a member.
- */
-export const withTurnActorGroup = async <
-  T extends {
-    sessionId?: string;
-    actorId?: string;
-    authority: WorkAuthority | null;
-  },
->(
-  args: T
-): Promise<T> => {
-  if (!args.sessionId && !actorGroupOf(args.authority?.caps)) return args;
-  const { actor, session } = await resolveGenerationEndUser(args);
-  const authority = await withActorGroup({
-    authority: args.authority,
-    sessionGroup: session?.actorGroupId ?? null,
-    actor: actor?.publicId ?? null,
-  });
-  return { ...args, authority };
 };
 
 /** The session that began a generation's chain: its own, else its chain's. */

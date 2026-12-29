@@ -438,6 +438,11 @@ export const ERROR_CODES = {
     description:
       "The call reached another project's tool or agent through a share whose `cap` is spent for the current window, so nothing ran and nothing was metered. The response carries a `Retry-After` header, and `meta` names the share, its `calls` and `window`, `resets_at` and `retry_after`.",
   },
+  PLAN_IN_USE: {
+    httpStatus: 409,
+    description:
+      'The plan has subscriptions, ended ones included, and cannot be deleted. `meta.subscription_count` counts them.',
+  },
   SHARE_IN_USE: {
     httpStatus: 409,
     description:
@@ -1610,7 +1615,7 @@ export const ERROR_CODES = {
   QUOTA_EXCEEDED: {
     httpStatus: 429,
     description:
-      'An enforced quota has been exceeded for the request scope. The response carries a `Retry-After` header (seconds until the window resets) and a `meta` block naming the breached quota, metric, limit, window, and reset time; a `runs` breach adds `used`, a `units` breach `used` and `unit`, and an organization breach names no quota. A `triggers` breach has no window: it carries `used` and no `Retry-After`, and deleting a trigger clears it. A `channels` breach is the same, and disabling a channel clears it.',
+      'An enforced quota has been exceeded for the request scope. The response carries a `Retry-After` header (seconds until the window resets) and a `meta` block naming the breached quota, metric, limit, window, and reset time; a `runs` breach adds `used`, a `units` breach `used` and `unit`, an organization breach names no quota, and a breach of a quota of a plan names its `subscription_id` and `plan_id` in place of `quota_id`. A `triggers` breach has no window: it carries `used` and no `Retry-After`, and deleting a trigger clears it. A `channels` breach is the same, and disabling a channel clears it.',
   },
   QUOTA_UNENFORCEABLE: {
     httpStatus: 409,

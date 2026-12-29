@@ -14,6 +14,7 @@ export const ORPHAN_AUTHORITY: WorkAuthority = {
   actsFor: null,
   toolContext: null,
   actor: null,
+  turnActor: null,
   originSession: null,
   callerContext: {},
 };
@@ -30,6 +31,7 @@ export const userAuthority = (args: { user: string }): WorkAuthority => {
     actsFor: null,
     toolContext: null,
     actor: null,
+    turnActor: null,
     originSession: null,
     callerContext: {},
   };

@@ -94,6 +94,10 @@ const DOMAIN_LIFECYCLES: Record<string, string> = {
   'shares.yaml#ShareAcceptance.status': 'an acceptance is held or revoked',
   'shares.yaml#GET /api/v1/shares/{share_id}/acceptances.status':
     'an acceptance is held or revoked',
+  'subscriptions.yaml#Subscription.status':
+    'whether a subscriber pays for its plan, as its gateway reports',
+  'subscriptions.yaml#ApplySubscriptionEventRequest.status':
+    'whether a subscriber pays for its plan, as its gateway reports',
   'supervisions.yaml#SupervisionPreview.status':
     'whether a reading serves a decision',
   'tasks.yaml#Task.status':

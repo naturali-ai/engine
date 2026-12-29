@@ -22,6 +22,7 @@ export type PersonItems = {
   oauth_connection_id: string;
   orchestration_run_id: string;
   usage_event_id: string;
+  subscription_id: string;
 };
 
 export type ProjectItems = {
@@ -307,6 +308,9 @@ export const SCENARIOS: Readonly<Record<string, Scenario>> = {
   listActorGroupMembers: hidden(),
   putActorGroupMember: hidden({ role: 'admin' }),
   removeActorGroupMember: hidden(),
+
+  listSubscriptions: narrowed('subscription_id'),
+  getSubscription: hidden(),
 
   listAddresses: narrowed('address_id'),
   createAddress: refused(403, 'ADDRESS_LINK_REQUIRED', ({ theirs }) => {
