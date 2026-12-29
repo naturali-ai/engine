@@ -119,6 +119,60 @@ describe('a builtin tool', () => {
   });
 });
 
+describe('validate-orchestration', () => {
+  test('is refused to a writer not holding it', async () => {
+    const res = await createTool({
+      type: 'builtin',
+      actions: ['validate-orchestration'],
+    });
+    expect(res.status).toBe(403);
+    expect(res.body.error).toMatchObject({
+      code: 'ACTION_NOT_HELD',
+      meta: {
+        action: 'orchestrations:ValidateOrchestration',
+        resource: `srn:project/${projectId}/orchestration`,
+      },
+    });
+  });
+
+  test('is written by a writer holding it on orchestrations', async () => {
+    const admin = authenticatedTestClient(adminToken);
+    const created = await admin
+      .post('/api/v1/users')
+      .send({ username: 'wrvalidateorch', password: 'supersecret' });
+    const policy = await admin.post('/api/v1/policies').send({
+      document: {
+        statement: [
+          {
+            effect: 'Allow',
+            action: ['tools:CreateTool'],
+            resource: [`srn:project/${projectId}`],
+          },
+          {
+            effect: 'Allow',
+            action: ['orchestrations:ValidateOrchestration'],
+            resource: [`srn:project/${projectId}/orchestration`],
+          },
+        ],
+      },
+    });
+    expect(policy.status).toBe(201);
+    await admin
+      .put(`/api/v1/users/${created.body.id}/policies`)
+      .send({ policy_ids: [policy.body.id] });
+    const token = await loginAs('wrvalidateorch', 'supersecret');
+    const res = await authenticatedTestClient(token)
+      .post('/api/v1/tools')
+      .send({
+        project_id: projectId,
+        name: name(),
+        type: 'builtin',
+        actions: ['validate-orchestration'],
+      });
+    expect(res.status).toBe(201);
+  });
+});
+
 /**
  * Actions of a multi-type module whose route authorizes on a type other than
  * the module's first: the writer holds each on its route's type, a child type
@@ -235,6 +289,16 @@ describe('a builtin action is held on the type its route authorizes on', () => {
     const res = await write(adminToken, 'check-iam-permission');
     expect(res.status).toBe(400);
     expect(res.body.error.message).toContain('declares no resource type');
+  });
+
+  test.each([
+    'create-caller-context-token',
+    'get-price-book',
+    'upsert-price-book',
+  ])('%s, authorized on no project resource, is refused', async (action) => {
+    const res = await write(adminToken, action);
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_FAILED');
   });
 
   test('revoke-iam-principal is not a builtin action an agent may carry', async () => {
