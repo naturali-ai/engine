@@ -75,13 +75,16 @@ const projectJsonbCarrier = (args: {
   model: string;
   table: string;
   identity?: string;
+  name?: string;
   also?: string[];
   noun: string;
   meta: PolicyDependents['meta'];
 }): PolicyCarrier => {
-  const names = ['policy_ids', ...(args.also ?? [])].map((name) => {
-    return `c.${name} @> :ids::jsonb`;
-  });
+  const names = [args.name ?? 'policy_ids', ...(args.also ?? [])].map(
+    (name) => {
+      return `c.${name} @> :ids::jsonb`;
+    }
+  );
   return {
     models: [args.model],
     attach: 'writer_holds_grants',
@@ -89,6 +92,7 @@ const projectJsonbCarrier = (args: {
       table: args.table,
       onDelete: 'refuse',
       column: 'jsonb',
+      name: args.name,
       also: args.also,
       identity: args.identity,
       noun: args.noun,
@@ -272,6 +276,15 @@ export const POLICY_CARRIERS = {
     also: ['member_policy_ids'],
     noun: 'actor group',
     meta: { count: 'actor_groups', sample: 'actor_group_sample' },
+  }),
+  // What each state of a subscription to it applies to the subscriber.
+  plans: projectJsonbCarrier({
+    model: 'Plan',
+    table: 'plans',
+    name: 'active_policy_ids',
+    also: ['past_due_policy_ids', 'ended_policy_ids'],
+    noun: 'plan',
+    meta: { count: 'plans', sample: 'plan_sample' },
   }),
   apiKeys: {
     models: ['ApiKey'],

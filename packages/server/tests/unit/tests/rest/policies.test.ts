@@ -605,6 +605,8 @@ describe('Policies', () => {
         ingestion_rule_sample: [],
         memory_rules: 0,
         memory_rule_sample: [],
+        plans: 0,
+        plan_sample: [],
         playbooks: 0,
         playbook_sample: [],
         projects: 0,

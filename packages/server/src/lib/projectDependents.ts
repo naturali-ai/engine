@@ -136,6 +136,7 @@ export const PROJECT_CASCADE_ORDER = [
   'OauthProviderClient',
   // Must precede Actor, which its actorId FK points at.
   'ActorIdentity',
+  'Plan',
   // Its members cascade at the DB level.
   'ActorGroup',
   'Actor',

@@ -460,6 +460,43 @@ const CASES: RoundTripCase[] = [
     },
   },
   {
+    name: 'plan',
+    type: 'plan',
+    route: 'plans',
+    build: () => {
+      const cases = {
+        metric: 'units',
+        unit: 'case',
+        window: 'calendar_month',
+        limit: 30,
+        mode: 'monitor',
+      };
+      const states = {
+        active: { quotas: [cases], policy_ids: [] },
+        past_due: { quotas: [], policy_ids: [fx.converterPolicy] },
+        ended: { quotas: [], policy_ids: [fx.converterPolicy] },
+      };
+      const read = { ...cases, on_unpriced: null, meter_type: null };
+      return {
+        create: { name: 'Plan A', grace_period_seconds: 3600, states },
+        expectRead: {
+          name: 'Plan A',
+          grace_period_seconds: 3600,
+          states: { ...states, active: { quotas: [read], policy_ids: [] } },
+        },
+        update: {
+          name: 'Plan B',
+          grace_period_seconds: 3600,
+          states: { ...states, active: { quotas: [], policy_ids: [] } },
+        },
+        expectAfterUpdate: {
+          name: 'Plan B',
+          states: { ...states, active: { quotas: [], policy_ids: [] } },
+        },
+      };
+    },
+  },
+  {
     name: 'tool',
     type: 'tool',
     route: 'tools',

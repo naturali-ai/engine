@@ -93,6 +93,7 @@ const RESOURCE_OPERATIONS = {
   ai_provider: ['getAiProvider', 'listAiProviders'],
   spend_binding: ['getSpendBinding', 'listSpendBindings'],
   actor_group: ['getActorGroup', 'listActorGroups'],
+  plan: ['getPlan', 'listPlans'],
   actor_spend_binding: ['getActorSpendBinding', 'listActorSpendBindings'],
 };
 

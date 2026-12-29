@@ -1,0 +1,174 @@
+import createDebug from 'debug';
+
+import { db } from '../db';
+import { paginatedList } from './pagination';
+import {
+  PLAN_STATES,
+  type PlanQuota,
+  type PlanState,
+  type PlanStateTerms,
+  readGracePeriod,
+  readPlanName,
+  readPlanStates,
+} from './planShape';
+import { projectScopeWhere } from './projectScope';
+import { makeResourceAccessor } from './resourceAccessor';
+import { rowSrn } from './srnNames';
+import { assertWriterHolds, type Writer } from './writerRule';
+
+const log = createDebug('naturali-engine:plans');
+
+export type PlanRow = InstanceType<typeof db.Plan> & {
+  project: InstanceType<typeof db.Project>;
+};
+
+const planIncludes = () => {
+  return [{ model: db.Project, as: 'project' }];
+};
+
+export const plans = makeResourceAccessor<PlanRow>({
+  model: () => {
+    return db.Plan;
+  },
+  includes: planIncludes,
+  label: 'Plan',
+});
+
+const mapPlan = (row: PlanRow) => {
+  return {
+    id: row.publicId,
+    srn: rowSrn({ type: 'plan', row }),
+    project_id: row.project.publicId,
+    name: row.name,
+    grace_period_seconds: row.gracePeriodSeconds,
+    states: {
+      active: { quotas: row.activeQuotas, policy_ids: row.activePolicyIds },
+      past_due: { quotas: row.pastDueQuotas, policy_ids: row.pastDuePolicyIds },
+      ended: { quotas: row.endedQuotas, policy_ids: row.endedPolicyIds },
+    },
+    created_at: row.createdAt,
+    updated_at: row.updatedAt,
+  };
+};
+
+export type MappedPlan = ReturnType<typeof mapPlan>;
+
+const STATE_COLUMNS = {
+  active: { quotas: 'activeQuotas', policyIds: 'activePolicyIds' },
+  past_due: { quotas: 'pastDueQuotas', policyIds: 'pastDuePolicyIds' },
+  ended: { quotas: 'endedQuotas', policyIds: 'endedPolicyIds' },
+} as const satisfies Record<PlanState, Record<string, string>>;
+
+/** The columns of each state written, whose policies its writer holds. */
+const stateColumns = async (args: {
+  states: Partial<Record<PlanState, PlanStateTerms>>;
+  projectId: number;
+  writer: Writer;
+}): Promise<Record<string, PlanQuota[] | string[]>> => {
+  const columns: Record<string, PlanQuota[] | string[]> = {};
+  for (const state of PLAN_STATES) {
+    const terms = args.states[state];
+    if (!terms) continue;
+    const policies = await assertWriterHolds({
+      carrier: 'plans',
+      writer: args.writer,
+      projectId: args.projectId,
+      carried: {
+        policyIds: terms.policyIds,
+        field: `states.${state}.policy_ids`,
+      },
+    });
+    columns[STATE_COLUMNS[state].quotas] = terms.quotas;
+    columns[STATE_COLUMNS[state].policyIds] = policies.map((policy) => {
+      return policy.publicId;
+    });
+  }
+  return columns;
+};
+
+export const createPlan = async (args: {
+  projectId: number;
+  name: unknown;
+  gracePeriodSeconds: unknown;
+  states: unknown;
+  writer: Writer;
+}): Promise<MappedPlan> => {
+  log('createPlan: projectId=%d', args.projectId);
+  const name = readPlanName(args.name);
+  const gracePeriodSeconds = readGracePeriod(args.gracePeriodSeconds ?? 0);
+  const states = readPlanStates({ states: args.states, every: true });
+  const row = await db.Plan.create({
+    projectId: args.projectId,
+    name,
+    gracePeriodSeconds,
+    ...(await stateColumns({ ...args, states })),
+  });
+  log('createPlan: created id=%s', row.publicId);
+  return mapPlan(await plans.reload(row));
+};
+
+export const getPlan = async (args: {
+  id: string;
+  projectIds?: number[];
+}): Promise<MappedPlan> => {
+  return mapPlan(await plans.getByPublicId(args));
+};
+
+export const listPlans = async (args: {
+  projectIds?: number[];
+  limit?: number;
+  cursor?: string;
+}) => {
+  return paginatedList({
+    limit: args.limit,
+    cursor: args.cursor,
+    filters: { projectIds: args.projectIds },
+    where: projectScopeWhere({ projectIds: args.projectIds }),
+    order: [['createdAt', 'ASC']],
+    model: db.Plan,
+    query: ({ where, limit, order }) => {
+      return db.Plan.findAll({
+        where,
+        include: planIncludes(),
+        order,
+        limit,
+      }) as Promise<PlanRow[]>;
+    },
+    map: mapPlan,
+  });
+};
+
+/** A state sent replaces that state whole; an absent field stays. */
+export const updatePlan = async (args: {
+  id: string;
+  projectIds?: number[];
+  name?: unknown;
+  gracePeriodSeconds?: unknown;
+  states?: unknown;
+  writer: Writer;
+}): Promise<MappedPlan> => {
+  log('updatePlan: id=%s', args.id);
+  const row = await plans.getByPublicId(args);
+  const { writer } = args;
+  const states =
+    args.states === undefined
+      ? {}
+      : readPlanStates({ states: args.states, every: false });
+  await row.update({
+    ...(args.name === undefined ? {} : { name: readPlanName(args.name) }),
+    ...(args.gracePeriodSeconds === undefined
+      ? {}
+      : { gracePeriodSeconds: readGracePeriod(args.gracePeriodSeconds) }),
+    ...(await stateColumns({ states, projectId: row.projectId, writer })),
+  });
+  return mapPlan(await plans.reload(row));
+};
+
+export const deletePlan = async (args: {
+  id: string;
+  projectIds?: number[];
+}): Promise<void> => {
+  log('deletePlan: id=%s', args.id);
+  const row = await plans.getByPublicId(args);
+  await row.destroy();
+};

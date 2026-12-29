@@ -2758,6 +2758,26 @@ components:
         member_policy_ids:
           $ref: './actor-groups.yaml#/components/schemas/ActorGroupMemberPolicyIds'
 
+    PlanResourceProperties:
+      description: >-
+        A plan of the project: the quotas and policies a subscriber is under in
+        each state of its subscription. An update sends `states` whole. Mirrors
+        the plans REST contract.
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - states
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: The plan's name
+        grace_period_seconds:
+          $ref: './plans.yaml#/components/schemas/PlanGracePeriodSeconds'
+        states:
+          $ref: './plans.yaml#/components/schemas/PlanStates'
+
     ActorSpendBindingResourceProperties:
       description: >-
         Charges each actor's priced usage in the project to the actor's account
@@ -3131,7 +3151,7 @@ components:
             `chat`, `collection`, `conversation`, `dataset`,
             `dataset_item`, `decider`, `document`, `file`, `guardrail`, `ingestion_rule`,
             `ledger`, `ledger_account`, `memory_store`, `memory`, `memory_rule`, `metadata_schema`,
-            `model_route`, `eval`, `oauth_client`, `orchestration`, `playbook`,
+            `model_route`, `eval`, `oauth_client`, `orchestration`, `plan`, `playbook`,
             `policy`, `price`, `quota`, `secret`, `session`, `supervision`,
             `supervision_kind`, `webhook`, `trigger` and `workflow`.
 
