@@ -62,6 +62,15 @@ describe('playbook case chokepoints', () => {
     ]);
   });
 
+  test("a node's final is read only by endNodes", () => {
+    // A site filtering `final` itself reads nothing on a playbook with no
+    // final node; `playbookWire.ts` reads it off the request body to parse it.
+    assert.deepEqual(filesMatching(/\.final\b(?!\s*\()/, 'playbook'), [
+      'playbookGraph.ts',
+      'playbookWire.ts',
+    ]);
+  });
+
   test('an entry is written only by appendEntries', () => {
     assert.deepEqual(filesMatching(/PlaybookEntry\.(create|bulkCreate)\(/), [
       'playbookCaseStore.ts',

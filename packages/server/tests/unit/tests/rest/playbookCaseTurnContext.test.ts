@@ -1075,7 +1075,7 @@ describe('Playbook case context on an agent turn', () => {
       expect(block).not.toContain('nothing is missing');
     });
 
-    test('a playbook with no final node is finished once every node is done', async () => {
+    test('a playbook with no final node needs its inputs, and is finished once every node is done', async () => {
       const caseId = await newCase({
         actorId: actorA,
         playbook: await newPlaybookWith({ nodes: [regimeNode] }),
@@ -1085,9 +1085,7 @@ describe('Playbook case context on an agent turn', () => {
       await fillRegime(caseId);
       const filled = casesBlock(await turn({ actorId: actorA, caseId }));
 
-      expect(empty).toContain(
-        `but is not finished. Not done: ${caseId}/regime (blocked: missing regime).`
-      );
+      expect(empty).toContain(`needs now: ${caseId}/regime`);
       expect(filled).toContain('is finished: nothing is missing.');
     });
   });
