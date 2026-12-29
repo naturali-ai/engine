@@ -30,8 +30,8 @@ import {
 } from './supervisions';
 
 /**
- * The records of a supervision, read in the order of their generations. They
- * never change, so a reader that goes on from one misses none.
+ * The records of a supervision, in the order of their generations. A new one
+ * only follows, so a reader that goes on from one misses none.
  */
 
 const log = createDebug('naturali-engine:supervisions');

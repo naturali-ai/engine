@@ -341,42 +341,6 @@ describe('Supervisions', () => {
       });
       expect(codeOf(res)).toEqual({ status: 404, code: 'RESOURCE_NOT_FOUND' });
     });
-
-    test('422 once too many read the same observation', async () => {
-      const config = restockConfig();
-      const kind = await db.SupervisionKindVersion.findOne({
-        where: { key: 'restock' },
-        rejectOnEmpty: true,
-      });
-      await db.sequelize.query(
-        `WITH opened AS (
-           INSERT INTO supervisions (public_id, project_id, kind_version_id,
-             kind_key, subject, config, config_salt, config_digest,
-             creator_commitment, created_at, head, memory, last_evaluated_at)
-           SELECT 'sup_reader' || n, :project, :kind, 'restock',
-                  'reader:' || n, '{}', 's', 'd', '{}', now(), 'h', '{}', now()
-             FROM generate_series(1, 10000) AS n RETURNING id, project_id)
-         INSERT INTO supervision_watches
-           (supervision_id, project_id, subject, name, observer_identity)
-         SELECT id, project_id, :subject, 'stock.level', 'meter' FROM opened`,
-        {
-          replacements: {
-            project: kind.projectId,
-            kind: kind.id,
-            subject: config.subject,
-          },
-        }
-      );
-      const res = await create('restock', config);
-      expect(codeOf(res)).toEqual({
-        status: 422,
-        code: 'SUPERVISION_READERS_EXCEEDED',
-      });
-      expect(res.body.error.meta).toEqual({
-        subject: config.subject,
-        name: 'stock.level',
-      });
-    });
   });
 
   describe('roles held apart', () => {

@@ -125,11 +125,9 @@ const changedIn = ({ entries }: Golden): string[] => {
   const known = new Map<string, string>();
   return entries.flatMap(({ record, observations }) => {
     const named = record.inputs.flatMap(({ candidates }) => {
-      return candidates.flatMap(
-        ({ withdrawn_by, redacted: _, ...candidate }) => {
-          return withdrawn_by ? [candidate, withdrawn_by] : [candidate];
-        }
-      );
+      return candidates.flatMap(({ withdrawn_by, ...candidate }) => {
+        return withdrawn_by ? [candidate, withdrawn_by] : [candidate];
+      });
     });
     return [...observations, ...named].flatMap((held) => {
       const { observation_id: id } = held;
@@ -183,7 +181,6 @@ describe('the published supervisions', () => {
     });
   });
 
-  // `redacted` is not here: an erased reading leaves its generation unredone.
   test('show each way that evidence and decisions go', () => {
     const shown = FILES.map(read).flatMap((golden) => {
       return golden.entries.flatMap((entry) => {

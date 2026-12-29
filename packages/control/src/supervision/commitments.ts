@@ -4,11 +4,7 @@ import type { Observation, Sender } from './types';
 /** All that an observation says, and its place in the stream. */
 export type ObservationBody = Omit<
   Observation,
-  | 'observer'
-  | 'observer_commitment'
-  | 'redacted'
-  | 'value_commitment'
-  | 'withdrawn_by'
+  'observer' | 'observer_commitment' | 'value_commitment' | 'withdrawn_by'
 > & {
   /** The observation it withdraws. */
   withdraws: string | null;

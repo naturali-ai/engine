@@ -18,10 +18,7 @@ type Row = {
   recorded_at: Date;
   observed_at: Date;
   valid_until: Date | null;
-} & Omit<
-  Observation,
-  'observed_at' | 'recorded_at' | 'redacted' | 'valid_until'
->;
+} & Omit<Observation, 'observed_at' | 'recorded_at' | 'valid_until'>;
 
 /** One more than the core reads, so that it says there are too many. */
 const MAX_STREAMS = 65;
@@ -98,7 +95,6 @@ const readingOf = (row: Row): Observation => {
     observed_at: row.observed_at.toISOString(),
     recorded_at: row.recorded_at.toISOString(),
     valid_until: valid_until && valid_until.toISOString(),
-    redacted: false,
   };
 };
 

@@ -40,9 +40,6 @@ const MAX_SUBJECT_LENGTH = 512;
 /** As an index row holds beside the subject. */
 const MAX_IDENTITY_LENGTH = 512;
 
-/** Each reading wakes everyone who reads its subject and name. */
-const MAX_READERS = 10_000;
-
 const SUBJECT_INDEX = 'supervisions_project_id_kind_key_subject_unique';
 
 const refuseConfig = (
@@ -104,41 +101,6 @@ const watchesOf = async (args: {
   return [...watches.values()];
 };
 
-/** Two at the limit may both pass: it bounds a cost, and no rule reads it. */
-const assertReaders = async (args: {
-  projectId: number;
-  watches: Watch[];
-  transaction: Transaction;
-}): Promise<void> => {
-  const { projectId, watches, transaction } = args;
-  const [rows] = await db.sequelize.query(
-    `SELECT asked.subject, asked.name
-       FROM (SELECT DISTINCT subject, name FROM json_to_recordset(:watches)
-               AS watched(subject text, name text)) asked
-      WHERE (
-        SELECT count(DISTINCT supervisions.id) FROM supervision_watches watch
-          JOIN supervisions ON supervisions.id = watch.supervision_id
-         WHERE watch.project_id = :projectId AND watch.subject = asked.subject
-           AND watch.name = asked.name AND supervisions.closed_at IS NULL
-      ) >= :max LIMIT 1`,
-    {
-      replacements: {
-        projectId,
-        watches: JSON.stringify(watches),
-        max: MAX_READERS,
-      },
-      transaction,
-    }
-  );
-  const [full] = rows as Watch[];
-  if (!full) return;
-  throw new DomainError(
-    'SUPERVISION_READERS_EXCEEDED',
-    `${MAX_READERS} open supervisions already read this subject and name.`,
-    { subject: full.subject, name: full.name }
-  );
-};
-
 const findKind = async (args: {
   projectId: number;
   key: string;
@@ -184,7 +146,6 @@ const insert = async (
 ): Promise<string> => {
   const { projectId, kindRow, config, creator, watches, transaction } = args;
   const subject = String(config.subject);
-  await assertReaders({ projectId, watches, transaction });
   const publicId = generatePublicId(PUBLIC_ID_PREFIXES.supervision);
   const createdAt = await databaseNow(transaction);
   const configSalt = randomBytes(16);

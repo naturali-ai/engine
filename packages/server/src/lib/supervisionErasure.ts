@@ -10,7 +10,6 @@ import type { ListWhere } from './pagination';
 import { principalColumns, type RecordedPrincipal } from './principals';
 import {
   assertNoLegalHold,
-  isUnderLegalHold,
   lockActions,
   lockHolds,
   type ProjectRef,
@@ -115,26 +114,20 @@ export const eraseSupervision = async (
   await announce(args);
 };
 
-/** Those that may still decide. One of a kind unknown here never will. */
-const openAmong = (rows: SupervisionRow[]): SupervisionRow[] => {
-  return rows.filter(({ closedAt, kind }) => {
+/** One of a kind unknown here is not in the way: it never decides again. */
+const assertNoneOpen = (rows: SupervisionRow[]): void => {
+  const open = rows.filter(({ closedAt, kind }) => {
     return closedAt === null && isDecidable(kind);
   });
-};
-
-const idsOf = (rows: SupervisionRow[]): string[] => {
-  return rows.slice(0, MAX_NAMED).map(({ publicId }) => {
-    return publicId;
-  });
-};
-
-const assertNoneOpen = (rows: SupervisionRow[]): void => {
-  const open = openAmong(rows);
   if (open.length === 0) return;
   throw new DomainError(
     'SUPERVISION_OPEN',
     'What an open supervision keeps is not erased: it still decides by it.',
-    { supervision_ids: idsOf(open) }
+    {
+      supervision_ids: open.slice(0, MAX_NAMED).map(({ publicId }) => {
+        return publicId;
+      }),
+    }
   );
 };
 
@@ -301,34 +294,4 @@ export const purgeSubject = async (
       };
     },
   });
-};
-
-type PurgePreview = Purged & {
-  open_supervisions: string[];
-  legal_hold: boolean;
-};
-
-/** What the purge would erase now, and what would refuse it. */
-export const previewSubjectPurge = async (
-  args: ProjectRef & { subject: string }
-): Promise<PurgePreview> => {
-  const { projectId, projectPublicId, subject } = args;
-  log('previewSubjectPurge: projectId=%d', projectId);
-  const rows = await db.Supervision.findAll({
-    attributes: ['id', 'publicId', 'closedAt'],
-    where: aboutSubject({ projectId, subject }),
-    include: [{ model: db.SupervisionKindVersion, as: 'kind' }],
-    order: [['id', 'ASC']],
-  });
-  const observations = await db.Observation.count({
-    where: { ...KEPT, projectId, '$stream.subject$': subject },
-    include: [{ model: db.ObservationStream, as: 'stream' }],
-  });
-  return {
-    project_id: projectPublicId,
-    supervisions: rows.length,
-    observations,
-    open_supervisions: idsOf(openAmong(rows)),
-    legal_hold: await isUnderLegalHold({ projectId }),
-  };
 };

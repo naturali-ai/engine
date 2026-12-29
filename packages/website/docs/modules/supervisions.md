@@ -211,7 +211,7 @@ The config names the `subject` and binds each role of the kind to who has it, by
 }
 ```
 
-Only a `provisioner` of the config creates it (`403 SUPERVISION_ROLE_FORBIDDEN`). One supervision of a kind is open per subject (`409 SUPERVISION_SUBJECT_TAKEN`), and at most 10,000 open ones read the same `subject` and `name` (`422 SUPERVISION_READERS_EXCEEDED`).
+Only a `provisioner` of the config creates it (`403 SUPERVISION_ROLE_FORBIDDEN`). One supervision of a kind is open per subject (`409 SUPERVISION_SUBJECT_TAKEN`).
 
 It reads only what is recorded from its creation on. A reading its kind needs is recorded again after you create it: one from before is `missing`, with no error.
 
@@ -450,7 +450,7 @@ An error or a lost answer does not say that nothing was stopped: send the stop a
 
 [`DELETE /api/v1/supervisions/{supervision_id}/content`](/docs/api/supervisions/purge-supervision-content) erases for good what a closed supervision keeps in clear: its subject, config, creator and memory, and of each record the event's `id` and input, who sent it, the action and the memory. The supervision and its records stay, with `content_redacted_at`, and the `record` of each stays whole, since its digest proves the decision. It has salted digests in place of what was erased, and the rest in clear: the type of the event, the decision with its state, reason and times, the inputs by name with the ids of their observations, and of each principal only its `kind`. So the state it was in can still be read there, and a time that the config set, such as a deadline, can be worked out. The [export](#reading-and-proving-the-history) says the `kind` of who created it. Doing it again changes nothing. While the supervision is open it is `409 SUPERVISION_OPEN`: [close](#closing) it first. One of a kind that this version cannot decide is erased while open, and ends there. The [observations](./observations.md) it read are resources of their own, and stay.
 
-[`POST /api/v1/supervision-purges`](/docs/api/supervisions/create-supervision-purge) erases what the project keeps about a `subject`, all or nothing: every supervision of it, every other one that reads it, since its memory may have what was observed, and every observation of it. It is refused while one of those supervisions is open, and `meta.supervision_ids` names them. [`POST /api/v1/supervision-purges/preview`](/docs/api/supervisions/preview-supervision-purge) counts what the same request would erase, and says what would refuse it.
+[`POST /api/v1/supervision-purges`](/docs/api/supervisions/create-supervision-purge) erases what the project keeps about a `subject`, all or nothing: every supervision of it, every other one that reads it, since its memory may have what was observed, and every observation of it. It is refused while one of those supervisions is open, and `meta.supervision_ids` names them.
 
 What is erased is out of the database: no event, delivery or firing carries it. It is still in what left the database or never was in these resources:
 

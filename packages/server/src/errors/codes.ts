@@ -1234,11 +1234,6 @@ export const ERROR_CODES = {
     description:
       'The kind is not one that the `evaluator` this server decides by admits. Nothing was recorded.',
   },
-  SUPERVISION_READERS_EXCEEDED: {
-    httpStatus: 422,
-    description:
-      'Too many open supervisions of the project already read one of the observations this one would, which `meta.subject` and `meta.name` give. Nothing was created.',
-  },
   LEGAL_HOLD_ACTIVE: {
     httpStatus: 409,
     description:

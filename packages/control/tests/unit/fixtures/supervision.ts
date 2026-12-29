@@ -119,7 +119,6 @@ export const reading = (
     valid_until: null,
     causation: null,
     withdrawn_by: null,
-    redacted: false,
     observer: { type: 'service', id: 'm', kind: 'service', identity: 'svc:m' },
     value_commitment: 'sha256s:value',
     observer_commitment: 'sha256s:observer',

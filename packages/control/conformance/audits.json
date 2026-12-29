@@ -4,7 +4,7 @@
     "supervision": "restock",
     "generations": 5,
     "set": {
-      "/0/head": "sha256:fa567248f997f30ecf03ec7a479d6f0181b337b87bbef2c4ab4fb3f1b23a5d8e"
+      "/0/head": "sha256:c9c1361fe482f84d15be09906ccd4475dd8ac5188b081034129a48f9bb4e973c"
     },
     "verdict": {
       "verified": false,
@@ -33,8 +33,8 @@
     "supervision": "restock",
     "generations": 2,
     "set": {
-      "/0/head": "sha256:8088df441b1b20716665aed273a23e2892c35b99c85748190c3d927ecdadc02a",
-      "/2/record/digest": "sha256:8088df441b1b20716665aed273a23e2892c35b99c85748190c3d927ecdadc02a",
+      "/0/head": "sha256:e2e97e94915a6a6306afbf68a850593bd5a8b65ee431a470c46fa23e8a2195fc",
+      "/2/record/digest": "sha256:e2e97e94915a6a6306afbf68a850593bd5a8b65ee431a470c46fa23e8a2195fc",
       "/2/record/note": "x"
     },
     "verdict": {
@@ -67,9 +67,9 @@
     "supervision": "restock",
     "generations": 2,
     "set": {
-      "/0/head": "sha256:06677fc09f8f912951ad52b4463339fb2802440c4cb3d8c234b01ba52a3b9607",
+      "/0/head": "sha256:1b81a293e938f04c2031647698b1f871b182874376b3b6f17abdcb448fa33058",
       "/2/record/generation": 3,
-      "/2/record/digest": "sha256:06677fc09f8f912951ad52b4463339fb2802440c4cb3d8c234b01ba52a3b9607"
+      "/2/record/digest": "sha256:1b81a293e938f04c2031647698b1f871b182874376b3b6f17abdcb448fa33058"
     },
     "verdict": {
       "verified": false,
@@ -85,9 +85,9 @@
     "supervision": "restock",
     "generations": 2,
     "set": {
-      "/0/head": "sha256:205454964a8a5bfedaa316e4f37e4886c51f534c9632d3e24e80aa9923a74172",
+      "/0/head": "sha256:922ab1d73fdda307f83e5bc7c940760e89142c0dd5126a936b002f9aadd36590",
       "/2/record/evaluated_at": "2026-01-01T10:00:09.000Z",
-      "/2/record/digest": "sha256:205454964a8a5bfedaa316e4f37e4886c51f534c9632d3e24e80aa9923a74172"
+      "/2/record/digest": "sha256:922ab1d73fdda307f83e5bc7c940760e89142c0dd5126a936b002f9aadd36590"
     },
     "verdict": {
       "verified": false,
@@ -238,33 +238,15 @@
     "supervision": "course",
     "generations": 15,
     "set": {
-      "/0/head": "sha256:85c4abb98c6492e43e510a0455ecc8ba7a9a45b3e0ebd5a5bc4da07947fc6cd3",
+      "/0/head": "sha256:07ca30d40cfc4f4b5936e122e36119cefc89f988a637ec9ded1efc67402eb9a0",
       "/15/record/inputs/0/candidates/0/withdrawn_by/commitment": "sha256s:81078904806b692f6ad477c32c962de7ea321263e9cb213b718d81c7d10bd710",
-      "/15/record/digest": "sha256:85c4abb98c6492e43e510a0455ecc8ba7a9a45b3e0ebd5a5bc4da07947fc6cd3",
+      "/15/record/digest": "sha256:07ca30d40cfc4f4b5936e122e36119cefc89f988a637ec9ded1efc67402eb9a0",
       "/15/observations/2/body/stream_id": "other"
     },
     "verdict": {
       "verified": false,
       "diverged": {
         "at": 15,
-        "reason": "input"
-      },
-      "unverifiable": []
-    }
-  },
-  {
-    "name": "a reading said to be erased, and kept",
-    "supervision": "restock",
-    "generations": 2,
-    "set": {
-      "/0/head": "sha256:515134927c2a1b057e8c48659d76e818f53972be94c929822839afd8756eeb85",
-      "/2/record/inputs/0/candidates/0/redacted": true,
-      "/2/record/digest": "sha256:515134927c2a1b057e8c48659d76e818f53972be94c929822839afd8756eeb85"
-    },
-    "verdict": {
-      "verified": false,
-      "diverged": {
-        "at": 2,
         "reason": "input"
       },
       "unverifiable": []
@@ -291,9 +273,9 @@
     "supervision": "restock",
     "generations": 6,
     "set": {
-      "/0/head": "sha256:e6bf3f342486e243e86b73a6659e7b802a0363b19c1dafec9878029da3fef3e8",
+      "/0/head": "sha256:23cf6b37d49a0c885a5d63f12036efe402f7a6d0278e957b00e4a46c875e62af",
       "/6/record/principal/commitment": "sha256s:ffc69b83fe722254d1b2930aeaa308aa6a3407b0b5179acf0c814d5387b31f31",
-      "/6/record/digest": "sha256:e6bf3f342486e243e86b73a6659e7b802a0363b19c1dafec9878029da3fef3e8",
+      "/6/record/digest": "sha256:23cf6b37d49a0c885a5d63f12036efe402f7a6d0278e957b00e4a46c875e62af",
       "/6/content/principal/id": "zz"
     },
     "verdict": {
@@ -310,9 +292,9 @@
     "supervision": "restock",
     "generations": 6,
     "set": {
-      "/0/head": "sha256:e6bf3f342486e243e86b73a6659e7b802a0363b19c1dafec9878029da3fef3e8",
+      "/0/head": "sha256:23cf6b37d49a0c885a5d63f12036efe402f7a6d0278e957b00e4a46c875e62af",
       "/6/record/principal/commitment": "sha256s:ffc69b83fe722254d1b2930aeaa308aa6a3407b0b5179acf0c814d5387b31f31",
-      "/6/record/digest": "sha256:e6bf3f342486e243e86b73a6659e7b802a0363b19c1dafec9878029da3fef3e8",
+      "/6/record/digest": "sha256:23cf6b37d49a0c885a5d63f12036efe402f7a6d0278e957b00e4a46c875e62af",
       "/6/content/principal/id": "zz"
     },
     "remove": ["/6/content/input", "/6/salts/input"],
@@ -330,12 +312,12 @@
     "supervision": "restock",
     "generations": 3,
     "set": {
-      "/0/head": "sha256:85a771344fa0221d51e5096720579e229db08059ceac06be9d174e55b4975510",
+      "/0/head": "sha256:b24e0aded169c3e1f646ffd76cd89150c8e0793454abe8995a533c62ea0a3145",
       "/3/record/decision/status": "OK",
       "/3/record/decision/reason": "level_ok",
       "/3/record/decision/rule_id": "ok",
       "/3/record/decision/meaning": "waits",
-      "/3/record/digest": "sha256:85a771344fa0221d51e5096720579e229db08059ceac06be9d174e55b4975510"
+      "/3/record/digest": "sha256:b24e0aded169c3e1f646ffd76cd89150c8e0793454abe8995a533c62ea0a3145"
     },
     "verdict": {
       "verified": false,
@@ -351,9 +333,9 @@
     "supervision": "restock",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:f95d0060476979216a4d011f8b4293f09797a8468f7e247a7dcfcd9a9035813a",
+      "/0/head": "sha256:b97e579b9ffe293f04b3a83fef86a30af7aaedf929a8a375f154239042d3bda8",
       "/1/record/inputs/0/chosen": [],
-      "/1/record/digest": "sha256:f95d0060476979216a4d011f8b4293f09797a8468f7e247a7dcfcd9a9035813a"
+      "/1/record/digest": "sha256:b97e579b9ffe293f04b3a83fef86a30af7aaedf929a8a375f154239042d3bda8"
     },
     "verdict": {
       "verified": false,
@@ -369,9 +351,9 @@
     "supervision": "restock",
     "generations": 2,
     "set": {
-      "/0/head": "sha256:94493bdb692d260a5e24a0a40a4b91ff4b52e7d5b4bb7c01b16d4e475cbb3eaf",
+      "/0/head": "sha256:27b123372bc115dc50a4133e51603899376a9904be6a152598f931f2ae5b4b55",
       "/2/record/memory_commitment": "sha256s:049bff6605f3a3f96b5c2467f9bf46c2030e4f0196b63a513867cb3f110c8176",
-      "/2/record/digest": "sha256:94493bdb692d260a5e24a0a40a4b91ff4b52e7d5b4bb7c01b16d4e475cbb3eaf",
+      "/2/record/digest": "sha256:27b123372bc115dc50a4133e51603899376a9904be6a152598f931f2ae5b4b55",
       "/2/content/memory/open_action": 1
     },
     "verdict": {
@@ -388,9 +370,9 @@
     "supervision": "restock",
     "generations": 2,
     "set": {
-      "/0/head": "sha256:15340c7b11e7ac878866a1b8e5c9b3a3c7942815a7331f68f6edbc6d961e1d54",
+      "/0/head": "sha256:5f86b661e834f4334966abbbca0a80598b7d684effabb50c8ee62522f8239f53",
       "/2/record/versions/kind/version": 2,
-      "/2/record/digest": "sha256:15340c7b11e7ac878866a1b8e5c9b3a3c7942815a7331f68f6edbc6d961e1d54"
+      "/2/record/digest": "sha256:5f86b661e834f4334966abbbca0a80598b7d684effabb50c8ee62522f8239f53"
     },
     "verdict": {
       "verified": false,
@@ -406,7 +388,7 @@
     "supervision": "restock",
     "generations": 5,
     "set": {
-      "/0/head": "sha256:52fecb4ae23a9a508983cd3ca2be46b6f5be015c6eaf6f094bfdf93971444ab4",
+      "/0/head": "sha256:ed68e2a26ea7a12ed91e2cce3520cfc00b23c1fa1d31d6d320afcf2ab672a517",
       "/5/record/event/id_commitment": "sha256s:31c3ea077f5767d2718af2b72b700098a9f84a4ff8250baa876e80cc78c2cc6f",
       "/5/record/event/type": "close",
       "/5/record/principal/kind": "human",
@@ -419,7 +401,7 @@
       "/5/record/decision/wake_at": null,
       "/5/record/decision/state_to": "ordered",
       "/5/record/memory_commitment": "sha256s:ae1ae125f7d860a269cf33493f9ef47de0cc55a858dbfff77754f187ee66bd5c",
-      "/5/record/digest": "sha256:52fecb4ae23a9a508983cd3ca2be46b6f5be015c6eaf6f094bfdf93971444ab4",
+      "/5/record/digest": "sha256:ed68e2a26ea7a12ed91e2cce3520cfc00b23c1fa1d31d6d320afcf2ab672a517",
       "/5/content/event_id": "close-p",
       "/5/content/principal/type": "user",
       "/5/content/principal/id": "p",
@@ -443,9 +425,9 @@
     "supervision": "restock",
     "generations": 6,
     "set": {
-      "/0/head": "sha256:fb19c2a5fc79c04aa42a5ff1cfa40f23fbb2a840adbff8aae6bfbfeef70f85d7",
+      "/0/head": "sha256:1dd26dee83632d8e1aaa22d6f3f56d2a95e2a418ef57ce26de590da4a4428db9",
       "/6/record/event/id_commitment": "sha256s:c589464bf7ca6c4f5b12bd98abad06e59883969a34e3827b7bc1854c3c460ee7",
-      "/6/record/digest": "sha256:fb19c2a5fc79c04aa42a5ff1cfa40f23fbb2a840adbff8aae6bfbfeef70f85d7",
+      "/6/record/digest": "sha256:1dd26dee83632d8e1aaa22d6f3f56d2a95e2a418ef57ce26de590da4a4428db9",
       "/6/content/event_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
     },
     "verdict": {
@@ -462,9 +444,9 @@
     "supervision": "restock",
     "generations": 6,
     "set": {
-      "/0/head": "sha256:73888ad2a294abff47259b3103c4e1728924477c73ad8de716bd3026634d485f",
+      "/0/head": "sha256:b360920bb4e66935ff54f3028ead3b8269de35fc3f38e3e73fb511759d51474f",
       "/6/record/event/id_commitment": "sha256s:8a97072e3a9532325dba04eeb5f7ce519f756262e150b52d3adde50fee8c21f5",
-      "/6/record/digest": "sha256:73888ad2a294abff47259b3103c4e1728924477c73ad8de716bd3026634d485f",
+      "/6/record/digest": "sha256:b360920bb4e66935ff54f3028ead3b8269de35fc3f38e3e73fb511759d51474f",
       "/6/content/event_id": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
     },
     "verdict": {
@@ -518,24 +500,6 @@
     }
   },
   {
-    "name": "a decision on a reading erased by then",
-    "supervision": "restock",
-    "generations": 9,
-    "set": {
-      "/0/head": "sha256:e4899a0a6f57b488cd66868205cd36e4ce97d95874f0c939e984b65015b31b53",
-      "/8/record/inputs/0/candidates/0/redacted": true,
-      "/8/record/digest": "sha256:e7a3139e6e02667bff8118d46ec079f88d6380d2d1f721365f6130a439802987",
-      "/9/record/prev": "sha256:e7a3139e6e02667bff8118d46ec079f88d6380d2d1f721365f6130a439802987",
-      "/9/record/digest": "sha256:e4899a0a6f57b488cd66868205cd36e4ce97d95874f0c939e984b65015b31b53"
-    },
-    "remove": ["/8/observations/0/body", "/8/observations/0/salt"],
-    "verdict": {
-      "verified": false,
-      "diverged": null,
-      "unverifiable": [8]
-    }
-  },
-  {
     "name": "an observation that is not there",
     "supervision": "restock",
     "generations": 9,
@@ -575,9 +539,9 @@
     "supervision": "restock",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:1dee35c82b4ee740551c731bebc000fdce53eb339bce2171e0a292c1abcbf1fe",
+      "/0/head": "sha256:9a418cf85f38a5e36234963778c2ac87f05275932f72d86630836f6efb66d7a4",
       "/1/record/decision/action_until": "2030-01-01T00:00:00.000Z",
-      "/1/record/digest": "sha256:1dee35c82b4ee740551c731bebc000fdce53eb339bce2171e0a292c1abcbf1fe"
+      "/1/record/digest": "sha256:9a418cf85f38a5e36234963778c2ac87f05275932f72d86630836f6efb66d7a4"
     },
     "remove": ["/1/content/action", "/1/salts/action"],
     "verdict": {
@@ -594,9 +558,9 @@
     "supervision": "restock",
     "generations": 5,
     "set": {
-      "/0/head": "sha256:ef10b514e61e67ea96fec4c505057341678a584f947ef9cf901ed43612965fdb",
+      "/0/head": "sha256:d2b7f929780889d32520bf644730b30135b30bc63ee0c9a59664a8953f031863",
       "/5/record/decision/meaning": "rests",
-      "/5/record/digest": "sha256:ef10b514e61e67ea96fec4c505057341678a584f947ef9cf901ed43612965fdb"
+      "/5/record/digest": "sha256:d2b7f929780889d32520bf644730b30135b30bc63ee0c9a59664a8953f031863"
     },
     "remove": ["/5/content/principal", "/5/salts/principal"],
     "verdict": {
@@ -613,9 +577,9 @@
     "supervision": "restock",
     "generations": 2,
     "set": {
-      "/0/head": "sha256:36b3a565d135f01b84ac740906560eeb2bb26543a6ec834d9d6e448fbb82c48f",
+      "/0/head": "sha256:f270d94947864fba23a99dbcb5df1f19cd77552da8ef9379080e07bbc25760a6",
       "/2/record/decision/state_from": "normal",
-      "/2/record/digest": "sha256:36b3a565d135f01b84ac740906560eeb2bb26543a6ec834d9d6e448fbb82c48f"
+      "/2/record/digest": "sha256:f270d94947864fba23a99dbcb5df1f19cd77552da8ef9379080e07bbc25760a6"
     },
     "remove": ["/2/content/principal", "/2/salts/principal"],
     "verdict": {
@@ -632,9 +596,9 @@
     "supervision": "restock",
     "generations": 2,
     "set": {
-      "/0/head": "sha256:36b3a565d135f01b84ac740906560eeb2bb26543a6ec834d9d6e448fbb82c48f",
+      "/0/head": "sha256:f270d94947864fba23a99dbcb5df1f19cd77552da8ef9379080e07bbc25760a6",
       "/2/record/decision/state_from": "normal",
-      "/2/record/digest": "sha256:36b3a565d135f01b84ac740906560eeb2bb26543a6ec834d9d6e448fbb82c48f"
+      "/2/record/digest": "sha256:f270d94947864fba23a99dbcb5df1f19cd77552da8ef9379080e07bbc25760a6"
     },
     "remove": ["/1/content/memory", "/1/salts/memory"],
     "verdict": {
@@ -651,9 +615,9 @@
     "supervision": "restock",
     "generations": 3,
     "set": {
-      "/0/head": "sha256:edeb344110c57fa1559891314b478023bcd52992c2326ce9eef54d15e12a1c91",
-      "/3/record/prev": "sha256:92864b27e889ba048d6bc55be10dc752f94d6a6c2c87a14cfc622c30230821c2",
-      "/3/record/digest": "sha256:edeb344110c57fa1559891314b478023bcd52992c2326ce9eef54d15e12a1c91"
+      "/0/head": "sha256:edf7ca6766c93be5884883d1d2d932045d8b2334a3d28c42e74226f874187149",
+      "/3/record/prev": "sha256:c449061e51757fce41e7991b4e5c6bb8fe748910521104e2cfce2645c6d2dc91",
+      "/3/record/digest": "sha256:edf7ca6766c93be5884883d1d2d932045d8b2334a3d28c42e74226f874187149"
     },
     "remove": ["/2/content/principal", "/2/salts/principal"],
     "verdict": {
@@ -670,9 +634,9 @@
     "supervision": "restock",
     "generations": 6,
     "set": {
-      "/0/head": "sha256:e6bf3f342486e243e86b73a6659e7b802a0363b19c1dafec9878029da3fef3e8",
+      "/0/head": "sha256:23cf6b37d49a0c885a5d63f12036efe402f7a6d0278e957b00e4a46c875e62af",
       "/6/record/principal/commitment": "sha256s:ffc69b83fe722254d1b2930aeaa308aa6a3407b0b5179acf0c814d5387b31f31",
-      "/6/record/digest": "sha256:e6bf3f342486e243e86b73a6659e7b802a0363b19c1dafec9878029da3fef3e8",
+      "/6/record/digest": "sha256:23cf6b37d49a0c885a5d63f12036efe402f7a6d0278e957b00e4a46c875e62af",
       "/6/content/principal/id": "zz"
     },
     "remove": ["/5/content/memory", "/5/salts/memory"],
@@ -747,9 +711,9 @@
     "set": {
       "/0/creator/commitment": "sha256s:32e40022590a289901f46a8ffb721dab7fc84d132dd44bf3b641bf30ac370b20",
       "/0/content/creator/id": "q",
-      "/0/head": "sha256:39aab471c04303946c706cbeee43cc495fb23de3fab1a0bc2a9893d29423900a",
+      "/0/head": "sha256:ae56aee0a342f3c81fd5e8773be30f67f36dc65b61866398fa6067d4f4549419",
       "/1/record/prev": "sha256:daeaa0a7158a00b56e3b08aae6d08f3c6c4e352fd884b9014a76cc4900c91e73",
-      "/1/record/digest": "sha256:39aab471c04303946c706cbeee43cc495fb23de3fab1a0bc2a9893d29423900a"
+      "/1/record/digest": "sha256:ae56aee0a342f3c81fd5e8773be30f67f36dc65b61866398fa6067d4f4549419"
     },
     "verdict": {
       "verified": false,
@@ -786,9 +750,9 @@
     "supervision": "restock",
     "generations": 3,
     "set": {
-      "/0/head": "sha256:edeb344110c57fa1559891314b478023bcd52992c2326ce9eef54d15e12a1c91",
-      "/3/record/prev": "sha256:92864b27e889ba048d6bc55be10dc752f94d6a6c2c87a14cfc622c30230821c2",
-      "/3/record/digest": "sha256:edeb344110c57fa1559891314b478023bcd52992c2326ce9eef54d15e12a1c91"
+      "/0/head": "sha256:edf7ca6766c93be5884883d1d2d932045d8b2334a3d28c42e74226f874187149",
+      "/3/record/prev": "sha256:c449061e51757fce41e7991b4e5c6bb8fe748910521104e2cfce2645c6d2dc91",
+      "/3/record/digest": "sha256:edf7ca6766c93be5884883d1d2d932045d8b2334a3d28c42e74226f874187149"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -805,9 +769,9 @@
     "supervision": "restock",
     "generations": 6,
     "set": {
-      "/0/head": "sha256:e6bf3f342486e243e86b73a6659e7b802a0363b19c1dafec9878029da3fef3e8",
+      "/0/head": "sha256:23cf6b37d49a0c885a5d63f12036efe402f7a6d0278e957b00e4a46c875e62af",
       "/6/record/principal/commitment": "sha256s:ffc69b83fe722254d1b2930aeaa308aa6a3407b0b5179acf0c814d5387b31f31",
-      "/6/record/digest": "sha256:e6bf3f342486e243e86b73a6659e7b802a0363b19c1dafec9878029da3fef3e8",
+      "/6/record/digest": "sha256:23cf6b37d49a0c885a5d63f12036efe402f7a6d0278e957b00e4a46c875e62af",
       "/6/content/principal/id": "zz"
     },
     "remove": ["/0/config", "/0/config_salt"],
@@ -822,9 +786,9 @@
     "supervision": "restock",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:0d1afe83aba84ac46473a61204c33d3ae640db1c7d7312e44eccdae8e6959fb2",
+      "/0/head": "sha256:c021bd7ece4449e1c7674d991957bdd9dad406b4497bb2f430ea9de356b164fc",
       "/1/record/decision/action_until": "2026-01-01T12:00:10.000Z",
-      "/1/record/digest": "sha256:0d1afe83aba84ac46473a61204c33d3ae640db1c7d7312e44eccdae8e6959fb2"
+      "/1/record/digest": "sha256:c021bd7ece4449e1c7674d991957bdd9dad406b4497bb2f430ea9de356b164fc"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -838,9 +802,9 @@
     "supervision": "restock",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:ac512c8db4c2003719e4f77b35a9ca276436401f29adef15b98659b866414694",
+      "/0/head": "sha256:8a86e27015824ec75ea6f1c22b97fdc57c879247e8ad16851212156676926650",
       "/1/record/decision/action_until": null,
-      "/1/record/digest": "sha256:ac512c8db4c2003719e4f77b35a9ca276436401f29adef15b98659b866414694"
+      "/1/record/digest": "sha256:8a86e27015824ec75ea6f1c22b97fdc57c879247e8ad16851212156676926650"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -857,9 +821,9 @@
     "supervision": "restock",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:e9cdfc4b2f61d1e730f0ea1f67361d85560dcbfa9d23f94e4a05894d204b9ca1",
+      "/0/head": "sha256:685ef6489df9596d3219c968ac6bc62dba67c0cf4ae071476439100d56ffa53c",
       "/1/record/decision/action_until": "2026-01-01T10:00:10.000Z",
-      "/1/record/digest": "sha256:e9cdfc4b2f61d1e730f0ea1f67361d85560dcbfa9d23f94e4a05894d204b9ca1"
+      "/1/record/digest": "sha256:685ef6489df9596d3219c968ac6bc62dba67c0cf4ae071476439100d56ffa53c"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -940,9 +904,9 @@
     "supervision": "restock",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:2e47385e1559a9a9f17f24f092ee366d735ff68d952b0569b015f1fb1ba312dc",
+      "/0/head": "sha256:c0fab8ae05a153c7f8435b1e165368897baa561721eada86ffd5d4237a359df6",
       "/1/record/decision/effect": "bogus",
-      "/1/record/digest": "sha256:2e47385e1559a9a9f17f24f092ee366d735ff68d952b0569b015f1fb1ba312dc"
+      "/1/record/digest": "sha256:c0fab8ae05a153c7f8435b1e165368897baa561721eada86ffd5d4237a359df6"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -959,9 +923,9 @@
     "supervision": "restock",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:34145ed73949fe7764635cedffdedb6155a2b0fe9ed0c40debadf32cae21868e",
+      "/0/head": "sha256:e7c67433ca916ab5b530edb6054e34f72ba63a426e08d56277e6b053bb2273b6",
       "/1/record/decision/reason": "level_ok",
-      "/1/record/digest": "sha256:34145ed73949fe7764635cedffdedb6155a2b0fe9ed0c40debadf32cae21868e"
+      "/1/record/digest": "sha256:e7c67433ca916ab5b530edb6054e34f72ba63a426e08d56277e6b053bb2273b6"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -978,9 +942,9 @@
     "supervision": "restock",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:8a30281c09b657ac2a32f9909f22e281107a831256792d3f80db8c6a91da0c58",
+      "/0/head": "sha256:e8088121721a886be6773bd840cf4174d809841e8a023cbb584a7113af1463f7",
       "/1/record/decision/rule_id": "bogus",
-      "/1/record/digest": "sha256:8a30281c09b657ac2a32f9909f22e281107a831256792d3f80db8c6a91da0c58"
+      "/1/record/digest": "sha256:e8088121721a886be6773bd840cf4174d809841e8a023cbb584a7113af1463f7"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -997,9 +961,9 @@
     "supervision": "restock",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:be7f1a46ff9fd3ee1c739d18c33dd9f11e7b8b974a86c41d4f3459fccfd16c72",
+      "/0/head": "sha256:a00cf4b84f1d98937a7152c8dedda18dcd4a9b113ebdf8467cadf4b43bf9b7be",
       "/1/record/decision/wake_at": "soon",
-      "/1/record/digest": "sha256:be7f1a46ff9fd3ee1c739d18c33dd9f11e7b8b974a86c41d4f3459fccfd16c72"
+      "/1/record/digest": "sha256:a00cf4b84f1d98937a7152c8dedda18dcd4a9b113ebdf8467cadf4b43bf9b7be"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -1016,9 +980,9 @@
     "supervision": "restock",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:cf3be5e506bf4858cda572f632c524d14e16ad1f82dca8a93423ca5168268fd9",
+      "/0/head": "sha256:f97e8a8873f5ed1a832a1b24cb79eee9ad1e01c7a6bd555d0506a2a5ce0e005a",
       "/1/record/decision/action_until": "2026-01-01T10:00:10.001Z",
-      "/1/record/digest": "sha256:cf3be5e506bf4858cda572f632c524d14e16ad1f82dca8a93423ca5168268fd9"
+      "/1/record/digest": "sha256:f97e8a8873f5ed1a832a1b24cb79eee9ad1e01c7a6bd555d0506a2a5ce0e005a"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {

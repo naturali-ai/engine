@@ -28,8 +28,8 @@ const erase = (id: string) => {
   return world.call('delete', `/supervisions/${id}/content`);
 };
 
-const purge = (subject: string, route = '') => {
-  return world.call('post', `/supervision-purges${route}`, {
+const purge = (subject: string) => {
+  return world.call('post', '/supervision-purges', {
     project_id: projectId,
     subject,
   });
@@ -302,15 +302,10 @@ describe('POST /api/v1/supervision-purges', () => {
       name: 'change.applied',
       observerIdentity: 'service:meter',
     });
-    expect(await world.done(purge('subject:own', '/preview'))).toEqual({
+    expect(await world.done(purge('subject:own'))).toEqual({
       project_id: projectId,
       supervisions: 2,
       observations: 0,
-      open_supervisions: [],
-      legal_hold: false,
-    });
-    expect(await world.done(purge('subject:own'))).toMatchObject({
-      supervisions: 2,
     });
     for (const id of [own, other]) {
       expect(await get(`/supervisions/${id}`)).toMatchObject({
@@ -324,11 +319,6 @@ describe('POST /api/v1/supervision-purges', () => {
     const past = await world.closed('subject:open');
     const { id } = await world.open('subject:open');
     const { id: reading } = await world.observe('subject:open');
-    expect(await world.done(purge('subject:open', '/preview'))).toMatchObject({
-      supervisions: 2,
-      observations: 1,
-      open_supervisions: [id],
-    });
     const { status, body } = await purge('subject:open');
     expect({ status, ...body.error }).toMatchObject({
       status: 409,

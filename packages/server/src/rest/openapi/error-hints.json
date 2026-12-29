@@ -1809,11 +1809,6 @@
         }
       ]
     },
-    "SUPERVISION_READERS_EXCEEDED": {
-      "http_status": 422,
-      "hint": "Close supervisions that no longer matter, or observe a narrower `subject`.",
-      "routes": []
-    },
     "SUPERVISION_ROLE_FORBIDDEN": {
       "http_status": 403,
       "hint": "Read the config with GET /api/v1/supervisions/{supervision_id} and ask whoever holds the role to send it. To release a stop or a legal hold, sign in as a person.",

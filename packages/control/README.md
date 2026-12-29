@@ -4,7 +4,7 @@ Supervisory control in closed loop, over a domain that AI operates: a pure core
 that decides from observations and records why. No database, no network, no
 clock: the host passes the time and the evidence in.
 
-Private to this workspace.
+It runs inside naturali engine, which hosts it, and is not published on its own.
 
 ## Expressions
 
@@ -62,7 +62,7 @@ rows), its deadline (`timeout`) and what every event decides (`on`, or `default`
 has what somebody sends. The core adds two, that no kind declares: `close`, which it decides
 itself, and `tick`, the clock, which every state decides.
 `src/kind/format.ts` is the whole format, and `src/expr/operators.ts` and
-`src/expr/syntax.ts` have every operator. `conformance/kinds` holds ten:
+`src/expr/syntax.ts` have every operator. `conformance/kinds` holds six:
 
 | Kind                 | What it decides                                                                                               |
 | -------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -72,10 +72,6 @@ itself, and `tick`, the clock, which every state decides.
 | `floor-on-branch`    | A correction when an indicator falls below its floor, which rises with it and which only a person lowers      |
 | `evolution-line`     | An integration, with the checks that earlier changes made due and a debt that must fall every so many changes |
 | `quorum-publication` | A publication, once enough independent origins say the same; it goes to review when they stop                 |
-| `composed-admission` | What every port of one round allows, for a target                                                             |
-| `timed-ticket`       | A ticket that is good while its evidence is, used once, and only if nothing changed                           |
-| `receivable`         | What a debt requires: to match a payment, settle, follow up a promise or collect, or nothing                  |
-| `publication`        | What a post requires to go out approved and on time, or that a person look at it                              |
 
 The `meaning` of a state says what it is to who follows the supervision, for as long as it
 lasts. What ends a call to a person is to leave the state:
@@ -149,11 +145,9 @@ appears. It finds with a shortest path an action with another open, or without
 evidence; a supervision nobody wakes, that wakes itself for ever, or from where there is no way
 back; and a decision that fails. It holds for that config and that model, and proves nothing
 of a host. It refuses a kind or a model where it knows that it could take one time,
-generation or reading for another. It follows a time of the domain,
-such as a due date, that the kind only compares with `now`. `tests/unit/tests/kind-*.test.ts`
-hold to it every kind that the table has after `four-eyes`, each with defects planted in its
-rules, but `timed-ticket`: the explorer refuses a rule that reads `observed_at`,
-as its rows do, so that one answers the 216 cases of a truth table.
+generation or reading for another, or that a rule reads a time. `tests/unit/tests/explorer.test.ts`
+holds `restock` and `four-eyes` to it, and `tests/unit/tests/kind-*.test.ts` every other kind of
+the table, each with defects planted in its rules.
 
 `conformance/paths` holds, for `restock` and `evolution-line`, a path to each decision
 that the worlds of its tests reach, but to `stopped`, with the kind and the config it holds
@@ -292,7 +286,7 @@ or of each in the list, `status`, `value`, `revision`, `observed_at`, `recorded_
 `deadline`, `observation_id` and `observer`. Only a reading that is `ok` has a `value`. One whose time is
 after `now` is kept among the candidates of the record and counts from then.
 
-The `status` of an input is `ok`, `missing`, `expired`, `withdrawn`, `redacted` or `unreadable`. Its
+The `status` of an input is `ok`, `missing`, `expired`, `withdrawn` or `unreadable`. Its
 `deadline` is that of the reading taken, over or not, and with `all` the earliest of those that are `ok`. No reading recorded
 before the supervision was opened counts. With `last_action` and `last_settle`,
 a reading counts if its place in the stream is after what that decision had `seen`, and its
@@ -424,7 +418,6 @@ answers `{ verified, diverged, unverifiable }`:
   The chain covers them, and their record still says a person decided. What is left
   of them must match its commitment, if its salt is left too, and name states,
   events and versions of the supervision. Their decision is what the record says.
-  So is one decided on a reading that was `redacted` by then: its body cannot be there.
 - `verified` is true only if every generation was redone.
 
 Of each entry, the first of these that does not hold is why it diverges:
@@ -440,8 +433,7 @@ Of each entry, the first of these that does not hold is why it diverges:
    next two digest can be read: each content has a canonical JSON, and each salt is one;
 6. `input`: the event, the action and the evidence are those committed to. An id or an action is
    `null` just where the record commits to none. A principal is of the `kind` in the clear. A body
-   has the id, the place and the `withdraws` that the record gives it, and is absent if
-   `redacted`. A withdrawal is of the stream and the identity of its reading;
+   has the id, the place and the `withdraws` that the record gives it. A withdrawal is of the stream and the identity of its reading;
 7. `memory`: it is the one committed to;
 8. `sender`: the config, if it is there, gives them a role to send it, but for the clock, which needs none;
 9. where nothing it needs was erased, the step gives the same: each salt is
@@ -481,7 +473,7 @@ observes all but the last. A salt is 32
 hexadecimal digits in lower case. The audit reads what a
 line means and not how it is written: of a key written twice, only the last counts.
 `conformance/supervisions` holds some, which show together each way that a decision
-goes; none is ever written again, and more may be added.
+goes. More may be added; from the first supervision decided, none is written again.
 
 `conformance/audits.json` holds what an audit answers when somebody changed or erased a part of
 one of them. A case keeps its first `generations`, or all, and changes the list of its lines, the

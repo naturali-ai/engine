@@ -17,7 +17,6 @@ import {
 } from './model';
 import { requireModelled } from './modelled';
 import { once } from './parts';
-import { reachOf } from './times';
 import { refuse } from './uses';
 
 /** A few times are asked for at every state. */
@@ -49,8 +48,7 @@ const horizonOf = <W>({ kind, config, slack }: Exploring<W>): number => {
   const ages = kind.inputs.map(({ max_age }) => {
     return max_age ?? 0;
   });
-  const reach = reachOf(kind, config);
-  return Math.max(...deadlines, ...ages, reach) + slack + 2;
+  return Math.max(...deadlines, ...ages) + slack + 2;
 };
 
 /** Anchors only move forward: what came before one stays before it. */

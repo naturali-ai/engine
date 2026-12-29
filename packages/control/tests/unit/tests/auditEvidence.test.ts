@@ -167,38 +167,6 @@ describe('what became of a reading', () => {
       unverifiable: [2],
     });
   });
-
-  const decidedOnErased = () => {
-    const erased = { ...level(9, 1), redacted: true };
-    return historyOf({
-      kind: restock,
-      config: RESTOCK_CONFIG,
-      moves: [{ now: at(10), readings: [erased] }],
-    });
-  };
-
-  test('never verifies a decision on what was erased by then', async () => {
-    const { header, entries } = decidedOnErased();
-    expect(entries[0].record.inputs[0].status).toBe('redacted');
-    expect(entries[0].observations[0].body).toBeUndefined();
-    expect(await audit({ header, entries })).toEqual({
-      verified: false,
-      diverged: null,
-      unverifiable: [1],
-    });
-  });
-
-  test('finds a reading that is called erased, and is there', async () => {
-    const { header, entries } = decidedOnErased();
-    const [{ observations }] = restocked().entries;
-    entries[0].observations = observations;
-    commitAgain(entries[0]);
-    rechain(entries, header);
-    expect((await audit({ header, entries })).diverged).toEqual({
-      at: 1,
-      reason: 'input',
-    });
-  });
 });
 
 describe('who opened the supervision', () => {

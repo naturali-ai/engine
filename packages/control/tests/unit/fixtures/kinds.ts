@@ -78,6 +78,38 @@ export const RESTOCK_CONFIG = {
   },
 };
 
+/** A shelf that is only watched: nobody does anything about it. */
+export const watchedShelf = () => {
+  const { buyer: _, ...roles } = RESTOCK_CONFIG.roles;
+  const row = { id: 'seen', when: true, status: 'OK', reason: 'level_ok' };
+  const look = { needs: [], rows: [row] };
+  const json = change({
+    kind: 'restock',
+    set: {
+      '/key': 'watched',
+      '/roles/reviewer/events': ['ask'],
+      '/events': {
+        ask: {
+          input: {
+            type: 'object',
+            additionalProperties: false,
+            required: [],
+            properties: {},
+          },
+        },
+      },
+      '/config/properties/roles/required': Object.keys(roles),
+      '/machine': {
+        initial: 'normal',
+        states: { normal: { meaning: 'rests', on: { tick: look } } },
+        default: { ask: look },
+      },
+    },
+    remove: ['/roles/buyer'],
+  });
+  return { kind: accepted(json), config: { ...RESTOCK_CONFIG, roles } };
+};
+
 export const FOUR_EYES_CONFIG = {
   subject: 'repo:1',
   n: 2,
