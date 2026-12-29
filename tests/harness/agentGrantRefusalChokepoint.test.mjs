@@ -37,7 +37,8 @@ const crosses = (entry) => {
 /**
  * A tool call refused under an agent's grant is filed by `runAgentToolCall`
  * (`lib/agentGrantRefusals.ts`), which every path running an agent's tool call
- * crosses: the turn's tool set and a call run after an approval decision.
+ * crosses: the turn's tool set, a call run after an approval decision and a
+ * guardrail's context tool.
  */
 describe('agent grant refusal chokepoint', () => {
   test('only the chokepoint files an agent_grant_refused exception', () => {
@@ -54,10 +55,14 @@ describe('agent grant refusal chokepoint', () => {
       'lib/agentGenerationContext.ts': 'lib/agentToolSurface.ts',
       'lib/agentGenerationRecovery.ts': 'lib/agentToolSurface.ts',
       'lib/agentKnowledge.ts': 'lib/agentToolSurface.ts',
+      'lib/agentToolGuardrail.ts': 'lib/guardrailContext.ts',
       'lib/agentToolResolver.ts': 'lib/agentToolSurface.ts',
       'lib/agentToolResolverExternalTools.ts': 'lib/agentToolSurface.ts',
+      'lib/guardrailDryRun.ts': 'lib/guardrailContext.ts',
       'lib/mcpTransport.ts': 'lib/agentToolSurface.ts',
+      'lib/orchestrationToolGuardrail.ts': 'lib/guardrailContext.ts',
       'lib/queuedTurn.ts': 'lib/agentToolSurface.ts',
+      'lib/toolCallGuardrail.ts': 'lib/guardrailContext.ts',
       'lib/tools.ts': 'lib/agentToolApprovalContinuation.ts',
       'lib/toolsCall.ts': 'lib/agentToolApprovalContinuation.ts',
       'lib/toolsCallDispatch.ts': 'lib/agentToolApprovalContinuation.ts',

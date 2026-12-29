@@ -1,5 +1,7 @@
 import createDebug from 'debug';
 
+import type { AgentAuthority } from './agentAuthority';
+import { runAgentToolCall } from './agentGrantRefusals';
 import type { ProvenanceCounts } from './generationProvenance';
 import type { CollectedGuardrail } from './guardrailCollection';
 import { collectDocumentVarPaths } from './guardrailDocument';
@@ -231,14 +233,15 @@ export const proposedCall = (args: {
 };
 
 /**
- * Calls a guardrail's `context_tool_id` at evaluation time under the calling
- * agent's credentials (the resolver's `authority`), returning its output object
- * for the `context.*` namespace. It carries who the gated call runs for, so an
+ * Calls a guardrail's `context_tool_id` at evaluation time under the authority
+ * the gated call itself runs under (an agent's turn, its `run_as` applied, by
+ * `agentAuthority`), returning its output object for the `context.*` namespace. It carries who the gated call runs for, so an
  * `actor_token` or a `{{context:actor_id}}` preset names that person, and that
  * person spends it (`withServedEndUser`). Called on every gated call, uncached:
  * an answer about one call's target is wrong for the next, and two identical
  * writes must each read the state the other leaves. Bounded by a per-call timeout.
- * An actor that cannot pay for it is refused the proposed call itself.
+ * An actor that cannot pay for it is refused the proposed call itself, and an
+ * agent whose grant refuses it files an exception (`runAgentToolCall`).
  * Fail-closed: any other failure, timeout, or non-object result yields `null`,
  * which the caller treats as "no tool context" (a missing `context.*` key then fails
  * closed at evaluation).
@@ -249,23 +252,34 @@ const fetchContextTool = async (args: {
   contextToolId: string;
   call: GuardrailProposedCall;
   authority: WorkAuthority | null;
+  agentAuthority: AgentAuthority | undefined;
   callToolContext: Record<string, string> | undefined;
 }): Promise<Record<string, unknown> | null> => {
   try {
     const raw = await withTimeout({
-      promise: callTool({
-        // A guardrail's own context fetch: gating it would run the guardrails
-        // that decide this call in order to decide this call.
-        guardrails: 'already-adjudicated',
-        projectId: args.projectId,
-        reach: 'project',
-        id: args.contextToolId,
-        // Nested, never flat: a `builtin` tool with no explicit action reads a
-        // top-level `action` off its input as the operation to run.
-        input: { call: args.call },
-        authority: args.authority,
-        toolContext: identityToolContext(args.callToolContext),
-        attribution: {},
+      promise: runAgentToolCall({
+        call: {
+          agentId: args.agentAuthority?.agentId ?? null,
+          projectId: args.projectId,
+          toolId: args.contextToolId,
+        },
+        run: () => {
+          return callTool({
+            // A guardrail's own context fetch: gating it would run the
+            // guardrails that decide this call in order to decide this call.
+            guardrails: 'already-adjudicated',
+            projectId: args.projectId,
+            reach: 'project',
+            id: args.contextToolId,
+            // Nested, never flat: a `builtin` tool with no explicit action reads
+            // a top-level `action` off its input as the operation to run.
+            input: { call: args.call },
+            authority: args.authority,
+            agentAuthority: args.agentAuthority,
+            toolContext: identityToolContext(args.callToolContext),
+            attribution: {},
+          });
+        },
       }),
       ms: contextToolTimeoutMs(),
       label: 'context tool',
@@ -297,6 +311,7 @@ export const resolveEffectiveContext = async (args: {
   call: GuardrailProposedCall;
   projectId: number;
   authority: WorkAuthority | null;
+  agentAuthority: AgentAuthority | undefined;
   /** The gated call's own server-pinned `tool_context`. */
   callToolContext: Record<string, string> | undefined;
 }): Promise<{
@@ -318,6 +333,7 @@ export const resolveEffectiveContext = async (args: {
     contextToolId: args.guardrail.contextToolId,
     call: args.call,
     authority: args.authority,
+    agentAuthority: args.agentAuthority,
     callToolContext: args.callToolContext,
   });
 

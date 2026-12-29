@@ -184,6 +184,7 @@ export const resolveAgentToolSurface = async (args: {
     agentGuardrailIds: args.typedAgent.guardrailIds,
     sessionId: args.sessionId ?? null,
     authority: args.authority,
+    agentAuthority: args.agentAuthority,
     guardrailContext: args.guardrailContext,
     toolContext: args.toolContext,
     provenance: args.provenance,

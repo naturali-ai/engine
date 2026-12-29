@@ -148,6 +148,7 @@ const adjudicate = async (gateArgs: {
     presetParameters,
     projectId: args.callerProjectId,
     authority: args.authority,
+    agentAuthority: args.agentAuthority,
     toolContext: args.toolContext,
   });
 };

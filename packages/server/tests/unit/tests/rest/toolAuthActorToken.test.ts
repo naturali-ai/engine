@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
 
 import {
+  ACTOR_TOKEN_TEST_AUDIENCE,
+  withActorTokens,
+} from '../../fixtures/actorTokenEnv';
+import {
   type AgentToolTurn,
   startAgentToolTurn,
 } from '../../fixtures/agentToolTurn';
@@ -475,7 +479,7 @@ describe('actor issuer and execute.auth actor_token', () => {
       const agentId = await turn.createAgent({
         tool_bindings: [{ tool_id: refund.id }],
       });
-      return { path, refund, agentId };
+      return { path, refund, asked, agentId };
     };
 
     const subjectsAt = (path: string) => {
@@ -490,18 +494,16 @@ describe('actor issuer and execute.auth actor_token', () => {
       agentId: string;
       refund: { name: string };
       toolContext?: Record<string, string>;
-    }): Promise<void> => {
-      const session = await turn
-        .api()
-        .post('/api/v1/sessions')
-        .send({
-          agent_id: args.agentId,
-          actor_id: args.actorId,
-          ...(args.toolContext ? { tool_context: args.toolContext } : {}),
-        });
+      client?: ReturnType<typeof authenticatedTestClient>;
+    }): Promise<string> => {
+      const client = args.client ?? turn.api();
+      const session = await client.post('/api/v1/sessions').send({
+        agent_id: args.agentId,
+        actor_id: args.actorId,
+        ...(args.toolContext ? { tool_context: args.toolContext } : {}),
+      });
       expect(session.status).toBe(201);
-      const message = await turn
-        .api()
+      const message = await client
         .post(`/api/v1/sessions/${session.body.id}/messages`)
         .send({
           message: JSON.stringify({
@@ -509,19 +511,20 @@ describe('actor issuer and execute.auth actor_token', () => {
           }),
         });
       expect(message.status).toBe(201);
-      const generated = await turn
-        .api()
+      const generated = await client
         .post(`/api/v1/sessions/${session.body.id}/generate?wait=true`)
         .send({});
       expect(generated.status).toBe(200);
-      expect(JSON.stringify(generated.body)).toContain('blocked');
+      return JSON.stringify(generated.body);
     };
 
     test("a session turn's actor is the token's subject, and the answer classes the call", async () => {
       const actorId = await createActor();
       const { path, refund, agentId } = await gatedRefund();
 
-      await refundInSession({ actorId, agentId, refund });
+      const output = await refundInSession({ actorId, agentId, refund });
+
+      expect(output).toContain('blocked');
 
       expect(subjectsAt(path)).toEqual([actorId]);
       expect(turn.target.requestsAt(`/${refund.name}`)).toHaveLength(0);
@@ -566,6 +569,92 @@ describe('actor issuer and execute.auth actor_token', () => {
       expect(run.status).toBe(201);
       expect(subjectsAt(path)).toEqual([actorId]);
       expect(turn.target.requestsAt(`/${refund.name}`)).toHaveLength(0);
+    });
+
+    /**
+     * A session turn the person starts with their own token, which holds no
+     * `tools:CallTool`, on a `run_as: agent` agent that holds it on `held`.
+     */
+    const refundByPerson = async (args: {
+      held: (tools: { refund: string; asked: string }) => string[];
+    }) => {
+      const actorId = await createActor();
+      const { path, refund, asked } = await gatedRefund();
+      const held = args.held({ refund: refund.id, asked: asked.id });
+      const agentPolicy = await turn.createPolicy({
+        statement: [
+          {
+            effect: 'Allow',
+            action: ['tools:CallTool'],
+            resource: held.map((id) => {
+              return `srn:project/${turn.projectId}/tool/${id}`;
+            }),
+          },
+        ],
+      });
+      const agentId = await turn.createAgent({
+        run_as: 'agent',
+        policy_ids: [agentPolicy],
+        tool_bindings: [{ tool_id: refund.id }],
+      });
+      const chat = await turn.createPolicy({
+        statement: [{ effect: 'Allow', action: ['agents:*'] }],
+      });
+      let output = '';
+      await withActorTokens(async () => {
+        const minted = await turn
+          .api()
+          .post('/api/v1/actor-tokens')
+          .send({
+            actor_id: actorId,
+            audience: ACTOR_TOKEN_TEST_AUDIENCE,
+            policy_ids: [chat],
+          });
+        expect(minted.status).toBe(201);
+        output = await refundInSession({
+          client: authenticatedTestClient(minted.body.access_token),
+          actorId,
+          agentId,
+          refund,
+        });
+      });
+      return { actorId, agentId, asked, path, refund, output };
+    };
+
+    test("a turn the person's own token starts asks under the agent's grant", async () => {
+      const { actorId, path, refund, output } = await refundByPerson({
+        held: ({ refund, asked }) => {
+          return [refund, asked];
+        },
+      });
+
+      expect(output).toContain('blocked');
+      expect(subjectsAt(path)).toEqual([actorId]);
+      expect(turn.target.requestsAt(`/${refund.name}`)).toHaveLength(0);
+    });
+
+    test('an agent that may not call the context tool gets no answer and files it', async () => {
+      const { agentId, asked, path, output } = await refundByPerson({
+        held: ({ refund }) => {
+          return [refund];
+        },
+      });
+
+      expect(output).toContain('pending_decision');
+      expect(turn.target.requestsAt(path)).toHaveLength(0);
+      const exceptions = await turn.api().get('/api/v1/exceptions').query({
+        project_id: turn.projectId,
+        kind: 'agent_grant_refused',
+      });
+      expect(exceptions.body.data).toEqual([
+        expect.objectContaining({
+          agent_id: agentId,
+          detail: expect.objectContaining({
+            tool_id: asked.id,
+            action: 'tools:CallTool',
+          }),
+        }),
+      ]);
     });
 
     test('a turn with no actor sends the context tool nothing', async () => {
