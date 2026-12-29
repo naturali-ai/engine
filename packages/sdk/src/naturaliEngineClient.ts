@@ -44,6 +44,7 @@ import {
   Observations as ObservationsSdk,
   Orchestrations as OrchestrationsSdk,
   Organizations as OrganizationsSdk,
+  Plans as PlansSdk,
   Playbooks as PlaybooksSdk,
   Policies as PoliciesSdk,
   Projects as ProjectsSdk,
@@ -135,6 +136,7 @@ export class NaturaliEngineClient {
   readonly activity: typeof ActivitySdk;
   readonly actorAuth: typeof ActorAuthSdk;
   readonly actorGroups: typeof ActorGroupsSdk;
+  readonly plans: typeof PlansSdk;
   readonly actorIssuer: typeof ActorIssuerSdk;
   readonly actors: typeof ActorsSdk;
   readonly actorTokens: typeof ActorTokensSdk;
@@ -253,6 +255,7 @@ export class NaturaliEngineClient {
     this.shares = bindResource(SharesSdk, httpClient);
     this.spendBindings = bindResource(SpendBindingsSdk, httpClient);
     this.actorGroups = bindResource(ActorGroupsSdk, httpClient);
+    this.plans = bindResource(PlansSdk, httpClient);
     this.actorSpendBindings = bindResource(ActorSpendBindingsSdk, httpClient);
     this.supervisions = bindResource(SupervisionsSdk, httpClient);
     this.tasks = bindResource(TasksSdk, httpClient);

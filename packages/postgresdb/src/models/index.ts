@@ -81,6 +81,7 @@ export { OrchestrationNodeExecution } from './OrchestrationNodeExecution';
 export { OrchestrationRun } from './OrchestrationRun';
 export { OrchestrationVersion } from './OrchestrationVersion';
 export { Organization } from './Organization';
+export { Plan, type PlanQuota } from './Plan';
 export { Playbook } from './Playbook';
 export { PlaybookCase } from './PlaybookCase';
 export { PlaybookCaseUpstream } from './PlaybookCaseUpstream';

@@ -80,6 +80,7 @@ const sidebars: SidebarsConfig = {
             'modules/ledgers',
             'modules/spend-bindings',
             'modules/actor-groups',
+            'modules/plans',
             'modules/actor-spend-bindings',
             'modules/embeddings',
             'modules/ingestion-rules',

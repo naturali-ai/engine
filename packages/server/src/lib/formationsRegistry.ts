@@ -26,6 +26,7 @@ import { metadataSchemasFormationModule } from './formation-modules/metadataSche
 import { modelRoutesFormationModule } from './formation-modules/modelRoutesFormationModule';
 import { oauthClientsFormationModule } from './formation-modules/oauthClientsFormationModule';
 import { orchestrationsFormationModule } from './formation-modules/orchestrationsFormationModule';
+import { plansFormationModule } from './formation-modules/plansFormationModule';
 import { playbooksFormationModule } from './formation-modules/playbooksFormationModule';
 import { policiesFormationModule } from './formation-modules/policiesFormationModule';
 import { pricesFormationModule } from './formation-modules/pricesFormationModule';
@@ -101,6 +102,7 @@ registerFormationModule({ module: conversationsFormationModule });
 registerFormationModule({ module: filesFormationModule });
 registerFormationModule({ module: guardrailsFormationModule });
 registerFormationModule({ module: ingestionRulesFormationModule });
+registerFormationModule({ module: plansFormationModule });
 registerFormationModule({ module: policiesFormationModule });
 registerFormationModule({ module: pricesFormationModule });
 registerFormationModule({ module: metadataSchemasFormationModule });

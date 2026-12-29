@@ -1,0 +1,30 @@
+{
+  "module": "plans",
+  "operations": [
+    {
+      "operationId": "listPlans",
+      "action": "plans:ListPlans",
+      "description": "List the plans in a project"
+    },
+    {
+      "operationId": "createPlan",
+      "action": "plans:CreatePlan",
+      "description": "Create a plan"
+    },
+    {
+      "operationId": "getPlan",
+      "action": "plans:GetPlan",
+      "description": "Get a plan by ID"
+    },
+    {
+      "operationId": "updatePlan",
+      "action": "plans:UpdatePlan",
+      "description": "Update a plan's name, grace period, or the quotas and policies its states name"
+    },
+    {
+      "operationId": "deletePlan",
+      "action": "plans:DeletePlan",
+      "description": "Delete a plan"
+    }
+  ]
+}

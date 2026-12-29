@@ -441,6 +441,19 @@ export const DECLARATIONS: Record<string, Declaration[]> = {
       };
     },
   ],
+  plan: [
+    (fx) => {
+      return {
+        name: 'Nullable Plan',
+        grace_period_seconds: 0,
+        states: {
+          active: { quotas: [], policy_ids: [fx.converterPolicy] },
+          past_due: { quotas: [], policy_ids: [] },
+          ended: { quotas: [], policy_ids: [] },
+        },
+      };
+    },
+  ],
   actor_spend_binding: [
     (fx) => {
       return {
