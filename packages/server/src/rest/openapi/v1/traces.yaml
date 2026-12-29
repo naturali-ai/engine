@@ -256,6 +256,7 @@ paths:
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
+        - FILE_HAS_DEPENDENTS
         - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
         - GENERATION_ABORTED
@@ -264,6 +265,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
+        - VERSION_CONFLICT
       x-iam-action: traces:PurgeTraceContent
       x-iam-resource-type: trace
       parameters:

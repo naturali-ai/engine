@@ -13,6 +13,7 @@ import {
 } from 'src/lib/fileRelease';
 import { enqueue } from 'src/lib/queue';
 import { startQueueWorker, stopQueueWorker } from 'src/lib/queues';
+import { saveTrace } from 'src/lib/traces';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { query } from '../../fixtures/channels/crashHarness';
@@ -152,6 +153,74 @@ test('killed deleting a document, its bytes go', async () => {
 
   await finishedByAnother(async () => {
     return storedBytes(storagePaths);
+  });
+});
+
+test('killed purging a trace, its step objects go', async () => {
+  const project = await db.Project.findOne({
+    where: { publicId: projectId },
+    rejectOnEmpty: true,
+  });
+  const provider = await db.AiProvider.create({
+    projectId: project.id as number,
+    name: 'Release crash provider',
+    provider: 'openai',
+    defaultModel: 'gpt-4o-mini',
+    baseUrl: null,
+    config: null,
+    secretId: null,
+  });
+  const agent = await db.Agent.create({
+    publicId: 'agt_relcrash_purge',
+    projectId: project.id as number,
+    aiProviderId: provider.id,
+    name: 'Release crash agent',
+  });
+  const traceId = 'trc_relcrash_purge';
+  const target = {
+    traceId,
+    projectId: project.id as number,
+    projectPublicId: projectId,
+    agentId: agent.publicId,
+  };
+  await saveTrace({ ...target, generationId: 'gen_relcrash_seed', steps: [] });
+  const trace = await db.Trace.findOne({
+    where: { publicId: traceId },
+    rejectOnEmpty: true,
+  });
+  await db.Generation.create({
+    publicId: 'gen_relcrash_purge',
+    projectId: project.id as number,
+    agentId: agent.id,
+    traceId: trace.id,
+    status: 'completed',
+    startedAt: new Date(),
+  });
+  await saveTrace({
+    ...target,
+    generationId: 'gen_relcrash_purge',
+    steps: [{ type: 'text-delta', text: 'secret' }],
+  });
+  const stepFiles = () => {
+    return db.File.findAll({
+      where: { path: { [Op.like]: `/.system/traces/${traceId}/%` } },
+    });
+  };
+  const files = await stepFiles();
+  expect(files).toHaveLength(1);
+  const storagePaths = files.map((file) => {
+    return file.storagePath;
+  });
+  expect(storedBytes(storagePaths)).toBe(1);
+
+  await killedDeleting(`trace-purge:${traceId}`);
+
+  await trace.reload();
+  expect(trace.contentRedactedAt).not.toBeNull();
+  expect(await stepFiles()).toHaveLength(1);
+
+  await finishedByAnother(async () => {
+    return (await stepFiles()).length + storedBytes(storagePaths);
   });
 });
 

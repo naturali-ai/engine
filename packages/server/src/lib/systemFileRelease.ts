@@ -145,8 +145,8 @@ const SYSTEM_FILE_RELEASES: { [M in SystemModule]: Release } = {
       });
     },
   }),
-  // The step objects are listed once the traces are gone: a step writer
-  // finding its trace gone deletes what it wrote, so nothing lands after.
+  // The step objects are listed once the traces are gone or purged: a step
+  // writer finding its trace so deletes what it wrote, so nothing lands after.
   traces: declareRelease({
     kind: 'system_files.traces',
     run: async (args) => {
