@@ -133,6 +133,14 @@ const MODULES = [
   },
   {
     owns: (route) => {
+      return / \/oauth-connections(\/:oauth_connection_id(\/|$)|$)/.test(route);
+    },
+    create: 'POST /oauth-connections',
+    list: ['GET /oauth-connections'],
+    item: /\boauthConnectionAccess\.authorize(Read|Write)\(/,
+  },
+  {
+    owns: (route) => {
       return route === 'POST /knowledge/search';
     },
     create: null,
@@ -176,9 +184,6 @@ const NOT_ACTOR_ITEMS = {
  * project from a request serving an actor.
  */
 const UNCONFINED = [
-  'GET /oauth-connections',
-  'GET /oauth-connections/:oauth_connection_id',
-  'POST /oauth-connections',
 ];
 
 const LIST_ACTOR =
@@ -281,6 +286,7 @@ describe('served actor gates', () => {
     for (const [file, name] of [
       ['decisionAccess.ts', 'decisionAccess'],
       ['generations.ts', 'generationAccess'],
+      ['oauthConnections.ts', 'oauthConnectionAccess'],
       ['traces.ts', 'traceAccess'],
     ]) {
       assert.match(

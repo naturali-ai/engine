@@ -67,6 +67,7 @@ The request serves the actor, so it reaches that actor's items only:
 - An actor token of another actor is `404` on revoke, and its refresh token is `401 ACTOR_TOKEN_INVALID` on refresh, spending nothing.
 - Any other [actor](./actors.md#work-an-actors-turn-starts) is `404`, and a listing of actors holds this one alone.
 - [Usage](./usage.md#end-user-attribution) is the actor's own spend: events and rollups count it only, and a receipt of anyone else's generation or run is `404`.
+- An [OAuth connection](./oauth-connections.md#who-may-reach-a-connection) of another actor, or of no actor, is `404`.
 - A listing of them returns the actor's own; an `actor_id` naming another actor is `400 ACTOR_MISMATCH`.
 - A create must name the actor in `actor_id`; naming another actor, or none, is `400 ACTOR_MISMATCH`.
 - An address is created, and its `actor_id` set, only through [a link code](./actor-auth.md#linking-a-channel-address): either is `403 ADDRESS_LINK_REQUIRED`.

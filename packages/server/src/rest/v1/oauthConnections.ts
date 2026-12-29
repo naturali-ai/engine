@@ -28,18 +28,27 @@ import {
 } from './helpers';
 import { resolveListScope } from './listScope';
 import { makeItemRouteAuthorizer } from './resourceAccess';
+import { servedCreateActor, servedListActor } from './servedActor';
+import { servedActorAccess } from './servedActorAccess';
 
 const oauthConnectionsRouter = new Router<Context>();
 
-const oauthConnectionAccess = makeItemRouteAuthorizer({
-  findScope: oauthConnections.findScope,
-  resourceType: 'oauth_connection',
-  shownBy: readsShowing({
-    module: 'oauth-connections',
-    noun: 'OauthConnection',
+const oauthConnectionAccess = servedActorAccess({
+  access: makeItemRouteAuthorizer({
+    findScope: oauthConnections.findScope,
+    resourceType: 'oauth_connection',
+    shownBy: readsShowing({
+      module: 'oauth-connections',
+      noun: 'OauthConnection',
+    }),
+    param: 'oauth_connection_id',
+    label: 'OAuth connection',
   }),
   param: 'oauth_connection_id',
-  label: 'OAuth connection',
+  noun: 'OAuth connection',
+  belongs: async ({ id, actorId }) => {
+    return (await getOauthConnection({ id })).actor_id === actorId;
+  },
 });
 
 const queryString = (value: unknown): string | undefined => {
@@ -84,7 +93,10 @@ oauthConnectionsRouter.get('/oauth-connections', async (ctx: Context) => {
   });
   ctx.body = await listOauthConnections({
     projectIds,
-    actorId: queryString(ctx.query.actor_id),
+    actorId: servedListActor({
+      ctx,
+      actorId: queryString(ctx.query.actor_id),
+    }),
     oauthClientId: queryString(ctx.query.oauth_client_id),
     ...parsePagination(ctx),
   });
@@ -107,6 +119,7 @@ oauthConnectionsRouter.post('/oauth-connections', async (ctx: Context) => {
     action: 'oauth-connections:CreateOauthConnection',
     resourceType: 'oauth_connection',
   });
+  const actorId = servedCreateActor({ ctx, actorId: body.actor_id });
   const signIn = body.sign_in === true;
   if (signIn && body.create_actor !== false) {
     // Whoever completes the sign-in gets an actor, created if new.
@@ -118,19 +131,19 @@ oauthConnectionsRouter.post('/oauth-connections', async (ctx: Context) => {
     });
   }
   const link = body.link === true;
-  if (link && typeof body.actor_id === 'string') {
+  if (link && typeof actorId === 'string') {
     // Linking the provider identity is a write on the actor.
     await resolveWriteProjectId({
       ctx,
       projectPublicId: scope.projectPublicId,
       action: 'actors:LinkActorIdentity',
       resourceType: 'actor',
-      resourceId: body.actor_id,
+      resourceId: actorId,
     });
   }
   const started = await startOauthConnection({
     oauthClientId: body.oauth_client_id,
-    actorId: body.actor_id,
+    actorId,
     signIn,
     link,
     createActor: body.create_actor,

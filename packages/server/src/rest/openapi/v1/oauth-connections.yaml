@@ -35,6 +35,7 @@ paths:
       description: Returns a project's OAuth connections, without tokens.
       operationId: listOauthConnections
       x-raises:
+        - ACTOR_MISMATCH
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - INVALID_CURSOR
@@ -51,7 +52,9 @@ paths:
             example: proj_V1StGXR8Z5jdHi6B
         - name: actor_id
           in: query
-          description: Only this actor's connections
+          description: >-
+            Only this actor's connections. For a request serving an actor it
+            is always that actor; naming another is `400 ACTOR_MISMATCH`.
           schema:
             type: string
             example: actor_V1StGXR8Z5jdHi6B
@@ -122,6 +125,7 @@ paths:
         needs `actors:LinkActorIdentity` on the actor.
       operationId: createOauthConnection
       x-raises:
+        - ACTOR_MISMATCH
         - ACTOR_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
@@ -150,7 +154,9 @@ paths:
                   type: string
                   description: >-
                     The actor the grant is for. Required unless `sign_in` is
-                    `true`, and refused beside it; required with `link`.
+                    `true`, and refused beside it; required with `link`. A
+                    request serving an actor names that actor; another, or
+                    none (a `sign_in` included), is `400 ACTOR_MISMATCH`.
                   example: actor_V1StGXR8Z5jdHi6B
                 sign_in:
                   type: boolean

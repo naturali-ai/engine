@@ -95,6 +95,10 @@ An access token within 60 seconds of `expires_at` is refreshed before it is sent
 
 [`DELETE /api/v1/oauth-connections/{oauth_connection_id}`](/docs/api/oauth-connections/delete-oauth-connection) revokes the refresh token (else the access token) at the client's `revocation_url`, then deletes; a failed revocation does not stop the deletion. Deleting the actor or the OAuth client deletes its connections; the identities an OAuth client proved stay with their actors.
 
+### Who may reach a connection
+
+A request that [serves an actor](./actors.md#work-an-actors-turn-starts) reaches that actor's connections only: another actor's, or one of no actor (a sign-in awaiting its callback), is `404` on every `/oauth-connections/{oauth_connection_id}` route, and a listing returns the actor's own. A start must name the actor in `actor_id`: naming another, or none, is `400 ACTOR_MISMATCH`, as is a listing whose `actor_id` names another. A `sign_in` names no actor, so it is started by a request serving none, such as one of your server's project credential.
+
 ### Events
 
 | Event                            | Emitted when                                                                                                      |
