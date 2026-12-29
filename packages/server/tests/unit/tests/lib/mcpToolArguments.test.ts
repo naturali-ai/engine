@@ -86,6 +86,7 @@ const SAMPLE_STRINGS: Record<string, string> = {
 };
 
 const SAMPLE_PATTERNS: Record<string, string> = {
+  '^[a-z][a-z0-9_]{0,63}$': 'case',
   '^[a-z_]{1,32}$': 'derived_from',
   '^[a-z0-9][a-z0-9_-]{0,31}:.+$': 'email:ada@example.com',
   '^[a-z][a-z0-9.-]{0,127}$': 'stock.on-hand',
