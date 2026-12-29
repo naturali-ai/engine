@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.229.0](https://github.com/naturali-ai/engine/compare/v0.228.0...v0.229.0) (2026-12-29)
+
+### ⚠ BREAKING CHANGES
+
+* **formations:** a request serving an actor reads no other person's item in a formation ([#3046](https://github.com/naturali-ai/engine/issues/3046))
+
+### Bug Fixes
+
+* **formations:** a request serving an actor reads no other person's item in a formation ([#3046](https://github.com/naturali-ai/engine/issues/3046)) ([14475a8](https://github.com/naturali-ai/engine/commit/14475a82bcd0d90f10c524784660aa99b26a1a88))
+
 ## [0.228.0](https://github.com/naturali-ai/engine/compare/v0.227.0...v0.228.0) (2026-12-29)
 
 ### ⚠ BREAKING CHANGES
