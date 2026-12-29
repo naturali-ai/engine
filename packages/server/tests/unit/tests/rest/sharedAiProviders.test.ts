@@ -19,6 +19,11 @@ const STREAM_MESSAGE = {
   usage: { input_tokens: 4, output_tokens: 0 },
 };
 
+const FORCED_LOOKUP = {
+  tool_choice: { type: 'tool', tool_name: 'lookup' },
+  stop_conditions: [{ type: 'has_tool_call', tool_name: 'lookup' }],
+};
+
 /**
  * A provider project P shares with project Q: Q's agents, routes and chats
  * generate through it on P's credential, metered in Q at P's prices, and Q
@@ -29,6 +34,8 @@ describe('Shared AI providers', () => {
   let failing = false;
   let failWith: number | null = null;
   let streamFailing = false;
+  /** Fails, with this status, only a request carrying tool definitions. */
+  let toolsFailWith: number | null = null;
   let adminToken: string;
   let publisherId: string;
   let granteeId: string;
@@ -38,10 +45,20 @@ describe('Shared AI providers', () => {
 
   const startProviderStub = async (): Promise<string> => {
     providerStub = createServer((req, res: ServerResponse) => {
-      req.resume();
+      let requestBody = '';
+      req.on('data', (chunk: Buffer) => {
+        requestBody += chunk.toString();
+      });
       req.on('end', () => {
-        if (failing || failWith !== null) {
-          res.writeHead(failWith ?? 400, {
+        const failStatus =
+          failWith ??
+          (failing
+            ? 400
+            : requestBody.includes('"tools"')
+              ? toolsFailWith
+              : null);
+        if (failStatus !== null) {
+          res.writeHead(failStatus, {
             'Content-Type': 'application/json',
             'retry-after-ms': '0',
           });
@@ -152,6 +169,7 @@ describe('Shared AI providers', () => {
     providerId: string;
     model?: string;
     withTools?: boolean;
+    forcesTool?: boolean;
   }) => {
     return grantee()
       .post('/api/v1/agents')
@@ -160,9 +178,10 @@ describe('Shared AI providers', () => {
         ai_provider_id: args.providerId,
         model: args.model ?? 'claude-shared-test',
         instructions: 'Answer.',
-        ...(args.withTools && {
+        ...((args.withTools || args.forcesTool) && {
           tool_bindings: [{ tool: { name: 'lookup', type: 'client' } }],
         }),
+        ...(args.forcesTool && FORCED_LOOKUP),
       });
   };
 
@@ -464,6 +483,109 @@ describe('Shared AI providers', () => {
       } finally {
         streamFailing = false;
       }
+    });
+
+    describe('when the vendor refuses the tool definitions', () => {
+      const refusingTools = async <T>(call: () => PromiseLike<T>) => {
+        toolsFailWith = 424;
+        try {
+          return await call();
+        } finally {
+          toolsFailWith = null;
+        }
+      };
+
+      const expectShared = (response: {
+        status: number;
+        body: { error: { code: string; meta?: Record<string, unknown> } };
+      }) => {
+        expect(response.status).toBe(502);
+        expect(response.body.error.code).toBe('SHARED_AI_PROVIDER_ERROR');
+        expect(Object.keys(response.body.error.meta ?? {})).not.toEqual(
+          expect.arrayContaining([expect.stringMatching(/^provider_/)])
+        );
+        expect(JSON.stringify(response.body)).not.toContain(VENDOR_DETAIL);
+      };
+
+      test('an agent forcing a tool answers SHARED_AI_PROVIDER_ERROR', async () => {
+        const agent = await pinAgent({
+          providerId: sharedProviderId,
+          forcesTool: true,
+        });
+        expect(agent.status).toBe(201);
+
+        const response = await refusingTools(() => {
+          return generate(agent.body.id);
+        });
+
+        expectShared(response);
+      });
+
+      test("the publisher's own agent forcing a tool answers the vendor's refusal", async () => {
+        const own = await admin()
+          .post('/api/v1/agents')
+          .send({
+            project_id: publisherId,
+            name: `own-forcing-${Math.random().toString(36).slice(2, 8)}`,
+            ai_provider_id: sharedProviderId,
+            model: 'claude-shared-test',
+            tool_bindings: [{ tool: { name: 'lookup', type: 'client' } }],
+            ...FORCED_LOOKUP,
+          });
+        expect(own.status).toBe(201);
+
+        const response = await refusingTools(() => {
+          return admin()
+            .post(`/api/v1/agents/${own.body.id}/generate?wait=true`)
+            .send({ messages: [{ role: 'user', content: 'hello' }] });
+        });
+
+        expect(response.status).toBe(502);
+        expect(response.body.error.code).toBe('AI_PROVIDER_ERROR');
+        expect(response.body.error.meta.provider_status_code).toBe(424);
+      });
+
+      test('an agent forcing a tool through a model route answers SHARED_AI_PROVIDER_ERROR', async () => {
+        const route = await grantee()
+          .post('/api/v1/model-routes')
+          .send({
+            name: `shared-route-${Math.random().toString(36).slice(2, 8)}`,
+            targets: [
+              { ai_provider_id: sharedProviderId, model: 'claude-shared-test' },
+            ],
+          });
+        expect(route.status).toBe(201);
+        const agent = await grantee()
+          .post('/api/v1/agents')
+          .send({
+            name: `routed-${Math.random().toString(36).slice(2, 8)}`,
+            model_route_id: route.body.id,
+            instructions: 'Answer.',
+            tool_bindings: [{ tool: { name: 'lookup', type: 'client' } }],
+            ...FORCED_LOOKUP,
+          });
+        expect(agent.status).toBe(201);
+
+        const response = await refusingTools(() => {
+          return generate(agent.body.id);
+        });
+
+        expectShared(response);
+      });
+
+      test('an agent with tools it may skip answers without them', async () => {
+        const agent = await pinAgent({
+          providerId: sharedProviderId,
+          withTools: true,
+        });
+
+        const response = await refusingTools(() => {
+          return generate(agent.body.id);
+        });
+
+        expect(response.status).toBe(200);
+        expect(response.body.status).toBe('completed');
+      });
     });
 
     test('an unreachable shared provider answers the grantee 502', async () => {

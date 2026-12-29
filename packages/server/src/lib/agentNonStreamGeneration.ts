@@ -501,7 +501,13 @@ const callWithToolFallback = async (args: {
       firstIndex: 0,
       steps: [],
     });
-    return callGenerateText({ ...args.callArgs, resolvedTools: {} });
+    try {
+      return await callGenerateText({ ...args.callArgs, resolvedTools: {} });
+    } catch (retryError) {
+      // The retry's own answer fault (a forced tool it no longer has) hides why
+      // the tools were dropped: the turn fails with the failure that dropped them.
+      throw isModelAnswerFault(retryError) ? error : retryError;
+    }
   }
 };
 
