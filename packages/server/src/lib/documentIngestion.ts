@@ -179,7 +179,11 @@ export const enqueueDocumentIngestion = async (args: {
 }) => {
   const runAsync = args.wait !== true;
 
-  await assertCallerEndUser({ ...args.endUser, projectId: args.projectId });
+  await assertCallerEndUser({
+    ...args.endUser,
+    projectId: args.projectId,
+    authority: args.authority,
+  });
 
   log(
     'enqueueDocumentIngestion: fileId=%s projectId=%d strategy=%s wait=%s',
@@ -301,7 +305,11 @@ export const reingestDocument = async (args: {
   if (!doc) return null;
 
   const file = await ensureReingestibleFile({ id: args.id, file: doc.file });
-  await assertCallerEndUser({ ...args.endUser, projectId: file.projectId });
+  await assertCallerEndUser({
+    ...args.endUser,
+    projectId: file.projectId,
+    authority: args.authority,
+  });
 
   const runAsync = args.wait !== true;
   if (!runAsync) {

@@ -806,6 +806,7 @@ paths:
         - ACTOR_GROUP_MEMBERSHIP_REQUIRED
         - ACTOR_GROUP_MISMATCH
         - ACTOR_ISSUER_NOT_CONFIGURED
+        - ACTOR_MISMATCH
         - ACTOR_NOT_FOUND
         - ACTOR_SPEND_UNPAYABLE
         - ADMISSION_REFUSED
@@ -1287,6 +1288,7 @@ paths:
         - ACTOR_GROUP_MEMBERSHIP_REQUIRED
         - ACTOR_GROUP_MISMATCH
         - ACTOR_ISSUER_NOT_CONFIGURED
+        - ACTOR_MISMATCH
         - ACTOR_NOT_FOUND
         - ACTOR_SPEND_UNPAYABLE
         - ADMISSION_REFUSED
@@ -1927,7 +1929,8 @@ components:
             as `item_tool_context` is. A string names the actor, checked as the
             run's `actor_id` is; `null` keeps the run's own actor for that
             item. Anything else fails the item with `LOOP_ITEM_ACTOR_INVALID`,
-            and an actor outside the project with `ACTOR_NOT_FOUND`, before
+            an actor outside the project with `ACTOR_NOT_FOUND`, and one other
+            than the actor the run's work serves with `ACTOR_MISMATCH`, before
             any child starts: under `on_item_error: fail` the node fails, under
             `collect` the item's entry in `results` carries the error. Ignored
             for other node types.
@@ -2696,7 +2699,8 @@ components:
             `item_actor_id` names another actor per item. The actor must belong
             to the orchestration's project, or the run is refused with `400
             ACTOR_NOT_FOUND`; the caller needs `actors:GetActor` on it, or `403
-            FORBIDDEN`. No run is created on either refusal.
+            FORBIDDEN`. A request serving an actor names no other, or `400
+            ACTOR_MISMATCH`. No run is created on a refusal.
           example: actor_abc123
         metadata:
           description: >-

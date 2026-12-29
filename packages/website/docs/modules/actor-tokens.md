@@ -70,6 +70,7 @@ The request serves the actor, so it reaches that actor's items only:
 - An [OAuth connection](./oauth-connections.md#who-may-reach-a-connection) of another actor, or of no actor, is `404`.
 - A listing of them returns the actor's own; an `actor_id` naming another actor is `400 ACTOR_MISMATCH`.
 - A create must name the actor in `actor_id`; naming another actor, or none, is `400 ACTOR_MISMATCH`.
+- Work it starts (a [tool call](./tools.md#calling-a-tool-directly), an [orchestration run](./orchestrations.md#the-actor-a-run-serves), a [document ingest](./documents.md#ingesting-for-an-end-user), a session message's turn) runs for the actor; an `actor_id` naming another is `400 ACTOR_MISMATCH`.
 - An address is created, and its `actor_id` set, only through [a link code](./actor-auth.md#linking-a-channel-address): either is `403 ADDRESS_LINK_REQUIRED`.
 
 An application hands the access token to the person's client, which calls the API directly:

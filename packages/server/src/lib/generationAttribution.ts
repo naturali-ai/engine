@@ -10,6 +10,7 @@ import {
   type ProvenanceCounts,
   replayedProvenanceColumns,
 } from './generationProvenance';
+import { assertNamesServedActor, mayRunForActor } from './servedActorNaming';
 import { projectSrn } from './srnNames';
 import { readStepTagBags } from './systemTaggedRecords';
 import {
@@ -115,27 +116,51 @@ const isActorOf = async (args: {
   return own?.id === args.actorDbId;
 };
 
-/**
- * Validates the end user a caller names on an entry point that accepts one:
- * each id must exist in `projectId`, and an actor beside a session must be that
- * session's own.
- */
-export const assertCallerEndUser = async (
-  args: GenerationEndUser & { projectId: number }
-): Promise<void> => {
-  const session = args.sessionId
-    ? await db.Session.findOne({
-        where: { publicId: args.sessionId, projectId: args.projectId },
-        include: [{ model: db.Actor, as: 'actor' }],
-      })
-    : null;
-  if (args.sessionId && !session) {
+/** The session a caller names; one its authority may not run for names nothing. */
+const requireCallerSession = async (args: {
+  sessionId: string;
+  projectId: number;
+  authority: WorkAuthority | null;
+}): Promise<InstanceType<(typeof db)['Session']>> => {
+  const session = await db.Session.findOne({
+    where: { publicId: args.sessionId, projectId: args.projectId },
+    include: [{ model: db.Actor, as: 'actor' }],
+  });
+  const reached =
+    session !== null &&
+    (await mayRunForActor({
+      authority: args.authority,
+      actorId: session.actor?.publicId ?? null,
+    }));
+  if (!reached) {
     throw new DomainError(
       'SESSION_NOT_FOUND',
       `Session '${args.sessionId}' not found.`
     );
   }
+  return session;
+};
+
+/**
+ * Validates the end user a caller names on an entry point that accepts one:
+ * each id must exist in `projectId`, an actor beside a session must be that
+ * session's own, and an authority serving an actor names no other's.
+ */
+export const assertCallerEndUser = async (
+  args: GenerationEndUser & {
+    projectId: number;
+    authority: WorkAuthority | null;
+  }
+): Promise<void> => {
+  const { sessionId, projectId, authority } = args;
+  const session = sessionId
+    ? await requireCallerSession({ sessionId, projectId, authority })
+    : null;
   if (!args.actorId) return;
+  await assertNamesServedActor({
+    authority: args.authority,
+    actorId: args.actorId,
+  });
   const actor = await findActor({
     where: { publicId: args.actorId, projectId: args.projectId },
   });
@@ -305,8 +330,9 @@ export const resolveServerToolContextIdentity = async (
 };
 
 /**
- * An actor a caller names for work in `projectId`: it must exist there and the
- * caller must be able to read it (`actors:GetActor`).
+ * An actor a caller names for work in `projectId`: the one its authority
+ * serves, when it serves one; it must exist there and the caller must be able
+ * to read it (`actors:GetActor`).
  */
 export const requireCallerActor = async (args: {
   actorId: unknown;
@@ -319,6 +345,10 @@ export const requireCallerActor = async (args: {
       field: 'actor_id',
     });
   }
+  await assertNamesServedActor({
+    authority: args.authority,
+    actorId: args.actorId,
+  });
   const { actor } = await resolveGenerationEndUser({
     actorId: args.actorId,
     projectId: args.projectId,

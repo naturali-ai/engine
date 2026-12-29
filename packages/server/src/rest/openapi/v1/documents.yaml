@@ -294,6 +294,7 @@ paths:
         - ACTOR_GROUP_MEMBERSHIP_REQUIRED
         - ACTOR_GROUP_MISMATCH
         - ACTOR_ISSUER_NOT_CONFIGURED
+        - ACTOR_MISMATCH
         - ACTOR_NOT_FOUND
         - ACTOR_SPEND_UNPAYABLE
         - ADMISSION_REFUSED
@@ -438,7 +439,7 @@ paths:
                 actor_id:
                   x-naturali-engine-ref: actors
                   type: string
-                  description: Actor the ingest runs for when there is no session; metered like `session_id`. Beside `session_id` it must be that session's actor, else `400 VALIDATION_FAILED`.
+                  description: Actor the ingest runs for when there is no session; metered like `session_id`. Beside `session_id` it must be that session's actor, else `400 VALIDATION_FAILED`. For a request serving an actor it is that actor; naming another is `400 ACTOR_MISMATCH`.
                   example: 'actor_V1StGXR8Z5jdHi6B'
       responses:
         '201':
@@ -1606,6 +1607,7 @@ paths:
         - ACTOR_GROUP_MEMBERSHIP_REQUIRED
         - ACTOR_GROUP_MISMATCH
         - ACTOR_ISSUER_NOT_CONFIGURED
+        - ACTOR_MISMATCH
         - ACTOR_NOT_FOUND
         - ACTOR_SPEND_UNPAYABLE
         - ADMISSION_REFUSED
@@ -1737,7 +1739,7 @@ paths:
                 actor_id:
                   x-naturali-engine-ref: actors
                   type: string
-                  description: Actor the ingest runs for when there is no session; metered like `session_id`. Beside `session_id` it must be that session's actor, else `400 VALIDATION_FAILED`.
+                  description: Actor the ingest runs for when there is no session; metered like `session_id`. Beside `session_id` it must be that session's actor, else `400 VALIDATION_FAILED`. For a request serving an actor it is that actor; naming another is `400 ACTOR_MISMATCH`.
                   example: 'actor_V1StGXR8Z5jdHi6B'
       responses:
         '201':

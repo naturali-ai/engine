@@ -964,10 +964,11 @@ A run carrying `{"ocaToken": "…", "tenant": "acme"}` hands that child `tenant`
 | `400 ACTOR_NOT_FOUND` | The actor is unknown or belongs to another project than the orchestration's |
 | `403 FORBIDDEN` | The caller lacks `actors:GetActor` on the actor |
 | `400 VALIDATION_FAILED` | `actor_id` is not a string |
+| `400 ACTOR_MISMATCH` | The request [serves an actor](./actors.md#work-an-actors-turn-starts) and `actor_id` names another |
 
-No run is created on a refusal. `actor_id` inside `tool_context` stays stripped; a run naming no actor gives its tools none.
+No run is created on a refusal. `actor_id` inside `tool_context` stays stripped; a run naming no actor gives its tools the actor its work serves, or none.
 
-On a `loop`, `item_actor_id` names each child's actor: JSON Logic over `{ <item_variable>: <item>, "state": <run state> }`, as `item_tool_context` is. `null` keeps the run's actor for that item. A value that is not a string or `null` fails the item with `LOOP_ITEM_ACTOR_INVALID`, and an actor the run's authority cannot read with `ACTOR_NOT_FOUND` or `FORBIDDEN`, before any child starts: under `fail` the node fails; under `collect` the item's entry in `results` carries the error.
+On a `loop`, `item_actor_id` names each child's actor: JSON Logic over `{ <item_variable>: <item>, "state": <run state> }`, as `item_tool_context` is. `null` keeps the run's actor for that item. A value that is not a string or `null` fails the item with `LOOP_ITEM_ACTOR_INVALID`, and an actor the run's authority cannot read with `ACTOR_NOT_FOUND` or `FORBIDDEN`, before any child starts: under `fail` the node fails; under `collect` the item's entry in `results` carries the error. A run whose work serves an actor (started by a request serving one, or by a [playbook case](./playbooks.md#cases-of-an-end-user)) reaches no other's: an item naming another fails with `ACTOR_MISMATCH`.
 
 ```json
 {

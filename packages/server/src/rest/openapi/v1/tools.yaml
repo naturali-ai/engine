@@ -591,6 +591,7 @@ paths:
       operationId: callTool
       x-raises:
         - ACTOR_ISSUER_NOT_CONFIGURED
+        - ACTOR_MISMATCH
         - ACTOR_NOT_FOUND
         - ACTOR_SPEND_UNPAYABLE
         - ADMISSION_REFUSED
@@ -1548,8 +1549,10 @@ components:
             `http` tool with `auth.type: oauth_connection` sends the actor's
             connection token, and the tool receives `actor_id` and
             `actor_external_id` as tool context keys. The actor must belong to
-            the calling project, or the call fails with `400 ACTOR_NOT_FOUND`;
-            using its connection still needs
+            the calling project, or the call fails with `400 ACTOR_NOT_FOUND`.
+            A request serving an actor runs the call for that actor, named or
+            not; naming another is `400 ACTOR_MISMATCH`.
+            Using an actor's connection still needs
             `oauth-connections:UseOauthConnection`.
           example: actor_abc123
     ToolExecuteConfig:

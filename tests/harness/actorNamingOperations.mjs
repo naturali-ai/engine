@@ -60,6 +60,34 @@ const namesActor = (file, schema) => {
   return array?.items ? properties(at, array.items).has('actor_id') : false;
 };
 
+/** `METHOD /path/:param` under `/api/v1`, as a route handler spells it. */
+const operationName = (method, route) => {
+  const local = route.replace(/^\/api\/v1/, '').replace(/\{(\w+)\}/g, ':$1');
+  return `${method.toUpperCase()} ${local}`;
+};
+
+/** Whether an operation's JSON body takes an `actor_id`. */
+const takesActor = (file, operation) => {
+  const [at, body] = resolve(file, operation?.requestBody);
+  const schema = body?.content?.['application/json']?.schema;
+  return schema !== undefined && properties(at, schema).has('actor_id');
+};
+
+/** Every operation whose JSON body takes an `actor_id`. */
+export const actorTakingOperations = () => {
+  const found = [];
+  for (const [file, spec] of Object.entries(specs)) {
+    for (const [route, item] of Object.entries(spec.paths ?? {})) {
+      for (const method of METHODS) {
+        if (takesActor(file, item[method])) {
+          found.push(operationName(method, route));
+        }
+      }
+    }
+  }
+  return found.sort();
+};
+
 /**
  * Every operation whose success answer names an actor (`actor_id` on the item,
  * or on each item of the page), as `METHOD /path/:param` under `/api/v1`.
@@ -76,10 +104,7 @@ export const actorNamingOperations = () => {
           return schema !== undefined && namesActor(at, schema);
         });
         if (!named) continue;
-        const local = route
-          .replace(/^\/api\/v1/, '')
-          .replace(/\{(\w+)\}/g, ':$1');
-        found.add(`${method.toUpperCase()} ${local}`);
+        found.add(operationName(method, route));
       }
     }
   }
