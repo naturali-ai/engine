@@ -81,6 +81,10 @@ Filed as `open`. **Acknowledge** (`acknowledged`) signals someone is on it; **re
 
 [`GET /api/v1/exceptions`](/docs/api/exceptions/list-exceptions) filters by `status` (repeatable, ORed), `severity`, `kind` and `actor_id`, composed with AND. `actor_id` matches only the items one actor's generations raised; an unknown actor matches nothing. `severity` and `kind` take one value each; a value outside the enum above, an empty one or a repeated parameter is `400 VALIDATION_FAILED`, with the accepted values in `meta.allowed`.
 
+### Whose exception it is
+
+A request that [serves an actor](./actors.md#work-an-actors-turn-starts) reaches that actor's exceptions only: one whose `actor_id` is another actor, or `null`, is `404 EXCEPTION_NOT_FOUND` to read, acknowledge and resolve. A listing returns the actor's own, and an `actor_id` naming another actor is `400 ACTOR_MISMATCH`.
+
 ### Producers
 
 Producers subscribe to platform events: `run_failed` rides `orchestration_runs.failed` of a top-level run (a child run's failure is its parent node's: a `loop` under `on_item_error: collect` records it in `results`, anything else fails the parent, which files it), `decision_expired` rides `decisions.expired` of a decision holding an [approval](./deciders.md#approvals) (`detail.decision_id` names it), `guardrail_tripwire` rides `guardrails.tripwire` from the guardrail dispatch path. Filing is fire-and-forget.

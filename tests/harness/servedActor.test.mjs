@@ -117,6 +117,14 @@ const MODULES = [
   },
   {
     owns: (route) => {
+      return / \/exceptions(\/|$)/.test(route);
+    },
+    create: null,
+    list: ['GET /exceptions'],
+    item: /\brequireExceptionAccess\(/,
+  },
+  {
+    owns: (route) => {
       return route === 'POST /knowledge/search';
     },
     create: null,
@@ -145,14 +153,10 @@ const NOT_ACTOR_ITEMS = {
  */
 const UNCONFINED = [
   'GET /actor-tokens',
-  'GET /exceptions',
-  'GET /exceptions/:exception_id',
   'GET /oauth-connections',
   'GET /oauth-connections/:oauth_connection_id',
   'GET /usage/events',
   'POST /actor-tokens',
-  'POST /exceptions/:exception_id/acknowledge',
-  'POST /exceptions/:exception_id/resolve',
   'POST /oauth-connections',
 ];
 
@@ -204,8 +208,8 @@ const definition = (file, name) => {
 
 /**
  * A request serving an actor reaches that actor's sessions, conversations,
- * memories, playbook cases, addresses, generations, traces and the decisions
- * their work holds only. Every route of those modules confines through one call per kind, and
+ * memories, playbook cases, addresses, generations, traces, exceptions and
+ * the decisions their work holds only. Every route of those modules confines through one call per kind, and
  * each call reads the served actor only through `servedActor.ts`, so no route
  * answers the confinement its own way. An operation whose answer names an
  * actor belongs to one of those modules, unless listed below.
@@ -241,6 +245,7 @@ describe('served actor gates', () => {
       ['memoryEntryAccess.ts', 'resolveEntryForAction'],
       ['playbookAccess.ts', 'pinnedCase'],
       ['addresses.ts', 'servedAddress'],
+      ['exceptions.ts', 'requireExceptionAccess'],
     ]) {
       assert.match(
         definition(file, name),
