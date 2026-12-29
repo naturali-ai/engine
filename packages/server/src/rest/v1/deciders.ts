@@ -1,6 +1,8 @@
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
 import { DomainError } from 'src/errors';
+import { APPROVAL_QUESTION_NAME } from 'src/lib/approvalQuestion';
+import { askApprovalInChat } from 'src/lib/channelApprovalReply';
 import { ANSWERER_TYPES } from 'src/lib/deciderAnswerer';
 import { DECIDER_USAGE_SOURCE } from 'src/lib/deciderQuestions';
 import {
@@ -455,6 +457,38 @@ decidersRouter.post('/decisions/:decision_id/answer', async (ctx: Context) => {
       raw: body.tool_context,
       reservedPrefix: 'refuse',
     }),
+  });
+});
+
+/**
+ * @openapi
+ * /api/v1/decisions/{decision_id}/ask:
+ *   post:
+ *     $ref: 'openapi/v1/deciders.yaml#/paths/~1api~1v1~1decisions~1{decision_id}~1ask/post'
+ */
+decidersRouter.post('/decisions/:decision_id/ask', async (ctx: Context) => {
+  const id = ctx.params.decision_id;
+  const { projectIds } = await decisionAccess.authorizeWrite({
+    ctx,
+    ...(await answerCheck({ id })),
+  });
+  requireAuth(ctx);
+  const { text } = ctx.request.body as { text: string };
+
+  // The yes answers later on what is asked of the caller now.
+  await assertMayAnswerApproval({
+    ctx,
+    authUser: ctx.authUser,
+    projectId: projectIds[0],
+    decision: await getDecision({ projectIds, id }),
+    answers: [{ name: APPROVAL_QUESTION_NAME, approved: true }],
+  });
+  ctx.status = 201;
+  ctx.body = await askApprovalInChat({
+    projectIds,
+    id,
+    text,
+    principal: requestPrincipalFromCtx(ctx),
   });
 });
 

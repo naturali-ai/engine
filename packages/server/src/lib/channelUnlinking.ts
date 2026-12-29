@@ -5,7 +5,13 @@ import { db } from '../db';
 import { detachAddress } from './channelErasure';
 import { accountLabelOf } from './channelLinkAccount';
 import { isYes, linkCodeIn } from './channelLinkCode';
-import { agreesTo, type Linking, say, withLanguage } from './channelLinking';
+import {
+  agreesTo,
+  askedByInbound,
+  type Linking,
+  say,
+  withLanguage,
+} from './channelLinking';
 import { closeQuestions, isOver, LINK_TTL_MS } from './channelLinks';
 import { isReportedBefore, type Routing } from './channelRoutingSteps';
 import type { AddressRow } from './channelTurnRecord';
@@ -132,7 +138,10 @@ const answer = async (
   args: Unlinking & { question: QuestionRow }
 ): Promise<void> => {
   const { language, question } = args;
-  const agrees = await agreesTo({ ...args, asked: question });
+  const agrees = await agreesTo({
+    ...args,
+    asked: askedByInbound(question),
+  });
   return say({
     ...args,
     text: async (transaction) => {

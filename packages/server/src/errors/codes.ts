@@ -965,6 +965,11 @@ export const ERROR_CODES = {
     description:
       'The channel is not active, or takes no message a person writes to it alone, so nobody can send it a link code.',
   },
+  DECISION_NOT_ASKABLE: {
+    httpStatus: 409,
+    description:
+      'The decision holds no tool call proposed in a direct chat of an active channel, or the chat speaks as another actor now, so it cannot be asked there.',
+  },
   CHANNEL_LINK_CODE_LIMIT: {
     httpStatus: 429,
     description:

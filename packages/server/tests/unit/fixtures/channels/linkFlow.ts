@@ -205,11 +205,17 @@ const chatOfPerson = (args: {
 const chatStarter = (flow: Flow) => {
   /** A channel, Telegram's unless told, and one person's chat with it. */
   return async (
-    args: { person?: number; language?: string; driver?: KindDriver } = {}
+    args: {
+      person?: number;
+      language?: string;
+      driver?: KindDriver;
+      agent?: Record<string, unknown>;
+    } = {}
   ) => {
     const { driver = telegram } = args;
     const connected = await flow.connect({
       driver,
+      agent: args.agent,
       default: args.language ? { language: args.language } : undefined,
     });
     const { channelId } = connected;

@@ -18,6 +18,7 @@ export { AiProvider } from './AiProvider';
 export { ApiKey } from './ApiKey';
 export { AuditEntry } from './AuditEntry';
 export { Channel } from './Channel';
+export { ChannelApprovalQuestion } from './ChannelApprovalQuestion';
 export { ChannelConnection } from './ChannelConnection';
 export { ChannelConversation } from './ChannelConversation';
 export { ChannelDelivery } from './ChannelDelivery';

@@ -36,7 +36,7 @@ const log = createDebug('naturali-engine:channel-flow');
  * An answer in a conversation, replying to the message its turn answered: the
  * conversation's latest may have arrived while the turn ran.
  */
-const answerToConversation = (args: {
+export const answerToConversation = (args: {
   key: string;
   channel: ChannelRow;
   conversation: ConversationRow;

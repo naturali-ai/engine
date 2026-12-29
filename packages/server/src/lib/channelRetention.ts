@@ -2,6 +2,7 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
+import { purgeApprovalQuestions } from './channelApprovalReply';
 import { purgeChannelLinks } from './channelLinks';
 import { purgeUnlinkQuestions } from './channelUnlinking';
 import { createScheduler } from './scheduler';
@@ -35,7 +36,12 @@ const scheduler = createScheduler({
   log,
   defaultIntervalMs: DAY_MS,
   disabledEnvVar: 'CHANNEL_WORKER_DISABLED',
-  sweeps: [purgeSettledChannelRecords, purgeChannelLinks, purgeUnlinkQuestions],
+  sweeps: [
+    purgeSettledChannelRecords,
+    purgeChannelLinks,
+    purgeUnlinkQuestions,
+    purgeApprovalQuestions,
+  ],
 });
 
 export const startChannelRetentionScheduler = scheduler.start;

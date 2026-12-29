@@ -26,6 +26,8 @@ export type InboundReason =
   | 'empty_message'
   | 'empty_answer'
   | 'no_reply'
+  /** A yes that approved what the chat was asked: the turn it resumes answers. */
+  | 'approval'
   | 'unreadable_media'
   /** A link code sent where others read it, in a message to nobody. */
   | 'link_code_exposed';

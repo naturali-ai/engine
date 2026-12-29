@@ -211,6 +211,19 @@ const expiredError = async (row: DecisionRow): Promise<DomainError> => {
   return notPending(await decisions.reload(row));
 };
 
+/** The decision, when it still takes an answer; else throws why not. */
+export const getAnswerable = async (args: {
+  projectIds?: number[];
+  id: string;
+  now: Date;
+}): Promise<DecisionRow> => {
+  const { id, now, projectIds } = args;
+  const row = await decisions.getByPublicId({ projectIds, id });
+  if (row.status !== 'pending') throw notPending(row);
+  if (row.expiresAt && row.expiresAt <= now) throw await expiredError(row);
+  return row;
+};
+
 export const answerDecision = async (args: {
   projectIds?: number[];
   id: string;
@@ -225,13 +238,8 @@ export const answerDecision = async (args: {
   toolContext?: Record<string, string>;
 }): Promise<MappedDecision> => {
   log('answerDecision: id=%s', args.id);
-  const row = await decisions.getByPublicId({
-    projectIds: args.projectIds,
-    id: args.id,
-  });
-  if (row.status !== 'pending') throw notPending(row);
   const now = new Date();
-  if (row.expiresAt && row.expiresAt <= now) throw await expiredError(row);
+  const row = await getAnswerable({ ...args, now });
 
   const toolContext = sanitizeCallerToolContext(args.toolContext);
   const answers = await checkAnswerEdits({

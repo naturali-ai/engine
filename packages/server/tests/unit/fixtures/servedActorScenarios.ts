@@ -344,6 +344,7 @@ export const SCENARIOS: Readonly<Record<string, Scenario>> = {
   },
   getDecision: hidden(),
   answerDecision: hidden({ answers: [{ name: 'approval', approved: true }] }),
+  askDecision: hidden({ text: 'Approve?' }),
   cancelDecision: hidden(),
 
   submitAgentToolOutputs: refused(404, 'GENERATION_NOT_FOUND', () => {

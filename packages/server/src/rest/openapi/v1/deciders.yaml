@@ -1372,6 +1372,122 @@ paths:
           $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
         '503':
           $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/decisions/{decision_id}/ask:
+    post:
+      tags:
+        - Deciders
+      summary: Ask an approval in its chat
+      description: >-
+        Sends `text` to the direct chat whose turn proposed the held tool call,
+        and approves the call when the person answers with a yes and nothing
+        else: `yes`, `sim` or `si`, in any case. Say in `text` what the call
+        will do and how to answer.
+
+
+        The yes counts once, from the actor whose turn proposed the call,
+        written after the question was sent and before `expires_at`: ten
+        minutes, or the decision's own `expires_at` when sooner. It is recorded
+        as the caller's answer, with the actor in `answered_by.acts_for`. Any
+        other message ends the question, approves nothing and is answered by
+        the channel as usual; the decision stays `pending`. A chat holds one
+        question: asking again, about this decision or another, replaces it.
+
+
+        The caller needs what approving the decision itself does. A decision
+        that is not `pending` is `409 DECISION_NOT_PENDING`; one proposed
+        outside a direct chat of an active channel is
+        `409 DECISION_NOT_ASKABLE`.
+      operationId: askDecision
+      x-raises:
+        - ACTOR_NOT_FOUND
+        - ADMISSION_REFUSED
+        - ADMISSION_UNAVAILABLE
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_MISCONFIGURED
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - CHANNEL_CREDENTIALS_REJECTED
+        - CHANNEL_KEY_REGISTRATION_LIMITED
+        - CHANNEL_POST_REJECTED
+        - CHANNEL_PROVIDER_UNAVAILABLE
+        - CHANNEL_PROVISIONING_FAILED
+        - DECISION_EXPIRED
+        - DECISION_NOT_ASKABLE
+        - DECISION_NOT_PENDING
+        - DECISION_SELF_ANSWER
+        - EMBEDDING_NOT_CONFIGURED
+        - FORBIDDEN
+        - INTERNAL_ERROR
+        - QUERY_TIMEOUT
+        - RESOURCE_NOT_FOUND
+        - TASK_NOT_FOUND
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+        - UNKNOWN_CHANNEL_KIND
+        - VALIDATION_FAILED
+        - WORK_AUTHORITY_MISSING
+      x-naturali-engine-served-actor: own
+      x-iam-action: deciders:AnswerDecision
+      x-iam-resource-type: decision
+      parameters:
+        - name: decision_id
+          in: path
+          required: true
+          description: The decision ID
+          schema:
+            type: string
+            example: dec_V1StGXR8Z5jdHi6B
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AskDecisionRequest'
+      responses:
+        '201':
+          description: The question was accepted and is being sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecisionQuestion'
+        '400':
+          description: Bad request — `text` is missing, empty or too long
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '404':
+          description: Decision not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: The decision is not pending, or cannot be asked in a chat
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
   /api/v1/decisions/{decision_id}/cancel:
     post:
       tags:
@@ -1963,6 +2079,33 @@ components:
           maxLength: 2000
           description: Why the decision is cancelled, stored as `cancel_reason`.
           example: Nothing waits on it any more.
+    AskDecisionRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - text
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: The question, as the person reads it in the chat.
+          example: "Refund order 1042 for $30? Reply YES within 10 minutes to approve."
+    DecisionQuestion:
+      type: object
+      required:
+        - decision_id
+        - expires_at
+      properties:
+        decision_id:
+          type: string
+          x-naturali-engine-ref: decisions
+          description: The decision a yes approves.
+          example: dec_V1StGXR8Z5jdHi6B
+        expires_at:
+          type: string
+          format: date-time
+          description: Until when a yes counts.
     AnswerDecisionRequest:
       type: object
       additionalProperties: false

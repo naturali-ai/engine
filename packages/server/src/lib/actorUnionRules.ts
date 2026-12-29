@@ -19,6 +19,7 @@ export type UnionStep =
   | 'signInCodes'
   | 'channelLinks'
   | 'unlinkQuestions'
+  | 'approvalQuestions'
   | 'actorTokens';
 
 export type UnionRule =
@@ -77,6 +78,10 @@ export const ACTOR_UNION_RULES: Record<
   'ChannelUnlinkQuestion.actorId': both({
     does: 'ended',
     by: 'unlinkQuestions',
+  }),
+  'ChannelApprovalQuestion.actorId': both({
+    does: 'ended',
+    by: 'approvalQuestions',
   }),
   'ActorGroupMember.actorId': both({ does: 'moves', by: 'groupMembers' }),
   'ActorGroupMember.actorPublicId': both({ does: 'moves', by: 'groupMembers' }),
@@ -139,6 +144,7 @@ export const INDIRECT_ACTOR_REFERENCES = {
   'ChannelInbound.turn': { does: 'resolved', by: 'readWorkAuthority' },
   '*PrincipalId': { does: 'kept', why: HISTORY },
   '*.onBehalfOf': { does: 'kept', why: HISTORY },
+  '*.askedBy': { does: 'kept', why: HISTORY },
   '*.answeredBy': { does: 'kept', why: HISTORY },
   'DocumentVersion.config': { does: 'kept', why: HISTORY },
   'ActionStop.createdBy': { does: 'kept', why: HISTORY },

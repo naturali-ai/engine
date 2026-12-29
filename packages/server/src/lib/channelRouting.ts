@@ -2,6 +2,7 @@ import { db } from '../db';
 import { DomainError } from '../errors';
 import type { ActionFields } from './channelActions';
 import type { InboundReason } from './channelAnswers';
+import { takeApprovalReply } from './channelApprovalReply';
 import {
   answersIn,
   ensureAddress,
@@ -234,12 +235,23 @@ const decide = async (routing: Routing): Promise<Answering | InboundReason> => {
 };
 
 /**
+ * Takes what no agent reads; `null` once one of them took the message. The
+ * approval is first, so the word that unlinks and a link code end its question.
+ */
+const takeAnswers = async (received: Routing): Promise<Routing | null> => {
+  let routing: Routing | null = received;
+  for (const take of [takeApprovalReply, takeUnlinkMessage, takeLinkMessage]) {
+    routing = routing && (await take(routing));
+  }
+  return routing;
+};
+
+/**
  * Gives a message to what answers it. A thread is opened, and an address kept,
  * only for one that something answers.
  */
 const routeMessage = async (received: Routing): Promise<void> => {
-  const kept = await takeUnlinkMessage(received);
-  const routing = kept && (await takeLinkMessage(kept));
+  const routing = await takeAnswers(received);
   if (!routing) return;
   const { message, row } = routing;
   const decided = await decide(routing);

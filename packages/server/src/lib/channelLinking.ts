@@ -169,11 +169,22 @@ const refuseExposed = async (
   });
 };
 
-/** A question the chat was asked, by the event it answers. */
-type Asked = {
+/** A question the chat was asked. */
+export type Asked = {
+  channelId: number;
+  /** The delivery that asked it. */
+  messageKey: string;
+  expiresAt: Date;
+};
+
+/** A question asked as the answer to an event. */
+export const askedByInbound = (question: {
   channelId: number;
   askedInboundId: number | null;
   expiresAt: Date;
+}): Asked => {
+  const { askedInboundId, channelId, expiresAt } = question;
+  return { channelId, expiresAt, messageKey: `inbound:${askedInboundId}` };
 };
 
 /**
@@ -188,7 +199,7 @@ const answersTheQuestion = async (args: {
   const question = await db.ChannelDelivery.findOne({
     where: {
       channelId: args.asked.channelId,
-      messageKey: `inbound:${args.asked.askedInboundId}`,
+      messageKey: args.asked.messageKey,
       status: 'sent',
     },
     attributes: ['updatedAt'],
@@ -259,7 +270,8 @@ const confirm = async (
   args: Linking & { link: ChannelLinkRow }
 ): Promise<void> => {
   const { identifier, link, message, row } = args;
-  if (!(await agreesTo({ ...args, asked: link }))) return decline(args);
+  const asked = askedByInbound(link);
+  if (!(await agreesTo({ ...args, asked }))) return decline(args);
   const address = await ensureAddress({
     channel: row.channel,
     identifier,

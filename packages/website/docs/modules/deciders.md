@@ -768,6 +768,56 @@ curl -X POST https://api.example.com/api/v1/decisions/dec_…/answer \
 </TabItem>
 </Tabs>
 
+#### Approving from the chat
+
+[`POST /api/v1/decisions/{decision_id}/ask`](/docs/api/deciders/ask-decision) asks a pending approval in the direct chat whose turn proposed the call, in the `text` you write. A yes there (`yes`, `sim` or `si`, alone, in any case) approves the call as proposed, and the turn goes on in the chat. Say in `text` what the call will do and how to answer: the engine adds nothing to it.
+
+| What is sent | What happens |
+| --- | --- |
+| A yes from the actor whose turn proposed the call, after the question was sent and within 10 minutes, or before the decision's `expires_at` when sooner | The call is approved, once. `answered_by` is the principal that asked, with the actor in `acts_for` |
+| Any other message, a no included | The question is over and the [channel](./channels.md) answers the message as usual. The decision stays `pending`, and a later yes approves nothing |
+| A yes nobody asked for, after the question is over, from another person, or once the chat speaks as another actor | The agent reads it. Nothing is approved |
+
+- Asking is checked as approving: it takes `deciders:AnswerDecision` on the decision and is refused to the work the decision holds. The yes is not checked again.
+- A chat holds one question. Asking again, about this decision or another, ends the one before, as it ends whether to [link](./actor-auth.md#linking-a-channel-address) or [unlink](./actor-auth.md#unlinking-from-the-chat) the chat.
+- `409 DECISION_NOT_ASKABLE` when no direct chat of an active channel proposed the call: another source, a group or server others read, or a chat bound to another actor since.
+- `201` means the question is being sent. One the provider refuses is announced as [`channels.delivery_failed`](./channels.md#events), and no yes counts for it.
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine ask-decision \
+  --decision-id dec_… \
+  --text 'Refund order 1042 for $30? Reply YES within 10 minutes to approve.'
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data, error } = await naturaliEngine.deciders.askDecision({
+  path: { decision_id: 'dec_…' },
+  body: {
+    text: 'Refund order 1042 for $30? Reply YES within 10 minutes to approve.',
+  },
+});
+if (error) throw new Error(JSON.stringify(error));
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -X POST https://api.example.com/api/v1/decisions/dec_…/ask \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{ "text": "Refund order 1042 for $30? Reply YES within 10 minutes to approve." }'
+```
+
+</TabItem>
+</Tabs>
+
 #### Who may answer an approval
 
 `deciders:AnswerDecision` decides who answers: any principal holding it on the decision may approve or reject, except the work the decision holds (below); there is no per-decision assignment. The check carries the action key `deciders:SourceType` — `generation`, `orchestration_run`, `task` or `playbook_case` — so a policy can grant answering by producer:
@@ -1183,6 +1233,7 @@ A `decider` [formation](./formations.md) resource (`DeciderResourceProperties`) 
 | `DECISION_SELF_ANSWER`        | 403    | The work a decision holds answers it                                          |
 | `DECISION_NOT_PENDING`        | 409    | An answer to a decision that is not `pending`, `cancelled` included, or a cancel of one already settled |
 | `DECISION_PRODUCER_OWNED`     | 409    | A cancel of a decision the engine opened for its work (it has a `source`)     |
+| `DECISION_NOT_ASKABLE`        | 409    | An ask of a decision no direct chat of an active channel proposed             |
 | `DECISION_EXPIRED`            | 409    | An answer to a decision past `expires_at`                                     |
 | `NAME_CONFLICT`               | 409    | Another decider in the project has the name                                   |
 | `VERSION_CONFLICT`            | 409    | `expected_version` is stale                                                   |

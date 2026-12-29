@@ -77,6 +77,16 @@
       }
     },
     {
+      "operationId": "askDecision",
+      "action": "deciders:AnswerDecision",
+      "description": "Ask a pending approval in the chat whose turn proposed it, where a yes approves it",
+      "condition_keys": {
+        "deciders:SourceType": "The type of the work an engine-opened decision holds: generation, orchestration_run, task or playbook_case; absent on a decision opened through the API",
+        "deciders:Source": "The SRN of the work an engine-opened decision holds, such as srn:project/<project_id>/orchestration/<orchestration_id>/orchestration_run/<run_id>; absent on a decision opened through the API",
+        "deciders:SourceNode": "The id of the node of that work which opened the decision, such as a playbook's decision node; empty when no node did"
+      }
+    },
+    {
       "operationId": "cancelDecision",
       "action": "deciders:CancelDecision",
       "description": "Cancel a decision opened through the API that is not yet settled",

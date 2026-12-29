@@ -44,6 +44,7 @@ const ROLES = {
     'AuditEntry.onBehalfOf',
     'Channel.action',
     'Channel.config',
+    'ChannelApprovalQuestion.askedBy',
     'ChannelConnection.rejection',
     'ChannelConnection.resumeState',
     'ChannelConversation.state',

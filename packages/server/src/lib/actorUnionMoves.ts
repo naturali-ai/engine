@@ -130,6 +130,14 @@ const endUnlinkQuestions = (move: UnionMove): Promise<void> => {
   });
 };
 
+/** Asked as the actor whose turn proposed the call. */
+const endApprovalQuestions = (move: UnionMove): Promise<void> => {
+  return run({
+    move,
+    sql: `DELETE FROM channel_approval_questions WHERE actor_id = :from`,
+  });
+};
+
 /** In a group with both, one membership stays, with the higher role. */
 const moveGroupMembers = async (move: UnionMove): Promise<void> => {
   await run({
@@ -204,6 +212,7 @@ const STEPS: Record<UnionStep, (move: UnionMove) => Promise<void>> = {
   signInCodes: endSignInCodes,
   channelLinks: endChannelLinks,
   unlinkQuestions: endUnlinkQuestions,
+  approvalQuestions: endApprovalQuestions,
   actorTokens: moveActorTokens,
 };
 

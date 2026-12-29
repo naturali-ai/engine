@@ -36,6 +36,7 @@ export const ACTOR_REFERENCES = {
   'OauthSignInCode.actorId': { fate: 'cascades' },
   'ActorChannelLink.actorId': { fate: 'cascades' },
   'ChannelUnlinkQuestion.actorId': { fate: 'cascades' },
+  'ChannelApprovalQuestion.actorId': { fate: 'cascades' },
   'ActorGroupMember.actorId': { fate: 'cascades' },
   'ActorGroupMember.actorPublicId': { fate: 'cascades' },
   'Document.pendingActorId': { fate: 'cleared' },

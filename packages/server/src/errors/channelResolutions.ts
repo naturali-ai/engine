@@ -34,6 +34,8 @@ export const CHANNEL_RESOLUTIONS: Record<string, string> = {
   CHANNEL_NOT_FOUND: 'Name a channel {{GET /channels}} lists for the project.',
   CHANNEL_NOT_LINKABLE:
     'Enable the channel and its direct messages with {{PATCH /channels/{channel_id}}}, or name another channel.',
+  DECISION_NOT_ASKABLE:
+    'Answer it with {{POST /decisions/{decision_id}/answer}}.',
   CHANNEL_LINK_CODE_LIMIT:
     'Use the latest code, or ask again once the oldest code of the last day ages out.',
   ACTOR_MINTED_FOR_ADDRESS:
