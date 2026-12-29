@@ -215,6 +215,25 @@ describe('a deploy serving an actor', () => {
     );
   });
 
+  test('a formation, an operation and a plan answer only what it may read', () => {
+    const mapping = 'formationsMapping.ts';
+    assert.deepEqual(filesWith(/\btoMappedFormation\b/), [mapping]);
+    assert.equal(code(mapping).split('toMappedFormation(').length - 1, 1);
+    assert.match(
+      definition(mapping, 'mapFormation'),
+      /\bmaskFormation\([\s\S]*\btoMappedFormation\(/
+    );
+    assert.deepEqual(filesWith(/\.map\(formationEventToWire\)/), [mapping]);
+    assert.match(
+      definition(mapping, 'mapFormationOperation'),
+      /\breturn maskOperation\(/
+    );
+    assert.match(
+      definition('formationsPlan.ts', 'planFormation'),
+      /\breturn maskPlanOf\([^;]*;\s*$/
+    );
+  });
+
   test('every deploy, plan and teardown asks before it reads or writes', () => {
     for (const [file, name, asks] of [
       [

@@ -9,3 +9,9 @@
  * asked for.
  */
 export const SENSITIVE_PLACEHOLDER = { no_echo: true } as const;
+
+/**
+ * What `resolved_parameters` holds for a parameter it does not show, so a
+ * deploy's parameter set stays auditable without the value.
+ */
+export const MASKED_PARAMETER_VALUE = '***';

@@ -1171,13 +1171,20 @@ components:
           description: >
             Default value used when the parameter is not supplied at deploy
             time, of the declared `type`: a string, a number, or an array (or
-            its string form for `number` and `list`).
+            its string form for `number` and `list`). Reads back as
+            `{ "no_echo": true }` to a request serving an actor when an item
+            that is not that actor's reads the parameter.
           nullable: true
           oneOf:
             - type: string
             - type: number
             - type: array
               items: {}
+            - type: object
+              required: [no_echo]
+              properties:
+                no_echo:
+                  type: boolean
         description:
           type: string
           description: Human-readable description of what this parameter represents
@@ -3186,7 +3193,10 @@ components:
         physical_resource_id:
           type: string
           nullable: true
-          description: Public ID of the physical naturali engine resource
+          description: >-
+            Public ID of the physical naturali engine resource. Null until it
+            is created, and for an item that is not of the actor the request
+            serves.
         status:
           type: string
           enum:
@@ -3226,7 +3236,8 @@ components:
             The template as deployed. Credential-bearing properties — a `secret`
             resource's `value`, and any property a custom resource type declares
             `write_only` — read back as `{ "no_echo": true }` rather than the
-            value that was supplied.
+            value that was supplied. So does every property of an item that is
+            not of the actor the request serves.
         outputs:
           type: object
           additionalProperties:
@@ -3235,7 +3246,8 @@ components:
           description: >
             Resolved output values after stack deployment. An output that
             resolved a credential attribute on a formation deployed before those
-            were refused is omitted.
+            were refused is omitted, and so is one that reads an item not of
+            the actor the request serves.
         status:
           type: string
           enum:
@@ -3272,7 +3284,8 @@ components:
           nullable: true
           description: >
             Parameter values applied at the last deploy, for auditability.
-            `no_echo` parameters are masked (`***`). Null when the template
+            `no_echo` parameters are masked (`***`), as is one read by an item
+            not of the actor the request serves. Null when the template
             declares no parameters.
         error:
           allOf:
@@ -3369,7 +3382,8 @@ components:
           type: string
           description: >-
             The existing resource's physical ID. Present for update / no_change
-            / delete actions, absent for create.
+            / delete actions, absent for create and for an item that is not of
+            the actor the request serves.
         drifted:
           type: boolean
           nullable: true
@@ -3393,7 +3407,8 @@ components:
             Resolved desired-state properties (post parameter/ref
             substitution) and the live properties, `null` when they cannot be
             read (a write-only resource shows its last-applied ones). Absent
-            for a delete.
+            for a delete and for an item that is not of the actor the request
+            serves.
           properties:
             desired:
               type: object

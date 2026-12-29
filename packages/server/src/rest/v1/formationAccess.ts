@@ -5,6 +5,7 @@ import {
   type FormationActor,
   getFormation,
 } from 'src/lib/formations';
+import type { FormationAuthorizationRequest } from 'src/lib/formationsTypes';
 import { senderOf } from 'src/lib/identifiedPrincipal';
 import { readNullableMetadataBag } from 'src/lib/metadataBag';
 import { projectSrn } from 'src/lib/srnNames';
@@ -31,7 +32,10 @@ export const authorizeFormation = async (args: {
 }) => {
   const { ctx } = args;
   requireAuth(ctx);
-  const formation = await getFormation({ id: args.id });
+  const formation = await getFormation({
+    id: args.id,
+    serves: servedActor(ctx),
+  });
   await requireAllowed({
     ctx,
     check: {
@@ -47,6 +51,18 @@ export const authorizeFormation = async (args: {
     notFound: notFound({ noun: 'Formation', id: args.id }),
   });
   return formation;
+};
+
+/** The name a refusal gives the resource: by its physical id, never by where that leads. */
+export const refusedName = (args: {
+  projectPublicId: string;
+  request: FormationAuthorizationRequest;
+  resource: string;
+}): string => {
+  const { namedId, type } = args.request.target;
+  return namedId === undefined
+    ? args.resource
+    : projectSrn({ projectId: args.projectPublicId, type, id: namedId });
 };
 
 /** Who the request is to a supervision a template declares. */

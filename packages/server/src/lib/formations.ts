@@ -11,32 +11,25 @@ import {
   openFormationCreate,
 } from './formationsDeployClaim';
 import {
-  redactPlanChanges,
-  redactSensitiveOutputs,
-  redactTemplateSecrets,
-} from './formationsSensitive';
-import { storedTemplateErrors } from './formationsStoredTemplate';
-import {
-  type FormationActor,
-  type FormationAuthorizer,
-  type FormationError,
-  type FormationEvent,
-  formationEventToWire,
-  type FormationTemplate,
-  type MappedFormation,
-  type MappedFormationOperation,
-  type MappedFormationResource,
-  type PlanResult,
-  planResultToWire,
+  type FormationRow,
+  getFormationIncludes,
+  mapFormation,
+  mapFormationOperation,
+  maskOf,
+} from './formationsMapping';
+import type {
+  FormationActor,
+  FormationAuthorizer,
+  FormationTemplate,
+  MappedFormation,
+  MappedFormationOperation,
 } from './formationsTypes';
 import {
   authorizeFormationApply,
   authorizeFormationUpdate,
 } from './formationsUpdateAuthorization';
-import { orderedHasMany, type ResourceIncludes } from './modelIncludes';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
 import { makeResourceAccessor } from './resourceAccessor';
-import { rowSrn } from './srnNames';
 import {
   applyFilterWhere,
   compileStructuredWhere,
@@ -75,80 +68,6 @@ export {
   validateFormationTemplate,
 } from './formationsValidation';
 export { validateFormationTemplateAsync } from './formationsValidationAsync';
-
-// ── Mapping ───────────────────────────────────────────────────────────────
-
-type FormationRow = InstanceType<(typeof db)['Formation']> & {
-  project?: InstanceType<(typeof db)['Project']>;
-  formationResources?: InstanceType<(typeof db)['FormationResource']>[];
-};
-
-const mapFormationResources = (
-  instance: FormationRow
-): MappedFormationResource[] => {
-  return (instance.formationResources ?? []).map((r) => {
-    return {
-      id: r.publicId,
-      logical_id: r.logicalId,
-      resource_type: r.resourceType,
-      physical_resource_id: r.physicalResourceId,
-      status: r.status,
-    };
-  });
-};
-
-const templateErrorsField = (args: {
-  template: FormationTemplate | null;
-  projectPublicId: string;
-}): Pick<MappedFormation, 'template_errors'> => {
-  const errors = storedTemplateErrors(args);
-  return errors.length > 0 ? { template_errors: errors } : {};
-};
-
-const mapFormation = (
-  instance: FormationRow,
-  includeResources = false
-): MappedFormation => {
-  const resources = includeResources
-    ? mapFormationResources(instance)
-    : undefined;
-
-  const template = instance.template as FormationTemplate | null;
-  const projectId = instance.project?.publicId ?? '';
-
-  return {
-    id: instance.publicId,
-    srn: rowSrn({ type: 'formation', row: instance }),
-    project_id: projectId,
-    name: instance.name,
-    template: template ? redactTemplateSecrets({ template }) : template,
-    // A stored output resolved from a signing secret is dropped on the way out;
-    // the template validator refuses new ones.
-    outputs: template
-      ? redactSensitiveOutputs({ template, outputs: instance.outputs })
-      : instance.outputs,
-    status: instance.status,
-    metadata: instance.metadata ?? undefined,
-    resolved_metadata: instance.resolvedMetadata,
-    system_tags: instance.systemTags,
-    resolved_parameters: instance.resolvedParameters,
-    error: (instance.error as FormationError | null) ?? null,
-    ...templateErrorsField({ template, projectPublicId: projectId }),
-    ...(resources !== undefined ? { resources } : {}),
-    created_at: instance.createdAt,
-    updated_at: instance.updatedAt,
-  };
-};
-
-const getFormationIncludes = (includeResources = false): ResourceIncludes => {
-  const includes: ResourceIncludes = [{ model: db.Project, as: 'project' }];
-  if (includeResources) {
-    includes.push(
-      orderedHasMany({ model: db.FormationResource, as: 'formationResources' })
-    );
-  }
-  return includes;
-};
 
 /**
  * Every single-formation read wants the resources joined, so the accessor
@@ -279,12 +198,18 @@ export const createFormation = async (args: {
     refreshed.status
   );
 
-  return mapFormation(refreshed, true);
+  return mapFormation({
+    instance: refreshed,
+    serves: args.authorize.serves,
+    includeResources: true,
+    deployed: true,
+  });
 };
 
 /** Narrowed by the stored `metadata`, never the template's `resolved_metadata`. */
 export const listFormations = async (args: {
   projectIds: ProjectScope;
+  serves: string | null;
   metadata?: StructuredFilter;
   limit?: number;
   cursor?: string;
@@ -310,25 +235,37 @@ export const listFormations = async (args: {
     query: ({ where: pageWhere, limit, order }) => {
       return db.Formation.findAll({
         where: pageWhere,
-        include: getFormationIncludes(),
+        // What is whose is read from the resources.
+        include: getFormationIncludes(args.serves !== null),
         order,
         limit,
       });
     },
     map: (f) => {
-      return mapFormation(f as FormationRow);
+      return mapFormation({
+        instance: f as FormationRow,
+        serves: args.serves,
+        includeResources: false,
+        deployed: false,
+      });
     },
   });
 };
 
 export const getFormation = async (args: {
   id: string;
+  serves: string | null;
 }): Promise<MappedFormation> => {
   const formation = await formations.getByPublicId({
     id: args.id,
     where: NOT_DELETED,
   });
-  return mapFormation(formation, true);
+  return mapFormation({
+    instance: formation,
+    serves: args.serves,
+    includeResources: true,
+    deployed: false,
+  });
 };
 
 export const updateFormation = async (args: {
@@ -390,18 +327,26 @@ export const updateFormation = async (args: {
 
   const refreshed = await formations.reload(formation);
 
-  return mapFormation(refreshed, true);
+  return mapFormation({
+    instance: refreshed,
+    serves: args.authorize.serves,
+    includeResources: true,
+    deployed: true,
+  });
 };
 
 export const listFormationEvents = async (args: {
   formationId: string;
+  serves: string | null;
   limit?: number;
   cursor?: string;
 }): Promise<Page<MappedFormationOperation>> => {
   const formation = await db.Formation.findOne({
     where: { publicId: args.formationId },
+    include: getFormationIncludes(true),
   });
   if (!formation) return emptyPage(args);
+  const mask = await maskOf({ instance: formation, serves: args.serves });
 
   return paginatedList({
     limit: args.limit,
@@ -420,23 +365,7 @@ export const listFormationEvents = async (args: {
       });
     },
     map: (op) => {
-      const events = op.events as FormationEvent[] | null;
-      const plan = op.plan as PlanResult | null;
-      return {
-        id: op.publicId,
-        operation_type: op.operationType,
-        status: op.status,
-        events: events ? events.map(formationEventToWire) : null,
-        plan: plan
-          ? planResultToWire({
-              ...plan,
-              changes: redactPlanChanges({ changes: plan.changes }),
-            })
-          : null,
-        error: op.error,
-        created_at: op.createdAt,
-        updated_at: op.updatedAt,
-      };
+      return mapFormationOperation({ mask, operation: op });
     },
   });
 };

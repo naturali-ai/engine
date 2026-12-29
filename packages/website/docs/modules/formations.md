@@ -802,10 +802,27 @@ A deploy, plan or teardown by a request that [serves an actor](./actors.md#work-
 
 - Anything else is `400 ACTOR_MISMATCH`, checked over the whole template before anything is applied; `error.meta` holds the served `actor_id`, `logical_id` and `resource_type`. A plan answers it too.
 - A `param`, `ref` or `ref_attr` in `actor_id` is resolved first. One that names a resource the deploy has yet to write names another actor. A value that changes during the deploy fails that resource with `ACTOR_MISMATCH`, and the [rollback](#rollback-on-a-failed-deploy) runs.
-- A resource the deploy leaves unchanged is not held to the actor, and a plan reads nothing of one it may not reach: its `current` and `drifted` are `null`.
+- A resource the deploy leaves unchanged is not held to the actor, and a plan [says nothing of one that is not the actor's](#a-read-that-serves-an-actor) but its `logical_id`, `resource_type` and `action`.
 - A session it creates acts in the [actor group](./actor-groups.md) the request acts in, and keeps it on later deploys; an `actor_group_id` naming another fails the resource with `ACTOR_GROUP_MISMATCH`.
 - A type whose own routes are closed to such a request, `actor_auth_static_code`, is `403 SERVED_ACTOR_REFUSED` to declare, plan, change, remove or delete.
 - Every other type belongs to the project, and is deployed as by any other caller.
+
+### A read that serves an actor
+
+A formation is the project's, so a request that serves an actor reads it under its policies. An item in it that is not the actor's own (another actor's, or one of none, of the types in the table above) keeps its logical id, type and status; what it holds is hidden:
+
+| Field                                                            | Answer                                                                     |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `template.resources.<id>.properties` and `.metadata`             | Each value is `{"no_echo": true}`                                          |
+| `resources[].physical_resource_id`                               | `null`                                                                     |
+| A parameter the item reads                                       | `***` in `resolved_parameters`; its `default` is `{"no_echo": true}`        |
+| `outputs` and `resolved_metadata` entries that read any of these | Left out                                                                   |
+| An `error`, on the formation or in an event                      | Its `code`, `logical_id` and `resource_type`; the message says it is hidden |
+| An event's `physical_resource_id`                                | Left out                                                                   |
+
+- [`GET /api/v1/formations/{formation_id}`](/docs/api/formations/get-formation), [`GET /api/v1/formations`](/docs/api/formations/list-formations), [`GET /api/v1/formations/{formation_id}/events`](/docs/api/formations/list-formation-events) and the answer of a deploy or a plan all hide the same.
+- The template can be sent back as read: a masked value stands for the stored one while its resource is unchanged. A masked `default` does while its parameter and everything that reads it are unchanged; otherwise it is `400 VALIDATION_FAILED`.
+- An item deleted outside the formation, or never created, is the actor's when its declaration names the actor in `actor_id`.
 
 ### System tags
 

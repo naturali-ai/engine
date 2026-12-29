@@ -8,6 +8,7 @@ import {
 import { findUnchangedResources } from './formationsChange';
 import { deployedResourceOf } from './formationsComparison';
 import { applyFormationConditions } from './formationsConditions';
+import { formationMask, maskPlan } from './formationServedView';
 import { buildDependencyGraph, topologicalSort } from './formationsHelpers';
 import { resolveTemplateValues } from './formationsParameters';
 import {
@@ -107,6 +108,22 @@ const planDeclaredChanges = (args: {
   );
 };
 
+const maskPlanOf = async (
+  args: Pick<
+    Awaited<ReturnType<typeof deployedStateOf>>,
+    'deployedFormation' | 'existingResources'
+  > & { plan: PlanResult; serves: string | null }
+): Promise<PlanResult> => {
+  const { deployedFormation, existingResources, plan, serves } = args;
+  const mask = await formationMask({
+    serves,
+    template: (deployedFormation?.template ?? null) as FormationTemplate | null,
+    resources: existingResources,
+    resolvedParameters: deployedFormation?.resolvedParameters ?? null,
+  });
+  return maskPlan({ mask, plan });
+};
+
 export const planFormation = async (args: {
   projectId: number;
   projectPublicId: string;
@@ -193,10 +210,11 @@ export const planFormation = async (args: {
 
   // Omitted rather than empty, so a plan a caller may fully apply carries no
   // field at all rather than an empty list to interpret.
-  return {
+  const plan: PlanResult = {
     changes: redactPlanChanges({ changes: [...changes, ...orphanedChanges] }),
     ...(unauthorizedActions.length > 0 ? { unauthorizedActions } : {}),
     ...(deployedTemplateErrors.length > 0 ? { deployedTemplateErrors } : {}),
     ...(conditioned.leftOut.length > 0 ? { leftOut: conditioned.leftOut } : {}),
   };
+  return maskPlanOf({ plan, serves, deployedFormation, existingResources });
 };

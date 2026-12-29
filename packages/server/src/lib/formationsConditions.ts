@@ -15,6 +15,7 @@ import type {
   ValidationError,
 } from './formationsTypes';
 import { isPlainObject } from './plainObject';
+import { MASKED_PARAMETER_VALUE } from './sensitivePlaceholder';
 
 /**
  * A template's `conditions` name boolean expressions over its parameters; a
@@ -28,9 +29,6 @@ export type Expression = Record<string, unknown>;
 export const OPERATORS = ['equals', 'not', 'and', 'or', 'condition'] as const;
 
 const SUB_TOKEN_RE = /\$\{([^}]+)\}/g;
-
-// A `no_echo` value is recorded masked, so a later deploy could not read it.
-const MASKED_PARAMETER_VALUE = '***';
 
 export const operatorOf = (expression: unknown): string | null => {
   if (!isPlainObject(expression)) return null;
@@ -151,6 +149,7 @@ const valuesOf = (args: {
     return (
       decl?.use_previous_value === true &&
       !decl.no_echo &&
+      // Recorded masked, so a later deploy could not read it.
       value !== MASKED_PARAMETER_VALUE &&
       args.parameters?.[name] === undefined
     );
