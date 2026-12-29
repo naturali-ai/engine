@@ -1,6 +1,8 @@
 import type { LanguageModelMiddleware } from 'ai';
 import createDebug from 'debug';
 
+import { isTurnReasoning } from './vendorOptions';
+
 const log = createDebug('naturali-engine:model-input');
 
 type CallParams = Parameters<
@@ -46,6 +48,8 @@ const flattenAssistantPart = (part: AssistantPart): AssistantPart => {
   );
 };
 
+// An assistant message of the turn always holds a tool call besides its
+// reasoning: a step without one ends the turn.
 const flattenMessage = (message: PromptMessage): PromptMessage => {
   if (message.role === 'tool') {
     const content = message.content.flatMap((part) => {
@@ -54,13 +58,20 @@ const flattenMessage = (message: PromptMessage): PromptMessage => {
     return { role: 'user', content };
   }
   if (message.role !== 'assistant') return message;
-  return { ...message, content: message.content.map(flattenAssistantPart) };
+  const content = message.content.flatMap((part) => {
+    // The turn's own reasoning was issued under the tools this call drops, so
+    // a vendor that binds reasoning refuses it; `boundReasoning.ts` decides a
+    // finished turn's.
+    return isTurnReasoning(part) ? [] : [flattenAssistantPart(part)];
+  });
+  return { ...message, content };
 };
 
 /**
- * A call under `tool_choice: "none"` leaves with no tool and its history's
- * tool calls and results as text: providers map `none` their own way, and a
- * model offered a tool, or shown one in its history, can still call it.
+ * A call under `tool_choice: "none"` leaves with no tool, its history's tool
+ * calls and results as text, and without the turn's own reasoning: providers
+ * map `none` their own way, and a model offered a tool, or shown one in its
+ * history, can still call it.
  */
 export const toToolFreeCall = (params: CallParams): CallParams => {
   if (params.toolChoice?.type !== 'none') return params;

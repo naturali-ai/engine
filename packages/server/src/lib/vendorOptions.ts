@@ -58,6 +58,17 @@ export const readEngineNote = (
   return isRecord(note) ? note : {};
 };
 
+/** Reasoning of the turn being taken, which no finished turn's note marks. */
+export const isTurnReasoning = (part: {
+  type: string;
+  providerOptions?: Record<string, unknown>;
+}): boolean => {
+  return (
+    part.type === 'reasoning' &&
+    readEngineNote(part.providerOptions).finished !== true
+  );
+};
+
 export const splitVendorOptions = (args: {
   messages: readonly unknown[];
 }): { messages: PublicMessages; vendorOptions: VendorOptions } => {
