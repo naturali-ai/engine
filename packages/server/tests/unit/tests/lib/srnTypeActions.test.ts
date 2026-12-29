@@ -140,6 +140,18 @@ type SpecOperation = {
 /** Operations naming the resource they authorize on by a body id. */
 const BODY_ITEM_OPERATIONS = new Set(['createMemory', 'createMemoryRule']);
 
+/**
+ * Operations with an action that authorize on no project resource, so a
+ * builtin tool listing one is refused.
+ */
+const TYPELESS_OPERATIONS: Record<string, string> = {
+  createCallerContextToken:
+    'operator-only: the route asks an unrestricted caller, no policy',
+  getPriceBook: "the deployment's price book, no project resource",
+  upsertPriceBook:
+    'operator-only: the route asks an unrestricted caller, no policy',
+};
+
 const HTTP_METHODS = ['get', 'put', 'post', 'delete', 'patch'];
 
 const specOperations = (): SpecOperation[] => {
@@ -204,8 +216,9 @@ describe('the types each registry type declares its module checked on', () => {
 
 /**
  * `x-iam-resource-type` is the SRN type an operation's route first authorizes
- * its action on, absent when it authorizes on none: `POST /api/v1/iam/check`
- * answers that action on `srn:project/<project>/<x-iam-resource-type>`.
+ * its action on, or the type it acts on when the route authorizes on none:
+ * `POST /api/v1/iam/check` answers that action on
+ * `srn:project/<project>/<x-iam-resource-type>`.
  */
 describe('x-iam-resource-type', () => {
   const operations = specOperations();
@@ -237,16 +250,33 @@ describe('x-iam-resource-type', () => {
     expect(wrong).toEqual([]);
   });
 
-  // An item operation resolves its SRN from the id it names, and a module
-  // checked on the whole project declares none;
+  test('an operation outside a whole-project module declares a type, unless listed with its reason', () => {
+    const typeless = operations
+      .filter(({ module, resourceType }) => {
+        return !namesNoType(module) && resourceType === undefined;
+      })
+      .map(({ operationId }) => {
+        return operationId;
+      })
+      .sort((a, b) => {
+        return a.localeCompare(b);
+      });
+
+    expect(typeless).toEqual(Object.keys(TYPELESS_OPERATIONS).sort());
+  });
+
+  // An item operation resolves its SRN from the id it names, a module
+  // checked on the whole project declares none, and a route checking no type
+  // leaves the declared one to the writer rule;
   // `naturaliEngineToolResourceKinds.test.ts` checks those through a real turn.
   test('every collection operation of a multi-type module declares a type its route checks', () => {
     const wrong = operations.filter(
       ({ module, action, resourceType, item }) => {
         const types = listModuleCheckedTypes(module);
         if (item || types.length < 2 || namesNoType(module)) return false;
-        if (resourceType === undefined) return routeTypes.has(action);
-        return !routeTypes.get(action)?.has(String(resourceType));
+        const checked = routeTypes.get(action);
+        if (resourceType === undefined) return checked !== undefined;
+        return checked !== undefined && !checked.has(String(resourceType));
       }
     );
 
