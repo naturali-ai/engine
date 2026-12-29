@@ -29,7 +29,12 @@ export const ERROR_CODES = {
   ACTOR_MISMATCH: {
     httpStatus: 400,
     description:
-      "A request serving an actor (an actor access token, a session turn of the actor, an `On-Behalf-Of` assertion naming it) reaches only that actor's sessions, conversations, memories and playbook cases: a create must name it in `actor_id`, and a listing's `actor_id` may name no other. `meta.actor_id` is the actor served.",
+      "A request serving an actor (an actor access token, a session turn of the actor, an `On-Behalf-Of` assertion naming it) reaches only that actor's sessions, conversations, memories, playbook cases and addresses: a create must name it in `actor_id`, and a listing's `actor_id` may name no other. `meta.actor_id` is the actor served.",
+  },
+  ADDRESS_LINK_REQUIRED: {
+    httpStatus: 403,
+    description:
+      "A request serving an actor neither creates an address nor sets an address's `actor_id`: a person binds their own address by sending a channel link code from it.",
   },
   ACTOR_GROUP_MEMBERSHIP_REQUIRED: {
     httpStatus: 403,

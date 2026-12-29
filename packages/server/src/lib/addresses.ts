@@ -232,6 +232,14 @@ export const getAddress = async (args: {
   return mapAddress(await addressRecords.getByPublicId(args));
 };
 
+/** The actor an address speaks as; `null` when it has none or no such address. */
+export const findAddressActorId = async (args: {
+  id: string;
+}): Promise<string | null> => {
+  const row = await addressRecords.findByPublicId(args);
+  return row?.actor?.publicId ?? null;
+};
+
 /** The address as nothing else changes it until the transaction ends. */
 const lockAddress = (args: {
   row: AddressRow;

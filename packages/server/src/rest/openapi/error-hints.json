@@ -126,6 +126,16 @@
         }
       ]
     },
+    "ADDRESS_LINK_REQUIRED": {
+      "http_status": 403,
+      "hint": "Ask for a channel link code with POST /api/v1/actor-auth/link/channel-code and have the person send it from the address; a project credential creates addresses and sets `actor_id`.",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/actor-auth/link/channel-code"
+        }
+      ]
+    },
     "ADMISSION_REFUSED": {
       "http_status": 403,
       "hint": "Read the refusal's own `code` and `message`: the deployment's admission service decides this write, and its answer says what to change.",

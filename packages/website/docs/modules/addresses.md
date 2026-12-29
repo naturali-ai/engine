@@ -45,6 +45,14 @@ Changing `actor_id` erases what the address said as the previous actor: its conv
 
 A person signed in to your application binds their own address by [sending a code from it](./actor-auth.md#linking-a-channel-address), and chooses whether the cases and memories of the actor created for it [move to theirs](./actor-auth.md#what-happens-to-what-the-chat-holds). Only that brings them: [`PATCH /addresses/{address_id}`](/docs/api/addresses/update-address) always erases them. `actor_id: null` releases one, and so does its person [from the chat](./actor-auth.md#unlinking-from-the-chat).
 
+### A person's own credential
+
+A request serving an [actor](./actors.md#work-an-actors-turn-starts), such as one with the actor's [access token](./actor-tokens.md#calling-the-api-as-the-actor), reaches that actor's addresses only:
+
+- An address of another actor, or of none, is `404` to [`GET`](/docs/api/addresses/get-address), [`PATCH`](/docs/api/addresses/update-address) and [`DELETE /addresses/{address_id}`](/docs/api/addresses/delete-address).
+- [`GET /addresses`](/docs/api/addresses/list-addresses) lists the actor's own; an `actor_id` naming another actor is `400 ACTOR_MISMATCH`.
+- [`POST /addresses`](/docs/api/addresses/create-address), and a `PATCH` sending `actor_id`, are `403 ADDRESS_LINK_REQUIRED`: the person binds an address by [sending a link code from it](./actor-auth.md#linking-a-channel-address).
+
 ### Deleting an address
 
 [`DELETE /addresses/{address_id}`](/docs/api/addresses/delete-address) deletes its conversations with their sessions, the messages stored from the provider and an actor created for it. An actor of your own stays. [Deleting an actor](./actors.md#deleting-an-actor) deletes its addresses.

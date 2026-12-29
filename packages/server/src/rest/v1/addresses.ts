@@ -1,9 +1,11 @@
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
+import { DomainError } from 'src/errors';
 import {
   type AddressBody,
   addressRecords,
   deleteAddress,
+  findAddressActorId,
   findOrCreateAddress,
   getAddress,
   listAddresses,
@@ -18,17 +20,60 @@ import { parsePagination, requireAuth, resolveWriteProjectId } from './helpers';
 import { resolveListScope } from './listScope';
 import { parseStringQuery } from './queryParams';
 import { compileReadPolicy } from './readPolicy';
-import { makeItemRouteAuthorizer } from './resourceAccess';
+import { makeItemRouteAuthorizer, type ResourceAccess } from './resourceAccess';
+import {
+  assertServedActorItem,
+  servedActor,
+  servedListActor,
+} from './servedActor';
 
 const addressesRouter = new Router<Context>();
 
-const addressAccess = makeItemRouteAuthorizer({
+const addressItemAccess = makeItemRouteAuthorizer({
   findScope: addressRecords.findScope,
   resourceType: 'address',
   shownBy: readsShowing({ module: 'addresses', noun: 'Address' }),
   param: 'address_id',
   label: 'Address',
 });
+
+type AddressAuthorize = (args: {
+  ctx: Context;
+  action: string;
+}) => Promise<ResourceAccess>;
+
+/** The served actor rides on authorization: an address outside it is `404`. */
+const servedAddress = (authorize: AddressAuthorize): AddressAuthorize => {
+  return async (args) => {
+    const access = await authorize(args);
+    if (servedActor(args.ctx) !== null) {
+      const id: string = args.ctx.params.address_id;
+      assertServedActorItem({
+        ctx: args.ctx,
+        actorId: await findAddressActorId({ id }),
+        notFound: () => {
+          return addressRecords.notFound(id);
+        },
+      });
+    }
+    return access;
+  };
+};
+
+const addressAccess = {
+  authorizeRead: servedAddress(addressItemAccess.authorizeRead),
+  authorizeWrite: servedAddress(addressItemAccess.authorizeWrite),
+};
+
+/** Only a link code binds an address to the actor a request serves. */
+const assertLinkBinds = (args: { ctx: Context; binds: boolean }): void => {
+  if (args.binds && servedActor(args.ctx) !== null) {
+    throw new DomainError(
+      'ADDRESS_LINK_REQUIRED',
+      'A request serving an actor neither creates an address nor sets its `actor_id`: the person sends a channel link code from it.'
+    );
+  }
+};
 
 type UpdateBody = AddressBody['action'] & {
   display_name?: string | null;
@@ -61,7 +106,10 @@ addressesRouter.get('/addresses', async (ctx: Context) => {
     ? await listAddresses({
         projectIds,
         identifier: parseStringQuery({ ctx, name: 'identifier' }),
-        actorId: parseStringQuery({ ctx, name: 'actor_id' }),
+        actorId: servedListActor({
+          ctx,
+          actorId: parseStringQuery({ ctx, name: 'actor_id' }),
+        }),
         policyWhere,
         ...parsePagination(ctx),
       })
@@ -70,6 +118,7 @@ addressesRouter.get('/addresses', async (ctx: Context) => {
 
 addressesRouter.post('/addresses', async (ctx: Context) => {
   requireAuth(ctx);
+  assertLinkBinds({ ctx, binds: true });
   const {
     project_id: projectPublicId,
     identifier,
@@ -105,8 +154,10 @@ addressesRouter.patch('/addresses/:address_id', async (ctx: Context) => {
     ctx,
     action: 'addresses:UpdateAddress',
   });
+  const body = ctx.request.body as UpdateBody;
+  assertLinkBinds({ ctx, binds: body.actor_id !== undefined });
   ctx.body = await updateAddress({
-    ...addressBody(ctx.request.body as UpdateBody),
+    ...addressBody(body),
     projectIds,
     id: ctx.params.address_id,
     writer: ctx.authUser,
