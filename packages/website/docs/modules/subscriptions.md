@@ -41,12 +41,12 @@ A subscription belongs to a project and is identified by a public `id` prefixed 
 
 [`POST /api/v1/subscriptions/events`](/docs/api/subscriptions/apply-subscription-event) is the only write. An event states the subscription whole: its subscriber, plan, status and period. What it leaves out is cleared. The first event of an `external_reference` creates the subscription.
 
-Gateways send events twice and out of order, so each carries its own `event_id` and the time it occurred, `occurred_at`. The answer's `outcome` says what it did:
+Gateways send events twice and out of order, so each carries its own `id` and the time it occurred, `occurred_at`. The answer's `outcome` says what it did:
 
 | `outcome`  | When                                                                 |
 | ---------- | -------------------------------------------------------------------- |
 | `applied`  | It changed the subscription                                          |
-| `replayed` | Its `event_id` was received before; nothing changed                  |
+| `replayed` | Its `id` was received before; nothing changed                        |
 | `outdated` | An event that occurred after it was applied already; nothing changed |
 
 - Of two events of the same instant the last received applies, except that `ended` stands.
@@ -100,7 +100,7 @@ Your app's own key, serving no actor, is not capped.
 naturali-engine apply-subscription-event \
   --project-id proj_V1StGXR8Z5jdHi6B \
   --external-reference gateway-subscription-42 \
-  --event-id gateway-event-7 \
+  --id gateway-event-7 \
   --occurred-at 2026-01-01T00:00:00Z \
   --actor-group-id agrp_V1StGXR8Z5jdHi6B \
   --plan-id plan_V1StGXR8Z5jdHi6B \
@@ -115,7 +115,7 @@ const { data } = await naturaliEngine.subscriptions.applySubscriptionEvent({
   body: {
     project_id: 'proj_V1StGXR8Z5jdHi6B',
     external_reference: 'gateway-subscription-42',
-    event_id: 'gateway-event-7',
+    id: 'gateway-event-7',
     occurred_at: '2026-01-01T00:00:00Z',
     actor_group_id: 'agrp_V1StGXR8Z5jdHi6B',
     plan_id: 'plan_V1StGXR8Z5jdHi6B',
@@ -131,7 +131,7 @@ const { data } = await naturaliEngine.subscriptions.applySubscriptionEvent({
 curl -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/subscriptions/events" \
   -H "Authorization: Bearer $NATURALI_ENGINE_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"project_id":"proj_V1StGXR8Z5jdHi6B","external_reference":"gateway-subscription-42","event_id":"gateway-event-7","occurred_at":"2026-01-01T00:00:00Z","actor_group_id":"agrp_V1StGXR8Z5jdHi6B","plan_id":"plan_V1StGXR8Z5jdHi6B","status":"active"}'
+  -d '{"project_id":"proj_V1StGXR8Z5jdHi6B","external_reference":"gateway-subscription-42","id":"gateway-event-7","occurred_at":"2026-01-01T00:00:00Z","actor_group_id":"agrp_V1StGXR8Z5jdHi6B","plan_id":"plan_V1StGXR8Z5jdHi6B","status":"active"}'
 ```
 
 </TabItem>

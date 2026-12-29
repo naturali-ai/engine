@@ -94,7 +94,7 @@ describe('Subscriptions', () => {
       .post(EVENTS)
       .send({
         project_id: setup.projectId,
-        event_id: next('event'),
+        id: next('event'),
         occurred_at: ago(60),
         status: 'active',
         ...body,
@@ -227,7 +227,7 @@ describe('Subscriptions', () => {
 
     test('one received again changes nothing, even stating otherwise', async () => {
       const base = await subscriber();
-      const event = { ...base, event_id: next('twice') };
+      const event = { ...base, id: next('twice') };
       const first = await applied(event);
 
       const again = await send({
@@ -241,9 +241,9 @@ describe('Subscriptions', () => {
     });
 
     test('an event id is each subscription its own', async () => {
-      const event_id = next('shared');
-      await applied({ ...(await subscriber()), event_id });
-      await applied({ ...(await subscriber()), event_id });
+      const id = next('shared');
+      await applied({ ...(await subscriber()), id });
+      await applied({ ...(await subscriber()), id });
     });
 
     test('one that occurred before the last applied changes nothing', async () => {
@@ -254,7 +254,7 @@ describe('Subscriptions', () => {
         occurred_at: ago(10),
       });
 
-      const late = { ...base, event_id: next('late'), occurred_at: ago(500) };
+      const late = { ...base, id: next('late'), occurred_at: ago(500) };
       const res = await send(late);
       expect(res.body).toEqual({ outcome: 'outdated', subscription: ended });
       expect((await send(late)).body.outcome).toBe('replayed');
@@ -348,7 +348,7 @@ describe('Subscriptions', () => {
 
   describe('a refused event', () => {
     test.each<[string, Body, string]>([
-      ['no event id', { event_id: undefined }, 'event_id'],
+      ['no event id', { id: undefined }, 'id'],
       ['no reference', { external_reference: '' }, 'external_reference'],
       ['no time', { occurred_at: undefined }, 'occurred_at'],
       ['a time with no offset', { occurred_at: '2026-01-01' }, 'occurred_at'],
@@ -609,7 +609,7 @@ describe('Subscriptions', () => {
       const event = await none.post(EVENTS).send({
         ...(await subscriber()),
         project_id: setup.projectId,
-        event_id: next('event'),
+        id: next('event'),
         occurred_at: ago(1),
         status: 'active',
       });
@@ -650,7 +650,7 @@ describe('Subscriptions', () => {
         const event = await client.post(EVENTS).send({
           ...(await subscriber({ actor_id: actor })),
           project_id: setup.projectId,
-          event_id: next('event'),
+          id: next('event'),
           occurred_at: ago(1),
           status: 'active',
         });
@@ -713,7 +713,7 @@ describe("The plan's cap", () => {
         .send({
           project_id: turn.projectId,
           external_reference,
-          event_id: turn.unique('event'),
+          id: turn.unique('event'),
           occurred_at: ago(at),
           plan_id: plan,
           status,

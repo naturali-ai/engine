@@ -70,7 +70,7 @@ const readOccurredAt = (args: { value: unknown; now: Date }): Date => {
 
 export type SubscriptionEventBody = {
   external_reference?: unknown;
-  event_id?: unknown;
+  id?: unknown;
   occurred_at?: unknown;
   actor_id?: unknown;
   actor_group_id?: unknown;
@@ -150,7 +150,7 @@ export const readSubscriptionEvent = (args: {
       value: body.external_reference,
       field: 'external_reference',
     }),
-    eventId: readName({ value: body.event_id, field: 'event_id' }),
+    eventId: readName({ value: body.id, field: 'id' }),
     occurredAt: readOccurredAt({ value: body.occurred_at, now }),
     subscriber: readSubscriber(body),
     planId: readName({ value: body.plan_id, field: 'plan_id' }),

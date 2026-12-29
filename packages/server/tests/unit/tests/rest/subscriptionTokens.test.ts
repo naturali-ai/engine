@@ -94,7 +94,7 @@ describe("a plan's token quota", () => {
       .send({
         project_id: ctx.projectPublicId,
         external_reference: 'ref',
-        event_id: 'event',
+        id: 'event',
         occurred_at: new Date().toISOString(),
         plan_id: plan,
         status: 'active',

@@ -103,7 +103,7 @@ paths:
       description: >-
         The only write of a subscription: one event of its gateway, stating the
         subscription whole. The first event of an `external_reference` creates
-        it. An `event_id` received before changes nothing, nor does an event
+        it. An `id` received before changes nothing, nor does an event
         that occurred before the last one applied; `outcome` says which.
       operationId: applySubscriptionEvent
       x-raises:
@@ -308,7 +308,7 @@ components:
         is cleared. Exactly one of `actor_id` and `actor_group_id` is sent.
       required:
         - external_reference
-        - event_id
+        - id
         - occurred_at
         - plan_id
         - status
@@ -324,7 +324,7 @@ components:
           maxLength: 255
           description: The gateway's own id for the subscription; it names one subscriber for good
           example: gateway-subscription-42
-        event_id:
+        id:
           type: string
           minLength: 1
           maxLength: 255

@@ -228,7 +228,7 @@ describe('Operations a request serving an actor reaches its own items on', () =>
     const res = await admin().post('/api/v1/subscriptions/events').send({
       project_id: project.project_id,
       external_reference: args.name,
-      event_id: args.name,
+      id: args.name,
       occurred_at: new Date().toISOString(),
       actor_group_id: args.group,
       plan_id: plan,
