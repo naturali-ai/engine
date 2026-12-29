@@ -90,7 +90,7 @@ describe('the real backend', () => {
       services['model-backend'].environment.OLLAMA_UPSTREAM_URL,
       'http://ollama:11434'
     );
-    assert.match(services.ollama.image, /^ollama\/ollama:\d/);
+    assert.match(services.ollama.image, /^\$\{OLLAMA_IMAGE:-ollama\/ollama:\d/);
   });
 
   const docker = spawnSync('docker', ['compose', 'version']).status === 0;
@@ -167,9 +167,9 @@ describe('the workflows', () => {
     }
   });
 
-  test('the nightly run can only read the repository', () => {
+  test('the nightly run can only read the repository and its images', () => {
     for (const { permissions } of Object.values(NIGHTLY.jobs)) {
-      assert.deepEqual(permissions, { contents: 'read' });
+      assert.deepEqual(permissions, { contents: 'read', packages: 'read' });
     }
   });
 });

@@ -7,8 +7,9 @@ import { join } from 'node:path';
 import { describe, test } from 'node:test';
 
 /**
- * The Ollama version is written once, in `docker-compose.ollama.yml`. The
- * action reads it for the key of the model cache, and compose pulls the image.
+ * The Ollama version is `docker-compose.ollama.yml`'s, which the action reads
+ * for the key of the model cache. `testImages.json` pins its digest, and
+ * `testImageSource.test.mjs` holds the two to one version.
  */
 
 const ROOT = new URL('../..', import.meta.url).pathname;
@@ -23,7 +24,7 @@ const { image } = yaml('tests/docker-compose.ollama.yml').services.ollama;
 const { steps } = yaml('.github/actions/setup-ollama/action.yml').runs;
 
 describe('the Ollama version', () => {
-  test('is written in one file', () => {
+  test('is written where compose runs it and where its digest is pinned', () => {
     const { stdout } = spawnSync(
       'git',
       [
@@ -38,6 +39,7 @@ describe('the Ollama version', () => {
       { cwd: ROOT, encoding: 'utf-8' }
     );
     assert.deepEqual(stdout.trim().split('\n'), [
+      '.github/testImages.json',
       'tests/docker-compose.ollama.yml',
     ]);
   });
@@ -63,7 +65,7 @@ describe('the Ollama version', () => {
     assert.equal(status, 0, stderr);
     assert.equal(
       readFileSync(output, 'utf-8').trim(),
-      `version=${image.split(':')[1]}`
+      `version=${image.match(/ollama\/ollama:([\w.-]+)\}$/)[1]}`
     );
   });
 });

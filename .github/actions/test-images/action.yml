@@ -1,0 +1,41 @@
+name: Test images
+description: >-
+  Points the test images at the project's mirror on GHCR (`testImages.json`),
+  so Docker Hub's pull limit cannot fail a job. An image the mirror lacks, as in
+  the pull request that pins it, comes from Docker Hub, signed in when the
+  secret is there. Needs `contents: read` and `packages: read`.
+
+inputs:
+  username:
+    description: '`vars.DOCKERHUB_USERNAME`.'
+    required: true
+  password:
+    description: '`secrets.DOCKERHUB_PULL_TOKEN`, a read-only token; empty on a fork.'
+    required: true
+  needs-docker-hub:
+    description: "`'true'` for a job that pulls more than the test images."
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    # An outage of the mirror leaves the job on Docker Hub.
+    - name: Log in to GHCR
+      continue-on-error: true
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+
+    - name: Select where each image comes from
+      id: select
+      shell: bash
+      run: node .github/scripts/testImages.mjs select
+
+    - name: Log in to Docker Hub
+      if: inputs.password != '' && (inputs.needs-docker-hub == 'true' || steps.select.outputs.missing == 'true')
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      with:
+        username: ${{ inputs.username }}
+        password: ${{ inputs.password }}

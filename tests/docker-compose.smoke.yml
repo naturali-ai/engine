@@ -3,7 +3,7 @@ services:
   # that ignores SIGTERM, wave after wave, and nothing in this throwaway stack
   # needs to drain (tests/harness/testStackTeardown.test.mjs).
   database:
-    image: pgvector/pgvector:0.8.7-pg18-trixie
+    image: ${PGVECTOR_IMAGE:-pgvector/pgvector:0.8.7-pg18-trixie}
     stop_grace_period: 2s
     environment:
       POSTGRES_DB: naturali_engine_test
@@ -21,7 +21,7 @@ services:
   # `tool_choice` shim under `MODEL_BACKEND=ollama` (docker-compose.ollama.yml).
   # The mounts keep the repository's layout, which the stub's imports follow.
   model-backend:
-    image: node:26.15.1-alpine
+    image: ${NODE_ALPINE_IMAGE:-node:26.15.1-alpine}
     volumes:
       - ./mocks:/repo/tests/mocks:ro
       - ../packages/server/tests/eval/knowledge/featureHashEmbedding.ts:/repo/packages/server/tests/eval/knowledge/featureHashEmbedding.ts:ro
@@ -51,7 +51,7 @@ services:
   # smoke step proves the signing half too.
   # See tests/mocks/formationResourceHandler.mjs.
   formation-handler:
-    image: node:26.15.1-alpine
+    image: ${NODE_ALPINE_IMAGE:-node:26.15.1-alpine}
     volumes:
       - ./mocks/formationResourceHandler.mjs:/formationResourceHandler.mjs:ro
     command: ['node', '/formationResourceHandler.mjs']
@@ -81,6 +81,7 @@ services:
     build:
       context: ..
       target: production
+      args: [NODE_SLIM_IMAGE]
     stop_grace_period: 2s
     # The schema step runs to completion before the server process starts, as a
     # deploy does it — `exec` so the server still receives signals. It
@@ -235,6 +236,7 @@ services:
     build:
       context: ..
       target: smoke-test
+      args: [NODE_SLIM_IMAGE]
     stop_grace_period: 2s
     depends_on:
       server:

@@ -51,9 +51,11 @@ const steps = [
   }),
 ];
 
-const grantsIdentity = (permissions) => {
+const grantsPublishing = (permissions) => {
   return (
-    typeof permissions === 'string' || permissions?.['id-token'] === 'write'
+    typeof permissions === 'string' ||
+    permissions?.['id-token'] === 'write' ||
+    permissions?.packages === 'write'
   );
 };
 
@@ -70,7 +72,7 @@ const namesSecret = (value) => {
 };
 
 const publishing = jobs.filter(({ job }) => {
-  return grantsIdentity(job.permissions) || namesSecret(job);
+  return grantsPublishing(job.permissions) || namesSecret(job);
 });
 
 /** The actions a job that can publish may use, each with its inputs. */
@@ -80,7 +82,7 @@ const ACTIONS = {
   'actions/setup-node': ['node-version', 'registry-url'],
   'actions/download-artifact': ['name', 'path'],
   'aws-actions/configure-aws-credentials': ['aws-region', 'role-to-assume'],
-  'docker/login-action': ['username', 'password'],
+  'docker/login-action': ['registry', 'username', 'password'],
   'docker/setup-qemu-action': [],
   'docker/setup-buildx-action': [],
   'docker/metadata-action': ['images', 'tags'],
@@ -103,6 +105,7 @@ const COMMANDS = [
   'pnpm --filter @naturali/engine-cli publish --no-git-checks --ignore-scripts',
   'aws s3 sync packages/website/build/ s3://naturali-engine-site-286273777423/engine/ --delete',
   "aws cloudfront create-invalidation --distribution-id E2YQXAL53TBNE6 --paths '/engine/*'",
+  'node .github/scripts/testImages.mjs mirror',
 ];
 
 const JOB_KEYS = [
@@ -194,12 +197,12 @@ describe('publishing credentials', () => {
     assert.equal(namesSecret(job('${{ toJSON(secrets) }}')), true);
   });
 
-  test('only release and publish-docker hold a publishing credential', () => {
+  test('only the publishing jobs hold a publishing credential', () => {
     assert.deepEqual(
       publishing.map(({ name }) => {
         return name;
       }),
-      ['release', 'publish-docker']
+      ['release', 'publish-docker', 'mirror-test-images']
     );
   });
 

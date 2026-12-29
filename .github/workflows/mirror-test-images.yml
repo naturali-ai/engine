@@ -1,0 +1,45 @@
+name: Mirror Test Images
+
+# The only writer of the mirror the test jobs pull from
+# (`.github/actions/test-images`). It runs on `main` alone, so a pull request
+# never holds its `packages: write`; an image already mirrored is not pulled.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/testImages.json
+      - .github/scripts/testImages.mjs
+      - .github/workflows/mirror-test-images.yml
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  mirror-test-images:
+    name: Mirror Test Images
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_PULL_TOKEN }}
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Copy the images the mirror lacks
+        run: node .github/scripts/testImages.mjs mirror

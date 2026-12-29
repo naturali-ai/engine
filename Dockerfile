@@ -1,8 +1,11 @@
+# CI's test jobs pass a mirrored copy (.github/testImages.json).
+ARG NODE_SLIM_IMAGE=node:26.15.1-slim
+
 # The build runs natively on the runner's platform: under QEMU emulation a
 # tsdown build can hang without output. Its dist/ output is platform-
 # independent, so only dist/ leaves this stage
 # (tests/harness/dockerfileBuildPlatform.test.mjs).
-FROM --platform=$BUILDPLATFORM node:26.15.1-slim AS builder
+FROM --platform=$BUILDPLATFORM ${NODE_SLIM_IMAGE} AS builder
 
 WORKDIR /app
 
@@ -43,7 +46,7 @@ RUN pnpm --filter @naturali/engine-app build
 RUN pnpm --filter @naturali/engine-server build
 
 # ---- Smoke-test image ----
-FROM node:26.15.1-slim AS smoke-test
+FROM ${NODE_SLIM_IMAGE} AS smoke-test
 
 WORKDIR /app
 
@@ -79,7 +82,7 @@ COPY tests/smoke-tests.sh /smoke-tests.sh
 CMD ["sh", "/smoke-tests.sh"]
 
 # ---- Production image ----
-FROM node:26.15.1-slim AS production
+FROM ${NODE_SLIM_IMAGE} AS production
 
 WORKDIR /app
 
