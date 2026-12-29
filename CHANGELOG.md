@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.224.1](https://github.com/naturali-ai/engine/compare/v0.224.0...v0.224.1) (2026-12-29)
+
+### Bug Fixes
+
+* **server:** a tool_choice none step sends none of its turn's reasoning ([#3015](https://github.com/naturali-ai/engine/issues/3015)) ([b6052b8](https://github.com/naturali-ai/engine/commit/b6052b88fc614f9e40cf6751193b312fae433c6c))
+
 ## [0.224.0](https://github.com/naturali-ai/engine/compare/v0.223.1...v0.224.0) (2026-12-29)
 
 ### ⚠ BREAKING CHANGES
