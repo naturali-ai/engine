@@ -131,3 +131,19 @@ export const releaseTurnDocument = async (args: { id: string }) => {
     },
   });
 };
+
+/**
+ * Runs `write`, which stores a message naming the turn document `id`; a write
+ * that stores none, such as the loser of a turn's reply, releases it.
+ */
+export const storeNamingTurnDocument = async <Written>(args: {
+  id: string;
+  write: () => Promise<Written>;
+}): Promise<Written> => {
+  try {
+    return await args.write();
+  } catch (error) {
+    await releaseTurnDocument({ id: args.id });
+    throw error;
+  }
+};

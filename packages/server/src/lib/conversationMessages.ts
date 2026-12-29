@@ -14,6 +14,7 @@ import {
   ownerActorPublicId,
 } from './conversationSystemTags';
 import type { Transaction } from './dbTransaction';
+import { storeNamingTurnDocument } from './documentDeletion';
 import { createDocument } from './documents';
 import { assertEnumField } from './enumField';
 import { emitResourceEvent } from './eventBus';
@@ -280,34 +281,39 @@ const createTextMessage = async (
     }),
   });
 
-  const named = await readMessageDocument({
-    documentId: createdDoc.id,
-    projectId: conversation.projectId,
-  });
+  return storeNamingTurnDocument({
+    id: createdDoc.id,
+    write: async () => {
+      const named = await readMessageDocument({
+        documentId: createdDoc.id,
+        projectId: conversation.projectId,
+      });
 
-  return insertMessage({
-    announce: announceMessage({
-      conversationId: args.conversationId,
-      projectId: conversation.projectId,
-      content: named.content,
-      answers: args.answers,
-    }),
-    conversationId: conversation.id,
-    document: named.document,
-    role: args.role,
-    actorId: actorDbId,
-    agentId: agentDbId,
-    position: args.position,
-    metadata: args.metadata,
-    fileIds: args.files?.ids,
-    responseMessages: args.responseMessages,
-    vendorOptions: args.vendorOptions,
-    citations: args.citations,
-    idempotencyKey: args.idempotencyKey ?? null,
-    idempotencyDigest: args.idempotencyDigest,
-    generationPublicId: args.answers?.generationId,
-    provenance: args.provenance,
-    within: args.within,
+      return insertMessage({
+        announce: announceMessage({
+          conversationId: args.conversationId,
+          projectId: conversation.projectId,
+          content: named.content,
+          answers: args.answers,
+        }),
+        conversationId: conversation.id,
+        document: named.document,
+        role: args.role,
+        actorId: actorDbId,
+        agentId: agentDbId,
+        position: args.position,
+        metadata: args.metadata,
+        fileIds: args.files?.ids,
+        responseMessages: args.responseMessages,
+        vendorOptions: args.vendorOptions,
+        citations: args.citations,
+        idempotencyKey: args.idempotencyKey ?? null,
+        idempotencyDigest: args.idempotencyDigest,
+        generationPublicId: args.answers?.generationId,
+        provenance: args.provenance,
+        within: args.within,
+      });
+    },
   });
 };
 
