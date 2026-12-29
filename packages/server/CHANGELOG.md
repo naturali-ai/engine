@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.229.1](https://github.com/naturali-ai/engine/compare/v0.229.0...v0.229.1) (2026-12-29)
+
+### Bug Fixes
+
+* **server:** a forced builtin action is called on Amazon Nova v1 ([#3048](https://github.com/naturali-ai/engine/issues/3048)) ([7df4ced](https://github.com/naturali-ai/engine/commit/7df4ced18971f07fcf5a1a7b11f852282bd4a949))
+
 ## [0.229.0](https://github.com/naturali-ai/engine/compare/v0.228.0...v0.229.0) (2026-12-29)
 
 ### ⚠ BREAKING CHANGES
