@@ -30,6 +30,7 @@ export const MUTATION_TARGETS = {
     'policyCompilerParentTags',
     'policyCompilerPatternTable',
   ],
+  priceCompute: ['priceCompute'],
 };
 
 /** `stryker.config.mjs` reads the module of a run from it. */

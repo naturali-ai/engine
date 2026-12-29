@@ -49,13 +49,8 @@ describe('priceCompute', () => {
   });
 
   /**
-   * Quantities are DECIMAL strings, and a rollup sums many of them. Accumulating
-   * with `+=` on numbers leaks binary-float error into a billing-adjacent field:
-   * the production meter reported 2070.1550000000016 compute-seconds for a
-   * project whose events summed to exactly 2070.155. Costs never showed this
-   * because `sumComponentCostUsd` fixes the scale on the way out; a quantity has
-   * no fixed scale to round to (gb_day carries nine decimals, tokens none), so
-   * the sum itself has to be exact.
+   * Quantities are DECIMAL strings with no fixed scale to round to (gb_day
+   * carries nine decimals, tokens none), so the sum itself has to be exact.
    */
   describe('sumQuantities', () => {
     test('sums integers exactly', () => {
@@ -66,7 +61,7 @@ describe('priceCompute', () => {
     test('sums fractional quantities without float drift', () => {
       // The classic float trap: 0.1 + 0.2 !== 0.3 in binary floating point.
       expect(sumQuantities(['0.1', '0.2'])).toBe(0.3);
-      // The production case, reduced: many 3-decimal compute-second readings.
+      // 3-decimal compute-second readings.
       expect(sumQuantities(['1035.075', '1035.08'])).toBe(2070.155);
     });
 
@@ -97,6 +92,16 @@ describe('priceCompute', () => {
     test('sums negative and positive quantities', () => {
       expect(sumQuantities(['1.5', '-0.5'])).toBe(1);
     });
+
+    test('keeps the sign of a negative total', () => {
+      expect(sumQuantities(['0.5', '-2.25'])).toBe(-1.75);
+      expect(sumQuantities(['0.1', '-0.15'])).toBe(-0.05);
+    });
+
+    // `toBe` tells 0 from -0.
+    test('is a positive zero when the quantities cancel out', () => {
+      expect(sumQuantities(['1.5', '-1.5'])).toBe(0);
+    });
   });
 
   describe('buildTokenComponents', () => {
@@ -123,9 +128,11 @@ describe('priceCompute', () => {
       expect(byName.input_tokens.quantity).toBe(3);
       expect(byName.input_tokens.billable).toBe(true);
       expect(byName.cached_tokens.quantity).toBe(4);
+      expect(byName.cached_tokens.billable).toBe(true);
       expect(byName.cache_write_tokens.quantity).toBe(3);
       expect(byName.cache_write_tokens.billable).toBe(true);
       expect(byName.output_tokens.quantity).toBe(20);
+      expect(byName.output_tokens.billable).toBe(true);
       // reasoning is a non-billable detail of output
       expect(byName.reasoning_tokens.quantity).toBe(7);
       expect(byName.reasoning_tokens.billable).toBe(false);
@@ -223,6 +230,26 @@ describe('priceCompute', () => {
           unitPrice: -1,
         })
       ).toMatch(/non-negative/);
+    });
+
+    test.each([null, Number.NaN])('rejects a unit price of %s', (unitPrice) => {
+      expect(
+        validatePriceInput({
+          component: 'input_tokens',
+          unit: 'token',
+          unitPrice,
+        })
+      ).toMatch(/non-negative/);
+    });
+
+    test('accepts a unit price of zero', () => {
+      expect(
+        validatePriceInput({
+          component: 'input_tokens',
+          unit: 'token',
+          unitPrice: 0,
+        })
+      ).toBeNull();
     });
   });
 });
