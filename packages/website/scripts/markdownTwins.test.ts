@@ -4,32 +4,21 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import * as url from 'node:url';
 
-import { HTML_ONLY_PAGES } from './advertiseMarkdownTwins';
 import { markdownPageNames } from './generatePageTwins';
 
 const __dirname = path.dirname(url.fileURLToPath(import.meta.url));
 const PAGES_DIR = path.resolve(__dirname, '..', 'src', 'pages');
 
-test('every React page under src/pages is HTML-only, every Markdown page has a twin', () => {
+test('every page under src/pages is Markdown and has a generated twin', () => {
   for (const entry of fs.readdirSync(PAGES_DIR)) {
-    const page = `/${path.basename(entry, path.extname(entry))}`;
-    if (entry.endsWith('.tsx')) {
-      assert.ok(
-        HTML_ONLY_PAGES.includes(page),
-        `${page} has no Markdown twin: add it to HTML_ONLY_PAGES or generate a twin for it`
-      );
-    }
-    if (entry.endsWith('.md') || entry.endsWith('.mdx')) {
-      assert.ok(!HTML_ONLY_PAGES.includes(page), `${page} has a twin`);
-      assert.ok(
-        markdownPageNames().includes(page.slice(1)),
-        `${page} has no generated Markdown twin (see scripts/generatePageTwins.ts)`
-      );
-    }
+    assert.ok(
+      markdownPageNames().includes(path.basename(entry, path.extname(entry))),
+      `${entry} has no generated Markdown twin (see scripts/generatePageTwins.ts)`
+    );
   }
 });
 
-test('every built page outside HTML_ONLY_PAGES has its Markdown twin', () => {
+test('every built page has its Markdown twin', () => {
   // `turbo run test` depends on `build`, so the output is there in CI.
   const outDir = path.resolve(__dirname, '..', 'build');
 
@@ -50,17 +39,7 @@ test('every built page outside HTML_ONLY_PAGES has its Markdown twin', () => {
   );
 
   const missing = pages.filter((page) => {
-    return (
-      !HTML_ONLY_PAGES.includes(page) &&
-      !fs.existsSync(path.join(outDir, `${page}.md`))
-    );
+    return !fs.existsSync(path.join(outDir, `${page}.md`));
   });
   assert.deepEqual(missing, []);
-
-  for (const page of HTML_ONLY_PAGES) {
-    assert.ok(
-      pages.includes(page),
-      `HTML_ONLY_PAGES names ${page}, which the build does not emit`
-    );
-  }
 });

@@ -148,14 +148,14 @@ test('a redirect stub gets a twin that names where the page went', () => {
 
 test('a page with no Markdown anywhere is left without a twin', () => {
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'twins-'));
-  fs.mkdirSync(path.join(outDir, 'benchmark'), { recursive: true });
+  fs.mkdirSync(path.join(outDir, 'interactive'), { recursive: true });
   fs.writeFileSync(
-    path.join(outDir, 'benchmark/index.html'),
+    path.join(outDir, 'interactive/index.html'),
     '<head></head><body>interactive</body>'
   );
 
   assert.deepEqual(ensureMarkdownTwins({ outDir }), { copied: 0, written: 0 });
-  assert.ok(!fs.existsSync(path.join(outDir, 'benchmark.md')));
+  assert.ok(!fs.existsSync(path.join(outDir, 'interactive.md')));
 
   fs.rmSync(outDir, { recursive: true });
 });
