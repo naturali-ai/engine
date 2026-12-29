@@ -41,17 +41,21 @@ export const sumComponentCostUsd = (
 
 /** Decimal places in a DECIMAL string: `'0.150'` → 3, `'12'` → 0. */
 const decimalPlaces = (value: string): number => {
+  // Stryker disable next-line StringLiteral: a scale wider than needed only pads zeros, and the sum is the same number.
   const dot = value.indexOf('.');
+  // Stryker disable next-line ConditionalExpression,ArithmeticOperator: a scale wider than needed only pads zeros, and the sum is the same number.
   return dot === -1 ? 0 : value.length - dot - 1;
 };
 
 /** A DECIMAL string as an integer at `scale` decimal places: `'1.25'`@4 → 12500n. */
 const toScaledInt = (value: string, scale: number): bigint => {
+  // Stryker disable next-line MethodExpression: a sign left on the digits is read by BigInt itself.
   const negative = value.startsWith('-');
   const abs = negative ? value.slice(1) : value;
   const dot = abs.indexOf('.');
   const whole = dot === -1 ? abs : abs.slice(0, dot);
   const fraction = dot === -1 ? '' : abs.slice(dot + 1);
+  // Stryker disable next-line StringLiteral: BigInt reads the digits the same without a leading zero.
   const digits = `${whole || '0'}${fraction.padEnd(scale, '0')}`;
   const scaled = BigInt(digits);
   return negative ? -scaled : scaled;
@@ -62,9 +66,7 @@ const toScaledInt = (value: string, scale: number): bigint => {
  *
  * Quantities arrive as DECIMAL strings and a rollup sums many of them, so a
  * plain `+=` on numbers accumulates binary-float error into a figure a customer
- * reads: 2070.155 compute-seconds was reported as 2070.1550000000016. Costs
- * never showed this because `sumComponentCostUsd` fixes the scale on the way
- * out, but a quantity has no single scale to round to — `gb_day` carries nine
+ * reads. A quantity has no single scale to round to — `gb_day` carries nine
  * decimals where tokens carry none — so rounding would either drop precision
  * from the small measures or leave the drift in place.
  *
@@ -73,6 +75,7 @@ const toScaledInt = (value: string, scale: number): bigint => {
  * double nearest the true decimal, which is what serializes cleanly.
  */
 export const sumQuantities = (quantities: string[]): number => {
+  // Stryker disable next-line ConditionalExpression: the sum of no quantities is 0 without the early return.
   if (quantities.length === 0) return 0;
 
   const scale = quantities.reduce((acc, quantity) => {
@@ -83,6 +86,7 @@ export const sumQuantities = (quantities: string[]): number => {
     return acc + toScaledInt(quantity, scale);
   }, 0n);
 
+  // Stryker disable next-line ConditionalExpression: at scale 0 the fraction is empty, and `Number('12.')` is 12.
   if (scale === 0) return Number(total);
 
   const negative = total < 0n;
