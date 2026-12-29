@@ -1656,6 +1656,11 @@
       "hint": "Answer the route with `message` or `silence`, or with the `meta.action` and `meta.agent_id` the conversation can also reach.",
       "routes": []
     },
+    "SERVED_ACTOR_REFUSED": {
+      "http_status": 403,
+      "hint": "Call it from your server with a project credential and no `On-Behalf-Of` header. No policy opens the operation to a request serving an actor.",
+      "routes": []
+    },
     "SERVED_ACTOR_REQUIRED": {
       "http_status": 403,
       "hint": "Call with the actor access token POST /api/v1/actor-auth/code/verify or POST /api/v1/actor-tokens returns, or with a project credential and the On-Behalf-Of assertion of a tool call made for the actor.",
