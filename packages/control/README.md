@@ -473,7 +473,7 @@ observes all but the last. A salt is 32
 hexadecimal digits in lower case. The audit reads what a
 line means and not how it is written: of a key written twice, only the last counts.
 `conformance/supervisions` holds some, which show together each way that a decision
-goes; none is ever written again, and more may be added.
+goes. More may be added; from the first supervision decided, none is written again.
 
 `conformance/audits.json` holds what an audit answers when somebody changed or erased a part of
 one of them. A case keeps its first `generations`, or all, and changes the list of its lines, the
