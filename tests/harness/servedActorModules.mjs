@@ -103,6 +103,7 @@ export const MODULES = [
       return / \/actor-tokens(\/|$)/.test(route);
     },
     create: 'POST /actor-tokens',
+    createCall: /\bassertServesNoActor\(ctx\);/,
     list: ['GET /actor-tokens'],
     item: /\bassertServedActorItem\(/,
   },

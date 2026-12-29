@@ -89,17 +89,20 @@ paths:
         returns its first access token and refresh token. The access token is
         signed by the project's actor issuer (`GET /api/v1/actor-issuer`) and
         its `aud` is `audience`. Its requests act under `policy_ids`, which the
-        caller must hold. Create one only for the person the actor is.
+        caller must hold. Create one only for the person the actor is. A
+        request serving an actor (an actor token, an `On-Behalf-Of` assertion
+        naming one, a session turn's call) creates none:
+        `403 CREDENTIAL_NARROWED`.
       operationId: createActorToken
       x-raises:
         - ACTION_NOT_HELD
         - ACTOR_GROUP_MEMBERSHIP_REQUIRED
         - ACTOR_GROUP_MISMATCH
         - ACTOR_ISSUER_NOT_CONFIGURED
-        - ACTOR_MISMATCH
         - ACTOR_NOT_FOUND
         - ACTOR_TOKEN_INVALID
         - API_KEY_PROJECT_SCOPE
+        - CREDENTIAL_NARROWED
         - FORBIDDEN
         - POLICY_GRANT_NOT_HELD
         - POLICY_NOT_FOUND
@@ -121,9 +124,7 @@ paths:
                 actor_id:
                   x-naturali-engine-ref: actors
                   type: string
-                  description: >-
-                    The actor the actor token is for. A request serving an
-                    actor names that actor, else `400 ACTOR_MISMATCH`.
+                  description: The actor the actor token is for.
                   example: actor_V1StGXR8Z5jdHi6B
                 audience:
                   type: string
