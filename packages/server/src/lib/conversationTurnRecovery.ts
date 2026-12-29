@@ -102,8 +102,9 @@ export const readRecordedTurn = async (
 /**
  * Stores the reply of a turn whose process died between settling and storing
  * it, as its generating agent's; a reply already stored is kept, not repeated.
+ * Only `recoverPendingReply` calls it: a reply deleted since is not pending.
  */
-export const storeRecordedReply = async (args: {
+const storeRecordedReply = async (args: {
   generationId: string;
   text: string;
 }): Promise<boolean> => {

@@ -62,6 +62,10 @@ const leaveUnsettled = async (args: {
   });
   await db.ChannelDelivery.destroy({ where: { channelId: row.channelId } });
   await db.ConversationMessage.destroy({ where: { role: 'assistant' } });
+  await db.Generation.update(
+    { replyPending: true },
+    { where: { publicId: row.generationPublicId ?? '' } }
+  );
   await row.update({ status: 'pending', error: null, reason: null, turn });
   flow.reset();
   return { channelId, row };
@@ -96,6 +100,31 @@ test.each(['agent', 'oneshot'] as const)(
     expect(flow.modelRequests).toEqual([]);
   }
 );
+
+test('does not bring back a reply a person deleted after the turn settled', async () => {
+  const { channelId, row } = await leaveUnsettled({
+    action: 'agent',
+    answer: stubCompletion({ content: 'Deleted since' }),
+  });
+  await db.Generation.update(
+    { replyPending: false },
+    { where: { publicId: row.generationPublicId ?? '' } }
+  );
+
+  await takeOver(row);
+
+  const outcomes = await settledOutcomes({ channelId, events: 1 });
+  expect(outcomes[0]).toMatchObject({
+    status: 'unanswered',
+    reason: 'no_reply',
+  });
+  expect(texts()).toEqual([]);
+  expect(flow.modelRequests).toEqual([]);
+  const replies = await db.ConversationMessage.count({
+    where: { generationPublicId: row.generationPublicId ?? '' },
+  });
+  expect(replies).toBe(0);
+});
 
 test('ends a turn that failed before the crash, and runs nothing again', async () => {
   const { channelId, row } = await leaveUnsettled({

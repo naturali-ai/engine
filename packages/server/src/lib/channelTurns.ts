@@ -2,6 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import { settleInbound } from './channelAnswers';
 import { runOneshot, settleOneshot } from './channelOneshot';
 import { turnQueue } from './channelQueueNames';
 import { failTurn, failureOf, type TurnFailure } from './channelTurnAnswer';
@@ -18,7 +19,7 @@ import {
 } from './channelTurnRun';
 import {
   readRecordedTurn,
-  storeRecordedReply,
+  recoverPendingReply,
 } from './conversationTurnRecovery';
 import type { Transaction } from './dbTransaction';
 import { durationFromEnv } from './leases';
@@ -122,8 +123,12 @@ const resumeRecorded = async (row: InboundRow): Promise<TurnRun | null> => {
       const turn = oneshotOf(row);
       if (turn) {
         await settleOneshot({ row, turn, generationId, text, citations: [] });
-      } else {
-        await storeRecordedReply({ generationId, text });
+      } else if (!(await recoverPendingReply({ generationId }))) {
+        // Deleted since it was stored, or its conversation is gone.
+        await settleInbound({
+          ids: [row.id as number],
+          outcome: { status: 'unanswered', reason: 'no_reply' },
+        });
       }
       return 'settled';
     }
