@@ -979,7 +979,7 @@ paths:
       description: >-
         Returns orchestration runs the caller can access, optionally filtered by
         orchestration, by parent run, by status, or by whether the run has a
-        parent at all.
+        parent at all. A request serving an actor lists that actor's runs only.
 
 
         Note when aggregating: a run's `usage` covers its whole subtree, so
@@ -1431,7 +1431,7 @@ paths:
       tags:
         - Orchestrations
       summary: Get an orchestration run
-      description: Returns the status, state, and artifacts of a specific run.
+      description: Returns the status, state, and artifacts of a specific run. To a request serving an actor, a run of another actor, or of none, is a `404` on this route and every route under it.
       operationId: getOrchestrationRun
       x-raises:
         - AGENT_NOT_FOUND

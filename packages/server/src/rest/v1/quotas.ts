@@ -28,6 +28,7 @@ import {
 } from './helpers';
 import { resolveListScope } from './listScope';
 import { makeItemRouteAuthorizer } from './resourceAccess';
+import { outsideServedActor } from './servedActor';
 
 const quotasRouter = new Router<Context>();
 
@@ -63,6 +64,21 @@ const authorizeOrganizationQuota = async (args: {
   return { projectIds: undefined };
 };
 
+type QuotaAnswer = Awaited<ReturnType<typeof getQuota>>;
+
+/**
+ * A quota as its route answers it. `current_usage` is what people spent, so a
+ * request serving an actor reads it on that actor's own quota only.
+ */
+const answerQuota = (args: { ctx: Context; quota: QuotaAnswer }): void => {
+  const { ctx, quota } = args;
+  const hidden = outsideServedActor({
+    ctx,
+    actorId: quota.scope === 'actor' ? quota.scope_ref : null,
+  });
+  ctx.body = hidden ? { ...quota, current_usage: null } : quota;
+};
+
 const parseStringOrUndefined = (v: unknown): string | undefined => {
   return typeof v === 'string' ? v : undefined;
 };
@@ -92,7 +108,7 @@ quotasRouter.post('/quotas', async (ctx: Context) => {
       );
     }
     ctx.status = 201;
-    ctx.body = await createOrganizationQuota({
+    const quota = await createOrganizationQuota({
       organizationPublicId: body.scope_ref,
       metric: body.metric as string,
       window: body.window as string,
@@ -102,6 +118,7 @@ quotasRouter.post('/quotas', async (ctx: Context) => {
       providerSystemTags: body.provider_system_tags,
       excludeProviderSystemTags: body.exclude_provider_system_tags,
     });
+    answerQuota({ ctx, quota });
     return;
   }
 
@@ -111,7 +128,7 @@ quotasRouter.post('/quotas', async (ctx: Context) => {
     action: 'quotas:CreateQuota',
     resourceType: 'quota',
   });
-  const result = await createQuota({
+  const quota = await createQuota({
     projectId: Number(targetProjectId),
     scope: body.scope as string,
     scopeRef: parseNullableString(body.scope_ref),
@@ -126,7 +143,7 @@ quotasRouter.post('/quotas', async (ctx: Context) => {
   });
 
   ctx.status = 201;
-  ctx.body = result;
+  answerQuota({ ctx, quota });
 });
 
 /**
@@ -167,7 +184,8 @@ quotasRouter.get('/quotas/:quota_id', async (ctx: Context) => {
       access: 'read',
     })) ??
     (await quotaAccess.authorizeRead({ ctx, action: 'quotas:GetQuota' }));
-  ctx.body = await getQuota({ projectIds, id: ctx.params.quota_id });
+  const quota = await getQuota({ projectIds, id: ctx.params.quota_id });
+  answerQuota({ ctx, quota });
 });
 
 /**
@@ -186,13 +204,14 @@ quotasRouter.patch('/quotas/:quota_id', async (ctx: Context) => {
     (await quotaAccess.authorizeWrite({ ctx, action: 'quotas:UpdateQuota' }));
   const body = ctx.request.body as Record<string, unknown>;
 
-  ctx.body = await updateQuota({
+  const quota = await updateQuota({
     projectIds,
     id: ctx.params.quota_id,
     limit: body.limit,
     mode: parseStringOrUndefined(body.mode),
     onUnpriced: parseStringOrUndefined(body.on_unpriced),
   });
+  answerQuota({ ctx, quota });
 });
 
 /**

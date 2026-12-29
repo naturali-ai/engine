@@ -68,6 +68,8 @@ The request serves the actor, so it reaches that actor's items only:
 - Any other [actor](./actors.md#work-an-actors-turn-starts) is `404`, and a listing of actors holds this one alone.
 - [Usage](./usage.md#end-user-attribution) is the actor's own spend: events and rollups count it only, and a receipt of anyone else's generation or run is `404`.
 - An [OAuth connection](./oauth-connections.md#who-may-reach-a-connection) of another actor, or of no actor, is `404`.
+- An [orchestration run](./orchestrations.md#whose-run-it-is) another actor started, or no actor, is `404` and left out of a listing.
+- A [quota](./quotas.md#data-model) keeps its definition readable; its `current_usage` is `null` unless the quota is the actor's own.
 - A listing of them returns the actor's own; an `actor_id` naming another actor is `400 ACTOR_MISMATCH`.
 - A create must name the actor in `actor_id`; naming another actor, or none, is `400 ACTOR_MISMATCH`.
 - Work it starts (a [tool call](./tools.md#calling-a-tool-directly), an [orchestration run](./orchestrations.md#the-actor-a-run-serves), a [document ingest](./documents.md#ingesting-for-an-end-user), a session message's turn) runs for the actor; an `actor_id` naming another is `400 ACTOR_MISMATCH`.

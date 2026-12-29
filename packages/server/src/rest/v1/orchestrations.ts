@@ -59,6 +59,7 @@ import {
 import { orchestrationVersionsRouter } from './orchestrationVersions';
 import { parseStringQuery } from './queryParams';
 import { compileReadPolicy, namedListParent } from './readPolicy';
+import { servedActor } from './servedActor';
 
 export const orchestrationsRouter = new Router<Context>();
 
@@ -386,6 +387,7 @@ orchestrationsRouter.get('/orchestration-runs', async (ctx: Context) => {
     parentRunId,
     nested,
     statuses,
+    actorId: servedActor(ctx) ?? undefined,
     projectIds: hasAccess ? (projectIds ?? undefined) : [],
     policyWhere,
     ...parsePagination(ctx),

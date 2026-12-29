@@ -1146,6 +1146,12 @@ Refusals keep the shapes [IAM](./iam.md#what-a-denial-looks-like) defines: a rea
 
 [`GET /api/v1/orchestrations`](/docs/api/orchestrations/list-orchestrations) asks whether the caller may list in a project at all, so a policy that names individual orchestrations grants no listing. [`GET /api/v1/orchestration-runs`](/docs/api/orchestrations/list-orchestration-runs) is checked on one orchestration's runs with `orchestration_id`, `…/orchestration/<orchestration_id>/orchestration_run`, else on every orchestration's, `…/orchestration/*/orchestration_run`, and shows only the runs evaluation allows. Starting a run ([`POST /api/v1/orchestration-runs`](/docs/api/orchestrations/start-orchestration-run)) is project-scoped for the same reason — it names its orchestration in the body, not in the path.
 
+#### Whose run it is
+
+A run is the actor's whose [turn or credential](./actors.md#work-an-actors-turn-starts) started it, and so are the child runs its nodes start. The `actor_id` a start names [for its tool calls](#the-actor-a-run-serves) does not make the run that actor's: a run a project credential started has none.
+
+To a request serving an actor, a run of another actor, or of none, is `404 ORCHESTRATION_RUN_NOT_FOUND` on every `/orchestration-runs/{orchestration_run_id}` route, whatever the policies, and [`GET /api/v1/orchestration-runs`](/docs/api/orchestrations/list-orchestration-runs) lists the actor's own only. Its start under an [idempotency key](#starting-a-run-at-most-once) that names such a run is `409 IDEMPOTENCY_KEY_REUSED`.
+
 ### Listing known orchestrations
 
 `ids` narrows [`GET /api/v1/orchestrations`](/docs/api/orchestrations/list-orchestrations) to the orchestrations it names, repeated once per id, so one call reads a known set.

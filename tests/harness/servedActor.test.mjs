@@ -164,6 +164,18 @@ const MODULES = [
     listCall: /\bactorId: servedActor\(ctx\)/,
     item: /\bauthorizeActor\(/,
   },
+  {
+    owns: (route) => {
+      return (
+        / \/orchestration-runs(\/|$)/.test(route) &&
+        route !== 'POST /orchestration-runs'
+      );
+    },
+    create: null,
+    list: ['GET /orchestration-runs'],
+    listCall: /\bactorId: servedActor\(ctx\)/,
+    item: /\bauthorizeRun(Read|Write)\(/,
+  },
 ];
 
 /**
@@ -367,6 +379,35 @@ describe('served actor usage', () => {
         new RegExp(`\\bassertServedActorOwns\\(\\{[^}]*belongs: ${belongs}\\b`)
       );
     }
+  });
+});
+
+/** A run names its actor in its authority; a quota's usage is someone's. */
+describe('served actor runs and quotas', () => {
+  test('the gate of every run route confines the run', () => {
+    assert.match(
+      definition('orchestrationAccess.ts', 'authorizeRun'),
+      /\bassertServedActorOwns\(\{[^}]*belongs: isActorsOrchestrationRun\b/
+    );
+    for (const name of ['authorizeRunRead', 'authorizeRunWrite']) {
+      assert.match(
+        definition('orchestrationAccess.ts', name),
+        /\bauthorizeRun\(/
+      );
+    }
+  });
+
+  test('a quota is answered through answerQuota only', () => {
+    assert.match(
+      definition('quotas.ts', 'answerQuota'),
+      /\boutsideServedActor\(/
+    );
+    const bodies = [
+      ...code('quotas.ts').matchAll(/\bctx\.body = (?:await )?(\w+)/g),
+    ].map(([, answered]) => {
+      return answered;
+    });
+    assert.deepEqual(bodies, ['hidden', 'listQuotas']);
   });
 });
 

@@ -16,6 +16,7 @@ import {
   findRunOrchestrationId,
   orchestrations,
 } from 'src/lib/orchestrationAccessor';
+import { isActorsOrchestrationRun } from 'src/lib/orchestrationRunActor';
 import { readsShowing } from 'src/lib/permissionCatalog';
 
 import {
@@ -24,6 +25,7 @@ import {
   type ResourceAccess,
 } from './resourceAccess';
 import { resourcePins } from './resourcePins';
+import { assertServedActorOwns } from './servedActorAccess';
 
 const orchestrationAccess = makeItemRouteAuthorizer({
   findScope: orchestrations.findScope,
@@ -65,6 +67,13 @@ const authorizeRun = async (args: {
     errorCode: 'ORCHESTRATION_RUN_NOT_FOUND',
     action: args.action,
     onDenied: args.onDenied,
+  });
+  await assertServedActorOwns({
+    ctx: args.ctx,
+    id: runId,
+    belongs: isActorsOrchestrationRun,
+    noun: 'Run',
+    code: 'ORCHESTRATION_RUN_NOT_FOUND',
   });
   runPins.assertItem({
     ctx: args.ctx,

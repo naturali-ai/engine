@@ -8,6 +8,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { idempotencyKeyReused } from './idempotencyClaim';
+import { isActorsOrchestrationRun } from './orchestrationRunActor';
 import { mapRunWithIncludes } from './orchestrationRunHelpers';
 import type { MappedOrchestrationRun } from './orchestrations';
 
@@ -86,6 +87,8 @@ export const assertIdempotentRequestMatches = (args: {
 export const replayIdempotentRun = async (args: {
   projectId: number;
   idempotencyKey: string;
+  /** The actor the start serves; a run of another is never replayed to it. */
+  actorId: string | null;
   request: IdempotentRunRequest;
 }): Promise<StartedOrchestrationRun | null> => {
   const run = await findRunByIdempotencyKey({
@@ -93,6 +96,17 @@ export const replayIdempotentRun = async (args: {
     idempotencyKey: args.idempotencyKey,
   });
   if (!run) return null;
+
+  const { actorId } = args;
+  if (
+    actorId !== null &&
+    !(await isActorsOrchestrationRun({ id: run.publicId, actorId }))
+  ) {
+    throw idempotencyKeyReused({
+      idempotencyKey: args.idempotencyKey,
+      claimedBy: 'run',
+    });
+  }
 
   assertIdempotentRequestMatches({
     run,

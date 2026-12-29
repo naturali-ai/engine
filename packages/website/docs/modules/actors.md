@@ -161,7 +161,7 @@ The server may join an actor into another of the same person, such as a chat's c
 - Its id names the actor that stays: in a path, in `actor_id`, in a quota's `scope_ref` and as a case's `subject`. Permissions are checked on the actor that stays.
 - `DELETE` with its id is `409 ACTOR_JOINED` and deletes nothing; `meta.actor_id` names the actor that stays, to a caller who may delete it. A [formation](./formations.md) holding it is refused the same way: set `deletion_policy: retain` to let go of it. Deleting the actor that stays deletes every id that leads to it.
 - Its access and refresh tokens are refused. Work started with them goes on, for the actor that stays.
-- Its [playbook cases](./playbooks.md#cases-of-an-end-user), [memories](./memories.md), [addresses](./addresses.md), [identities](#identities), groups and quotas are the other's. In a group with both, the higher role stays.
+- Its [playbook cases](./playbooks.md#cases-of-an-end-user), [memories](./memories.md), [addresses](./addresses.md), [identities](#identities), [orchestration runs](./orchestrations.md#whose-run-it-is), groups and quotas are the other's. In a group with both, the higher role stays.
 - An account's sessions, conversations and [OAuth connections](./oauth-connections.md) are the other's too; of two connections of one client, the staying actor's is kept and the other is revoked. A chat's are erased, like its messages.
 - Records of who did what (usage, generations, audit) keep the id they were written with.
 
