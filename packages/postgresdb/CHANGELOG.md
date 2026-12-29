@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.224.0](https://github.com/naturali-ai/engine/compare/v0.223.1...v0.224.0) (2026-12-29)
+
+### Features
+
+* **control:** one kind keeps a level, and an age may come from the config ([#3009](https://github.com/naturali-ai/engine/issues/3009)) ([b311591](https://github.com/naturali-ai/engine/commit/b3115912becc73ed8673c79e1cf73f6dae135075))
+
 ## [0.223.1](https://github.com/naturali-ai/engine/compare/v0.223.0...v0.223.1) (2026-12-29)
 
 **Note:** Version bump only for package @naturali/engine-postgresdb

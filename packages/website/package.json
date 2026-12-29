@@ -1,6 +1,6 @@
 {
   "name": "@naturali/engine-website",
-  "version": "0.223.1",
+  "version": "0.224.0",
   "private": true,
   "scripts": {
     "docusaurus": "docusaurus",
