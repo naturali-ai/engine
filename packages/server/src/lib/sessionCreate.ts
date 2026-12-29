@@ -1,73 +1,16 @@
 import { db } from '../db';
 import { DomainError } from '../errors';
-import { assertActorGroupMember, openingGroup } from './actorGroupContext';
-import { findActor } from './actorResolution';
 import type { Transaction } from './dbTransaction';
 import { sessions } from './sessionAccessor';
 import {
   claimSessionKey,
-  isClaimedBy,
   type SessionCreateIdempotency,
 } from './sessionCreateIdempotency';
-import { emitSessionEvent } from './sessionEvents';
 import { mapSession } from './sessionMapper';
 import { expireIfInactive } from './sessions';
-import { createSessionTransaction } from './sessionTransaction';
+import { openSession, type SessionFields } from './sessionTransaction';
 import type { SystemTags } from './tags';
 import { acceptStoredToolContext } from './toolContextCarrier';
-
-const resolveActorId = async (args: { actorId: string; projectId: number }) => {
-  const existingActor = await findActor({
-    where: { publicId: args.actorId, projectId: args.projectId },
-  });
-  if (!existingActor) {
-    throw new DomainError(
-      'ACTOR_NOT_FOUND',
-      `Actor '${args.actorId}' not found.`
-    );
-  }
-  return existingActor.id;
-};
-
-const checkSingleSessionConflict = async (args: {
-  agentId: number;
-  actorId: number;
-  claim: SessionCreateIdempotency | undefined;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  transaction: any;
-}) => {
-  // Acquire a transaction-scoped advisory lock keyed on (agentId, actorId) to
-  // serialize concurrent createSession calls for the same actor. The lock is
-  // released automatically when the transaction commits or rolls back.
-  await db.sequelize.query('SELECT pg_advisory_xact_lock(:agentId, :actorId)', {
-    replacements: { agentId: args.agentId, actorId: args.actorId },
-    transaction: args.transaction,
-  });
-
-  const conflictingSession = await db.Session.findOne({
-    where: { agentId: args.agentId, actorId: args.actorId, status: 'open' },
-    transaction: args.transaction,
-  });
-
-  // The request's own session, opened by a repeat of it, is no conflict: the
-  // insert meets the unique index, and the key is replayed.
-  if (
-    !conflictingSession ||
-    isClaimedBy({ session: conflictingSession, claim: args.claim })
-  ) {
-    return;
-  }
-
-  await expireIfInactive(conflictingSession);
-
-  if (conflictingSession.status === 'open') {
-    throw new DomainError(
-      'SINGLE_SESSION_CONFLICT',
-      'An open session already exists for this actor.',
-      { session_id: conflictingSession.publicId }
-    );
-  }
-};
 
 type CreateSessionArgs = {
   projectId: number;
@@ -98,23 +41,23 @@ type CreateSessionArgs = {
   idempotency?: SessionCreateIdempotency;
 };
 
-/** A session's group is one its actor is a member of. */
-const assertSessionGroup = async (args: {
-  actorId?: string | null;
-  actorGroupId?: string | null;
-}): Promise<void> => {
-  if (!args.actorGroupId) return;
-  if (!args.actorId) {
-    throw new DomainError(
-      'VALIDATION_FAILED',
-      'actor_group_id needs actor_id: a session acts in a group as one of its members.',
-      { field: 'actor_group_id' }
-    );
+/** Every field a create leaves out, at the value it stores. */
+const sessionFieldsOf = (
+  args: Omit<CreateSessionArgs, 'toolContext'> & {
+    toolContext: Record<string, string> | null;
   }
-  await assertActorGroupMember({
-    group: args.actorGroupId,
-    actor: args.actorId,
-  });
+): SessionFields => {
+  return {
+    projectId: args.projectId,
+    name: args.name ?? null,
+    tags: args.tags,
+    autoGenerate: args.autoGenerate ?? false,
+    toolContext: args.toolContext,
+    inactivityTtlSeconds: args.inactivityTtlSeconds ?? 0,
+    messageDelaySeconds: args.messageDelaySeconds ?? null,
+    maxContextMessages: args.maxContextMessages ?? null,
+    ...(args.systemTags && { systemTags: args.systemTags }),
+  };
 };
 
 const insertSession = async (args: CreateSessionArgs) => {
@@ -131,57 +74,28 @@ const insertSession = async (args: CreateSessionArgs) => {
     );
   }
 
-  let existingActorId: number | null = null;
-  if (args.actorId) {
-    existingActorId = await resolveActorId({
-      actorId: args.actorId,
-      projectId: args.projectId,
-    });
-  }
-  await assertSessionGroup(args);
-
-  const session = await db.sequelize.transaction(async (t) => {
-    if (agent.singleSessionPerActor && existingActorId) {
-      await checkSingleSessionConflict({
-        agentId: agent.id,
-        actorId: existingActorId,
-        claim: args.idempotency,
-        transaction: t,
-      });
-    }
-    const created = await createSessionTransaction({
-      projectId: args.projectId,
-      agentId: agent.id,
-      name: args.name,
-      tags: args.tags,
-      existingActorId,
+  const { onCreated } = args;
+  const session = await openSession({
+    agent,
+    opener: {
+      actorId: args.actorId ?? null,
       actorGroupId: args.actorGroupId ?? null,
-      autoGenerate: args.autoGenerate,
-      toolContext,
-      inactivityTtlSeconds: args.inactivityTtlSeconds,
-      messageDelaySeconds: args.messageDelaySeconds,
-      maxContextMessages: args.maxContextMessages,
-      systemTags: args.systemTags,
-      idempotency: args.idempotency,
-      transaction: t,
-    });
-    await args.onCreated?.({
-      sessionDbId: created.id as number,
-      transaction: t,
-    });
-    await emitSessionEvent({
-      type: 'sessions.created',
-      session: created,
-      transaction: t,
-    });
-    return created;
+      credentialGroup: args.credentialGroup,
+    },
+    conversationName: args.name ?? null,
+    session: sessionFieldsOf({ ...args, toolContext: toolContext ?? null }),
+    idempotency: args.idempotency,
+    ...(onCreated && {
+      onCreated: ({ session: created, transaction }) => {
+        return onCreated({ sessionDbId: created.id as number, transaction });
+      },
+    }),
   });
 
   return mapSession(await sessions.reload(session));
 };
 
 export const createSession = async (args: CreateSessionArgs) => {
-  const actorGroupId = openingGroup(args);
   return claimSessionKey({
     projectId: args.projectId,
     claim: args.idempotency,
@@ -190,7 +104,7 @@ export const createSession = async (args: CreateSessionArgs) => {
       return mapSession(session);
     },
     create: () => {
-      return insertSession({ ...args, actorGroupId });
+      return insertSession(args);
     },
   });
 };

@@ -28,6 +28,7 @@ import {
 } from './helpers';
 import { idempotencyKeyOf } from './idempotencyKey';
 import { requireAllowed } from './resourceAccess';
+import { servedActor, servedActorGroup, servedListOwner } from './servedActor';
 import { checkSessionAccess } from './sessions';
 import {
   declareBodyTags,
@@ -252,6 +253,8 @@ sessionSubResourcesRouter.post(
     ctx.body = await forkSession({
       agentId,
       sessionId: ctx.params.session_id,
+      serves: servedActor(ctx),
+      credentialGroup: servedActorGroup(ctx),
       forkAtPosition: body.fork_at_position,
       agentPublicId: body.target_agent_id,
       name: body.name,
@@ -279,6 +282,7 @@ sessionSubResourcesRouter.get(
     ctx.body = await listSessionForks({
       agentId,
       sessionId: ctx.params.session_id,
+      actorId: servedListOwner(ctx).actorId,
       ...parsePagination(ctx),
     });
   }

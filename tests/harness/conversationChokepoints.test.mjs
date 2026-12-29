@@ -79,6 +79,16 @@ describe('conversation chokepoints', () => {
     ]);
   });
 
+  test('a session is opened only by openSession, which decides its actor and group', () => {
+    assert.deepEqual(filesMatching(/\bcreateSessionWithConversation\(/), [
+      'lib/sessionTransaction.ts',
+    ]);
+    assert.deepEqual(filesMatching(/\bopenSession\(/), [
+      'lib/sessionCreate.ts',
+      'lib/sessionFork.ts',
+    ]);
+  });
+
   test('a generated turn is stored only inside conversationGeneration', () => {
     assert.deepEqual(filesMatching(/\bstoreGeneratedTurn\b/), [
       'lib/conversationGeneration.ts',
@@ -95,7 +105,7 @@ describe('advisory locks', () => {
     assert.deepEqual(filesMatching(/pg_advisory_xact_lock/), [
       'lib/advisoryLocks.ts',
       // Keys on two row ids, (agent, actor), rather than a namespace and one.
-      'lib/sessionCreate.ts',
+      'lib/sessionTransaction.ts',
     ]);
   });
 });

@@ -17,20 +17,22 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
+import { ownerActorWhere } from './actorOwnership';
 import { contentColumns, writeMessageRows } from './conversationMessageWrites';
 import { type Transaction } from './dbTransaction';
 import { provenanceColumns, storedProvenance } from './generationProvenance';
 import { paginatedList } from './pagination';
 import { agentReferences } from './resourceReferences';
 import { sessionIncludes, type SessionRow, sessions } from './sessionAccessor';
-import { emitSessionEvent } from './sessionEvents';
 import { mapSession } from './sessionMapper';
-import { createSessionWithConversation } from './sessionTransaction';
+import { openSession, type SessionOpener } from './sessionTransaction';
 import { acceptStoredToolContextUpdate } from './toolContextCarrier';
 
 const log = createDebug('naturali-engine:session-fork');
 
-type ParentSession = InstanceType<(typeof db)['Session']>;
+type ParentSession = InstanceType<(typeof db)['Session']> & {
+  actor?: InstanceType<(typeof db)['Actor']> | null;
+};
 
 const loadParentSession = async (args: {
   agentId: number;
@@ -38,6 +40,7 @@ const loadParentSession = async (args: {
 }): Promise<ParentSession> => {
   const session = await db.Session.findOne({
     where: { publicId: args.sessionId, agentId: args.agentId },
+    include: [{ model: db.Actor, as: 'actor', attributes: ['publicId'] }],
   });
 
   if (!session) {
@@ -61,11 +64,14 @@ const loadParentSession = async (args: {
  * is by construction one they can reach too. There is no second scope test to
  * keep in sync here.
  */
-const resolveForkAgentId = async (args: {
+const resolveForkAgent = async (args: {
   parent: ParentSession;
+  parentAgentId: number;
   agentPublicId?: string | null;
-}): Promise<number> => {
-  if (!args.agentPublicId) return args.parent.agentId as number;
+}): Promise<InstanceType<(typeof db)['Agent']>> => {
+  if (!args.agentPublicId) {
+    return db.Agent.findByPk(args.parentAgentId, { rejectOnEmpty: true });
+  }
 
   const agent = await agentReferences.find({
     id: args.agentPublicId,
@@ -79,7 +85,7 @@ const resolveForkAgentId = async (args: {
     );
   }
 
-  return agent.id as number;
+  return agent;
 };
 
 /**
@@ -191,9 +197,30 @@ const inheritedSettings = (parent: {
   };
 };
 
+/**
+ * Whose the fork is. One a request serving an actor makes is that actor's, as
+ * any session it opens. One of a session in a group stays with the member, as
+ * a group caps only a member's turns. Any other is nobody's, so an agent held
+ * to one open session per actor can still be forked.
+ */
+const forkOpener = (args: {
+  parent: ParentSession;
+  serves: string | null;
+  credentialGroup: string | null;
+}): SessionOpener => {
+  const { parent, serves, credentialGroup } = args;
+  const actorGroupId = parent.actorGroupPublicId ?? null;
+  const member = actorGroupId ? (parent.actor?.publicId ?? null) : null;
+  return { actorId: serves ?? member, actorGroupId, credentialGroup };
+};
+
 export const forkSession = async (args: {
   agentId: number;
   sessionId: string;
+  /** The actor the request serves; null when it serves none. */
+  serves: string | null;
+  /** The group the request acts in; null for none. */
+  credentialGroup: string | null;
   forkAtPosition?: number | null;
   agentPublicId?: string | null;
   name?: string | null;
@@ -219,8 +246,9 @@ export const forkSession = async (args: {
     sessionId: args.sessionId,
   });
 
-  const forkAgentId = await resolveForkAgentId({
+  const agent = await resolveForkAgent({
     parent,
+    parentAgentId: args.agentId,
     agentPublicId: args.agentPublicId,
   });
 
@@ -231,57 +259,44 @@ export const forkSession = async (args: {
 
   // All-or-nothing: a session whose conversation is missing half the branched
   // history is worse than no fork at all, because nothing about it looks wrong.
-  const fork = await db.sequelize.transaction(async (t) => {
-    const created = await createSessionWithConversation({
-      conversationName: args.name ?? parent.name ?? null,
-      session: {
-        projectId: parent.projectId,
-        agentId: forkAgentId,
-        // Inheriting the parent's actor would break `single_session_per_actor`
-        // — or make forking impossible for exactly the agents enforcing it.
-        actorId: null,
-        name: args.name ?? null,
-        tags: args.tags ?? null,
-        // Inert by construction: creating a branch and running it are separate
-        // acts, so `POST /fork` never triggers a generation.
-        autoGenerate: false,
-        toolContext:
-          toolContext === undefined
-            ? (parent.toolContext ?? null)
-            : toolContext,
-        ...inheritedSettings(parent),
-        forkedFromSessionId: parent.id,
-        forkedFromPosition:
-          args.forkAtPosition === undefined ? null : args.forkAtPosition,
-      },
-      transaction: t,
-    });
-
-    const copied = await copyMessagesIntoFork({
-      messages,
-      conversationId: created.conversationId,
-      transaction: t,
-    });
-
-    await emitSessionEvent({
-      type: 'sessions.created',
-      session: created,
-      transaction: t,
-    });
-
-    return { created, messageCount: copied.length };
+  let messageCount = 0;
+  const fork = await openSession({
+    agent,
+    opener: forkOpener({ ...args, parent }),
+    conversationName: args.name ?? parent.name ?? null,
+    session: {
+      projectId: parent.projectId,
+      name: args.name ?? null,
+      tags: args.tags ?? null,
+      // Inert by construction: creating a branch and running it are separate
+      // acts, so `POST /fork` never triggers a generation.
+      autoGenerate: false,
+      toolContext:
+        toolContext === undefined ? (parent.toolContext ?? null) : toolContext,
+      ...inheritedSettings(parent),
+      forkedFromSessionId: parent.id,
+      forkedFromPosition:
+        args.forkAtPosition === undefined ? null : args.forkAtPosition,
+    },
+    onCreated: async ({ session, transaction }) => {
+      const copied = await copyMessagesIntoFork({
+        messages,
+        conversationId: session.conversationId,
+        transaction,
+      });
+      messageCount = copied.length;
+    },
   });
 
-  return presentFork({
-    fork: fork.created,
-    messageCount: fork.messageCount,
-  });
+  return presentFork({ fork, messageCount });
 };
 
 /** The sessions forked directly from this one. One level, never a tree. */
 export const listSessionForks = async (args: {
   agentId: number;
   sessionId: string;
+  /** The one actor whose forks are listed; `undefined` is every actor. */
+  actorId: string | undefined;
   limit?: number;
   cursor?: string;
 }) => {
@@ -293,8 +308,15 @@ export const listSessionForks = async (args: {
   return paginatedList({
     limit: args.limit,
     cursor: args.cursor,
-    filters: { agentId: args.agentId, sessionId: args.sessionId },
-    where: { forkedFromSessionId: parent.id },
+    filters: {
+      agentId: args.agentId,
+      sessionId: args.sessionId,
+      ...(args.actorId ? { actorId: args.actorId } : {}),
+    },
+    where: {
+      forkedFromSessionId: parent.id,
+      ...(await ownerActorWhere({ actorId: args.actorId })),
+    },
     order: [['createdAt', 'DESC']],
     model: db.Session,
     query: ({ where, limit, order }) => {
