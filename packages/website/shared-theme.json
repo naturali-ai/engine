@@ -1,6 +1,6 @@
 {
   "files": {
-    "src/css/theme.css": "f8833e99e32b4ec446bfbf288c779694d9e838922060042cf3f65c3d9d0a87ec",
+    "src/css/theme.css": "41c73e710e9e538b27e5e78d5f3c87b111f707b4ea949ca0c84762cad9dabedf",
     "src/theme/Navbar/Logo/index.tsx": "909d8673910480b0249a61a60714c72a48815eba5a67523c2e85c7c051d3d303",
     "src/theme/Navbar/Logo/products.ts": "e72e1c2a396f901d850dcfc028b6ac41b624142006c6db08c0fa3fc07cff8679"
   }
