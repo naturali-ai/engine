@@ -1,6 +1,6 @@
 import { db } from '../db';
 import { DomainError } from '../errors';
-import { assertActorGroupMember } from './actorGroupContext';
+import { assertActorGroupMember, openingGroup } from './actorGroupContext';
 import { findActor } from './actorResolution';
 import type { Transaction } from './dbTransaction';
 import { sessions } from './sessionAccessor';
@@ -75,8 +75,10 @@ type CreateSessionArgs = {
   name?: string | null;
   tags?: Record<string, string>;
   actorId?: string | null;
-  /** The group the session's turns act in, one its actor is a member of. */
+  /** The group the create names for the session's turns to act in. */
   actorGroupId?: string | null;
+  /** The group its opener's credential acts in (`openingGroup`); null for none. */
+  credentialGroup: string | null;
   autoGenerate?: boolean;
   toolContext?: Record<string, string> | null;
   inactivityTtlSeconds?: number;
@@ -179,6 +181,7 @@ const insertSession = async (args: CreateSessionArgs) => {
 };
 
 export const createSession = async (args: CreateSessionArgs) => {
+  const actorGroupId = openingGroup(args);
   return claimSessionKey({
     projectId: args.projectId,
     claim: args.idempotency,
@@ -187,7 +190,7 @@ export const createSession = async (args: CreateSessionArgs) => {
       return mapSession(session);
     },
     create: () => {
-      return insertSession(args);
+      return insertSession({ ...args, actorGroupId });
     },
   });
 };

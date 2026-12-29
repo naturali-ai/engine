@@ -139,7 +139,7 @@ The session's [conversation](./conversations.md) is its actor's: it carries the 
 
 A request that [serves an actor](./actors.md#work-an-actors-turn-starts) reaches that actor's sessions only: another actor's session, or one with no actor, is `404` on every `/sessions/{session_id}` route, a listing returns the actor's own, and a create or a listing whose `actor_id` names another actor (a create naming none included) is `400 ACTOR_MISMATCH`.
 
-A session with an `actor_group_id` acts in that [actor group](./actor-groups.md): the group's policies cap every check of its turns, and a turn whose actor is not a member is `403 ACTOR_GROUP_MEMBERSHIP_REQUIRED`. `actor_id` must be a member at create. A session an actor token of a group opens acts in the token's group.
+A session with an `actor_group_id` acts in that [actor group](./actor-groups.md): the group's policies cap every check of its turns, and a turn whose actor is not a member is `403 ACTOR_GROUP_MEMBERSHIP_REQUIRED`. `actor_id` must be a member at create. A session a request acting in a group opens, directly or by deploying a [formation](./formations.md), acts in that group; naming another is `400 ACTOR_GROUP_MISMATCH`.
 
 ### A message's author
 

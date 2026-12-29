@@ -717,10 +717,15 @@ describe('A formation a request serving an actor applies', () => {
     });
 
     /** What a turn of actor A applying `resources` answers. */
-    const applyInTurn = async (name: string, resources: Resources) => {
+    const applyInTurn = async (
+      name: string,
+      resources: Resources,
+      group?: string
+    ) => {
       const { id } = await created('sessions', {
         agent_id: builtinAgent,
         actor_id: actorA,
+        ...(group ? { actor_group_id: group } : {}),
       });
       await created(`sessions/${id}/messages`, {
         message: proposeCalls([
@@ -749,6 +754,72 @@ describe('A formation a request serving an actor applies', () => {
       });
       expect(other).toContain('ACTOR_MISMATCH');
       expect((await rows()).formations).toBe(before.formations);
+    });
+
+    describe('in an actor group', () => {
+      let groupId: string;
+      let otherGroupId: string;
+
+      const groupOfA = async () => {
+        const { id } = await created('actor-groups', {
+          project_id: turn.projectId,
+          name: turn.unique('group'),
+        });
+        const member = await turn
+          .api()
+          .put(`/api/v1/actor-groups/${id}/members/${actorA}`)
+          .send({ role: 'member' });
+        expect(member.status).toBe(200);
+        return id;
+      };
+
+      /** The deployed formation `name`, and the group its session acts in. */
+      const sessionOf = async (name: string) => {
+        const stored = await db.Formation.findOne({ where: { name } });
+        const formation = await turn
+          .api()
+          .get(`/api/v1/formations/${stored!.publicId}`);
+        const [resource] = formation.body.resources;
+        const read = await turn
+          .api()
+          .get(`/api/v1/sessions/${resource.physical_resource_id}`);
+        return { id: stored!.publicId, group: read.body.actor_group_id };
+      };
+
+      beforeAll(async () => {
+        groupId = await groupOfA();
+        otherGroupId = await groupOfA();
+      });
+
+      test('opens a session in that group, which an update keeps', async () => {
+        const name = turn.unique('turn');
+        await applyInTurn(
+          name,
+          { Mine: session({ actor_id: actorA }) },
+          groupId
+        );
+        const { id, group: opened } = await sessionOf(name);
+        expect(opened).toBe(groupId);
+        const updated = await update(turn.api(), id, {
+          Mine: session({ actor_id: actorA, name: 'renamed' }),
+        });
+        expect(updated.body.status).toBe('active');
+        expect((await sessionOf(name)).group).toBe(groupId);
+      });
+
+      test('opens none in another group', async () => {
+        const before = await rows();
+        const answer = await applyInTurn(
+          turn.unique('turn'),
+          {
+            Mine: session({ actor_id: actorA, actor_group_id: otherGroupId }),
+          },
+          groupId
+        );
+        expect(answer).toContain('ACTOR_GROUP_MISMATCH');
+        // The turn's own session, and none of the deploy's.
+        expect((await rows()).sessions).toBe(before.sessions + 1);
+      });
     });
   });
 });

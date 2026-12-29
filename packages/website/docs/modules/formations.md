@@ -803,6 +803,7 @@ A deploy, plan or teardown by a request that [serves an actor](./actors.md#work-
 - Anything else is `400 ACTOR_MISMATCH`, checked over the whole template before anything is applied; `error.meta` holds the served `actor_id`, `logical_id` and `resource_type`. A plan answers it too.
 - A `param`, `ref` or `ref_attr` in `actor_id` is resolved first. One that names a resource the deploy has yet to write names another actor. A value that changes during the deploy fails that resource with `ACTOR_MISMATCH`, and the [rollback](#rollback-on-a-failed-deploy) runs.
 - A resource the deploy leaves unchanged is not held to the actor, and a plan reads nothing of one it may not reach: its `current` and `drifted` are `null`.
+- A session it creates acts in the [actor group](./actor-groups.md) the request acts in, and keeps it on later deploys; an `actor_group_id` naming another fails the resource with `ACTOR_GROUP_MISMATCH`.
 - A type whose own routes are closed to such a request, `actor_auth_static_code`, is `403 SERVED_ACTOR_REFUSED` to declare, plan, change, remove or delete.
 - Every other type belongs to the project, and is deployed as by any other caller.
 
