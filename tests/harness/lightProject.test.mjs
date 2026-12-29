@@ -7,6 +7,7 @@ import { after, before, describe, test } from 'node:test';
 
 import jestConfig, {
   database,
+  light,
 } from '../../packages/server/tests/unit/jest.config.ts';
 import { createDatabasePath } from '../../packages/server/tests/unit/lightProject.mjs';
 import * as lightResolver from '../../packages/server/tests/unit/lightResolver.mjs';
@@ -93,9 +94,11 @@ describe('the projects of the server Jest config', () => {
     assert.deepEqual(leftBehind, []);
   });
 
-  test('the setup the mutation run borrows chooses no files', () => {
-    assert.equal(database.testMatch, undefined);
-    assert.equal(database.testPathIgnorePatterns, undefined);
+  test('the setups the mutation run borrows choose no files', () => {
+    for (const setup of [database, light]) {
+      assert.equal(setup.testMatch, undefined, setup.displayName);
+      assert.equal(setup.testPathIgnorePatterns, undefined, setup.displayName);
+    }
   });
 
   test('only the database project sets a database up', () => {

@@ -7,13 +7,45 @@ import {
   mutationTarget,
   summarize,
 } from '../../packages/server/scripts/mutation.mjs';
+import { lightTestFiles } from '../../packages/server/tests/unit/lightProject.mjs';
 
 /**
  * `pnpm mutation` runs Stryker once per mutated module, against only the lib
- * tests that cover it: every test file a mutant loads clones a database.
+ * tests that cover it. A module whose tests are all light runs with the
+ * `light` setup, since a database test file clones a database per mutant.
  */
 
 const SERVER = new URL('../../packages/server/', import.meta.url).pathname;
+
+const testFilesOf = (module) => {
+  return MUTATION_TARGETS[module].map((name) => {
+    return `${SERVER}tests/unit/tests/lib/${name}.test.ts`;
+  });
+};
+
+/** The Jest config Stryker runs `module` with. */
+const strykerJest = async (module) => {
+  const previous = process.env.MUTATION_MODULE;
+  process.env.MUTATION_MODULE = module;
+  try {
+    const { default: config } = await import(
+      `../../packages/server/stryker.config.mjs?module=${module}`
+    );
+    return config.jest.config;
+  } finally {
+    if (previous === undefined) delete process.env.MUTATION_MODULE;
+    else process.env.MUTATION_MODULE = previous;
+  }
+};
+
+/** What lightTestFiles() says the run of `module` needs. */
+const expectedSetup = (args) => {
+  return testFilesOf(args.module).every((file) => {
+    return args.light.has(file);
+  })
+    ? 'light'
+    : 'database';
+};
 
 const report = (mutants) => {
   return { files: { 'src/lib/chunking.ts': { mutants } } };
@@ -77,5 +109,34 @@ describe('pnpm mutation', () => {
       ]),
     });
     assert.equal(summary.unexplainedTimeouts, 1);
+  });
+});
+
+describe('the setup of a mutation run', () => {
+  test('a module whose every test is light runs without a database', () => {
+    const light = new Set(lightTestFiles());
+    const setups = Object.keys(MUTATION_TARGETS).map((module) => {
+      const expected = expectedSetup({ module, light });
+      assert.equal(mutationTarget({ module }).setup, expected, module);
+      return expected;
+    });
+    assert.deepEqual(new Set(setups), new Set(['light', 'database']));
+  });
+
+  test('Stryker runs each target with the setup it names', async () => {
+    for (const module of Object.keys(MUTATION_TARGETS)) {
+      const config = await strykerJest(module);
+      if (mutationTarget({ module }).setup === 'light') {
+        assert.equal(config.globalSetup, undefined, module);
+        assert.equal(config.resolver, '<rootDir>/lightResolver.mjs', module);
+        assert.deepEqual(config.setupFilesAfterEnv, [
+          '<rootDir>/setupEachFile.ts',
+        ]);
+      } else {
+        assert.equal(config.globalSetup, '<rootDir>/globalSetup.ts', module);
+        assert.equal(config.resolver, undefined, module);
+      }
+      assert.deepEqual(config.projects, [], module);
+    }
   });
 });

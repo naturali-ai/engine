@@ -1,9 +1,12 @@
 // `pnpm mutation`: one Stryker run per module, against only the lib tests that
-// cover it, since every test file a mutant loads clones a database. Each run
-// writes `reports/mutation/<module>.{json,html}`.
+// cover it, since every database test file a mutant loads clones a database.
+// Each run writes `reports/mutation/<module>.{json,html}`.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { lightTestFiles } from '../tests/unit/lightProject.mjs';
 
 /**
  * Each mutated `src/lib` module and the `tests/lib` files whose coverage
@@ -38,6 +41,22 @@ const MODULE_ENV = 'MUTATION_MODULE';
 
 const REPORTS = 'reports/mutation';
 
+const LIB_TESTS = fileURLToPath(
+  new URL('../tests/unit/tests/lib/', import.meta.url)
+);
+
+let lightFiles;
+
+/** `light` when every test of the run is light, so it needs no database. */
+const setupOf = (args) => {
+  lightFiles ??= new Set(lightTestFiles());
+  return args.tests.every((name) => {
+    return lightFiles.has(path.join(LIB_TESTS, `${name}.test.ts`));
+  })
+    ? 'light'
+    : 'database';
+};
+
 export const mutationTarget = (args) => {
   const tests = Object.hasOwn(MUTATION_TARGETS, args.module ?? '')
     ? MUTATION_TARGETS[args.module]
@@ -49,6 +68,7 @@ export const mutationTarget = (args) => {
   }
   return {
     mutate: [`src/lib/${args.module}.ts`],
+    setup: setupOf({ tests }),
     testMatch: tests.map((name) => {
       return `<rootDir>/tests/lib/${name}.test.ts`;
     }),
