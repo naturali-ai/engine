@@ -11,12 +11,15 @@ type ActorReference =
   | { fate: 'cascades'; reported?: string }
   /** Its pointer to the actor is cleared; the row stays. */
   | { fate: 'cleared' }
+  /** Deleting the actor is refused while a row names it so. */
+  | { fate: 'refused'; code: 'ACTOR_OWNS_ACTORS' }
   /** Stays as a record of the project's operation, not the person's data. */
   | { fate: 'kept'; why: string };
 
 /** Keyed `Model.column`. */
 export const ACTOR_REFERENCES = {
   'Actor.mergedIntoId': { fate: 'cascades' },
+  'Actor.ownerId': { fate: 'refused', code: 'ACTOR_OWNS_ACTORS' },
   'PlaybookCase.actorId': { fate: 'deleted', reported: 'playbook_cases' },
   'Session.actorId': { fate: 'deleted', reported: 'sessions' },
   'Conversation.actorId': { fate: 'deleted', reported: 'conversations' },

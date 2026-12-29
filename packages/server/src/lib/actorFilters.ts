@@ -2,6 +2,7 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
+import { findActor } from './actorResolution';
 import { projectScopeWhere } from './projectScope';
 
 const log = createDebug('naturali-engine:actors');
@@ -54,7 +55,7 @@ const listConversationActorIds = async (args: {
 };
 
 /**
- * Resolves the agent/chat/conversation relationship filters into `where`
+ * Resolves the agent/chat/conversation/owner relationship filters into `where`
  * constraints, mutating the supplied object. Each filter resolves a publicId to
  * its internal constraint; an unresolvable filter means "no actors are visible
  * here", so this returns `false` to signal the caller should yield an empty
@@ -65,6 +66,7 @@ export const applyActorRelationshipFilters = async (args: {
   agentId?: string;
   chatId?: string;
   conversationId?: string;
+  ownerActorId?: string;
 }): Promise<boolean> => {
   log('applyActorRelationshipFilters %o', {
     agentId: args.agentId,
@@ -90,6 +92,15 @@ export const applyActorRelationshipFilters = async (args: {
     });
     if (!actorIds || actorIds.length === 0) return false;
     args.where.id = actorIds;
+  }
+
+  if (args.ownerActorId !== undefined) {
+    const owner = await findActor({
+      where: { publicId: args.ownerActorId },
+      attributes: ['id'],
+    });
+    if (!owner) return false;
+    args.where.ownerId = owner.id;
   }
 
   return true;

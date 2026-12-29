@@ -21,6 +21,21 @@ export const ERROR_CODES = {
     description:
       'The actor was joined into another of the same person, whose data its id reaches, so it is not deleted through its own id. `meta.actor_id` is the actor that stays.',
   },
+  ACTOR_OWNS_ACTORS: {
+    httpStatus: 409,
+    description:
+      'The actor owns other actors (their `owner_actor_id`), so it is not deleted until they are. `meta.owned` counts them.',
+  },
+  ACTOR_OWNER_NESTED: {
+    httpStatus: 409,
+    description:
+      'Ownership is one level deep: `meta.reason` is `owner_owned` when the named owner is owned by another actor, `actor_owns` when the actor owns others, `self` when the owner is the actor itself.',
+  },
+  ACTOR_OWNER_WRITE_REFUSED: {
+    httpStatus: 403,
+    description:
+      "An actor's `owner_actor_id` is written by the app's server: a request serving an actor (its access token, an On-Behalf-Of assertion, a session turn) never writes it.",
+  },
   ACTOR_ISSUER_NOT_CONFIGURED: {
     httpStatus: 503,
     description:

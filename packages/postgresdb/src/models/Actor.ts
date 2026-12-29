@@ -57,6 +57,10 @@ import { Project } from './Project';
       name: 'actors_merged_into_id_idx',
       fields: ['merged_into_id'],
     },
+    {
+      name: 'actors_owner_id_idx',
+      fields: ['owner_id'],
+    },
   ],
 })
 export class Actor extends Model {
@@ -144,6 +148,25 @@ export class Actor extends Model {
     { foreignKey: 'mergedIntoId', as: 'mergedInto', onDelete: 'CASCADE' }
   )
   declare mergedInto: Actor | null;
+
+  /**
+   * The actor of the same project that owns this one, one level deep: an owned
+   * actor owns none. NO ACTION, so an owner goes only with what it owns, as a
+   * forced project delete takes both in one statement.
+   */
+  @ForeignKey(() => {
+    return Actor;
+  })
+  @Column({ type: DataType.INTEGER, allowNull: true })
+  declare ownerId: number | null;
+
+  @BelongsTo(
+    () => {
+      return Actor;
+    },
+    { foreignKey: 'ownerId', as: 'owner', onDelete: 'NO ACTION' }
+  )
+  declare owner: Actor | null;
 
   @HasMany(() => {
     return ActorIdentity;

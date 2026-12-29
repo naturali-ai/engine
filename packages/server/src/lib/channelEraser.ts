@@ -2,6 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { removeActor } from './actorDeletion';
+import { countOwnedActors } from './actorOwner';
 import { findActorAsNamed } from './actorResolution';
 import type { ErasurePayload } from './channelErasure';
 import type { QueueItem } from './queue';
@@ -57,6 +58,7 @@ const eraseActor = async (args: {
     where: { actorId: actor.id as number },
   });
   if (speaking > 0) return;
+  if (await countOwnedActors({ actorDbId: actor.id as number })) return;
   await removeActor({ actor });
 };
 

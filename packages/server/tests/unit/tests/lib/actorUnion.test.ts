@@ -146,6 +146,30 @@ describe.each(['chat', 'accounts'] as const)('a union of %s', (shape) => {
     expect(sessionStatus).toBe(shape === 'chat' ? 404 : 200);
   });
 
+  test('the actors it owned are owned by the other, in its transaction', async () => {
+    const [from, into, owned, alsoOwned] = [
+      await project.actor(),
+      await project.actor(),
+      await project.actor(),
+      await project.actor(),
+    ];
+    const own = (actor: string, owner: string) => {
+      return project
+        .api()
+        .patch(`/api/v1/actors/${actor}`)
+        .send({ owner_actor_id: owner });
+    };
+    expect((await own(owned, from)).status).toBe(200);
+    expect((await own(alsoOwned, into)).status).toBe(200);
+
+    expect(await joinActors({ from, into, shape })).toEqual(joined);
+
+    const { id } = await actorRow(into);
+    expect((await actorRow(owned)).ownerId).toBe(id);
+    expect((await actorRow(alsoOwned)).ownerId).toBe(id);
+    expect((await actorRow(from)).ownerId).toBeNull();
+  });
+
   test('a repeat answers that it is done and writes nothing', async () => {
     const [from, into] = [await project.actor(), await project.actor()];
     await joinActors({ from, into, shape });

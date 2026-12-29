@@ -47,6 +47,8 @@ export const ACTOR_UNION_RULES: Record<
   RulePerShape
 > = {
   'Actor.mergedIntoId': both({ does: 'moves' }),
+  // An owned actor is refused (`owned_actor`), so what moves stays one level.
+  'Actor.ownerId': both({ does: 'moves' }),
   'PlaybookCase.actorId': both({ does: 'moves', by: 'cases' }),
   'Session.actorId': { chat: { does: 'erased' }, accounts: { does: 'moves' } },
   'Conversation.actorId': {

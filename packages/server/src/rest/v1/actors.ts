@@ -9,6 +9,7 @@ import {
   unlinkActorIdentity,
 } from 'src/lib/actorIdentities';
 import type { IdentitySource } from 'src/lib/actorIdentityStore';
+import { ownerWrite } from 'src/lib/actorOwner';
 import {
   getActor,
   listActors,
@@ -58,6 +59,7 @@ actorsRouter.get('/actors', async (ctx: Context) => {
   const agentId = parseStringQuery({ ctx, name: 'agent_id' });
   const chatId = parseStringQuery({ ctx, name: 'chat_id' });
   const conversationId = parseStringQuery({ ctx, name: 'conversation_id' });
+  const ownerActorId = parseStringQuery({ ctx, name: 'owner_actor_id' });
   const tags = readTagQuery(ctx.query.tags);
   const { limit, cursor } = parsePagination(ctx);
 
@@ -89,6 +91,7 @@ actorsRouter.get('/actors', async (ctx: Context) => {
     agentId,
     chatId,
     conversationId,
+    ownerActorId,
     tags,
     policyWhere,
     limit,
@@ -197,23 +200,33 @@ actorsRouter.delete('/actors/:actor_id', async (ctx: Context) => {
   ctx.body = await deleteActor({ named: actorAsNamed(ctx) });
 });
 
+type UpdateActorBody = {
+  name?: string;
+  external_id?: string;
+  instructions?: string | null;
+  agent_id?: string | null;
+  chat_id?: string | null;
+  owner_actor_id?: string | null;
+  tags?: unknown;
+};
+
 actorsRouter.patch('/actors/:actor_id', async (ctx: Context) => {
   declareBodyTags(ctx);
   requireAuth(ctx);
+  const body = ctx.request.body as UpdateActorBody;
+  // Before the actor is authorized, so a served actor learns nothing of it.
+  const owner =
+    body.owner_actor_id === undefined
+      ? undefined
+      : ownerWrite({
+          servedActor: servedActor(ctx),
+          ownerId: body.owner_actor_id,
+        });
   await authorizeActor({ ctx, action: 'actors:UpdateActor' });
   const systemTags = await readBodySystemTags({
     ctx,
     action: 'actors:UpdateActorSystemTags',
   });
-
-  const body = ctx.request.body as {
-    name?: string;
-    external_id?: string;
-    instructions?: string | null;
-    agent_id?: string | null;
-    chat_id?: string | null;
-    tags?: unknown;
-  };
 
   const updated = await updateActor({
     id: ctx.params.actor_id,
@@ -222,6 +235,7 @@ actorsRouter.patch('/actors/:actor_id', async (ctx: Context) => {
     instructions: body.instructions,
     agentId: body.agent_id,
     chatId: body.chat_id,
+    owner,
     tags: readTagBag(body.tags),
     systemTags,
     source: callerSource(ctx),

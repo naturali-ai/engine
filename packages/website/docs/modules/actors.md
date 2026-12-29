@@ -32,6 +32,7 @@ An Actor belongs to a project and has a display name, an optional `external_id`,
 | `instructions` | string \| null | No       | Persona-specific instructions composed into the effective system prompt for generate calls                                   |
 | `agent_id`     | string \| null | No       | Public ID of the linked [Agent](./agents.md) (`agent_` prefix). Mutually exclusive with `chat_id`                            |
 | `chat_id`      | string \| null | No       | Public ID of the linked [Chat](./chats.md) (`chat_` prefix). Mutually exclusive with `agent_id`                              |
+| `owner_actor_id` | string \| null | No | Public ID of the actor of the same project that [owns](#owners) this one |
 | `identities`   | string[]       | —        | The actor's sign-in [identities](#identities), oldest first; `external_id` is one of them                                    |
 | `tags`         | object         | No       | Key-value string pairs used for ABAC conditions (see [Tags](#tags))                                                          |
 | `system_tags` | object | No | Keys only the platform and an unrestricted credential write; the operator's keys are accepted on create and update — see [IAM — System tags](iam.md#system-tags) |
@@ -88,6 +89,16 @@ An actor has sign-in identities, `<provider>:<id>` strings (`email:ada@example.c
 
 An [actor group](./actor-groups.md) holds actors who act together under shared policies, each an `admin` or a `member`; an actor may be in any number of them.
 
+### Owners
+
+An actor may be owned by another actor of its project, such as each profile of one person owned by the actor the person signs in as. Ownership is what your app makes of it; the engine keeps it one level deep and with the owner through a [join](#joined-actors).
+
+- [`PATCH /actors/{actor_id}`](/docs/api/actors/update-actor) with `owner_actor_id` sets it, `null` clears it. An actor outside the project is `400 ACTOR_NOT_FOUND`.
+- One level: an owner is owned by none and an owned actor owns none, also under writes at once. Otherwise `409 ACTOR_OWNER_NESTED`, `meta.reason` `owner_owned`, `actor_owns` or `self`.
+- Only your app's server writes it: a [request serving an actor](#work-an-actors-turn-starts), its own access token included, is `403 ACTOR_OWNER_WRITE_REFUSED` whatever its policies grant.
+- [`GET /actors`](/docs/api/actors/list-actors) with `owner_actor_id` lists what an actor owns; the id of an actor joined into another lists what the actor that stays owns.
+- Deleting an actor that owns others is `409 ACTOR_OWNS_ACTORS` (`meta.owned` counts them) until they are deleted. Deleting the project with `force=true` deletes them all.
+
 ### Agent and Chat Linking
 
 An Actor links to an Agent or a Chat, not both; the link selects the AI backend for generate calls for the actor.
@@ -127,7 +138,7 @@ Of the actors themselves it reaches that one only: [`GET /actors`](/docs/api/act
 
 ### Filtering
 
-[`GET /actors`](/docs/api/actors/list-actors) filters by `project_id`, `external_id` (exact match — use it to resolve an external identifier to an `actor_` ID), and `name` (partial, case-insensitive), paged with `limit`/`cursor` in the [list envelope](../api/index.md#pagination).
+[`GET /actors`](/docs/api/actors/list-actors) filters by `project_id`, `external_id` (exact match — use it to resolve an external identifier to an `actor_` ID), `name` (partial, case-insensitive) and [`owner_actor_id`](#owners), paged with `limit`/`cursor` in the [list envelope](../api/index.md#pagination).
 
 ### Project Scope
 
@@ -163,6 +174,7 @@ The server may join an actor into another of the same person, such as a chat's c
 - Its access and refresh tokens are refused. Work started with them goes on, for the actor that stays.
 - Its [playbook cases](./playbooks.md#cases-of-an-end-user), [memories](./memories.md), [addresses](./addresses.md), [identities](#identities), [orchestration runs](./orchestrations.md#whose-run-it-is), groups and quotas are the other's. In a group with both, the higher role stays.
 - An account's sessions, conversations and [OAuth connections](./oauth-connections.md) are the other's too; of two connections of one client, the staying actor's is kept and the other is revoked. A chat's are erased, like its messages.
+- The actors it [owns](#owners) are owned by the other. A join is refused while either actor is owned by another, so ownership stays one level.
 - Records of who did what (usage, generations, audit) keep the id they were written with.
 
 | Environment Variable | Required | Description |

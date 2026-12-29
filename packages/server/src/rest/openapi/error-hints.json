@@ -76,6 +76,26 @@
       "hint": "Fix the request and retry — the payload, parameters, or referenced ids are invalid. Compare the request against the operation in `/api/v1/openapi.json`.",
       "routes": []
     },
+    "ACTOR_OWNER_NESTED": {
+      "http_status": 409,
+      "hint": "The request is well-formed but the resource is not in a state that allows it. Resolve the conflicting state named in the message, then retry.",
+      "routes": []
+    },
+    "ACTOR_OWNER_WRITE_REFUSED": {
+      "http_status": 403,
+      "hint": "Write `owner_actor_id` from your server with a project credential that serves no actor.",
+      "routes": []
+    },
+    "ACTOR_OWNS_ACTORS": {
+      "http_status": 409,
+      "hint": "Delete the actors it owns first: GET /api/v1/actors with `owner_actor_id` lists them.",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/actors"
+        }
+      ]
+    },
     "ACTOR_SIGN_IN_CODE_ADDRESS_LIMIT": {
       "http_status": 429,
       "hint": "Wait a minute before asking again for the same address; an address gets at most ten codes a day.",
