@@ -8,7 +8,7 @@ import { runPipeline } from './pipelineTools';
 import { isPlainObject } from './plainObject';
 import { admitSharedCall } from './shareCaps';
 import type { CallerCredential } from './toolAuth';
-import { toolCallContext } from './toolCallContext';
+import { serveToolCall } from './toolCallContext';
 import { gateToolCall } from './toolCallGate';
 import {
   assertToolCallAllowed,
@@ -141,6 +141,7 @@ const adjudicate = async (gateArgs: {
     action?: string;
     input?: Record<string, unknown>;
     authority: WorkAuthority | null;
+    attribution: ToolCallAttribution;
   };
   presetParameters: Record<string, unknown> | null;
 }): Promise<{ input: Record<string, unknown>; guardrailIds: string[] }> => {
@@ -158,6 +159,7 @@ const adjudicate = async (gateArgs: {
     presetParameters,
     projectId: args.callerProjectId,
     authority: args.authority,
+    endUser: args.attribution,
   });
 };
 
@@ -504,18 +506,12 @@ export const callResolvedTool = async (
       projectId: args.callerProjectId,
     });
   }
-  const caller = crossProject
-    ? await db.Project.findByPk(args.callerProjectId, {
-        attributes: ['publicId'],
-      })
-    : null;
-  return runResolvedTool({
-    ...args,
-    toolContext: await toolCallContext({
-      toolContext: args.toolContext,
-      authority: args.authority,
-      projectId: args.callerProjectId,
-      callingProjectPublicId: caller?.publicId ?? null,
-    }),
+  const served = await serveToolCall({
+    attribution: args.attribution,
+    toolContext: args.toolContext,
+    authority: args.authority,
+    projectId: args.callerProjectId,
+    crossProject,
   });
+  return runResolvedTool({ ...args, ...served });
 };

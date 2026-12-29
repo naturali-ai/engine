@@ -581,7 +581,9 @@ paths:
 
         `actor_id` runs the call for an actor without a session or a
         generation, such as a scheduled sync reading each user's own data
-        through their OAuth connection.
+        through their OAuth connection. The call counts toward the actor's
+        usage and is refused as a new turn of theirs is: `QUOTA_EXCEEDED` over
+        a quota, `ACTOR_SPEND_UNPAYABLE` when its account cannot pay.
 
 
         `Caller-Token` and `Caller-Token-Origins` hand an `http` tool with
@@ -1547,7 +1549,9 @@ components:
             Runs the call for this actor, as a session for the actor would: an
             `http` tool with `auth.type: oauth_connection` sends the actor's
             connection token, and the tool receives `actor_id` and
-            `actor_external_id` as tool context keys. The actor must belong to
+            `actor_external_id` as tool context keys. The call is metered for
+            the actor, held to its quotas and paid from its account under an
+            actor spend binding. The actor must belong to
             the calling project, or the call fails with `400 ACTOR_NOT_FOUND`;
             using its connection still needs
             `oauth-connections:UseOauthConnection`.

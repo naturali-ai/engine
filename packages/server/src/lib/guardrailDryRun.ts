@@ -93,6 +93,8 @@ export const evaluateGuardrailDryRun = async (args: {
     call: proposedCall({ identity, effectiveArgs: callArgs }),
     projectId,
     authority: args.authority,
+    // A dry run serves whoever its request does (`withServedEndUser`).
+    endUser: {},
   });
 
   const evaluationContext = {

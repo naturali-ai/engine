@@ -66,7 +66,7 @@ Credit an account with a [transfer](./ledgers.md#transfers) to it; create it fir
 
 ### Refusing spend
 
-Before new work a [payer](#who-pays) is charged for starts in a bound project, the payer's account is read: a turn (a generation or a session message naming the actor, or a session whose actor it is), an ingest naming the actor ([`POST /api/v1/documents/ingest`](/docs/api/documents/ingest-document) with `actor_id` or `session_id`), and each tool call attributed to the actor, including one a running turn makes:
+Before new work a [payer](#who-pays) is charged for starts in a bound project, the payer's account is read: a turn (a generation or a session message naming the actor, or a session whose actor it is), an ingest naming the actor ([`POST /api/v1/documents/ingest`](/docs/api/documents/ingest-document) with `actor_id` or `session_id`), and each tool call attributed to the actor, including one a running turn makes and a [direct call](./tools.md#calling-a-tool-directly) with `actor_id`:
 
 | `refuse_at`   | Refused when             |
 | ------------- | ------------------------ |

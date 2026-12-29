@@ -76,7 +76,9 @@ export type ResolverGuardrailContext = {
   generationId: string | null;
   projectId: number;
   projectPublicId: string;
-  sessionId?: string | null;
+  sessionId: string | null;
+  /** The actor the call serves; a session names its own when this is null. */
+  actorId: string | null;
   authority: WorkAuthority | null;
   callerContext: Record<string, unknown>;
   orchestrationRunId?: string | null;
@@ -102,7 +104,8 @@ export const buildResolverGuardrailContext = async (args: {
   projectPublicId: string;
   projectGuardrailIds?: string[] | null;
   agentGuardrailIds?: string[] | null;
-  sessionId?: string | null;
+  sessionId: string | null;
+  actorId: string | null;
   authority: WorkAuthority | null;
   guardrailContext?: Record<string, unknown> | null;
   orchestrationRunId?: string | null;
@@ -120,7 +123,8 @@ export const buildResolverGuardrailContext = async (args: {
     generationId: args.generationId,
     projectId: args.projectId,
     projectPublicId: args.projectPublicId,
-    sessionId: args.sessionId ?? null,
+    sessionId: args.sessionId,
+    actorId: args.actorId,
     authority: args.authority,
     callerContext: isPlainObject(args.guardrailContext)
       ? args.guardrailContext
@@ -183,6 +187,7 @@ const evaluateAll = async (args: {
         call,
         projectId: args.context.projectId,
         authority: args.context.authority,
+        endUser: args.context,
       }
     );
     const evaluationContext = {

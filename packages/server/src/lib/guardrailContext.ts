@@ -1,5 +1,6 @@
 import createDebug from 'debug';
 
+import type { GenerationEndUser } from './generationAttribution';
 import type { ProvenanceCounts } from './generationProvenance';
 import type { CollectedGuardrail } from './guardrailCollection';
 import { collectDocumentVarPaths } from './guardrailDocument';
@@ -12,6 +13,7 @@ import {
 } from './guardrailRuntimeMetrics';
 import { loggableError } from './loggableError';
 import { isPlainObject } from './plainObject';
+import { isStepRefusal } from './stepRefusal';
 import { callTool } from './tools';
 import { withTimeout } from './withTimeout';
 import type { WorkAuthority } from './workAuthority';
@@ -234,8 +236,9 @@ export const proposedCall = (args: {
  * for the `context.*` namespace. Called on every gated call, uncached: an answer
  * about one call's target is wrong for the next, and two identical writes must
  * each read the state the other leaves. Bounded by a per-call timeout.
- * Fail-closed: any failure, timeout, or non-object result yields `null`, which
- * the caller treats as "no tool context" (a missing `context.*` key then fails
+ * An actor that cannot pay for it is refused the proposed call itself.
+ * Fail-closed: any other failure, timeout, or non-object result yields `null`,
+ * which the caller treats as "no tool context" (a missing `context.*` key then fails
  * closed at evaluation).
  */
 const fetchContextTool = async (args: {
@@ -244,6 +247,7 @@ const fetchContextTool = async (args: {
   contextToolId: string;
   call: GuardrailProposedCall;
   authority: WorkAuthority | null;
+  endUser: GenerationEndUser;
 }): Promise<Record<string, unknown> | null> => {
   try {
     const raw = await withTimeout({
@@ -259,13 +263,21 @@ const fetchContextTool = async (args: {
         input: { call: args.call },
         authority: args.authority,
         toolContext: undefined,
-        attribution: {},
+        // The end user alone: an agent's calls, which a guard counts, are those
+        // it asked for.
+        attribution: {
+          sessionId: args.endUser.sessionId,
+          actorId: args.endUser.actorId,
+        },
       }),
       ms: contextToolTimeoutMs(),
       label: 'context tool',
     });
     return isPlainObject(raw) ? raw : null;
   } catch (error) {
+    if (isStepRefusal(error) && error.code === 'ACTOR_SPEND_UNPAYABLE') {
+      throw error;
+    }
     log(
       'fetchContextTool: failed guardrail=%s tool=%s %o',
       args.guardrailId,
@@ -288,6 +300,8 @@ export const resolveEffectiveContext = async (args: {
   call: GuardrailProposedCall;
   projectId: number;
   authority: WorkAuthority | null;
+  /** Who the proposed call is for, and so who its context tool's call is for. */
+  endUser: GenerationEndUser;
 }): Promise<{
   context: Record<string, unknown>;
   source: GuardrailContextSource;
@@ -307,6 +321,7 @@ export const resolveEffectiveContext = async (args: {
     contextToolId: args.guardrail.contextToolId,
     call: args.call,
     authority: args.authority,
+    endUser: args.endUser,
   });
 
   if (toolContext === null) {

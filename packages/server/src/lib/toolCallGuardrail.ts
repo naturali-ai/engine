@@ -8,6 +8,7 @@ import type {
 } from './agentToolGuardrail';
 import { classifyGuardrailCall, governingResult } from './agentToolGuardrail';
 import { emitGuardrailTripwireEvent } from './exceptionAutoFile';
+import type { GenerationEndUser } from './generationAttribution';
 import { collectApplicableGuardrails } from './guardrailCollection';
 import type { GuardrailOutcome } from './guardrailEvaluation';
 import { enactAuditedGuardrailOutcome } from './guardrailEvaluationRecord';
@@ -121,6 +122,7 @@ export const runDirectToolGate = async (args: {
   presetParameters?: Record<string, unknown> | null;
   projectId: number;
   authority: WorkAuthority | null;
+  endUser: GenerationEndUser;
 }): Promise<DirectToolGateResult> => {
   const project = await readProjectScope(args.projectId);
 
@@ -138,7 +140,8 @@ export const runDirectToolGate = async (args: {
     generationId: null,
     projectId: args.projectId,
     projectPublicId: project.publicId,
-    sessionId: null,
+    sessionId: args.endUser.sessionId ?? null,
+    actorId: args.endUser.actorId ?? null,
     authority: args.authority,
     callerContext: {},
     orchestrationRunId: null,
@@ -200,6 +203,7 @@ export const assertToolCallAllowed = async (args: {
   presetParameters?: Record<string, unknown> | null;
   projectId: number;
   authority: WorkAuthority | null;
+  endUser: GenerationEndUser;
 }): Promise<{ input: Record<string, unknown>; guardrailIds: string[] }> => {
   const gate = await runDirectToolGate(args);
   if (gate.kind === 'execute') {
