@@ -4,13 +4,9 @@ import type { MarkedText, MarkSpan } from './channelMarkedText';
 const BREAKS = ['\n\n', '\n', ' '] as const;
 
 const openAt = (args: { marked: MarkedText; at: number }): MarkSpan[] => {
-  return args.marked.spans
-    .filter(({ inner }) => {
-      return inner.start < args.at && args.at < inner.end;
-    })
-    .sort((a, b) => {
-      return a.outer.start - b.outer.start;
-    });
+  return args.marked.spans.filter(({ inner }) => {
+    return inner.start < args.at && args.at < inner.end;
+  });
 };
 
 const isInsideMark = (args: { marked: MarkedText; at: number }): boolean => {

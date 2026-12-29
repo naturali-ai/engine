@@ -170,6 +170,20 @@ describe('a long answer', () => {
     }
   );
 
+  test.each<[ChannelFormatting, string[]]>([
+    ['markdown', ['**aaaa *bbbb***', '***cccc* dddd**']],
+    ['whatsapp_markup', ['*aaaa _bbbb_*', '*_cccc_ dddd*']],
+    ['html', ['<b>aaaa <i>bbbb</i></b>', '<b><i>cccc</i> dddd</b>']],
+  ])('closes the inner of two marks first, in %s', (formatting, parts) => {
+    const text = '**aaaa *bbbb cccc* dddd**';
+    const limit = Math.max(
+      ...parts.map((part) => {
+        return part.length;
+      })
+    );
+    expect(format({ text, formatting, limit })).toEqual(parts);
+  });
+
   test('moves a link whole to the next part', () => {
     const link = '[a b](https://e.co)';
     expect(

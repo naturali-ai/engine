@@ -17,6 +17,7 @@ export type MarkSpan = {
 /** A text as a provider reads it, and where its marks are. */
 export type MarkedText = {
   text: string;
+  /** A pair before the ones inside it. */
   spans: readonly MarkSpan[];
   /** What is cut only when nothing else is left to cut. */
   atoms: readonly TextRange[];
