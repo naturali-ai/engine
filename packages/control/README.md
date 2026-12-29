@@ -77,8 +77,9 @@ reach `aim_at`. Their order says whether the limit is a ceiling (`back_at` below
 floor, and two that are equal are refused, for one measure would act and be well at once. A person moves them with
 `adjust`. With `keeps_gains`, a level better than `aim_at` moves all three with it, so what was
 won is not lost again; a reading that is wrong and too good does the same, and a person undoes
-it. After a correction the level must hold for `hold_for`: each relapse in that time asks again,
-and one more than `max_relapses` calls a person. Silence of the meter meanwhile ends the count.
+it. After a correction the level must hold for `hold_for`: each relapse seen by the end of that
+time counts, and one more than `max_relapses` calls a person. Silence of the meter meanwhile ends
+the count.
 
 The `meaning` of a state says what it is to who follows the supervision, for as long as it
 lasts. What ends a call to a person is to leave the state:

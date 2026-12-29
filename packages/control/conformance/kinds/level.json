@@ -197,7 +197,9 @@
     "back": "The level came back",
     "holding": "The level came back, and has yet to hold",
     "held": "The level held",
-    "relapsed": "The level reached the limit again before it held",
+    "slipped": "The level reached the limit again, and what to do is decided next",
+    "relapsed": "The level reached the limit again before it held, and is corrected again",
+    "recovered": "The level came back by itself, and the time to hold starts again",
     "does_not_hold": "The level came back and was lost more times than tolerated",
     "correction_overdue": "The level did not come back in time",
     "meter_silent": "The meter was silent for longer than tolerated",
@@ -364,6 +366,44 @@
                           ]
                         }
                       ]
+                    },
+                    {
+                      "!=": [
+                        {
+                          "+": [
+                            {
+                              "var": "inputs.level.value.level"
+                            },
+                            {
+                              "-": [
+                                {
+                                  "var": "memory.act_at"
+                                },
+                                {
+                                  "var": "memory.aim_at"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "+": [
+                            {
+                              "var": "inputs.level.value.level"
+                            },
+                            {
+                              "-": [
+                                {
+                                  "var": "memory.back_at"
+                                },
+                                {
+                                  "var": "memory.aim_at"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
                     }
                   ]
                 },
@@ -373,12 +413,12 @@
                   "act_at": {
                     "+": [
                       {
-                        "var": "memory.act_at"
+                        "var": "inputs.level.value.level"
                       },
                       {
                         "-": [
                           {
-                            "var": "inputs.level.value.level"
+                            "var": "memory.act_at"
                           },
                           {
                             "var": "memory.aim_at"
@@ -390,12 +430,12 @@
                   "back_at": {
                     "+": [
                       {
-                        "var": "memory.back_at"
+                        "var": "inputs.level.value.level"
                       },
                       {
                         "-": [
                           {
-                            "var": "inputs.level.value.level"
+                            "var": "memory.back_at"
                           },
                           {
                             "var": "memory.aim_at"
@@ -598,6 +638,60 @@
       },
       "holding": {
         "meaning": "rests",
+        "confirm": [
+          {
+            "id": "slipped",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "inputs.level.status"
+                    },
+                    "ok"
+                  ]
+                },
+                {
+                  "if": [
+                    {
+                      "<": [
+                        {
+                          "var": "memory.back_at"
+                        },
+                        {
+                          "var": "memory.act_at"
+                        }
+                      ]
+                    },
+                    {
+                      ">=": [
+                        {
+                          "var": "inputs.level.value.level"
+                        },
+                        {
+                          "var": "memory.act_at"
+                        }
+                      ]
+                    },
+                    {
+                      "<=": [
+                        {
+                          "var": "inputs.level.value.level"
+                        },
+                        {
+                          "var": "memory.act_at"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "status": "WAIT",
+            "reason": "slipped",
+            "to": "relapsed"
+          }
+        ],
         "timeout": {
           "after": {
             "var": "config.hold_for"
@@ -616,52 +710,35 @@
             },
             "rows": [
               {
+                "id": "holding",
+                "when": true,
+                "status": "OK",
+                "reason": "holding"
+              }
+            ]
+          }
+        }
+      },
+      "relapsed": {
+        "meaning": "rests",
+        "on": {
+          "tick": {
+            "needs": ["level"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "no_reading",
+              "to": "blind"
+            },
+            "rows": [
+              {
                 "id": "unstable",
                 "when": {
-                  "and": [
+                  ">=": [
                     {
-                      "if": [
-                        {
-                          "<": [
-                            {
-                              "var": "memory.back_at"
-                            },
-                            {
-                              "var": "memory.act_at"
-                            }
-                          ]
-                        },
-                        {
-                          ">=": [
-                            {
-                              "var": "inputs.level.value.level"
-                            },
-                            {
-                              "var": "memory.act_at"
-                            }
-                          ]
-                        },
-                        {
-                          "<=": [
-                            {
-                              "var": "inputs.level.value.level"
-                            },
-                            {
-                              "var": "memory.act_at"
-                            }
-                          ]
-                        }
-                      ]
+                      "var": "memory.relapses"
                     },
                     {
-                      ">=": [
-                        {
-                          "var": "memory.relapses"
-                        },
-                        {
-                          "var": "config.max_relapses"
-                        }
-                      ]
+                      "var": "config.max_relapses"
                     }
                   ]
                 },
@@ -725,10 +802,21 @@
                 }
               },
               {
-                "id": "holding",
+                "id": "recovered",
                 "when": true,
                 "status": "OK",
-                "reason": "holding"
+                "reason": "recovered",
+                "to": "holding",
+                "set": {
+                  "relapses": {
+                    "+": [
+                      {
+                        "var": "memory.relapses"
+                      },
+                      1
+                    ]
+                  }
+                }
               }
             ]
           }

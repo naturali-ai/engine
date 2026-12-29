@@ -1,6 +1,10 @@
+import type { JsonObject } from 'src/index';
+
 import { describeKind } from '../explorer/holds';
-import { aCeiling, aFloor } from '../explorer/level';
+import { aCeiling, aCeilingThatStays, aFloor } from '../explorer/level';
 import { type Edit, withRow } from '../explorer/samples';
+import { LEVEL_CONFIG } from '../fixtures/kinds';
+import { at, level, run, start } from '../fixtures/supervision';
 
 const { kind } = aCeiling();
 
@@ -13,7 +17,11 @@ const IS_MEASURED = { '==': [{ var: 'inputs.level.status' }, 'ok'] };
 describe('a level is kept', () => {
   describeKind({
     kind,
-    worlds: { 'a ceiling': aCeiling, 'a floor': aFloor },
+    worlds: {
+      'a ceiling': aCeiling,
+      'a floor': aFloor,
+      'a ceiling that stays': aCeilingThatStays,
+    },
     spare: [],
     people: ['adjust', 'resolve', 'settle'],
     isPublished: true,
@@ -23,7 +31,7 @@ describe('a level is kept', () => {
         'a ceiling',
         withRow({
           kind: 'level',
-          at: 'holding/on/tick/rows',
+          at: 'relapsed/on/tick/rows',
           id: 'relapsed',
           change: { set: {} },
         }),
@@ -44,12 +52,31 @@ describe('a level is kept', () => {
         'keeps what is no gain',
       ],
       [
-        'a gain is kept that nobody asked to keep',
+        'a gain that somebody asked to keep is lost',
         'a ceiling',
         inNormal('gained', {
           when: { '!': [{ var: 'config.keeps_gains' }] },
         }),
         'a gain is lost',
+      ],
+      [
+        'a gain is kept that nobody asked to keep',
+        'a ceiling that stays',
+        inNormal('gained', {
+          when: {
+            '<': [
+              { var: 'inputs.level.value.level' },
+              { var: 'memory.aim_at' },
+            ],
+          },
+        }),
+        'keeps what is no gain',
+      ],
+      [
+        'nobody looks for a relapse as the time to hold ends',
+        'a floor',
+        withRow({ kind: 'level', at: 'holding/confirm', id: 'slipped' }),
+        'says it held, and it did not',
       ],
       [
         'the action asks for what is only good enough',
@@ -87,5 +114,77 @@ describe('a level is kept', () => {
         'the limits are out of order',
       ],
     ],
+  });
+});
+
+describe('the numbers of a level', () => {
+  /** What is decided of each level, one second after it is measured. */
+  const decidedOf = (args: {
+    config: JsonObject;
+    every: number;
+    levels: number[];
+  }) => {
+    const { every, levels } = args;
+    let supervision = start({
+      kind,
+      config: { ...LEVEL_CONFIG, ...args.config },
+    });
+    return levels.map((measured, index) => {
+      const second = (index + 1) * every;
+      const result = run({
+        kind,
+        supervision,
+        now: at(second + 1),
+        readings: [level(second, measured, index + 1)],
+      });
+      ({ supervision } = result);
+      const { reason } = result.record.decision;
+      return { reason, action: result.action, memory: supervision.memory };
+    });
+  };
+
+  test('a relapse measured as the time to hold ends is counted', () => {
+    const decided = decidedOf({
+      config: { hold_for: 600, max_relapses: 1 },
+      every: 600,
+      levels: [2, 15, 2, 2, 15, 2, 2],
+    });
+    const reasons = decided.map(({ reason }) => {
+      return reason;
+    });
+    expect(reasons).toEqual([
+      'limit_reached',
+      'back',
+      'slipped',
+      'relapsed',
+      'back',
+      'slipped',
+      'does_not_hold',
+    ]);
+  });
+
+  test.each([
+    ['a ceiling', { act_at: 0.09, back_at: 0.08, aim_at: 0.08 }, 0.01, 0.5],
+    ['a floor', { act_at: 0.02, back_at: 0.03, aim_at: 0.03 }, 0.29, 0.1],
+  ])('%s that kept a gain is back at its aim', (_, limits, gain, bad) => {
+    const [gained, acted, back] = decidedOf({
+      config: { ...limits, keeps_gains: true },
+      every: 10,
+      levels: [gain, bad, gain],
+    });
+    expect(gained.memory).toMatchObject({ aim_at: gain, back_at: gain });
+    expect(acted.action).toEqual({ reach: gain });
+    expect(back.reason).toBe('back');
+  });
+
+  test('a gain that would leave no room between the limits is not kept', () => {
+    const limits = { act_at: 60, back_at: 55, aim_at: 50 };
+    const [absurd, high] = decidedOf({
+      config: { ...limits, keeps_gains: true },
+      every: 10,
+      levels: [-(2 ** 63), 61],
+    });
+    expect(absurd).toMatchObject({ reason: 'level_ok', memory: limits });
+    expect(high.reason).toBe('limit_reached');
   });
 });

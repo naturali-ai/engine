@@ -45,10 +45,10 @@ const bandAfter = (args: {
     return { act_at, back_at, aim_at };
   }
   if (reason !== 'gained') return band;
-  const by = level - band.aim_at;
+  const { act_at, back_at, aim_at } = band;
   return {
-    act_at: band.act_at + by,
-    back_at: band.back_at + by,
+    act_at: level + (act_at - aim_at),
+    back_at: level + (back_at - aim_at),
     aim_at: level,
   };
 };
@@ -87,6 +87,10 @@ const misjudgedIn = (judged: Judged): string | null => {
     [
       reason === 'back' && !isAsGood(band, level, band.back_at),
       'says it is back, and it is not',
+    ],
+    [
+      reason === 'held' && isAsGood(band, band.act_at, level),
+      'says it held, and it did not',
     ],
     [reason === 'gained' && !isGain, 'keeps what is no gain'],
     [reason === 'level_ok' && isGain, 'a gain is lost'],
@@ -166,7 +170,10 @@ const levelWorld = (args: { levels: number[]; band: Band }): World<Kept> => {
       ];
     },
     follow: ({ world, event, result, readings }) => {
-      const level = Number(Object(readings[0]?.value).level);
+      const [{ status }] = [...result.record.inputs, { status: 'missing' }];
+      // What does not count is no level, and is as good as nothing.
+      const level =
+        status === 'ok' ? Number(Object(readings[0]?.value).level) : NaN;
       return follow({ world, event, result, level });
     },
     broken: ({ world }) => {
@@ -175,16 +182,21 @@ const levelWorld = (args: { levels: number[]; band: Band }): World<Kept> => {
   };
 };
 
-const levelIn = (band: Band) => {
+const levelIn = (band: Band, keeps_gains = true) => {
   const world = levelWorld({ levels: [0, 1, 2, 3], band });
   return (edit?: Edit) => {
     const times = { correct_within: 2, silent_for: 2, fresh_for: 2 };
     const { config, ...rest } = shelf({ ...times, edit });
-    const limits = { ...band, keeps_gains: true, max_relapses: RELAPSES };
+    const limits = { ...band, keeps_gains, max_relapses: RELAPSES };
     return { ...rest, config: { ...config, ...limits }, world };
   };
 };
 
 export const aCeiling = levelIn({ act_at: 3, back_at: 2, aim_at: 1 });
+
+export const aCeilingThatStays = levelIn(
+  { act_at: 3, back_at: 2, aim_at: 1 },
+  false
+);
 
 export const aFloor = levelIn({ act_at: 0, back_at: 1, aim_at: 2 });

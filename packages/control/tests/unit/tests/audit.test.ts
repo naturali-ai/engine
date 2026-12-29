@@ -76,12 +76,12 @@ describe('audit', () => {
     ).toEqual([
       'ACT',
       'OK',
-      'HELD',
+      'WAIT',
       'ACT',
       'REVIEW',
       'OK',
       'WAIT',
-      'OK',
+      'HELD',
       'CLOSED',
     ]);
     expect(await audit({ header, entries })).toEqual(VERIFIED);
@@ -270,9 +270,9 @@ describe('audit', () => {
     [
       'the stop that held an action',
       (e) => {
-        e[2].record.stop = null;
+        e[7].record.stop = null;
       },
-      3,
+      8,
       'decision',
     ],
     [

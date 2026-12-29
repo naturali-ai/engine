@@ -1752,7 +1752,7 @@ components:
               type: string
               nullable: true
               description: The row of the kind that would decide, if one does.
-              example: level
+              example: reached
             action_until:
               type: string
               format: date-time
@@ -1936,7 +1936,7 @@ components:
           type: string
           nullable: true
           description: The row of the kind that decided, if one did.
-          example: level
+          example: reached
         action_commitment:
           type: string
           nullable: true

@@ -211,11 +211,15 @@ describe('inputs', () => {
           '/inputs/0/observation/revision': { var: 'event.principal.id' },
         },
         // A confirm reads nothing the sender chooses.
-        remove: ['blind', 'correcting', 'review_overdue', 'review_silent'].map(
-          (state) => {
-            return `/machine/states/${state}/confirm`;
-          }
-        ),
+        remove: [
+          'blind',
+          'correcting',
+          'holding',
+          'review_overdue',
+          'review_silent',
+        ].map((state) => {
+          return `/machine/states/${state}/confirm`;
+        }),
       })
     );
     const supervision = start({ kind, config: LEVEL_CONFIG });

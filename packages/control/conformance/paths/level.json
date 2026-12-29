@@ -233,7 +233,9 @@
       "back": "The level came back",
       "holding": "The level came back, and has yet to hold",
       "held": "The level held",
-      "relapsed": "The level reached the limit again before it held",
+      "slipped": "The level reached the limit again, and what to do is decided next",
+      "relapsed": "The level reached the limit again before it held, and is corrected again",
+      "recovered": "The level came back by itself, and the time to hold starts again",
       "does_not_hold": "The level came back and was lost more times than tolerated",
       "correction_overdue": "The level did not come back in time",
       "meter_silent": "The meter was silent for longer than tolerated",
@@ -407,6 +409,44 @@
                             ]
                           }
                         ]
+                      },
+                      {
+                        "!=": [
+                          {
+                            "+": [
+                              {
+                                "var": "inputs.level.value.level"
+                              },
+                              {
+                                "-": [
+                                  {
+                                    "var": "memory.act_at"
+                                  },
+                                  {
+                                    "var": "memory.aim_at"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "+": [
+                              {
+                                "var": "inputs.level.value.level"
+                              },
+                              {
+                                "-": [
+                                  {
+                                    "var": "memory.back_at"
+                                  },
+                                  {
+                                    "var": "memory.aim_at"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
                       }
                     ]
                   },
@@ -416,12 +456,12 @@
                     "act_at": {
                       "+": [
                         {
-                          "var": "memory.act_at"
+                          "var": "inputs.level.value.level"
                         },
                         {
                           "-": [
                             {
-                              "var": "inputs.level.value.level"
+                              "var": "memory.act_at"
                             },
                             {
                               "var": "memory.aim_at"
@@ -433,12 +473,12 @@
                     "back_at": {
                       "+": [
                         {
-                          "var": "memory.back_at"
+                          "var": "inputs.level.value.level"
                         },
                         {
                           "-": [
                             {
-                              "var": "inputs.level.value.level"
+                              "var": "memory.back_at"
                             },
                             {
                               "var": "memory.aim_at"
@@ -645,6 +685,60 @@
         },
         "holding": {
           "meaning": "rests",
+          "confirm": [
+            {
+              "id": "slipped",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.level.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  {
+                    "if": [
+                      {
+                        "<": [
+                          {
+                            "var": "memory.back_at"
+                          },
+                          {
+                            "var": "memory.act_at"
+                          }
+                        ]
+                      },
+                      {
+                        ">=": [
+                          {
+                            "var": "inputs.level.value.level"
+                          },
+                          {
+                            "var": "memory.act_at"
+                          }
+                        ]
+                      },
+                      {
+                        "<=": [
+                          {
+                            "var": "inputs.level.value.level"
+                          },
+                          {
+                            "var": "memory.act_at"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "WAIT",
+              "reason": "slipped",
+              "to": "relapsed"
+            }
+          ],
           "timeout": {
             "after": {
               "var": "config.hold_for"
@@ -665,52 +759,37 @@
               },
               "rows": [
                 {
+                  "id": "holding",
+                  "when": true,
+                  "status": "OK",
+                  "reason": "holding"
+                }
+              ]
+            }
+          }
+        },
+        "relapsed": {
+          "meaning": "rests",
+          "on": {
+            "tick": {
+              "needs": [
+                "level"
+              ],
+              "on_missing": {
+                "status": "WAIT",
+                "reason": "no_reading",
+                "to": "blind"
+              },
+              "rows": [
+                {
                   "id": "unstable",
                   "when": {
-                    "and": [
+                    ">=": [
                       {
-                        "if": [
-                          {
-                            "<": [
-                              {
-                                "var": "memory.back_at"
-                              },
-                              {
-                                "var": "memory.act_at"
-                              }
-                            ]
-                          },
-                          {
-                            ">=": [
-                              {
-                                "var": "inputs.level.value.level"
-                              },
-                              {
-                                "var": "memory.act_at"
-                              }
-                            ]
-                          },
-                          {
-                            "<=": [
-                              {
-                                "var": "inputs.level.value.level"
-                              },
-                              {
-                                "var": "memory.act_at"
-                              }
-                            ]
-                          }
-                        ]
+                        "var": "memory.relapses"
                       },
                       {
-                        ">=": [
-                          {
-                            "var": "memory.relapses"
-                          },
-                          {
-                            "var": "config.max_relapses"
-                          }
-                        ]
+                        "var": "config.max_relapses"
                       }
                     ]
                   },
@@ -774,10 +853,21 @@
                   }
                 },
                 {
-                  "id": "holding",
+                  "id": "recovered",
                   "when": true,
                   "status": "OK",
-                  "reason": "holding"
+                  "reason": "recovered",
+                  "to": "holding",
+                  "set": {
+                    "relapses": {
+                      "+": [
+                        {
+                          "var": "memory.relapses"
+                        },
+                        1
+                      ]
+                    }
+                  }
                 }
               ]
             }
@@ -2221,7 +2311,7 @@
         "pending": null
       }
     ],
-    "holding > relapsed > correcting": [
+    "holding > slipped > relapsed": [
       {
         "observes": {
           "stream_id": "stream_m",
@@ -2268,11 +2358,9 @@
       },
       {
         "clock": true,
-        "reason": "relapsed",
-        "state": "correcting",
-        "pending": {
-          "reach": 1
-        }
+        "reason": "slipped",
+        "state": "relapsed",
+        "pending": null
       }
     ],
     "holding > no_reading > blind": [
@@ -2594,6 +2682,269 @@
         "pending": null
       }
     ],
+    "relapsed > nothing_to_resolve > relapsed": [
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 3
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "limit_reached",
+        "state": "correcting",
+        "pending": {
+          "reach": 1
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 0
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "back",
+        "state": "holding",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 3
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "slipped",
+        "state": "relapsed",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "resolve",
+          "input": {
+            "note": ""
+          },
+          "by": "r"
+        },
+        "reason": "nothing_to_resolve",
+        "state": "relapsed",
+        "pending": null
+      }
+    ],
+    "relapsed > nothing_to_settle > relapsed": [
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 3
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "limit_reached",
+        "state": "correcting",
+        "pending": {
+          "reach": 1
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 0
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "back",
+        "state": "holding",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 3
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "slipped",
+        "state": "relapsed",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "settle",
+          "input": {
+            "outcome": "done",
+            "note": ""
+          },
+          "by": "r"
+        },
+        "reason": "nothing_to_settle",
+        "state": "relapsed",
+        "pending": null
+      }
+    ],
+    "relapsed > adjusted > relapsed": [
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 3
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "limit_reached",
+        "state": "correcting",
+        "pending": {
+          "reach": 1
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 0
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "back",
+        "state": "holding",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 3
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "slipped",
+        "state": "relapsed",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "adjust",
+          "input": {
+            "act_at": 3,
+            "back_at": 2,
+            "aim_at": 1,
+            "note": ""
+          },
+          "by": "r"
+        },
+        "reason": "adjusted",
+        "state": "relapsed",
+        "pending": null
+      }
+    ],
+    "relapsed > limits_disordered > relapsed": [
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 3
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "limit_reached",
+        "state": "correcting",
+        "pending": {
+          "reach": 1
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 0
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "back",
+        "state": "holding",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 3
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "slipped",
+        "state": "relapsed",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "adjust",
+          "input": {
+            "act_at": 1,
+            "back_at": 1,
+            "aim_at": 1,
+            "note": ""
+          },
+          "by": "r"
+        },
+        "reason": "limits_disordered",
+        "state": "relapsed",
+        "pending": null
+      }
+    ],
     "review_overdue > back > holding": [
       {
         "observes": {
@@ -2642,7 +2993,7 @@
         "pending": null
       }
     ],
-    "holding > does_not_hold > review_unstable": [
+    "relapsed > recovered > holding": [
       {
         "observes": {
           "stream_id": "stream_m",
@@ -2689,7 +3040,41 @@
       },
       {
         "clock": true,
-        "reason": "relapsed",
+        "reason": "slipped",
+        "state": "relapsed",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 0
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "recovered",
+        "state": "holding",
+        "pending": null
+      }
+    ],
+    "relapsed > relapsed > correcting": [
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 3
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "limit_reached",
         "state": "correcting",
         "pending": {
           "reach": 1
@@ -2717,6 +3102,187 @@
           "name": "level",
           "value": {
             "level": 3
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "slipped",
+        "state": "relapsed",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 3
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "relapsed",
+        "state": "correcting",
+        "pending": {
+          "reach": 1
+        }
+      }
+    ],
+    "relapsed > no_reading > blind": [
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 3
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "limit_reached",
+        "state": "correcting",
+        "pending": {
+          "reach": 1
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 0
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "back",
+        "state": "holding",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 3
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "slipped",
+        "state": "relapsed",
+        "pending": null
+      },
+      {
+        "withdraws": {
+          "stream_id": "stream_m"
+        }
+      },
+      {
+        "clock": true,
+        "reason": "no_reading",
+        "state": "blind",
+        "pending": null
+      }
+    ],
+    "relapsed > does_not_hold > review_unstable": [
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 3
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "limit_reached",
+        "state": "correcting",
+        "pending": {
+          "reach": 1
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 0
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "back",
+        "state": "holding",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 3
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "slipped",
+        "state": "relapsed",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 0
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "recovered",
+        "state": "holding",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 3
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "slipped",
+        "state": "relapsed",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 0
           },
           "ago": 0
         }
@@ -2775,11 +3341,9 @@
       },
       {
         "clock": true,
-        "reason": "relapsed",
-        "state": "correcting",
-        "pending": {
-          "reach": 1
-        }
+        "reason": "slipped",
+        "state": "relapsed",
+        "pending": null
       },
       {
         "observes": {
@@ -2793,7 +3357,7 @@
       },
       {
         "clock": true,
-        "reason": "back",
+        "reason": "recovered",
         "state": "holding",
         "pending": null
       },
@@ -2803,6 +3367,22 @@
           "name": "level",
           "value": {
             "level": 3
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "slipped",
+        "state": "relapsed",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 0
           },
           "ago": 0
         }
@@ -2873,11 +3453,9 @@
       },
       {
         "clock": true,
-        "reason": "relapsed",
-        "state": "correcting",
-        "pending": {
-          "reach": 1
-        }
+        "reason": "slipped",
+        "state": "relapsed",
+        "pending": null
       },
       {
         "observes": {
@@ -2891,7 +3469,7 @@
       },
       {
         "clock": true,
-        "reason": "back",
+        "reason": "recovered",
         "state": "holding",
         "pending": null
       },
@@ -2901,6 +3479,22 @@
           "name": "level",
           "value": {
             "level": 3
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "slipped",
+        "state": "relapsed",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 0
           },
           "ago": 0
         }
@@ -2972,11 +3566,9 @@
       },
       {
         "clock": true,
-        "reason": "relapsed",
-        "state": "correcting",
-        "pending": {
-          "reach": 1
-        }
+        "reason": "slipped",
+        "state": "relapsed",
+        "pending": null
       },
       {
         "observes": {
@@ -2990,7 +3582,7 @@
       },
       {
         "clock": true,
-        "reason": "back",
+        "reason": "recovered",
         "state": "holding",
         "pending": null
       },
@@ -3000,6 +3592,22 @@
           "name": "level",
           "value": {
             "level": 3
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "slipped",
+        "state": "relapsed",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 0
           },
           "ago": 0
         }
@@ -3073,11 +3681,9 @@
       },
       {
         "clock": true,
-        "reason": "relapsed",
-        "state": "correcting",
-        "pending": {
-          "reach": 1
-        }
+        "reason": "slipped",
+        "state": "relapsed",
+        "pending": null
       },
       {
         "observes": {
@@ -3091,7 +3697,7 @@
       },
       {
         "clock": true,
-        "reason": "back",
+        "reason": "recovered",
         "state": "holding",
         "pending": null
       },
@@ -3101,6 +3707,22 @@
           "name": "level",
           "value": {
             "level": 3
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "slipped",
+        "state": "relapsed",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 0
           },
           "ago": 0
         }
@@ -3174,11 +3796,9 @@
       },
       {
         "clock": true,
-        "reason": "relapsed",
-        "state": "correcting",
-        "pending": {
-          "reach": 1
-        }
+        "reason": "slipped",
+        "state": "relapsed",
+        "pending": null
       },
       {
         "observes": {
@@ -3192,7 +3812,7 @@
       },
       {
         "clock": true,
-        "reason": "back",
+        "reason": "recovered",
         "state": "holding",
         "pending": null
       },
@@ -3202,6 +3822,22 @@
           "name": "level",
           "value": {
             "level": 3
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "slipped",
+        "state": "relapsed",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "stream_m",
+          "name": "level",
+          "value": {
+            "level": 0
           },
           "ago": 0
         }

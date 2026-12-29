@@ -43,8 +43,14 @@ describe('a kind and its world hold', () => {
     requirePublished(exploring.kind);
     const { broken, reasons } = explore(exploring);
     expect(broken).toBeNull();
-    // Whoever looks at this shelf answers only what was asked.
-    const spare = [...LIMITS_MOVE, 'nothing_to_resolve', 'nothing_to_settle'];
+    // Whoever looks at this shelf answers only what was asked, and what was sold
+    // never comes back by itself.
+    const spare = [
+      ...LIMITS_MOVE,
+      'nothing_to_resolve',
+      'nothing_to_settle',
+      'recovered',
+    ];
     expect(unreached(exploring.kind, reasons).sort()).toEqual(spare);
     expect(reasons).toContain('stopped');
   }, 120_000);
