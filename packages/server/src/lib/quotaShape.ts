@@ -158,20 +158,16 @@ export const countsEachProject = (args: {
 };
 
 /**
- * An organization's quota is `monitor` only where a project's work crosses it,
- * the project its breach is recorded in. A count kept per project is `monitor`
- * alone; a record count records no breach anywhere.
+ * Every quota may `enforce`. An organization's is `monitor` only where a
+ * project's work crosses it, the project its breach is recorded in; a record
+ * count records no breach anywhere.
  */
 export const validateQuotaMode = (args: {
   scope: string;
   metric: string;
   mode: QuotaMode;
 }): string | null => {
-  if (args.mode === 'enforce') {
-    return countsEachProject(args)
-      ? `mode must be "monitor" for scope "organization" and metric "${args.metric}".`
-      : null;
-  }
+  if (args.mode === 'enforce') return null;
   if (isRecordCountMetric(args.metric)) {
     return `mode must be "enforce" for metric "${args.metric}".`;
   }

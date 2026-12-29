@@ -10,6 +10,7 @@
 import {
   DomainError,
   organizationQuotaRefusal,
+  type OrganizationRefusalMetric,
   relayedRefusal,
 } from '../errors';
 import type { UnpricedRow } from './costEnforceability';
@@ -54,7 +55,7 @@ export type WindowedQuotaBreach = BreachedQuota & {
   retryAfter: number;
   /** Populated only on an `unpriced_usage` breach — the rows to price. */
   unpricedRows?: UnpricedRow[];
-  /** The window's measured value, where the cap reports it (`runs`). */
+  /** The window's measured value, where the cap reports it. */
   used?: number;
 };
 
@@ -94,25 +95,48 @@ const organizationStorageError = (breach: StorageQuotaBreach): DomainError => {
   );
 };
 
+/** The windowed metrics an organization's quota caps, and what a breach says. */
+const ORGANIZATION_WINDOWED_MESSAGES = {
+  requests: (limit: number) => {
+    return `The project has made its ${limit} requests for this window.`;
+  },
+  runs: (limit: number) => {
+    return `The organization has used its ${limit} runs for this window.`;
+  },
+  cost_usd: (limit: number) => {
+    return `The organization has spent its ${limit} USD for this window.`;
+  },
+} as const satisfies Partial<
+  Record<OrganizationRefusalMetric, (limit: number) => string>
+>;
+
+type OrganizationWindowedMetric = keyof typeof ORGANIZATION_WINDOWED_MESSAGES;
+
+const isOrganizationWindowedMetric = (
+  metric: string
+): metric is OrganizationWindowedMetric => {
+  return Object.hasOwn(ORGANIZATION_WINDOWED_MESSAGES, metric);
+};
+
 /**
- * An organization's runs or cost breach: the deployment's registered refusal
- * when it registers one, else `QUOTA_EXCEEDED`. It names no quota either.
+ * An organization's requests, runs or cost breach: the deployment's registered
+ * refusal when it registers one, else `QUOTA_EXCEEDED`. It names no quota
+ * either.
  */
 const organizationWindowedError = (
   breach: WindowedQuotaBreach
 ): DomainError => {
-  const cost = breach.metric === 'cost_usd';
-  const refusal = organizationQuotaRefusal({
-    metric: cost ? 'cost_usd' : 'runs',
-  });
+  const { metric } = breach;
+  if (!isOrganizationWindowedMetric(metric)) {
+    throw new Error(`No organization refusal for metric "${metric}".`);
+  }
+  const refusal = organizationQuotaRefusal({ metric });
   return new DomainError(
     'QUOTA_EXCEEDED',
-    cost
-      ? `The organization has spent its ${breach.limit} USD for this window.`
-      : `The organization has used its ${breach.limit} runs for this window.`,
+    ORGANIZATION_WINDOWED_MESSAGES[metric](breach.limit),
     {
       ...refusal?.meta,
-      metric: breach.metric,
+      metric,
       limit: breach.limit,
       used: breach.used ?? breach.limit,
       window: breach.window,

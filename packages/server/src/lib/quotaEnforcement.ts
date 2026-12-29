@@ -125,9 +125,9 @@ const evaluateRequestQuota = async (args: {
     // The breach stands, announced or not.
     log('evaluateRequestQuota: breach not notified %o', loggableError(error));
   }
-  return quota.mode === 'enforce'
-    ? buildBreach({ quota, window, now, reason: 'limit_exceeded' })
-    : null;
+  if (quota.mode !== 'enforce') return null;
+  const breach = buildBreach({ quota, window, now, reason: 'limit_exceeded' });
+  return eachProject ? { ...breach, used: count } : breach;
 };
 
 /**
@@ -159,8 +159,7 @@ export const firstBreach = (
  * is a cap on *a credential*, and counting a keyless admission against it would
  * charge every key for traffic none of them sent.
  *
- * `organizationOnly` measures a request no project quota counts: an actor
- * token's.
+ * `organizationOnly` counts a request no project quota does: an actor token's.
  */
 export const evaluateRequestQuotas = async (args: {
   subject: CallSubject;
