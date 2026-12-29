@@ -3,6 +3,23 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.225.0](https://github.com/naturali-ai/engine/compare/v0.224.1...v0.225.0) (2026-12-29)
+
+### ⚠ BREAKING CHANGES
+
+* **channels:** a channel's fixed texts are markdown on every kind: `*text*` is italic on WhatsApp, `**text**` is bold.
+
+### Features
+
+* **server:** an organization's requests quota can refuse, each project on its own count ([#3018](https://github.com/naturali-ai/engine/issues/3018)) ([24c2d90](https://github.com/naturali-ai/engine/commit/24c2d9020898665ec516ce0d09c64338a0b83880))
+
+### Bug Fixes
+
+* **channels:** an answer is sent in the formatting its kind declares ([#3017](https://github.com/naturali-ai/engine/issues/3017)) ([f7447f1](https://github.com/naturali-ai/engine/commit/f7447f1759b80f7a908de07247aad0b6bbdf688a))
+* **playbooks:** read a case's needs toward every node when none is final ([#3019](https://github.com/naturali-ai/engine/issues/3019)) ([32ac71e](https://github.com/naturali-ai/engine/commit/32ac71e39847956ffd246c5fe0c3cf41bb7b7cbd))
+* **server:** a builtin tool can list validate-orchestration ([#3020](https://github.com/naturali-ai/engine/issues/3020)) ([0f3cc56](https://github.com/naturali-ai/engine/commit/0f3cc563a431cd4e130748fea703879cb797d754))
+* **server:** a request serving an actor reaches only its own generations and traces ([#3022](https://github.com/naturali-ai/engine/issues/3022)) ([8f4a423](https://github.com/naturali-ai/engine/commit/8f4a4232679c3b665f938b30d6773fe6ea1397f9))
+
 ## [0.224.1](https://github.com/naturali-ai/engine/compare/v0.224.0...v0.224.1) (2026-12-29)
 
 ### Bug Fixes
