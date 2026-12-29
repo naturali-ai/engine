@@ -237,7 +237,18 @@ curl -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/sessions/$SESSION_ID/fork" \
 
 **Replay, never re-invoke.** Recorded tool calls and their results ride along on the copied messages, with the [vendor options](./generations.md#vendor-options) stored beside them, and are replayed as model input on the fork's next turn. Forking never calls a tool, so a fork cannot send an email or charge a card a second time; a forked turn sees the tool data **as it was**, which suits comparison, not resuming a session for real.
 
-**The fork is inert.** `auto_generate` is `false` and no generation is triggered; drive the branch with `POST .../messages` and `POST .../generate`. It starts without an actor, because [single session per actor](#single-session-per-actor) allows one open session per (agent, actor) pair and inheriting the parent's actor would make forking impossible for those agents.
+**The fork is inert.** `auto_generate` is `false` and no generation is triggered; drive the branch with `POST .../messages` and `POST .../generate`.
+
+**Whose the fork is.**
+
+| Fork                                                                              | `actor_id`         | `actor_group_id`                                  |
+| --------------------------------------------------------------------------------- | ------------------ | ------------------------------------------------- |
+| Made by a request [serving an actor](./actor-tokens.md)                           | that actor         | the parent's, else the group the request acts in  |
+| Of a session in an [actor group](./actor-groups.md), made by a project credential | the parent's actor | the parent's                                      |
+| Any other                                                                         | `null`             | `null`                                            |
+
+- A fork in a group is [capped by its policies](./actor-groups.md#the-groups-cap), as the parent is. It is `403 ACTOR_GROUP_MEMBERSHIP_REQUIRED` once the actor has left the group, and `400 ACTOR_GROUP_MISMATCH` to a request acting in another one.
+- A fork with an actor counts for [single session per actor](#single-session-per-actor): `409 SINGLE_SESSION_CONFLICT` while the actor has an open session with the fork's agent. Close it, or fork onto another agent with `target_agent_id`.
 
 Lineage reads back on the session itself (`forked_from_session_id`, `forked_from_position`) and from the parent:
 
@@ -268,7 +279,7 @@ curl "$NATURALI_ENGINE_BASE_URL/api/v1/sessions/$SESSION_ID/forks" -H "Authoriza
 </TabItem>
 </Tabs>
 
-That walks **one level**. Forking a fork is allowed and unbounded; each fork is listed under its own parent. Deleting a parent does not delete its forks; their `forked_from_session_id` becomes `null` and they lose the messages they inherited.
+That walks **one level**. Forking a fork is allowed and unbounded; each fork is listed under its own parent. A request serving an actor lists that actor's forks only. Deleting a parent does not delete its forks; their `forked_from_session_id` becomes `null` and they lose the messages they inherited.
 
 Forking requires both `agents:GetSession` and `agents:CreateSession`.
 

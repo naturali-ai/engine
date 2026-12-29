@@ -1026,11 +1026,19 @@ paths:
 
         The fork is created **inert**: `auto_generate` is false and no
         generation is triggered. Drive it with the normal message and generate
-        endpoints. The fork has no actor — attach one only if the branch is
-        meant to be driven by the same end user, since
-        `single_session_per_actor` agents allow one open session per actor.
+        endpoints.
+
+
+        A fork made by a request serving an actor is that actor's. A fork of a
+        session in an actor group keeps the session's actor and group, so the
+        group's policies cap its turns too. Any other fork has no actor. A fork
+        with an actor is refused while a `single_session_per_actor` agent has an
+        open session for it.
       operationId: forkSession
       x-raises:
+        - ACTOR_GROUP_MEMBERSHIP_REQUIRED
+        - ACTOR_GROUP_MISMATCH
+        - ACTOR_NOT_FOUND
         - AGENT_NOT_FOUND
         - FORBIDDEN
         - INTERNAL_ERROR
@@ -1038,6 +1046,7 @@ paths:
         - INVALID_TOOL_CONTEXT_KEY
         - RESOURCE_NOT_FOUND
         - SECRET_NOT_FOUND
+        - SINGLE_SESSION_CONFLICT
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-naturali-engine-served-actor: own
@@ -1061,7 +1070,9 @@ paths:
         '400':
           description: >-
             `fork_at_position` names no message in the parent conversation, or
-            `target_agent_id` is unknown or belongs to another project
+            `target_agent_id` is unknown or belongs to another project, or the
+            request acts in another group than the session
+            (`ACTOR_GROUP_MISMATCH`)
           content:
             application/json:
               schema:
@@ -1082,6 +1093,15 @@ paths:
           $ref: './errors.yaml#/components/responses/Forbidden'
         '404':
           $ref: './errors.yaml#/components/responses/NotFound'
+        '409':
+          description: >-
+            `SINGLE_SESSION_CONFLICT` — the fork's agent allows one open session
+            per actor, and the fork's actor has one. Close it, or fork onto
+            another agent.
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '413':
           $ref: './errors.yaml#/components/responses/PayloadTooLarge'
         '429':
@@ -1102,7 +1122,8 @@ paths:
       summary: List a session's forks
       description: >
         Returns the sessions forked directly from this one. One level of
-        lineage: a fork of a fork is listed under its own parent.
+        lineage: a fork of a fork is listed under its own parent. A request
+        serving an actor lists that actor's forks only.
       operationId: listSessionForks
       x-raises:
         - FORBIDDEN

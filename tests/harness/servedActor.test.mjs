@@ -191,6 +191,13 @@ describe('served actor gates', () => {
     assert.deepEqual(readers, []);
   });
 
+  test('the sessions a session lists as its forks are narrowed to the served actor', () => {
+    assert.match(
+      code('sessionSubResources.ts'),
+      /\blistSessionForks\(\{[^}]*\bactorId: servedListOwner\(ctx\)\.actorId/
+    );
+  });
+
   test('the actor-group gate reads the served actor and its membership', () => {
     const gate = definition('actorGroups.ts', 'groupAccess');
     assert.match(gate, /\bservedActor\(ctx\)/);

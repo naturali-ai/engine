@@ -45,7 +45,7 @@ A group belongs to a project and is identified by a public `id` prefixed with `a
 ### The group a call acts in
 
 - An [actor token](./actor-tokens.md) created with `actor_group_id` acts in that group on every request.
-- A [session](./sessions.md) created with `actor_group_id` acts in it on every turn, for the turn's actor. A session a call in a group opens for an actor, a [formation](./formations.md)'s included, acts in the call's group.
+- A [session](./sessions.md) created with `actor_group_id` acts in it on every turn, for the turn's actor. A session a call in a group opens for an actor, a [formation](./formations.md)'s included, acts in the call's group. A [fork](./sessions.md#forking) of a session in a group acts in it too.
 - Work a call starts acts in the call's group: the tool calls of its turns, under `run_as: agent` too, and what an [`On-Behalf-Of`](./tools.md#writing-on-behalf-of-a-tool-call) callback of them does.
 - A call that names no group acts in none, and no group's policies cap it.
 

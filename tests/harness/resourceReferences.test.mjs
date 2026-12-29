@@ -120,6 +120,7 @@ pinReferences({
     'lib/resourceGrants.ts': "reads a running agent's own grant",
     'lib/scopedIdFilters.ts': 'narrows a listing already scoped to the caller',
     'lib/sessionCreate.ts': 'reads by internal id',
+    'lib/sessionFork.ts': "reads the parent's own agent by internal id",
     'lib/sessions.ts': 'narrows a listing already scoped to the caller',
     'lib/shareableTypes.ts': 'the publisher reading its own resource',
     'lib/shareReferences.ts':
