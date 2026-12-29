@@ -14,51 +14,68 @@ const [helper] = SCRIPT.match(
   /^submit_supervision_event\(\) \{$[\s\S]*?^\}$/m
 ) ?? [''];
 
+// Answers with each code in turn, the last one for good; `ok` succeeds.
+// A refusal carries `meta.retry_after_ms` when RETRY_AFTER_MS is set.
+const FAKE_CLI = `echo "$*" >> "$DIR/calls"
+N=$(wc -l < "$DIR/calls")
+CODE=$(echo "$CODES" | cut -d, -f"$N")
+[ -n "$CODE" ] || CODE=\${CODES##*,}
+if [ "$CODE" = ok ]; then echo '{"replayed":false}'; exit 0; fi
+META=\${RETRY_AFTER_MS:+,\\"meta\\":{\\"retry_after_ms\\":$RETRY_AFTER_MS\\}}
+echo "{\\"status\\":409,\\"error\\":{\\"code\\":\\"$CODE\\"$META}}" >&2
+exit 1
+`;
+
+const submitIn = (args) => {
+  const { dir, codes, retryAfterMs = '50' } = args;
+  const calls = path.join(dir, 'calls');
+  const slept = path.join(dir, 'slept');
+  fs.rmSync(calls, { force: true });
+  fs.rmSync(slept, { force: true });
+  const { status, stderr, stdout } = spawnSync(
+    'sh',
+    [
+      '-c',
+      `set -e
+NATURALI_ENGINE_CLI="sh $DIR/cli.sh"
+sleep() { echo "$1" >> "$DIR/slept"; }
+${helper}
+submit_supervision_event --supervision_id sup_1 --event '{"id":"one"}'`,
+    ],
+    {
+      encoding: 'utf-8',
+      env: {
+        ...process.env,
+        DIR: dir,
+        CODES: codes,
+        RETRY_AFTER_MS: retryAfterMs,
+      },
+    }
+  );
+  const sent = fs.readFileSync(calls, 'utf-8').trim().split('\n');
+  const waits = fs.existsSync(slept)
+    ? fs.readFileSync(slept, 'utf-8').trim().split('\n')
+    : [];
+  return { status, stderr, stdout, sent, waits };
+};
+
 /**
  * An event sent while the clock decides the same supervision is refused as
- * busy, and its sender sends it again. The helper of the smoke script does.
+ * busy with `meta.retry_after_ms`; the helper of the smoke script waits that
+ * long and sends the same event again.
  */
 describe('an event the smoke script sends to a supervision', () => {
   let dir;
   before(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smoke-events-'));
-    // Answers with each code in turn, the last one for good; `ok` succeeds.
-    fs.writeFileSync(
-      path.join(dir, 'cli.sh'),
-      `echo "$*" >> "$DIR/calls"
-N=$(wc -l < "$DIR/calls")
-CODE=$(echo "$CODES" | cut -d, -f"$N")
-[ -n "$CODE" ] || CODE=\${CODES##*,}
-if [ "$CODE" = ok ]; then echo '{"replayed":false}'; exit 0; fi
-echo "{\\"status\\":409,\\"error\\":{\\"code\\":\\"$CODE\\"}}" >&2
-exit 1
-`
-    );
+    fs.writeFileSync(path.join(dir, 'cli.sh'), FAKE_CLI);
   });
   after(() => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  const submit = (codes) => {
-    const calls = path.join(dir, 'calls');
-    fs.rmSync(calls, { force: true });
-    const { status, stderr, stdout } = spawnSync(
-      'sh',
-      [
-        '-c',
-        `set -e
-NATURALI_ENGINE_CLI="sh $DIR/cli.sh"
-sleep() { :; }
-${helper}
-submit_supervision_event --supervision_id sup_1 --event '{"id":"one"}'`,
-      ],
-      {
-        encoding: 'utf-8',
-        env: { ...process.env, DIR: dir, CODES: codes },
-      }
-    );
-    const sent = fs.readFileSync(calls, 'utf-8').trim().split('\n');
-    return { status, stderr, stdout, sent };
+  const submit = (codes, options = {}) => {
+    return submitIn({ dir, codes, ...options });
   };
 
   test('is sent again, the same, while the supervision is busy', () => {
@@ -71,6 +88,23 @@ submit_supervision_event --supervision_id sup_1 --event '{"id":"one"}'`,
     assert.equal(sent.length, 3);
     assert.equal(new Set(sent).size, 1);
     assert.match(sent[0], /^submit-supervision-event .*"id":"one"/);
+  });
+
+  test('waits what the refusal says before each send again', () => {
+    const { waits } = submit('SUPERVISION_BUSY,SUPERVISION_BUSY,ok', {
+      retryAfterMs: '1500',
+    });
+    assert.deepEqual(waits, ['1.5', '1.5']);
+  });
+
+  test('fails at once on a busy refusal that says no wait', () => {
+    const { sent, status, stderr, waits } = submit('SUPERVISION_BUSY,ok', {
+      retryAfterMs: '',
+    });
+    assert.notEqual(status, 0);
+    assert.match(stderr, /SUPERVISION_BUSY/);
+    assert.equal(sent.length, 1);
+    assert.deepEqual(waits, []);
   });
 
   test('fails at once on any other error, and shows it', () => {
