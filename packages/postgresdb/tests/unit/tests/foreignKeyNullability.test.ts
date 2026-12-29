@@ -148,6 +148,7 @@ const NOT_NULL_FOREIGN_KEYS = [
   'playbooks.project_id',
   'policy_attachments.project_id',
   'principal_revocations.project_id',
+  'quota_unit_reports.project_id',
   'quota_window_counters.quota_id',
   'secrets.project_id',
   'sessions.conversation_id',
