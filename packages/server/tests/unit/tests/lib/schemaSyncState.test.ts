@@ -8,14 +8,32 @@ import {
 
 import { sequelize } from '../../setupTestsAfterEnv';
 
-/** The list `sync` reads. */
-const indexesOf = (name: string) => {
+const modelOf = (table: string) => {
   const model = Object.values(sequelize.models).find((candidate) => {
-    return candidate.tableName === name;
+    return candidate.tableName === table;
   });
-  return (
-    model as unknown as { _indexes: { name: string; fields: string[] }[] }
-  )._indexes;
+  if (!model) throw new Error(`no model for ${table}`);
+  return model;
+};
+
+/** The list `sync` reads. */
+const indexesOf = (table: string) => {
+  const model = modelOf(table);
+  if (!('_indexes' in model) || !Array.isArray(model._indexes)) {
+    throw new Error(`no indexes on ${table}`);
+  }
+  return model._indexes as { name: string; fields: string[] }[];
+};
+
+/**
+ * A full sync reads the catalog for every model, seconds on a busy shard: a
+ * test syncs only the tables it changes.
+ */
+const syncingOnly = (...tables: string[]) => {
+  jest.spyOn(sequelize, 'sync').mockImplementation(async (options) => {
+    for (const table of tables) await modelOf(table).sync(options);
+    return sequelize;
+  });
 };
 
 const present = async (sql: string): Promise<boolean> => {
@@ -34,21 +52,24 @@ const statementsOf = async (
 };
 
 describe('syncSchemaIfChanged', () => {
-  // A full sync takes seconds to minutes on a busy shard: run it once, and
-  // before each test only what the previous test left changed.
+  // The file's only full sync.
   beforeAll(async () => {
     await sequelize.query(`DROP TABLE IF EXISTS ${SCHEMA_SYNC_STATE_TABLE}`);
     expect(await syncSchemaIfChanged({ sequelize })).toEqual({ synced: true });
   });
 
   beforeEach(async () => {
-    await syncSchemaIfChanged({ sequelize });
+    jest
+      .spyOn(sequelize, 'sync')
+      .mockRejectedValue(new Error('name the tables with syncingOnly'));
     expect(await syncSchemaIfChanged({ sequelize })).toEqual({
       synced: false,
     });
   });
 
-  afterEach(() => {
+  // Records what the test put back, so the next one starts with nothing to sync.
+  afterEach(async () => {
+    await syncSchemaIfChanged({ sequelize });
     jest.restoreAllMocks();
   });
 
@@ -63,6 +84,7 @@ describe('syncSchemaIfChanged', () => {
   });
 
   test('syncs a model that changed', async () => {
+    syncingOnly('secrets');
     const indexes = indexesOf('secrets');
     indexes.push({ name: 'secrets_sync_state_probe_idx', fields: ['name'] });
     try {
@@ -81,6 +103,7 @@ describe('syncSchemaIfChanged', () => {
   });
 
   test('puts back what the database lost, though no model changed', async () => {
+    syncingOnly('secrets');
     const [index] = indexesOf('secrets');
     await sequelize.query(`DROP INDEX "${index.name}"`);
     await sequelize.query('ALTER TABLE secrets DROP COLUMN encrypted_value');
@@ -107,6 +130,7 @@ describe('syncSchemaIfChanged', () => {
        BEGIN RETURN OLD; END $$ LANGUAGE plpgsql`,
     `ALTER FUNCTION refuse_row_change() SET control.deleting_project = '1'`,
   ])('puts back the refusal lost to %s', async (sql) => {
+    syncingOnly('supervision_records');
     const refuses = async () => {
       const [rows] = await sequelize.query(
         `SELECT g.tgenabled, pg_get_functiondef(p.oid) FROM pg_trigger g
@@ -125,6 +149,7 @@ describe('syncSchemaIfChanged', () => {
   });
 
   test('puts back a function that a trigger calls', async () => {
+    syncingOnly('supervisions');
     const definition = `SELECT pg_get_functiondef(
       'supervisions_next(supervisions)'::regprocedure) AS definition`;
     const [before] = await sequelize.query(definition);
@@ -139,6 +164,7 @@ describe('syncSchemaIfChanged', () => {
   });
 
   test('syncs when what a table refuses changed', async () => {
+    syncingOnly('supervisions');
     const { supervisions } = ROW_INVARIANTS;
     ROW_INVARIANTS.supervisions = `${supervisions} -- changed`;
     try {
@@ -151,6 +177,7 @@ describe('syncSchemaIfChanged', () => {
   });
 
   test('a sync that failed is run again', async () => {
+    syncingOnly('secrets');
     await sequelize.query('CREATE INDEX sync_state_probe ON secrets (name)');
     const sync = jest
       .spyOn(dbModule, 'syncSchemaWithAdvisoryLock')
