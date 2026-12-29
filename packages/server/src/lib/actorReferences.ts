@@ -40,6 +40,7 @@ export const ACTOR_REFERENCES = {
   'ActorGroupMember.actorPublicId': { fate: 'cascades' },
   'Document.pendingActorId': { fate: 'cleared' },
   'Generation.startedByActorId': { fate: 'cleared' },
+  'OrchestrationRun.actorId': { fate: 'cleared' },
   'UsageEvent.actorId': { fate: 'cleared' },
   'UsageEvent.actorPublicId': {
     fate: 'kept',

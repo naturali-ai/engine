@@ -46,6 +46,7 @@ import {
   recordResumedNodeOutput,
 } from './orchestrationPauseRecords';
 import { unhandledRefusal } from './orchestrationRefusal';
+import { runActorColumn } from './orchestrationRunActor';
 import { nextRunDepthOrRefuse } from './orchestrationRunDepth';
 import { resolveRunGraph } from './orchestrationRunGraph';
 import type { PersistedWakeContext } from './orchestrationRunHelpers';
@@ -579,6 +580,10 @@ const createRunRecord = async (args: {
     authority: args.authority,
     projectId: args.projectId,
   });
+  const actorId = await runActorColumn({
+    authority: args.authority,
+    projectId: args.projectId,
+  });
   const pause = await inheritedPause({
     parentRunId: args.parent?.runId,
     projectId: args.projectId,
@@ -614,6 +619,7 @@ const createRunRecord = async (args: {
         orchestrationRunDepth: runDepth,
         // Every later drive of the run, queued, woken or redriven, runs under it.
         authority,
+        actorId,
         // A child of a paused parent is born paused, so it parks at its own first
         // checkpoint rather than running a whole graph its parent was already
         // stopped from entering. The tree walk at pause time cannot reach
@@ -650,6 +656,7 @@ const claimRunRecord = async (args: {
   const claim = {
     projectId,
     idempotencyKey,
+    actorId: args.create.authority?.actor ?? null,
     request: {
       orchestrationId: args.create.orchestration.id as number,
       input: args.create.input,

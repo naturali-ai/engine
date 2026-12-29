@@ -746,7 +746,9 @@ paths:
               schema:
                 $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '404':
-          description: Agent or AI provider not found
+          description: >-
+            Agent or AI provider not found, or, from a request serving an
+            actor, a trace that is not the actor's own
           content:
             application/json:
               schema:
@@ -2961,6 +2963,9 @@ components:
             Optional trace ID to group generations. Each generation appends its
             own steps to the trace's steps object, and `step_count` covers them
             all.
+            From a request serving an actor, an existing `trace_id`,
+            `parent_trace_id` or `root_trace_id` that is not the actor's own is
+            `404`.
         parent_trace_id:
           x-naturali-engine-ref: traces
           type: string

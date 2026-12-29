@@ -964,10 +964,11 @@ A run carrying `{"ocaToken": "…", "tenant": "acme"}` hands that child `tenant`
 | `400 ACTOR_NOT_FOUND` | The actor is unknown or belongs to another project than the orchestration's |
 | `403 FORBIDDEN` | The caller lacks `actors:GetActor` on the actor |
 | `400 VALIDATION_FAILED` | `actor_id` is not a string |
+| `400 ACTOR_MISMATCH` | The request [serves an actor](./actors.md#work-an-actors-turn-starts) and `actor_id` names another |
 
-No run is created on a refusal. `actor_id` inside `tool_context` stays stripped; a run naming no actor gives its tools none.
+No run is created on a refusal. `actor_id` inside `tool_context` stays stripped; a run naming no actor gives its tools the actor its work serves, or none.
 
-On a `loop`, `item_actor_id` names each child's actor: JSON Logic over `{ <item_variable>: <item>, "state": <run state> }`, as `item_tool_context` is. `null` keeps the run's actor for that item. A value that is not a string or `null` fails the item with `LOOP_ITEM_ACTOR_INVALID`, and an actor the run's authority cannot read with `ACTOR_NOT_FOUND` or `FORBIDDEN`, before any child starts: under `fail` the node fails; under `collect` the item's entry in `results` carries the error.
+On a `loop`, `item_actor_id` names each child's actor: JSON Logic over `{ <item_variable>: <item>, "state": <run state> }`, as `item_tool_context` is. `null` keeps the run's actor for that item. A value that is not a string or `null` fails the item with `LOOP_ITEM_ACTOR_INVALID`, and an actor the run's authority cannot read with `ACTOR_NOT_FOUND` or `FORBIDDEN`, before any child starts: under `fail` the node fails; under `collect` the item's entry in `results` carries the error. A run whose work serves an actor (started by a request serving one, or by a [playbook case](./playbooks.md#cases-of-an-end-user)) reaches no other's: an item naming another fails with `ACTOR_MISMATCH`.
 
 ```json
 {
@@ -1144,6 +1145,12 @@ run of that orchestration and no run of another; one naming
 Refusals keep the shapes [IAM](./iam.md#what-a-denial-looks-like) defines: a read the caller may not perform, and sees through no other read it holds, is `404` (`ORCHESTRATION_NOT_FOUND`, or `ORCHESTRATION_RUN_NOT_FOUND` on a run route), a write is `403`. A resource outside a scoped credential's project is `404` to it on every route, and `403 API_KEY_PROJECT_SCOPE` only answers a request that names another project. A write on a resource in a project none of the caller's policies name is `404` too — the same answer their read would get, so a refusal never confirms existence across a tenant boundary.
 
 [`GET /api/v1/orchestrations`](/docs/api/orchestrations/list-orchestrations) asks whether the caller may list in a project at all, so a policy that names individual orchestrations grants no listing. [`GET /api/v1/orchestration-runs`](/docs/api/orchestrations/list-orchestration-runs) is checked on one orchestration's runs with `orchestration_id`, `…/orchestration/<orchestration_id>/orchestration_run`, else on every orchestration's, `…/orchestration/*/orchestration_run`, and shows only the runs evaluation allows. Starting a run ([`POST /api/v1/orchestration-runs`](/docs/api/orchestrations/start-orchestration-run)) is project-scoped for the same reason — it names its orchestration in the body, not in the path.
+
+#### Whose run it is
+
+A run is the actor's whose [turn or credential](./actors.md#work-an-actors-turn-starts) started it, and so are the child runs its nodes start. The `actor_id` a start names [for its tool calls](#the-actor-a-run-serves) does not make the run that actor's: a run a project credential started has none.
+
+To a request serving an actor, a run of another actor, or of none, is `404 ORCHESTRATION_RUN_NOT_FOUND` on every `/orchestration-runs/{orchestration_run_id}` route, whatever the policies, and [`GET /api/v1/orchestration-runs`](/docs/api/orchestrations/list-orchestration-runs) lists the actor's own only. Its start under an [idempotency key](#starting-a-run-at-most-once) that names such a run is `409 IDEMPOTENCY_KEY_REUSED`.
 
 ### Listing known orchestrations
 

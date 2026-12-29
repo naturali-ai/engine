@@ -17,6 +17,7 @@ import {
   assertNodeReferencesInProject,
   nodeStarts,
 } from './orchestrationNodeReferences';
+import { actorRunsWhere } from './orchestrationRunActor';
 import {
   assertOrchestrationUpdateValid,
   assertOrchestrationValid,
@@ -695,6 +696,8 @@ export const listOrchestrationRuns = async (args: {
   // project ever started: a long-running old run sits behind any number of
   // newer terminal ones, so an early exit on the newest page is unsound.
   statuses?: OrchestrationRunStatus[];
+  /** The runs serving this actor only, by its public id. */
+  actorId?: string;
   projectIds?: number[];
   /** The compiled read policy: only the runs evaluation allows. */
   policyWhere?: Record<string, unknown>;
@@ -705,7 +708,10 @@ export const listOrchestrationRuns = async (args: {
     orchestrationPublicId: args.orchestrationPublicId,
   });
 
-  const where: Record<string, unknown> = { ...args.policyWhere };
+  const where: Record<string, unknown> = {
+    ...args.policyWhere,
+    ...(await actorRunsWhere({ actorId: args.actorId })),
+  };
   if (args.projectIds) where['projectId'] = args.projectIds;
   if (args.statuses?.length) where['status'] = args.statuses;
   if (args.parentRunId !== undefined) {
@@ -736,6 +742,7 @@ export const listOrchestrationRuns = async (args: {
       parentRunId: args.parentRunId,
       nested: args.nested,
       statuses: args.statuses,
+      actorId: args.actorId,
       projectIds: args.projectIds,
     },
     where,

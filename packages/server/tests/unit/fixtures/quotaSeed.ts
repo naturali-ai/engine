@@ -143,6 +143,8 @@ type SeedUsageEventOptions = {
   agentInternalId?: number | null;
   actorInternalId?: number | null;
   aiProviderInternalId?: number | null;
+  /** The rows of the work the event is metered for. */
+  work?: { generationId?: number; orchestrationRunId?: number };
   tokens?: TokenQuantities;
   costUsd?: string | null;
   createdAt?: Date;
@@ -163,6 +165,7 @@ const eventAttributes = (opts: SeedUsageEventOptions) => {
     agentId: opts.agentInternalId ?? null,
     actorId: opts.actorInternalId ?? null,
     aiProviderId: opts.aiProviderInternalId ?? null,
+    ...opts.work,
     meterType: opts.meterType ?? 'llm_tokens',
     source: opts.source ?? null,
     provider: opts.provider ?? 'ollama',

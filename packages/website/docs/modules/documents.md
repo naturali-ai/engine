@@ -159,6 +159,8 @@ The source `file_id` must be a file of the project the document is filed into; a
 
 An id not in the document's project is `400 SESSION_NOT_FOUND` or `400 ACTOR_NOT_FOUND`. The end user is kept across an async converter's callback.
 
+An ingest by a request that [serves an actor](./actors.md#work-an-actors-turn-starts) runs for that actor, named or not: an `actor_id` naming another is `400 ACTOR_MISMATCH`, and a session of another actor, or of none, is `400 SESSION_NOT_FOUND`.
+
 ### Tags
 
 Key-value string pairs set at creation or ingestion, or via the tag sub-endpoints, and matched by `iam:ResourceTag/<key>`. [`GET /api/v1/documents`](/docs/api/documents/list-documents) filters by pair with `?tags=key:value` (repeatable, all must match); [Knowledge search](./knowledge.md) applies the same pairs to chunks. See [IAM — Tags](iam.md#tags).

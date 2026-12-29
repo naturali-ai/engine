@@ -199,6 +199,7 @@ const refuseChain = async (args: {
   limit: number;
   limitSource: LimitSource;
   authority: WorkAuthority | null;
+  actorId: string | undefined;
   initiatorGenerationId?: string | null;
 }): Promise<GenerationResult> => {
   const { chainAgent } = args;
@@ -247,6 +248,7 @@ const refuseChain = async (args: {
     agentId: args.agentId,
     generationId: generatePublicId(PUBLIC_ID_PREFIXES.generation),
     authority: args.authority,
+    actorId: args.actorId,
     parentTraceId: args.chain.parentTraceId,
     rootTraceId: args.chain.rootTraceId,
   });
@@ -321,6 +323,7 @@ export const resolveChainOrRefuse = async (args: {
   initiatorGenerationId?: string | null;
   traceId: string;
   authority: WorkAuthority | null;
+  actorId?: string;
   parentTraceId?: string | null;
   rootTraceId?: string | null;
 }): Promise<
@@ -362,6 +365,7 @@ export const resolveChainOrRefuse = async (args: {
         limit,
         limitSource,
         authority: args.authority,
+        actorId: args.actorId,
         initiatorGenerationId: args.initiatorGenerationId,
       }),
     };

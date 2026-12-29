@@ -23,6 +23,7 @@ import { serveSse, type SseFrame } from 'src/lib/sse';
 import { captureAuthority } from 'src/lib/workAuthority';
 
 import { authorizeAgentWrite } from './agentAccess';
+import { callerTraceIds } from './callerTraceIds';
 import { authorizeGenerationResume } from './generations';
 import {
   resolveStreamWait,
@@ -117,8 +118,8 @@ type GenerateRequestBody = {
   messages?: unknown;
   stream?: boolean;
   trace_id?: string;
-  parent_trace_id?: string;
-  root_trace_id?: string;
+  parent_trace_id?: string | null;
+  root_trace_id?: string | null;
   max_call_depth?: unknown;
   tool_context?: unknown;
   knowledge_config?: object;
@@ -134,7 +135,7 @@ type GenerateRequestBody = {
  * Maps the wire body onto the lib's generation args. Shared by the blocking and
  * background paths so the two can never drift in what they forward.
  */
-const buildGenerationArgs = (args: {
+const buildGenerationArgs = async (args: {
   ctx: Context;
   body: GenerateRequestBody;
   projectIds?: number[];
@@ -146,9 +147,7 @@ const buildGenerationArgs = (args: {
     runProjectId: args.runProjectId,
     agentId: ctx.params.agent_id,
     messages: body.messages as GenerationInputMessage[],
-    traceId: body.trace_id,
-    parentTraceId: body.parent_trace_id,
-    rootTraceId: body.root_trace_id,
+    ...(await callerTraceIds({ ctx, body })),
     remainingDepth:
       typeof body.max_call_depth === 'number' ? body.max_call_depth : undefined,
     authority: captureAuthority({ authUser: ctx.authUser }),
@@ -190,7 +189,7 @@ const respondAccepted = (args: {
  * the provider boundary the test suite's sanctioned spy sits on.
  */
 const runWaitedGeneration = (args: {
-  generationArgs: ReturnType<typeof buildGenerationArgs>;
+  generationArgs: Awaited<ReturnType<typeof buildGenerationArgs>>;
   stream: boolean;
   onRecorded: (ids: GenerationIds) => void;
 }) => {
@@ -235,7 +234,7 @@ agentGenerationRouter.post(
       throw new DomainError('VALIDATION_FAILED', bodyError);
     }
 
-    const generationArgs = buildGenerationArgs({
+    const generationArgs = await buildGenerationArgs({
       ctx,
       body,
       projectIds,

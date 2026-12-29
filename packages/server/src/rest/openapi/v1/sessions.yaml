@@ -437,6 +437,7 @@ paths:
         - ACTOR_GROUP_MEMBERSHIP_REQUIRED
         - ACTOR_GROUP_MISMATCH
         - ACTOR_ISSUER_NOT_CONFIGURED
+        - ACTOR_MISMATCH
         - ACTOR_NOT_FOUND
         - ACTOR_SPEND_UNPAYABLE
         - ADMISSION_REFUSED
@@ -1782,6 +1783,8 @@ components:
                 caller may read (`actors:GetActor`). The message is stored with
                 it, and the turn it starts runs for it: its tool context,
                 cases, memories and actor quotas. Omitted, the session's actor.
+                A request serving an actor names no other (`400
+                ACTOR_MISMATCH`).
             tool_context:
               type: object
               additionalProperties:
@@ -1830,6 +1833,8 @@ components:
                 caller may read (`actors:GetActor`). The message is stored with
                 it, and the turn it starts runs for it: its tool context,
                 cases, memories and actor quotas. Omitted, the session's actor.
+                A request serving an actor names no other (`400
+                ACTOR_MISMATCH`).
             tool_context:
               type: object
               additionalProperties:

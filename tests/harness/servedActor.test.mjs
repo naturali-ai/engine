@@ -5,6 +5,7 @@ import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { actorNamingOperations } from './actorNamingOperations.mjs';
+import { MODULES } from './servedActorModules.mjs';
 import { stripComments } from './sourceText.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -24,108 +25,6 @@ const restFiles = fs
   .sort();
 
 /**
- * Every module whose items belong to an actor: which routes are its, and the
- * call that confines each kind of route to the actor the request serves.
- */
-const MODULES = [
-  {
-    owns: (route) => {
-      return / \/sessions(\/|$)/.test(route);
-    },
-    create: 'POST /sessions',
-    list: ['GET /sessions'],
-    item: /\bcheckSessionAccess\(/,
-  },
-  {
-    owns: (route) => {
-      return / \/conversations(\/|$)/.test(route);
-    },
-    create: 'POST /conversations',
-    list: ['GET /conversations'],
-    item: /\brequireConversationAccess\(/,
-  },
-  {
-    owns: (route) => {
-      return / \/memories(\/|$)|^GET \/memory-stores\/:memory_store_id\/(export|assertions)$/.test(
-        route
-      );
-    },
-    create: 'POST /memories',
-    list: [
-      'GET /memories',
-      'GET /memory-stores/:memory_store_id/export',
-      'GET /memory-stores/:memory_store_id/assertions',
-    ],
-    item: /\bresolveEntryForAction\(/,
-  },
-  {
-    owns: (route) => {
-      return / \/playbook-cases(\/|$)|^POST \/playbooks\/:playbook_id\/cases$/.test(
-        route
-      );
-    },
-    create: 'POST /playbooks/:playbook_id/cases',
-    list: ['GET /playbook-cases'],
-    item: /\bplaybookCaseAccess\.authorize(Read|Write)\(/,
-  },
-  {
-    owns: (route) => {
-      return (
-        /^(GET|POST) \/decisions(\/recurrences|\/:decision_id(\/answer)?)?$/.test(
-          route
-        ) && route !== 'POST /decisions'
-      );
-    },
-    create: null,
-    list: ['GET /decisions', 'GET /decisions/recurrences'],
-    item: /\bdecisionAccess\.authorize(Read|Write)\(/,
-  },
-  {
-    owns: (route) => {
-      return (
-        / \/actor-groups(\/|$)/.test(route) && route !== 'POST /actor-groups'
-      );
-    },
-    create: null,
-    list: ['GET /actor-groups'],
-    item: /\bgroupAccess\(/,
-  },
-  {
-    owns: (route) => {
-      return / \/addresses(\/|$)/.test(route);
-    },
-    create: 'POST /addresses',
-    createCall: /\bassertLinkBinds\(\{ ctx, binds: true \}\)/,
-    list: ['GET /addresses'],
-    item: /\baddressAccess\.authorize(Read|Write)\(/,
-  },
-  {
-    owns: (route) => {
-      return / \/generations(\/|$)/.test(route);
-    },
-    create: null,
-    list: ['GET /generations'],
-    item: /\bgenerationAccess\.authorize(Read|Write)\(/,
-  },
-  {
-    owns: (route) => {
-      return / \/traces(\/|$)/.test(route);
-    },
-    create: null,
-    list: ['GET /traces'],
-    item: /\btraceAccess\.authorize(Read|Write)\(/,
-  },
-  {
-    owns: (route) => {
-      return route === 'POST /knowledge/search';
-    },
-    create: null,
-    list: ['POST /knowledge/search'],
-    item: null,
-  },
-];
-
-/**
  * Operations whose answer names an actor without being an item the actor
  * owns: each answers the credential's own sign-in or token.
  */
@@ -136,28 +35,10 @@ const NOT_ACTOR_ITEMS = {
   'POST /oauth-connections/sign-in/redeem': 'answers the actor signing in',
   'GET /oauth-connections/callback':
     "the provider's redirect, with no credential",
-  'POST /actor-tokens/refresh': "answers the refresh token's own actor",
 };
 
-/**
- * Operations on items that name an actor and reach every actor's items of the
- * project from a request serving an actor.
- */
-const UNCONFINED = [
-  'GET /actor-tokens',
-  'GET /exceptions',
-  'GET /exceptions/:exception_id',
-  'GET /oauth-connections',
-  'GET /oauth-connections/:oauth_connection_id',
-  'GET /usage/events',
-  'POST /actor-tokens',
-  'POST /exceptions/:exception_id/acknowledge',
-  'POST /exceptions/:exception_id/resolve',
-  'POST /oauth-connections',
-];
-
 const LIST_ACTOR =
-  /\b(servedListActor|caseListActor|memoryListActor|knowledgeOwner|decisionListActor)\(/;
+  /\b(servedListActor|caseListActor|memoryListActor|knowledgeOwner|decisionListActor|usageNarrowings)\(/;
 
 const ownedBy = (route) => {
   return MODULES.find((module) => {
@@ -190,7 +71,7 @@ const confinementOf = ({ route, module }) => {
   if (route === module.create) {
     return module.createCall ?? /\bservedCreateActor\(/;
   }
-  if (module.list.includes(route)) return LIST_ACTOR;
+  if (module.list.includes(route)) return module.listCall ?? LIST_ACTOR;
   return module.item;
 };
 
@@ -203,11 +84,10 @@ const definition = (file, name) => {
 };
 
 /**
- * A request serving an actor reaches that actor's sessions, conversations,
- * memories, playbook cases, addresses, generations, traces and the decisions
- * their work holds only. Every route of those modules confines through one call per kind, and
- * each call reads the served actor only through `servedActor.ts`, so no route
- * answers the confinement its own way. An operation whose answer names an
+ * A request serving an actor reaches that actor's items of the modules above
+ * only. Every route of them confines through one call per kind, and each call
+ * reads the served actor only through `servedActor.ts`, so no route answers the
+ * confinement its own way. An operation whose answer names an
  * actor belongs to one of those modules, unless listed below.
  */
 describe('served actor confinement', () => {
@@ -241,6 +121,8 @@ describe('served actor gates', () => {
       ['memoryEntryAccess.ts', 'resolveEntryForAction'],
       ['playbookAccess.ts', 'pinnedCase'],
       ['addresses.ts', 'servedAddress'],
+      ['exceptions.ts', 'requireExceptionAccess'],
+      ['actorAccess.ts', 'authorizeActor'],
     ]) {
       assert.match(
         definition(file, name),
@@ -254,6 +136,7 @@ describe('served actor gates', () => {
     for (const [file, name] of [
       ['decisionAccess.ts', 'decisionAccess'],
       ['generations.ts', 'generationAccess'],
+      ['oauthConnections.ts', 'oauthConnectionAccess'],
       ['traces.ts', 'traceAccess'],
     ]) {
       assert.match(
@@ -292,6 +175,7 @@ describe('served actor gates', () => {
       ['playbookAccess.ts', 'caseListActor'],
       ['memoryPins.ts', 'memoryListActor'],
       ['knowledge.ts', 'knowledgeOwner'],
+      ['usage.ts', 'usageNarrowings'],
     ]) {
       assert.match(definition(file, name), /\bservedListActor\(/);
     }
@@ -315,13 +199,95 @@ describe('served actor gates', () => {
   });
 });
 
+describe('served actor trace ids', () => {
+  test('a trace id a request body names is read by callerTraceIds alone', () => {
+    const readers = restFiles.filter((file) => {
+      return (
+        file !== 'callerTraceIds.ts' &&
+        /\bbody\)?\??\.(\w+_)?trace_id\b/.test(code(file))
+      );
+    });
+    assert.deepEqual(readers, []);
+    assert.match(
+      definition('callerTraceIds.ts', 'callerTraceIds'),
+      /\bassertServedActorOwns\(/
+    );
+  });
+});
+
+/** What names no actor of its own and is reached through what it measures. */
+describe('served actor usage', () => {
+  test('a receipt is confined for a generation and for a run', () => {
+    const gate = definition('usage.ts', 'resolveReceipt');
+    for (const belongs of ['isActorsGeneration', 'isActorsOrchestrationRun']) {
+      assert.match(
+        gate,
+        new RegExp(`\\bassertServedActorOwns\\(\\{[^}]*belongs: ${belongs}\\b`)
+      );
+    }
+  });
+});
+
+/** A run names its actor in its authority; a quota's usage is someone's. */
+describe('served actor runs and quotas', () => {
+  test('the gate of every run route confines the run', () => {
+    assert.match(
+      definition('orchestrationAccess.ts', 'authorizeRun'),
+      /\bassertServedActorOwns\(\{[^}]*belongs: isActorsOrchestrationRun\b/
+    );
+    for (const name of ['authorizeRunRead', 'authorizeRunWrite']) {
+      assert.match(
+        definition('orchestrationAccess.ts', name),
+        /\bauthorizeRun\(/
+      );
+    }
+  });
+
+  test('a quota is answered through answerQuota only', () => {
+    assert.match(
+      definition('quotas.ts', 'answerQuota'),
+      /\boutsideServedActor\(/
+    );
+    const bodies = [
+      ...code('quotas.ts').matchAll(/\bctx\.body = (?:await )?(\w+)/g),
+    ].map(([, answered]) => {
+      return answered;
+    });
+    assert.deepEqual(bodies, ['hidden', 'listQuotas']);
+  });
+});
+
+/** An actor's own record: every route of it, those a helper mounts included. */
+describe('served actor record', () => {
+  test('the tag routes authorize as the other actor routes do', () => {
+    assert.match(
+      definition('actorTags.ts', 'resolveActor'),
+      /\bauthorizeActor\(/
+    );
+  });
+
+  test('only authorizeActor finds the actor a route names', () => {
+    const readers = restFiles.filter((file) => {
+      return /\bactors\.findScope\b/.test(code(file));
+    });
+    assert.deepEqual(readers, ['actorAccess.ts']);
+  });
+});
+
 /** Every operation whose answer names an actor, and the address binding. */
 describe('served actor coverage', () => {
   test('every operation whose items name an actor is confined', () => {
     const outside = actorNamingOperations().filter((route) => {
       return !ownedBy(route) && !(route in NOT_ACTOR_ITEMS);
     });
-    assert.deepEqual(outside, UNCONFINED);
+    assert.deepEqual(outside, []);
+  });
+
+  test('a find-or-create of an actor answers no other than the served one', () => {
+    assert.match(
+      code('actors.ts'),
+      /\bawait performCreateActor\(\{[\s\S]*?\bfindsOnly: servedActor\(ctx\)/
+    );
   });
 
   test('a request serving an actor binds no address to one', () => {

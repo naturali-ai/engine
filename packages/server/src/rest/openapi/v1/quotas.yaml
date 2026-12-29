@@ -688,7 +688,9 @@ components:
             refused write to (`window_key: current`,
             `resets_at: null`). Null for an actor or actor group quota without
             `scope_ref` (one budget per actor or group), for a requests quota
-            at scope organization (one count per project) and in list responses.
+            at scope organization (one count per project), in list responses,
+            and to a request serving an actor unless the quota is scoped to
+            that actor.
           properties:
             window_key:
               type: string

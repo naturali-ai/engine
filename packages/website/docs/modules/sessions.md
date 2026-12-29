@@ -145,7 +145,7 @@ A session with an `actor_group_id` acts in that [actor group](./actor-groups.md)
 
 A session with several participants (a group thread) names who wrote each message: `actor_id` on [`POST /api/v1/sessions/{session_id}/messages`](/docs/api/sessions/add-session-message) stores the message with that [Actor](./actors.md) as its author, so the history the model reads labels it `[<that actor's name>]`. The turn that message starts runs for that actor: its [tool context](#tool-context) identity keys, the [playbook cases](./playbooks.md) and [memories](./memories.md) it reads, its [actor quotas](./quotas.md#actor-scope) and its usage attribution are the author's. The session keeps its own actor; a later turn the message did not start runs for it.
 
-The author is an actor of the session's project the caller may read (`actors:GetActor`); an actor elsewhere is `400 ACTOR_NOT_FOUND`, one the caller may not read `403 FORBIDDEN`. Omitted, the message is the session's actor's.
+The author is an actor of the session's project the caller may read (`actors:GetActor`); an actor elsewhere is `400 ACTOR_NOT_FOUND`, one the caller may not read `403 FORBIDDEN`. A request that [serves an actor](./actors.md#work-an-actors-turn-starts) names no other: `400 ACTOR_MISMATCH`. Omitted, the message is the session's actor's.
 
 ### Session cost
 
