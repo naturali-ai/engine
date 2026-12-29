@@ -119,8 +119,11 @@ oauthConnectionsRouter.post('/oauth-connections', async (ctx: Context) => {
     action: 'oauth-connections:CreateOauthConnection',
     resourceType: 'oauth_connection',
   });
-  const actorId = servedCreateActor({ ctx, actorId: body.actor_id });
   const signIn = body.sign_in === true;
+  // A sign-in holds no actor until its callback, and refuses an `actor_id`.
+  const actorId = signIn
+    ? body.actor_id
+    : servedCreateActor({ ctx, actorId: body.actor_id });
   if (signIn && body.create_actor !== false) {
     // Whoever completes the sign-in gets an actor, created if new.
     await resolveWriteProjectId({

@@ -235,12 +235,6 @@ describe('OAuth connections a request serving an actor reaches', () => {
           return {};
         },
       ],
-      [
-        'starting a sign-in, which names no actor',
-        () => {
-          return { sign_in: true, return_url: RETURN_URL };
-        },
-      ],
     ])('%s is 400 ACTOR_MISMATCH and starts nothing', async (_label, body) => {
       const oauthClientId = await createClient();
       const res = await asActor()
@@ -249,6 +243,34 @@ describe('OAuth connections a request serving an actor reaches', () => {
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('ACTOR_MISMATCH');
       expect(res.body.error.meta).toEqual({ actor_id: actorA });
+      expect(await connectionsOf(oauthClientId)).toBe(0);
+    });
+
+    test('starting a sign-in, which names no actor, starts one of no actor', async () => {
+      const res = await asActor()
+        .post(CONNECTIONS)
+        .send({
+          oauth_client_id: await createClient(),
+          sign_in: true,
+          return_url: RETURN_URL,
+        });
+      expect(res.status).toBe(201);
+      expect(res.body.actor_id).toBeUndefined();
+      const read = await asActor().get(`${CONNECTIONS}/${res.body.id}`);
+      expect(read.status).toBe(404);
+    });
+
+    test('a sign-in naming another actor is refused and starts nothing', async () => {
+      const oauthClientId = await createClient();
+      const res = await asActor().post(CONNECTIONS).send({
+        oauth_client_id: oauthClientId,
+        sign_in: true,
+        return_url: RETURN_URL,
+        actor_id: actorB,
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_FAILED');
+      expect(res.body.error.meta).toMatchObject({ field: 'actor_id' });
       expect(await connectionsOf(oauthClientId)).toBe(0);
     });
 

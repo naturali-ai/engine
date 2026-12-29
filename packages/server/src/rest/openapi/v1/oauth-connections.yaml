@@ -156,7 +156,7 @@ paths:
                     The actor the grant is for. Required unless `sign_in` is
                     `true`, and refused beside it; required with `link`. A
                     request serving an actor names that actor; another, or
-                    none (a `sign_in` included), is `400 ACTOR_MISMATCH`.
+                    none without `sign_in`, is `400 ACTOR_MISMATCH`.
                   example: actor_V1StGXR8Z5jdHi6B
                 sign_in:
                   type: boolean

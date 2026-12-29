@@ -97,7 +97,7 @@ An access token within 60 seconds of `expires_at` is refreshed before it is sent
 
 ### Who may reach a connection
 
-A request that [serves an actor](./actors.md#work-an-actors-turn-starts) reaches that actor's connections only: another actor's, or one of no actor (a sign-in awaiting its callback), is `404` on every `/oauth-connections/{oauth_connection_id}` route, and a listing returns the actor's own. A start must name the actor in `actor_id`: naming another, or none, is `400 ACTOR_MISMATCH`, as is a listing whose `actor_id` names another. A `sign_in` names no actor, so it is started by a request serving none, such as one of your server's project credential.
+A request that [serves an actor](./actors.md#work-an-actors-turn-starts) reaches that actor's connections only: another actor's, or one of no actor (a sign-in awaiting its callback), is `404` on every `/oauth-connections/{oauth_connection_id}` route, and a listing returns the actor's own. A start must name the actor in `actor_id`: naming another, or none, is `400 ACTOR_MISMATCH`, as is a listing whose `actor_id` names another. A `sign_in` names no actor, so any request may start one; the connection it answers is not the actor's to read.
 
 ### Events
 
