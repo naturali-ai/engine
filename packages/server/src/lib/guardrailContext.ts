@@ -12,6 +12,7 @@ import {
 } from './guardrailRuntimeMetrics';
 import { loggableError } from './loggableError';
 import { isPlainObject } from './plainObject';
+import { isStepRefusal } from './stepRefusal';
 import { identityToolContext } from './toolContext';
 import { callTool } from './tools';
 import { withTimeout } from './withTimeout';
@@ -233,11 +234,13 @@ export const proposedCall = (args: {
  * Calls a guardrail's `context_tool_id` at evaluation time under the calling
  * agent's credentials (the resolver's `authority`), returning its output object
  * for the `context.*` namespace. It carries who the gated call runs for, so an
- * `actor_token` or a `{{context:actor_id}}` preset names that person. Called on every gated call, uncached: an answer
- * about one call's target is wrong for the next, and two identical writes must
- * each read the state the other leaves. Bounded by a per-call timeout.
- * Fail-closed: any failure, timeout, or non-object result yields `null`, which
- * the caller treats as "no tool context" (a missing `context.*` key then fails
+ * `actor_token` or a `{{context:actor_id}}` preset names that person, and that
+ * person spends it (`withServedEndUser`). Called on every gated call, uncached:
+ * an answer about one call's target is wrong for the next, and two identical
+ * writes must each read the state the other leaves. Bounded by a per-call timeout.
+ * An actor that cannot pay for it is refused the proposed call itself.
+ * Fail-closed: any other failure, timeout, or non-object result yields `null`,
+ * which the caller treats as "no tool context" (a missing `context.*` key then fails
  * closed at evaluation).
  */
 const fetchContextTool = async (args: {
@@ -269,6 +272,9 @@ const fetchContextTool = async (args: {
     });
     return isPlainObject(raw) ? raw : null;
   } catch (error) {
+    if (isStepRefusal(error) && error.code === 'ACTOR_SPEND_UNPAYABLE') {
+      throw error;
+    }
     log(
       'fetchContextTool: failed guardrail=%s tool=%s %o',
       args.guardrailId,

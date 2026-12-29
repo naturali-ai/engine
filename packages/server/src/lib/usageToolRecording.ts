@@ -55,8 +55,9 @@ export type ToolCallAttribution = {
   orchestrationRunId?: string | null;
   nodeId?: string | null;
   triggerId?: string | null;
-  // The end user of a call no generation makes — a converter tool run for an
-  // ingest that named one. Public ids, validated by that entry point.
+  // The end user of a call no generation makes, when neither the call's bag nor
+  // its authority names them (`withServedEndUser`) — an ingest's converter.
+  // Public ids, validated by that entry point.
   sessionId?: string | null;
   actorId?: string | null;
   // What the call was made for when it is not production traffic.

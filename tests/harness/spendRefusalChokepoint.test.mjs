@@ -56,9 +56,12 @@ describe('spend refusal chokepoint', () => {
 
   test("an actor's new spend is asked where each charged call is admitted", () => {
     assert.deepEqual(filesMatching(/\bassertActorSpendPayable\(/), [
-      'lib/agentGeneration.ts',
       'lib/quotaGates.ts',
       'lib/usageToolRecording.ts',
+    ]);
+    assert.deepEqual(filesMatching(/\bassertSubjectAdmitted\(/), [
+      'lib/agentGeneration.ts',
+      'lib/tools.ts',
     ]);
   });
 });
@@ -147,6 +150,7 @@ describe('step refusal chokepoint', () => {
       'lib/evaluationDeciderScorer.ts',
       'lib/evaluationRunExecution.ts',
       'lib/evaluationWorker.ts',
+      'lib/guardrailContext.ts',
       'lib/orchestrationRetry.ts',
       'lib/orchestrationRunLoop.ts',
       'lib/playbookExecutionSettle.ts',

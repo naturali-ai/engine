@@ -7,11 +7,13 @@ import { type Page, paginatedList } from './pagination';
 import { isPlainObject } from './plainObject';
 import { assertProjectAcceptsWork } from './projectPause';
 import { projectScopeWhere } from './projectScope';
+import { assertSubjectAdmitted } from './quotaGates';
 import { makeResourceAccessor } from './resourceAccessor';
 import { type ReferenceReach, toolReferences } from './resourceReferences';
 import { assertToolSecretUseAllowed } from './secretUse';
 import { rowSrn } from './srnNames';
 import type { CallerCredential } from './toolAuth';
+import { resolveToolCallSubject } from './toolCallEndUser';
 import type { ToolCallGuardrailMode } from './toolCallGuardrail';
 import { carriedActionsOfTool } from './toolCarriedActions';
 import {
@@ -433,7 +435,8 @@ export const callTool = async (args: {
 /**
  * {@link callTool} for a call that is new work in its own right — the direct
  * `POST /tools/{id}/call`, a trigger firing — refused while the calling
- * project is paused. The calls a generation, a run node or a scorer makes are
+ * project is paused, and, for an end user, as a new turn of theirs is
+ * (`assertSubjectAdmitted`). The calls a generation, a run node or a scorer makes are
  * the work of something already admitted, so they go through `callTool` and
  * stop at that owner's own checkpoint.
  */
@@ -441,5 +444,7 @@ export const startToolCall = async (
   args: Parameters<typeof callTool>[0]
 ): Promise<unknown> => {
   await assertProjectAcceptsWork({ projectId: args.projectId });
+  const subject = await resolveToolCallSubject(args);
+  if (subject.payer) await assertSubjectAdmitted({ subject });
   return callTool(args);
 };

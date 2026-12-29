@@ -30,6 +30,18 @@ export const checkGenerationQuota = async (args: {
 };
 
 /**
+ * Refuses new work of `subject`, a turn or a direct tool call, over an
+ * `enforce` quota or its actor's credit, before anything runs.
+ */
+export const assertSubjectAdmitted = async (args: {
+  subject: CallSubject;
+}): Promise<void> => {
+  const breach = await checkGenerationQuota(args);
+  if (breach) throw quotaBreachError(breach);
+  await assertActorSpendPayable(args);
+};
+
+/**
  * Refuses spend no turn admits over an `enforce` token/cost budget matching
  * its subject; fails open like `checkGenerationQuota`. Its actor's spend
  * binding is asked here; an embedding asks the organization's spend binding

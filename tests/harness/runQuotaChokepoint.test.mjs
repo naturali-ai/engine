@@ -90,6 +90,10 @@ describe('runs quota chokepoint', () => {
     );
     assert.match(
       bodyOf('lib/agentGeneration.ts', 'admitWithinQuota'),
+      /\bassertSubjectAdmitted\(/
+    );
+    assert.match(
+      bodyOf('lib/quotaGates.ts', 'assertSubjectAdmitted'),
       /\bcheckGenerationQuota\(/
     );
     callsBefore(

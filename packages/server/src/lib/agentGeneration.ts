@@ -5,7 +5,6 @@ import {
 import createDebug from 'debug';
 import type { AuthUser } from 'src/Context';
 
-import { assertActorSpendPayable } from './actorSpendBindingCharges';
 import { actingAgentOf } from './agentAuthority';
 import type { CreateGenerationArgs } from './agentGenerationArgs';
 import {
@@ -45,8 +44,7 @@ import { gateGenerationStart } from './generationStartGate';
 import { loggableError } from './loggableError';
 import { assertGenerationProjectAcceptsWork } from './projectPause';
 import { queuedTurnOf } from './queuedTurn';
-import { quotaBreachError } from './quotaEnforcement';
-import { checkGenerationQuota } from './quotaGates';
+import { assertSubjectAdmitted } from './quotaGates';
 import { admitSharedCall } from './shareCaps';
 import { assertValidToolContext } from './toolContext';
 import { resolveTraceContentModeForAgent } from './traceContentPolicy';
@@ -277,9 +275,7 @@ const admitWithinQuota = async (
     authority: args.authority,
   });
   if (subject) {
-    const quotaBreach = await checkGenerationQuota({ subject });
-    if (quotaBreach) throw quotaBreachError(quotaBreach);
-    await assertActorSpendPayable({ subject });
+    await assertSubjectAdmitted({ subject });
   }
   if (args.runProjectId !== undefined) {
     await admitSharedCall({
