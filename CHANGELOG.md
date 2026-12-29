@@ -3,6 +3,27 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.226.0](https://github.com/naturali-ai/engine/compare/v0.225.0...v0.226.0) (2026-12-29)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** a request serving an actor reaches only that actor's items ([#3030](https://github.com/naturali-ai/engine/issues/3030))
+* **actor-tokens:** POST /actor-tokens is 403 CREDENTIAL_NARROWED for an actor
+  token, an On-Behalf-Of assertion naming an actor and a session turn's call,
+  whichever actor it names. Your server creates the token with its credential.
+
+### Features
+
+* **website:** show GitHub and Discord as icons in the docs header ([#3032](https://github.com/naturali-ai/engine/issues/3032)) ([994a6dc](https://github.com/naturali-ai/engine/commit/994a6dc3d96ac488bcc77e112fc084a2bb75040a))
+
+### Bug Fixes
+
+* **actor-tokens:** a request serving an actor creates no actor token ([#3034](https://github.com/naturali-ai/engine/issues/3034)) ([2f4359b](https://github.com/naturali-ai/engine/commit/2f4359bcc0c7c2b3f421e42917fd84b3367db851))
+* **postgresdb:** build an index new on an existing table concurrently ([#3035](https://github.com/naturali-ai/engine/issues/3035)) ([dd8b199](https://github.com/naturali-ai/engine/commit/dd8b199427fa9613ed870ddeff137a4bc6eefef7))
+* **server:** a request serving an actor reaches only that actor's items ([#3030](https://github.com/naturali-ai/engine/issues/3030)) ([9a0881a](https://github.com/naturali-ai/engine/commit/9a0881a7a0773dec1ca59b8764e7e2055779463a))
+* **server:** call a guardrail's context tool for the person the call runs for ([#3027](https://github.com/naturali-ai/engine/issues/3027)) ([8a65681](https://github.com/naturali-ai/engine/commit/8a6568140c8404e2bfda7ba26139d8b161a41205))
+* **server:** run an approved tool call for the end user who proposed it ([#3026](https://github.com/naturali-ai/engine/issues/3026)) ([c30337d](https://github.com/naturali-ai/engine/commit/c30337d31caf0e51c5934deb9e29b3640800a654))
+
 ## [0.225.0](https://github.com/naturali-ai/engine/compare/v0.224.1...v0.225.0) (2026-12-29)
 
 ### ⚠ BREAKING CHANGES
