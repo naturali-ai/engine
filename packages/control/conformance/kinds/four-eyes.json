@@ -296,6 +296,16 @@
                   "proposal": {
                     "var": "memory.proposal"
                   }
+                },
+                "until": {
+                  "time_add": [
+                    {
+                      "var": "memory.entered_at"
+                    },
+                    {
+                      "var": "config.ttl"
+                    }
+                  ]
                 }
               },
               {

@@ -150,7 +150,8 @@ describe('the course of a supervision', () => {
       now: at(10),
       readings,
     });
-    expect(acted.record.decision.action_until).toBe(at(3610));
+    // The reading it was decided on expires before the state does.
+    expect(acted.record.decision.action_until).toBe(at(3609));
     const { supervision } = acted;
     const kept = run({ kind: levelKind, supervision, now: at(11), readings });
     expect(kept.record.decision).toMatchObject({

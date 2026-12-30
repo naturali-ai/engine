@@ -19,7 +19,7 @@ import {
 } from '../kind/machine';
 import type { Confirm, Effect, Kind, Outcome, Row, State } from '../kind/types';
 import { compileSchema } from '../schema';
-import { addSeconds } from '../time';
+import { addSeconds, isCanonicalTime } from '../time';
 import { attempt, DataFailure, FAILED } from './failure';
 import type { SupervisionRecord } from './record';
 import type { Memory, Supervision } from './types';
@@ -31,6 +31,8 @@ export type Decision = Pick<
   'effect' | 'reason' | 'rule_id' | 'status'
 > & {
   action: JsonObject | null;
+  /** What the row says the action is good until. */
+  until: string | null;
   memory: Memory;
 };
 
@@ -39,7 +41,7 @@ export const keeping = (
   { memory }: Supervision,
   said: Ruling & Pick<Decision, 'rule_id'>
 ): Decision => {
-  return { ...said, effect: 'keeps', action: null, memory };
+  return { ...said, effect: 'keeps', action: null, until: null, memory };
 };
 
 type Deciding = {
@@ -100,6 +102,13 @@ const actionOf = (row: Row, scope: JsonObject): JsonObject | null => {
   return action;
 };
 
+const untilOf = (row: Row, scope: JsonObject): string | null => {
+  if (!row.action) return null;
+  const until = evaluate({ expression: row.until ?? null, scope });
+  if (until === null || isCanonicalTime(until)) return until;
+  throw new DataFailure({ reason: 'evaluation_failed' });
+};
+
 const checkMemory = (kind: Kind, memory: JsonObject): void => {
   // A schema lets in a text that has no canonical JSON.
   if (
@@ -145,7 +154,8 @@ const decideAs = (args: {
   const { deciding, outcome, rule_id = null, effect = 'keeps' } = args;
   const { status, reason } = outcome;
   const memory = remember({ deciding, outcome, effect });
-  return { status, reason, rule_id, effect, action: null, memory };
+  const action = null;
+  return { status, reason, rule_id, effect, action, until: null, memory };
 };
 
 const decideRow = (deciding: Deciding, row: Row): Decision => {
@@ -159,10 +169,11 @@ const decideRow = (deciding: Deciding, row: Row): Decision => {
     rule_id,
     run: () => {
       const action = actionOf(row, scope);
+      const until = untilOf(row, scope);
       const effect = effectOf(row);
       const set = row.set && evaluateMap(row.set, scope);
       const memory = remember({ deciding, outcome: row, effect, set });
-      return { status, reason, rule_id, effect, action, memory };
+      return { status, reason, rule_id, effect, action, until, memory };
     },
   });
 };

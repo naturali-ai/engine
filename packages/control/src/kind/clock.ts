@@ -8,8 +8,8 @@ type Read = { at: string; expression: JsonValue };
 
 /**
  * All that may change what the clock decides in a state, or what it remembers.
- * An action that fails is apart, in `clockActions`: any other is decided the
- * first time its row is true.
+ * An action or its `until` that fails is apart, in `clockActions`: any other is
+ * decided the first time its row is true.
  */
 export const clockReads = (args: { kind: Kind; state: string }): Read[] => {
   const { kind, state } = args;
@@ -22,7 +22,8 @@ export const clockReads = (args: { kind: Kind; state: string }): Read[] => {
     ),
     ...expressionsIn(placed).filter(({ part, expression }) => {
       // `now` changes the memory, and a change wakes the supervision by itself.
-      return part !== 'action' && !(part === 'set' && isNow(expression));
+      if (part === 'action' || part === 'until') return false;
+      return !(part === 'set' && isNow(expression));
     }),
   ];
 };
@@ -36,7 +37,7 @@ export const clockActions = (args: {
   const placed = handlerIn({ kind, state, event: CLOCK });
   if (!placed) return [];
   return expressionsIn(placed).flatMap(({ part, expression }) => {
-    return part === 'action' ? [expression] : [];
+    return part === 'action' || part === 'until' ? [expression] : [];
   });
 };
 

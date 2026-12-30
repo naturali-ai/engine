@@ -272,16 +272,13 @@ const pickAll = (readings: Reading[]) => {
   const running = readings.filter(({ status }) => {
     return status === 'ok' || status === 'invalid';
   });
-  return {
-    status,
-    chosen: readings,
-    deadline: earliest(
-      running.map(({ deadline }) => {
-        return deadline;
-      })
-    ),
-    view: { status, value: readings.map(viewOf) },
-  };
+  const deadline = earliest(
+    running.map((reading) => {
+      return reading.deadline;
+    })
+  );
+  const view = { status, deadline, value: readings.map(viewOf) };
+  return { status, chosen: readings, deadline, view };
 };
 
 const pickLatest = (readings: Reading[]) => {

@@ -150,6 +150,7 @@ describe('audit', () => {
                 reason: 'limit_reached',
                 ...outcome,
                 [map]: entries,
+                ...(map === 'action' ? { until: null } : {}),
               },
             ],
           },

@@ -958,6 +958,9 @@
                       ]
                     }
                   },
+                  "until": {
+                    "var": "inputs.reference.deadline"
+                  },
                   "set": {
                     "next_debt": {
                       "var": "inputs.imports.value.forbidden"

@@ -54,7 +54,7 @@ export const confirmsOf = (kind: Kind): PlacedConfirm[] => {
 /** An expression, where it is, and in which part of a row. */
 type RowExpression = {
   at: string;
-  part: 'action' | 'set' | 'when';
+  part: 'action' | 'set' | 'until' | 'when';
   expression: JsonValue;
 };
 
@@ -75,11 +75,15 @@ export const expressionsIn = ({
   return [
     ...conditionsOf(`${at}/rows`, handler.rows),
     ...handler.rows.flatMap((row, index) => {
-      return (['action', 'set'] as const).flatMap((part) => {
+      const inMaps = (['action', 'set'] as const).flatMap((part) => {
         return Object.entries(row[part] ?? {}).map(([key, expression]) => {
           return { at: `${at}/rows/${index}/${part}/${key}`, part, expression };
         });
       });
+      const { until: expression } = row;
+      if (expression === undefined) return inMaps;
+      const until = `${at}/rows/${index}/until`;
+      return [...inMaps, { at: until, part: 'until' as const, expression }];
     }),
   ];
 };

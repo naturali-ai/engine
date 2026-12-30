@@ -378,6 +378,8 @@ curl "https://api.example.com/api/v1/supervisions?project_id=$PROJECT_ID&pending
 </TabItem>
 </Tabs>
 
+The kind's rule that orders an action says how long it may be done, such as for as long as the reading it rests on holds; `until` is that time, and never later than the deadline of the state. The supervision waits for the effect to that deadline all the same.
+
 `pending_action` is there only while the action may still be done. It goes when the effect is confirmed, a person settles it, the supervision changes state, `until` passes, or a [stop](#stopping-every-action) is made after it was decided, and releasing the stop brings none back. A [pause of the project](./projects.md#pausing-a-project) hides it, and the resume shows it again if it may still be done. What a stop or a pause took from it is in [`suspended_action`](#when-an-action-is-suspended).
 
 1. Read the supervision right before you write, and do only what `pending_action` says.
@@ -421,7 +423,7 @@ Notices may repeat, arrive out of order or, after the [last attempt](./webhooks.
 | `stopped` | A stop was made after the action was decided, whether or not it is released since | It is over for good. The action stays open: find out whether any of it was done, and let the effect be observed or a person settle it, as soon as the kind takes it |
 | `paused`  | The project is paused                                                             | The resume makes it pending again, if it comes before `until`. A stop made meanwhile makes it `stopped`                                                             |
 
-Neither moves the deadline: from `until` on, `suspended_action` is `null`, `open_action` still names the action, and the kind's `timeout` decides. What a stop or a pause held before it was decided was never an action: its record is `HELD`, and it is not here.
+Neither moves `until` or the deadline: from `until` on, `suspended_action` is `null`, `open_action` still names the action, and the kind's `timeout` decides when its time comes. What a stop or a pause held before it was decided was never an action: its record is `HELD`, and it is not here.
 
 ### Calling a person
 
@@ -441,7 +443,7 @@ An event of `type` `close` ends a supervision, sent by a provisioner. It is a re
 
 ### Stopping every action
 
-[`POST /api/v1/action-stops`](/docs/api/supervisions/create-action-stop) stops every action of the project. An action already decided leaves `pending_action` at once and for good, is [suspended](#when-an-action-is-suspended) until its deadline, and stays open until it is confirmed or settled, even past its deadline. What an executor already started is not undone. The answer waits for the decisions under way: after it none acts, and what would have is recorded as `HELD`, with the stop. Supervisions keep deciding, so deadlines still run out and people are still called.
+[`POST /api/v1/action-stops`](/docs/api/supervisions/create-action-stop) stops every action of the project. An action already decided leaves `pending_action` at once and for good, is [suspended](#when-an-action-is-suspended) until its `until`, and stays open until it is confirmed or settled, even past its deadline. What an executor already started is not undone. The answer waits for the decisions under way: after it none acts, and what would have is recorded as `HELD`, with the stop. Supervisions keep deciding, so deadlines still run out and people are still called.
 
 [Pausing the project](./projects.md#pausing-a-project) holds every new action the same way, and the record names the project as its `stop`. Use the pause for work that is to go on later, and the stop when an action already decided must not be done.
 

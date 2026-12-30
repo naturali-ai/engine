@@ -375,6 +375,9 @@
                       "var": "memory.aim_at"
                     }
                   },
+                  "until": {
+                    "var": "inputs.level.deadline"
+                  },
                   "set": {
                     "relapses": 0
                   }
@@ -600,6 +603,9 @@
                     "reach": {
                       "var": "memory.aim_at"
                     }
+                  },
+                  "until": {
+                    "var": "inputs.level.deadline"
                   },
                   "set": {
                     "relapses": 0
@@ -851,6 +857,9 @@
                       "var": "memory.aim_at"
                     }
                   },
+                  "until": {
+                    "var": "inputs.level.deadline"
+                  },
                   "set": {
                     "relapses": {
                       "+": [
@@ -1051,6 +1060,9 @@
                     "reach": {
                       "var": "memory.aim_at"
                     }
+                  },
+                  "until": {
+                    "var": "inputs.level.deadline"
                   },
                   "set": {
                     "relapses": 0

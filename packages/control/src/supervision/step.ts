@@ -16,6 +16,7 @@ import { requireTimes } from '../time';
 import { decide, type Decision, dueAt, keeping } from './decide';
 import { DataFailure, FAILED } from './failure';
 import {
+  earliest,
   type ResolvedInput,
   resolveInputs,
   scopeOf,
@@ -267,10 +268,11 @@ export const step = (args: StepArgs): StepResult => {
   requireReadings(args);
   const inputs = resolveInputs(args);
   const { decision, wake_at } = evaluateEvent({ ...args, inputs });
-  const { action, memory, ...decided } = decision;
+  const { action, until, memory, ...decided } = decision;
   const meaning = kind.machine.states[memory.state].meaning;
   const { config } = supervision;
-  const action_until = action && dueAt({ kind, config, memory });
+  const action_until =
+    action && earliest([until, dueAt({ kind, config, memory })]);
   const record = writeRecord({
     ...args,
     inputs,

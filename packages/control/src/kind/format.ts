@@ -179,11 +179,13 @@ const HANDLER = record({
             properties: {
               ...ROW,
               action: EXPRESSIONS,
+              until: ANY,
               set: EXPRESSIONS,
               settle: { const: true },
             },
           }),
           not: { required: ['action', 'settle'] },
+          dependentRequired: { action: ['until'], until: ['action'] },
         },
         max: 128,
       }),

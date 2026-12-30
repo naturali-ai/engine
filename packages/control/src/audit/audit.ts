@@ -1,8 +1,12 @@
+import { evaluate } from '../expr/evaluate';
 import { readsRoot } from '../expr/reads';
 import { canonicalJson, type JsonValue } from '../json';
 import { CLOSE, isEntitled } from '../kind/authorize';
+import { handlerIn } from '../kind/machine';
 import type { Kind } from '../kind/types';
 import { decisionsAt, dueAt } from '../supervision/decide';
+import { orNone } from '../supervision/failure';
+import { earliest } from '../supervision/inputs';
 import {
   afterRecord,
   recordDigest,
@@ -23,7 +27,7 @@ import type {
   Supervision,
 } from '../supervision/types';
 import { soonAfter } from '../supervision/wake';
-import { isTimeout, requireTimes } from '../time';
+import { isCanonicalTime, isTimeout, MAX_SECONDS, requireTimes } from '../time';
 import { checkContents, checkCreator, observationsOf } from './contents';
 import {
   type AuditEntry,
@@ -213,29 +217,75 @@ const redo = (course: Course, entry: Checked): Supervision => {
   return redone.supervision;
 };
 
-/** Whether the clear text of a record tells of its action as the kind does. */
-const tellsOfAction = (
+/**
+ * The `until` of the row, where the clear text of the record tells it: it is
+ * `null`, or reads nothing but the inputs. `undefined` where it may be erased.
+ */
+const untilToldBy = (
+  kind: Kind,
+  { event, decision, inputs }: SupervisionRecord
+): string | null | undefined => {
+  const { state_from: state, rule_id } = decision;
+  const placed = handlerIn({ kind, state, event: event.type });
+  const row = placed?.handler.rows.find(({ id }) => {
+    return id === rule_id;
+  });
+  const { until: expression } = row ?? {};
+  const erasable = ['config', 'memory', 'generation', 'event', 'now'];
+  if (expression === undefined) return undefined;
+  if (readsRoot({ expression, roots: erasable })) return undefined;
+  const read = Object.fromEntries(
+    inputs.map(({ name, status, deadline }) => {
+      return [name, { status, deadline }];
+    })
+  );
+  const until = orNone(() => {
+    return { value: evaluate({ expression, scope: { inputs: read } }) };
+  });
+  const value = until?.value;
+  return value === null || isCanonicalTime(value) ? value : undefined;
+};
+
+/** How long the state lasts is not known, but that is in whole seconds. */
+const isItsEndUnsized = (args: {
+  until: string | null | undefined;
+  evaluated_at: string;
+  end: string;
+}): boolean => {
+  const { until, evaluated_at, end } = args;
+  const lasts = (Date.parse(end) - Date.parse(evaluated_at)) / 1000;
+  if (until === undefined) return lasts <= MAX_SECONDS;
+  return end === until || (!(until && end > until) && isTimeout(lasts));
+};
+
+/** Whether the action may end when the record says. */
+const isItsEnd = (
   { kind, supervision }: Course,
-  { decision, evaluated_at, generation }: SupervisionRecord
+  record: SupervisionRecord,
+  end: string
 ): boolean => {
-  const { effect, action_commitment, action_until, state_to } = decision;
+  const { decision, evaluated_at, generation } = record;
+  const { state_to: state } = decision;
+  const { config } = supervision;
+  const until = untilToldBy(kind, record);
+  const { after = null } = kind.machine.states[state].timeout ?? {};
+  if (!config && readsRoot({ expression: after, roots: ['config'] })) {
+    return isItsEndUnsized({ until, evaluated_at, end });
+  }
+  const memory = { state, entered_at: evaluated_at, open_action: generation };
+  const due = dueAt({ kind, config: config ?? {}, memory });
+  if (until !== undefined) return end === earliest([until, due]);
+  return due !== null && end <= due;
+};
+
+/** Whether the clear text of a record tells of its action as the kind does. */
+const tellsOfAction = (course: Course, record: SupervisionRecord): boolean => {
+  const { effect, action_commitment, action_until } = record.decision;
   if (effect !== 'acts') {
     return action_commitment === null && action_until === null;
   }
-  if (action_commitment === null) return false;
-  const { config } = supervision;
-  const { after = null } = kind.machine.states[state_to].timeout ?? {};
-  if (!config && readsRoot({ expression: after, roots: ['config'] })) {
-    // How long it lasts is not known, but that is in whole seconds.
-    const lasts = Date.parse(action_until ?? '') - Date.parse(evaluated_at);
-    return isTimeout(lasts / 1000);
-  }
-  const memory = {
-    state: state_to,
-    entered_at: evaluated_at,
-    open_action: generation,
-  };
-  return action_until === dueAt({ kind, config: config ?? {}, memory });
+  if (action_commitment === null || action_until === null) return false;
+  return isItsEnd(course, record, action_until);
 };
 
 /**

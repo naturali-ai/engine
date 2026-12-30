@@ -55,6 +55,8 @@ export type Row = Outcome & {
   id: string;
   when: JsonValue;
   action?: { [key: string]: JsonValue };
+  /** The time the action is good until, or `null` as long as its state is. */
+  until?: JsonValue;
   set?: { [key: string]: JsonValue };
   settle?: true;
 };
