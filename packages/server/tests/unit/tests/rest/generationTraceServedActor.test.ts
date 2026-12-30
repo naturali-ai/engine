@@ -27,6 +27,7 @@ type Generated = { id: string; trace_id: string; status: string };
  */
 describe('Trace ids of a generate request serving an actor', () => {
   let turn: AgentToolTurn;
+  let other: AgentToolTurn;
   let agentId: string;
   let childAgentId: string;
   let parentAgentId: string;
@@ -170,16 +171,28 @@ describe('Trace ids of a generate request serving an actor', () => {
     traces.nobodys = (await generate({ client: turn.api() })).trace_id;
     traces.mixed = (await generate({ client: asActor() })).trace_id;
     await generate({ client: turn.api(), body: { trace_id: traces.mixed } });
+    other = await startAgentToolTurn({ prefix: 'gentraceother' });
+    traces.foreign = (
+      await generate({
+        client: other.api(),
+        agentId: await other.createAgent({}),
+      })
+    ).trace_id;
   });
 
   afterAll(async () => {
     await turn.close();
+    await other.close();
     if (savedKey === undefined) delete process.env.TOOL_ASSERTION_PRIVATE_KEY;
     else process.env.TOOL_ASSERTION_PRIVATE_KEY = savedKey;
   });
 
   describe.each(TRACE_FIELDS)('%s', (field) => {
-    test.each(['theirs', 'nobodys', 'mixed'])(
+    const refused = ['theirs', 'nobodys', 'mixed'];
+    // A trace id is unique across projects; a lineage id resolves in the turn's.
+    if (field === 'trace_id') refused.push('foreign');
+
+    test.each(refused)(
       'naming a trace of %s is the 404 its read answers, and records nothing',
       async (owner) => {
         const id = traces[owner];
@@ -238,6 +251,18 @@ describe('Trace ids of a generate request serving an actor', () => {
       expect(row.parentTrace).toBeNull();
       expect(row.rootTrace).toBeNull();
     });
+
+    if (field !== 'trace_id') {
+      test("naming another project's trace is served and links nothing", async () => {
+        const next = await generate({
+          client: asActor(),
+          body: { [field]: traces.foreign },
+        });
+        const row = (await traceRow(next.trace_id))!;
+        expect(row.parentTrace).toBeNull();
+        expect(row.rootTrace).toBeNull();
+      });
+    }
 
     test('a project credential names any trace', async () => {
       const theirs = (
