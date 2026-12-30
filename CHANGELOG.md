@@ -3,6 +3,24 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.230.0](https://github.com/naturali-ai/engine/compare/v0.229.1...v0.230.0) (2026-12-30)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** a fork of a session in an actor group has the source's actor_id and actor_group_id, and a fork made by a request serving an actor has that actor. Such a fork can be refused with 403 ACTOR_GROUP_MEMBERSHIP_REQUIRED, 400 ACTOR_GROUP_MISMATCH or 409 SINGLE_SESSION_CONFLICT.
+
+### Features
+
+* **actors:** an actor names the actor that owns it ([#3057](https://github.com/naturali-ai/engine/issues/3057)) ([62fdd5b](https://github.com/naturali-ai/engine/commit/62fdd5b50f490ef37a59be33049e1555f6c09fcd))
+* **server:** a subscription puts its subscriber under a plan, by ordered events ([#3056](https://github.com/naturali-ai/engine/issues/3056)) ([ed45ec2](https://github.com/naturali-ai/engine/commit/ed45ec2fe926e2fbae0b5428c169bdd52be06cbc))
+* **server:** a units quota counts what an app reports, once per key ([#3053](https://github.com/naturali-ai/engine/issues/3053)) ([12753cd](https://github.com/naturali-ai/engine/commit/12753cdef30f860922ab80d81a451c1988c8bcad))
+* **server:** plans name the quotas and policies of each subscription state ([#3054](https://github.com/naturali-ai/engine/issues/3054)) ([286625b](https://github.com/naturali-ai/engine/commit/286625b4e8d8baaead0d920916f4a6113f688df5))
+
+### Bug Fixes
+
+* **server:** a conversation or trace delete queues its released ids in bounded batches ([#3052](https://github.com/naturali-ai/engine/issues/3052)) ([30c5d4e](https://github.com/naturali-ai/engine/commit/30c5d4e20af6fbc06e987231854c3a7ec66db13c))
+* **server:** a fork stays in its source session's actor group ([#3051](https://github.com/naturali-ai/engine/issues/3051)) ([ae5ec34](https://github.com/naturali-ai/engine/commit/ae5ec34652e71a0851cbfda4c433720df90b7161))
+
 ## [0.229.1](https://github.com/naturali-ai/engine/compare/v0.229.0...v0.229.1) (2026-12-29)
 
 ### Bug Fixes

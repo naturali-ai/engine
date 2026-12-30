@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.230.0](https://github.com/naturali-ai/engine/compare/v0.229.1...v0.230.0) (2026-12-30)
+
+### Features
+
+* **server:** a subscription puts its subscriber under a plan, by ordered events ([#3056](https://github.com/naturali-ai/engine/issues/3056)) ([ed45ec2](https://github.com/naturali-ai/engine/commit/ed45ec2fe926e2fbae0b5428c169bdd52be06cbc))
+* **server:** plans name the quotas and policies of each subscription state ([#3054](https://github.com/naturali-ai/engine/issues/3054)) ([286625b](https://github.com/naturali-ai/engine/commit/286625b4e8d8baaead0d920916f4a6113f688df5))
+
 ## [0.229.1](https://github.com/naturali-ai/engine/compare/v0.229.0...v0.229.1) (2026-12-29)
 
 **Note:** Version bump only for package @naturali/engine-sdk
