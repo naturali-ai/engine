@@ -3,6 +3,41 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.233.0](https://github.com/naturali-ai/engine/compare/v0.232.0...v0.233.0) (2026-12-30)
+
+### ⚠ BREAKING CHANGES
+
+* **control:** a row with an `action` requires `until`, an expression that
+  gives a time or `null`. `action_until` is the earlier of it and the deadline
+  of the state. A stored kind or formation template without `until` is refused:
+  publish it again with it.
+
+  * fix(control): audit an until only where all it reads is in clear
+
+  * fix(control): an iterator's variable is nothing an audit lacks
+
+  * refactor(control): name the one variable an iterator binds
+
+  ---------
+* **control:** an input of a kind requires `value`, a schema. A reading
+  that does not match it is `invalid`: it has no value and `on_missing` decides.
+  A rule reads under `inputs.<name>.value` only the paths the schema declares. A
+  stored kind or formation template without `value` is refused: publish it again
+  with it.
+
+  * fix(control): admit no value a rule cannot take, and wake when an invalid reading expires
+
+  * fix(control): wake when an invalid reading of a list expires
+
+  * test(control): pin the wake of an expired list that holds an invalid reading
+
+  ---------
+
+### Features
+
+* **control:** a row that acts says until when its action is good ([#3079](https://github.com/naturali-ai/engine/issues/3079)) ([25b7f6c](https://github.com/naturali-ai/engine/commit/25b7f6ccc45efa9b4ac04f6cac6e402faeb6b26c))
+* **control:** every input of a kind declares the schema of the value it reads ([#3077](https://github.com/naturali-ai/engine/issues/3077)) ([ce25927](https://github.com/naturali-ai/engine/commit/ce25927adacbff105935aff6738482250df516ab))
+
 ## [0.232.0](https://github.com/naturali-ai/engine/compare/v0.231.2...v0.232.0) (2026-12-30)
 
 **Note:** Version bump only for package @naturali/control
