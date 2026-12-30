@@ -10,6 +10,7 @@ import {
   decided,
   inState,
   level,
+  reading,
   run,
   start,
 } from '../fixtures/supervision';
@@ -65,12 +66,72 @@ describe('the value of an input', () => {
     ['quorum-publication', 'sources', { text: 'a'.repeat(2049) }],
     ['evolution-line', 'report', { passed: [], failed: [] }],
     ['change-gate', 'base', { score: 1, violations: Array(257).fill('v') }],
-    ['evolution-line', 'report', { passed: Array(257), failed: [] }],
+    [
+      'evolution-line',
+      'report',
+      { passed: Array(257).fill('a'), failed: [], promote: [] },
+    ],
   ])('of %s, %s, admits nothing a rule cannot take', (name, input, value) => {
     expect(valueOf(name, input)(value).mismatches).not.toEqual([]);
   });
 
   const { kind } = validateKind(kindJson('level'));
+
+  test('that is invalid in a list wakes the supervision when it expires', () => {
+    const quorum = validateKind(kindJson('quorum-publication')).kind;
+    if (!quorum) throw new Error('the kind was refused');
+    const bind = (id: string, type = 'user') => {
+      return [{ type, id }];
+    };
+    const config = {
+      subject: 'fact:1',
+      origins: [
+        {
+          observer: {
+            type: 'service',
+            id: 's1',
+            kind: 'service',
+            identity: 'svc:s1',
+          },
+          origin: 'o1',
+        },
+      ],
+      minimum: 2,
+      limit: 1,
+      evidence_within: 1000,
+      publish_within: 1000,
+      roles: {
+        author: bind('a'),
+        reviewer: bind('r'),
+        source: bind('s1', 'service'),
+        reader: bind('m', 'service'),
+        publisher: bind('x', 'agent'),
+        provisioner: bind('p'),
+      },
+    };
+    const { record } = run({
+      kind: quorum,
+      supervision: start({ kind: quorum, config }),
+      readings: [
+        reading({
+          recorded_at: at(1),
+          subject: config.subject,
+          name: 'fact.value',
+          value: { nope: 1 },
+          valid_until: at(100),
+          observer: {
+            type: 'service',
+            id: 's1',
+            kind: 'service',
+            identity: 'svc:s1',
+          },
+        }),
+      ],
+      now: at(2),
+    });
+    expect(record.inputs[0]).toMatchObject({ status: 'invalid' });
+    expect(record.decision.wake_at).toBe(at(100));
+  });
 
   test('that is invalid wakes the supervision when it expires', () => {
     if (!kind) throw new Error('the kind was refused');

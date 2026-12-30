@@ -305,7 +305,7 @@ reading whose value it lets not in is `invalid`, so it measures nothing: the inp
 `all`, the schema is that of each reading.
 
 The `status` of an input is `ok`, `missing`, `expired`, `invalid`, `withdrawn` or `unreadable`. Its
-`deadline` is that of the reading taken, over or not, and with `all` the earliest of those that are `ok`. No reading recorded
+`deadline` is that of the reading taken, over or not, and with `all` the earliest of those that are `ok` or `invalid`. No reading recorded
 before the supervision was opened counts. With `last_action` and `last_settle`,
 a reading counts if its place in the stream is after what that decision had `seen`, and its
 `recorded_at` is that of the decision or later; with a `last_settle`, its `observed_at` too. Where
@@ -354,7 +354,7 @@ changed in place is not noticed.
 
 **Waking.** `wake_at` is when time alone may change the decision: a second after the
 state or the memory changes, or else the first of the deadline of the state, the
-deadlines of the inputs that are `ok` or `invalid`, the arrival of a reading of the future, and
+deadlines of the inputs still to come, the arrival of a reading of the future, and
 the times a clock compares with `now`. It is never under a second away, and `null`
 when there is none.
 

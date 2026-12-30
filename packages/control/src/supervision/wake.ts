@@ -63,9 +63,8 @@ export const wakeAt = (args: {
   const first = earliest([
     dueAt({ kind, config, memory }),
     ...inputs.flatMap((input) => {
-      // What is invalid expires as what is ok does.
-      const expires = ['invalid', 'ok'].includes(input.status);
-      return [input.arrives, expires ? input.deadline : null];
+      const { deadline } = input;
+      return [input.arrives, deadline && deadline > now ? deadline : null];
     }),
     ...compared,
   ]);

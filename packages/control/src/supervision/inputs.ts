@@ -268,11 +268,15 @@ const pickAll = (readings: Reading[]) => {
     return status === 'ok';
   });
   const status = (valid[0] ?? readings[0]).status;
+  // What is invalid expires as what is ok does.
+  const running = readings.filter(({ status }) => {
+    return status === 'ok' || status === 'invalid';
+  });
   return {
     status,
     chosen: readings,
     deadline: earliest(
-      valid.map(({ deadline }) => {
+      running.map(({ deadline }) => {
         return deadline;
       })
     ),
