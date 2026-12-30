@@ -2,6 +2,7 @@ import { ACTOR_GROUP_RESOLUTIONS } from './actorGroupResolutions';
 import { CHANNEL_RESOLUTIONS } from './channelResolutions';
 import { ERROR_CODES } from './codes';
 import { credentialNarrowedResolution } from './credentialNarrowedResolutions';
+import { CREDENTIAL_RESOLUTIONS } from './credentialResolutions';
 import { DECISION_RESOLUTIONS } from './decisionResolutions';
 import { denialCodeHint } from './denialCodes';
 import { docsBaseUrl } from './docsBaseUrl';
@@ -46,6 +47,7 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
   ...CHANNEL_RESOLUTIONS,
   ...SUPERVISION_RESOLUTIONS,
   ...DECISION_RESOLUTIONS,
+  ...CREDENTIAL_RESOLUTIONS,
   ...TASK_RESOLUTIONS,
   ORCHESTRATION_DECISION_REJECTED:
     'Add a `condition: "rejected"` edge from the node named in `error.meta.node_id` to handle the refusal, or start a new run once the proposal can be approved.',
@@ -73,12 +75,6 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     'The credential authenticated but is not allowed this action. Attach an IAM policy granting the action to the caller, or use a credential that has it.',
   API_KEY_POLICY_BOUNDARY:
     "This API key is narrowed by `policy_ids`. Omit `policy_ids` on create to inherit the key's own boundary, or name policies `key_policy_ids` cover, with every `Deny` among them that meets the grants; `meta.ungranted` lists the grants outside them. A wider key requires a credential that holds those grants.",
-  CREDENTIAL_NARROWED:
-    'Write the key, or consent, with a user token or an API key and no `On-Behalf-Of` header; to consent, use a key with no `policy_ids` of its own. Create an actor token from your server, with a project credential serving no actor.',
-  USER_CREDENTIAL_REQUIRED:
-    'Call it from your server with a user token or an API key. No policy opens it to a credential that belongs to no user, such as an actor access token.',
-  SERVED_ACTOR_REFUSED:
-    'Call it from your server with a project credential and no `On-Behalf-Of` header. No policy opens the operation to a request serving an actor.',
   IAM_TOKEN_POLICY_INVALID:
     "Send `policy` as a valid policy document naming known actions, or `policy_ids` naming policies of the key's project or global ones.",
   IAM_TOKEN_ISSUER_NOT_ALLOWED:

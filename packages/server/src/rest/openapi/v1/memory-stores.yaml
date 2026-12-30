@@ -89,6 +89,7 @@ paths:
       description: Creates a new memory store configuration in a project
       operationId: createMemoryStore
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
@@ -270,6 +271,7 @@ paths:
       description: Updates an existing memory store configuration
       operationId: updateMemoryStore
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED

@@ -131,6 +131,7 @@ paths:
         - ACTOR_MISMATCH
         - ACTOR_NOT_FOUND
         - ACTOR_SPEND_UNPAYABLE
+        - ADMIN_CREDENTIAL_REQUIRED
         - ADMISSION_REFUSED
         - ADMISSION_UNAVAILABLE
         - AI_PROVIDER_MISCONFIGURED
@@ -395,6 +396,7 @@ paths:
       operationId: updateMemory
       x-raises:
         - ACTOR_SPEND_UNPAYABLE
+        - ADMIN_CREDENTIAL_REQUIRED
         - ADMISSION_REFUSED
         - ADMISSION_UNAVAILABLE
         - AI_PROVIDER_MISCONFIGURED

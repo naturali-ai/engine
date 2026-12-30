@@ -840,9 +840,9 @@ paths:
         be dated now or earlier.
       operationId: upsertPriceBook
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
-        - FORBIDDEN
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED

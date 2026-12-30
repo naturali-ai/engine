@@ -139,7 +139,7 @@ describe('Quotas — an organization storage_bytes quota', () => {
     test('403 for a project credential allowed quotas:CreateQuota', async () => {
       const res = await createOrganizationQuota({ token: userToken });
       expect(res.status).toBe(403);
-      expect(res.body.error.code).toBe('FORBIDDEN');
+      expect(res.body.error.code).toBe('ADMIN_CREDENTIAL_REQUIRED');
     });
 
     test("403 for the organization's own key", async () => {

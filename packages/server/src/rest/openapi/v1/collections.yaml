@@ -417,6 +417,7 @@ paths:
         `404` for a free key.
       operationId: putCollectionItem
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - AUDIT_UNAVAILABLE
         - FORBIDDEN
         - INTERNAL_ERROR
@@ -520,6 +521,7 @@ paths:
         replaces it. The merged `data` is judged as a put's is.
       operationId: updateCollectionItem
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - AUDIT_UNAVAILABLE
         - FORBIDDEN
         - INTERNAL_ERROR

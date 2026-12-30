@@ -98,6 +98,7 @@ paths:
       description: Creates a new file record in the system
       operationId: createFile
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - API_KEY_PROJECT_SCOPE
         - AUDIT_UNAVAILABLE
         - FILE_STORAGE_MISCONFIGURED
@@ -317,6 +318,7 @@ paths:
       description: Uploads a file to the server using base64-encoded content
       operationId: uploadFileBase64
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - API_KEY_PROJECT_SCOPE
         - AUDIT_UNAVAILABLE
         - FILE_STORAGE_MISCONFIGURED

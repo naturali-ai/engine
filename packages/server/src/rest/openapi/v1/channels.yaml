@@ -498,6 +498,7 @@ paths:
         credential only.
       operationId: replaceChannelSystemTags
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
@@ -572,6 +573,7 @@ paths:
         channel's `system_tags`. Unrestricted credential only.
       operationId: mergeChannelSystemTags
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE

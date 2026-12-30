@@ -96,6 +96,7 @@ paths:
       x-raises:
         - ACTOR_MISMATCH
         - ACTOR_NOT_FOUND
+        - ADMIN_CREDENTIAL_REQUIRED
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - INTERNAL_ERROR
@@ -246,6 +247,7 @@ paths:
       description: Updates the status of a conversation
       operationId: updateConversation
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - ADMISSION_REFUSED
         - ADMISSION_UNAVAILABLE
         - AI_PROVIDER_MISCONFIGURED

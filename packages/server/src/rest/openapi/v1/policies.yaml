@@ -42,6 +42,7 @@ paths:
         `organizations:ListPolicies` in an organization.
       operationId: listPolicies
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - INVALID_CURSOR
@@ -152,6 +153,7 @@ paths:
         admin may.
       operationId: createPolicy
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - POLICY_DENIAL_RESERVED
@@ -259,6 +261,7 @@ paths:
         one is `404` to all but the unrestricted admin.
       operationId: getPolicy
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
@@ -326,6 +329,7 @@ paths:
         The project or organization never changes.
       operationId: updatePolicy
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
@@ -431,6 +435,7 @@ paths:
         token naming it is revoked with it.
       operationId: deletePolicy
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
@@ -505,6 +510,7 @@ paths:
         credential only.
       operationId: replacePolicySystemTags
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
@@ -580,6 +586,7 @@ paths:
         policy's `system_tags`. Unrestricted credential only.
       operationId: mergePolicySystemTags
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE

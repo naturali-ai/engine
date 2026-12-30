@@ -42,6 +42,18 @@ describe('error resolutions', () => {
     expect(tooShort).toEqual([]);
   });
 
+  test('every refusal has its own hint: the 403 fallback names a policy', () => {
+    const generic = codes.filter((code) => {
+      return (
+        ERROR_CODES[code].httpStatus === 403 &&
+        resolutionFor({ code }) ===
+          renderHint({ template: STATUS_RESOLUTIONS[403] })
+      );
+    });
+
+    expect(generic).toEqual([]);
+  });
+
   test('an explicit entry wins over the status-class fallback', () => {
     expect(resolutionFor({ code: 'UNAUTHORIZED' })).toBe(
       renderHint({ template: ERROR_RESOLUTIONS.UNAUTHORIZED })

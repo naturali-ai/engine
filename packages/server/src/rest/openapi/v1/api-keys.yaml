@@ -99,6 +99,8 @@ paths:
       operationId: createApiKey
       x-raises:
         - ACTION_NOT_HELD
+        - ADMIN_CREDENTIAL_REQUIRED
+        - API_KEY_ORGANIZATION_SCOPE
         - API_KEY_POLICY_BOUNDARY
         - API_KEY_PROJECT_SCOPE
         - CREDENTIAL_NARROWED
@@ -160,7 +162,8 @@ paths:
                     The service that holds the key. Supervisions and
                     observations then know its calls as that service, whichever
                     of its keys it uses, and not as the key's owner. Only an
-                    unrestricted credential sets or clears it (`403 FORBIDDEN`).
+                    unrestricted credential sets or clears it (`403
+                    ADMIN_CREDENTIAL_REQUIRED`).
                   example: stock-meter
                 trusted_issuer:
                   x-naturali-engine-tool-unsupported: true
@@ -170,7 +173,7 @@ paths:
                     says who is acting, in supervisions and observations: a
                     `user` is a person, an `oauth_grant` or an `api_key` an
                     agent, a `service` a service. Only an unrestricted
-                    credential sets it (`403 FORBIDDEN`).
+                    credential sets it (`403 ADMIN_CREDENTIAL_REQUIRED`).
                   example: true
       responses:
         '201':
@@ -217,6 +220,8 @@ paths:
       description: Returns details of an API key. Only the owner or an unrestricted admin can access it, and a project-scoped credential can only reach keys in its own project.
       operationId: getApiKey
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
+        - API_KEY_ORGANIZATION_SCOPE
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
@@ -277,6 +282,8 @@ paths:
       operationId: updateApiKey
       x-raises:
         - ACTION_NOT_HELD
+        - ADMIN_CREDENTIAL_REQUIRED
+        - API_KEY_ORGANIZATION_SCOPE
         - API_KEY_POLICY_BOUNDARY
         - API_KEY_PROJECT_SCOPE
         - CREDENTIAL_NARROWED
@@ -328,7 +335,8 @@ paths:
                     The service that holds the key. Supervisions and
                     observations then know its calls as that service, whichever
                     of its keys it uses, and not as the key's owner. Only an
-                    unrestricted credential sets or clears it (`403 FORBIDDEN`).
+                    unrestricted credential sets or clears it (`403
+                    ADMIN_CREDENTIAL_REQUIRED`).
                   example: stock-meter
                 trusted_issuer:
                   x-naturali-engine-tool-unsupported: true
@@ -338,7 +346,7 @@ paths:
                     says who is acting, in supervisions and observations: a
                     `user` is a person, an `oauth_grant` or an `api_key` an
                     agent, a `service` a service. Only an unrestricted
-                    credential sets it (`403 FORBIDDEN`).
+                    credential sets it (`403 ADMIN_CREDENTIAL_REQUIRED`).
                   example: true
       responses:
         '200':
@@ -390,6 +398,8 @@ paths:
       description: Deletes an API key. Only the owner or an unrestricted admin can delete it, and a project-scoped credential can only delete keys in its own project.
       operationId: deleteApiKey
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
+        - API_KEY_ORGANIZATION_SCOPE
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - RESOURCE_NOT_FOUND

@@ -121,6 +121,7 @@ paths:
       operationId: createOrganization
       x-raises:
         - ACTION_NOT_HELD
+        - ADMIN_CREDENTIAL_REQUIRED
         - FORBIDDEN
         - POLICY_GRANT_NOT_HELD
         - POLICY_NOT_FOUND
@@ -217,6 +218,7 @@ paths:
       operationId: updateOrganization
       x-raises:
         - ACTION_NOT_HELD
+        - ADMIN_CREDENTIAL_REQUIRED
         - FORBIDDEN
         - POLICY_GRANT_NOT_HELD
         - POLICY_NOT_FOUND
@@ -277,7 +279,7 @@ paths:
         admin only.
       operationId: deleteOrganization
       x-raises:
-        - FORBIDDEN
+        - ADMIN_CREDENTIAL_REQUIRED
         - ORGANIZATION_HAS_PROJECTS
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
@@ -394,7 +396,7 @@ paths:
         write: no read sees it in two organizations or in none. Unrestricted admin only.
       operationId: addOrganizationProject
       x-raises:
-        - FORBIDDEN
+        - ADMIN_CREDENTIAL_REQUIRED
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
       x-naturali-engine-served-actor: shared
@@ -443,7 +445,7 @@ paths:
       description: Takes the project out of the organization. Unrestricted admin only.
       operationId: removeOrganizationProject
       x-raises:
-        - FORBIDDEN
+        - ADMIN_CREDENTIAL_REQUIRED
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
       x-naturali-engine-served-actor: shared

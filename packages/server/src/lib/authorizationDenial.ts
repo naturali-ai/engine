@@ -266,6 +266,26 @@ export const isDeniedPrincipal = (value: unknown): value is DeniedPrincipal => {
   return readDeniedPrincipal(value) !== null;
 };
 
+/**
+ * A refusal of an operation no policy opens: it takes an admin's credential.
+ * `call` says what makes this call of `action` one, when others are not.
+ */
+export const adminCredentialRequired = (args: {
+  action: string;
+  call?: string;
+  /** Whether an admin's credential pinned or capped is refused too. */
+  unrestricted: boolean;
+}): DomainError => {
+  const { action, call } = args;
+  const operation = call === undefined ? action : `${action} ${call}`;
+  const taken = args.unrestricted ? 'an unrestricted' : 'an';
+  return new DomainError(
+    'ADMIN_CREDENTIAL_REQUIRED',
+    `${operation} takes ${taken} admin's credential, which this one is not.`,
+    { action }
+  );
+};
+
 const NARROWED_WRITE_MESSAGES: Record<NarrowedWrite, string> = {
   api_key:
     "This request is narrowed beyond its credential's own grant and cannot write an API key.",

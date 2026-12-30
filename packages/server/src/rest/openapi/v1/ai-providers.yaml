@@ -106,6 +106,7 @@ paths:
         `400 VALIDATION_FAILED` unless the deployment allows it.
       operationId: createAiProvider
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - AI_PROVIDER_MISCONFIGURED
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
@@ -811,6 +812,7 @@ paths:
         credential only.
       operationId: replaceAiProviderSystemTags
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
@@ -881,6 +883,7 @@ paths:
         AI provider's `system_tags`. Unrestricted credential only.
       operationId: mergeAiProviderSystemTags
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED

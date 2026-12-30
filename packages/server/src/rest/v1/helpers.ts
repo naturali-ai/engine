@@ -17,7 +17,10 @@ import {
   type EmbeddingSpender,
   embeddingSpendOf,
 } from 'src/lib/actionRuntimeNeeds';
-import { callerDenied } from 'src/lib/authorizationDenial';
+import {
+  adminCredentialRequired,
+  callerDenied,
+} from 'src/lib/authorizationDenial';
 import { firstSpendableProject } from 'src/lib/embeddingSpend';
 import {
   principalFromAuthUser,
@@ -242,7 +245,7 @@ export const requireCallerUser = (
  * project creation, the price book — on an `unrestricted` authority: no policy
  * can grant it, and a credential narrowed by project, policies or consent
  * cannot reach it even when its user is an admin. Throws
- * `UNAUTHORIZED`/`FORBIDDEN`.
+ * `UNAUTHORIZED`/`ADMIN_CREDENTIAL_REQUIRED`.
  *
  * Records the decision for the audit log via `recordAuthorizationDecision` —
  * this comparison bypasses `isAllowed`/`resolveProjectIds` entirely, so
@@ -253,7 +256,9 @@ export const requireAdmin = async (
   ctx: Context,
   action: string,
   /** The top-level name acted on (`topLevelSrn`); `null` when none is one. */
-  resource: string | null
+  resource: string | null,
+  /** What makes this call admin-only, when others of `action` are not. */
+  call?: string
 ): Promise<void> => {
   requireAuth(ctx);
 
@@ -261,7 +266,7 @@ export const requireAdmin = async (
   recordAuthorizationDecision(ctx, { action, allowed, resource });
 
   if (!allowed) {
-    throw callerDenied({ authUser: ctx.authUser, action, resource: null });
+    throw adminCredentialRequired({ action, call, unrestricted: true });
   }
   await admitAuthorized(ctx, action);
 };
@@ -270,14 +275,16 @@ export const requireAdmin = async (
  * Gates an admin operation on one project: the caller's grant is unrestricted, its
  * credential is bound to this project or to none, and its own boundary
  * (key policies, OAuth consent) allows the action there. Throws
- * `UNAUTHORIZED`/`API_KEY_PROJECT_SCOPE`/`FORBIDDEN`.
+ * `UNAUTHORIZED`/`API_KEY_PROJECT_SCOPE`/`ADMIN_CREDENTIAL_REQUIRED`/`FORBIDDEN`.
  */
 export const requireProjectAdmin = async (args: {
   ctx: Context;
   projectPublicId: string;
   action: string;
+  /** What makes this call admin-only, when others of `action` are not. */
+  call?: string;
 }): Promise<void> => {
-  const { ctx, projectPublicId, action } = args;
+  const { ctx, projectPublicId, action, call } = args;
   requireAuth(ctx);
   assertCredentialProjectScope({
     ctx,
@@ -285,13 +292,15 @@ export const requireProjectAdmin = async (args: {
     action,
   });
 
-  const allowed =
-    ctx.authUser.operator &&
-    (await ctx.authUser.isAllowed({
-      projectPublicId,
-      action,
-      resource: projectSrn({ projectId: projectPublicId }),
-    }));
+  if (!ctx.authUser.operator) {
+    recordAuthorizationDecision(ctx, { action, allowed: false });
+    throw adminCredentialRequired({ action, call, unrestricted: false });
+  }
+  const allowed = await ctx.authUser.isAllowed({
+    projectPublicId,
+    action,
+    resource: projectSrn({ projectId: projectPublicId }),
+  });
   recordAuthorizationDecision(ctx, { action, allowed });
 
   if (!allowed) {
@@ -312,11 +321,16 @@ export const requireProjectAdmin = async (args: {
  * Records the decision: the comparison bypasses `isAllowed`, so it is
  * otherwise invisible to the audit log.
  *
- * Throws `UNAUTHORIZED`/`FORBIDDEN`.
+ * Throws `UNAUTHORIZED`/`ADMIN_CREDENTIAL_REQUIRED`.
  */
 export const requireOwnerOrAdmin = async (
   ctx: Context,
-  args: { ownerPublicId: string | null | undefined; action: string }
+  args: {
+    ownerPublicId: string | null | undefined;
+    action: string;
+    /** What makes a call by another than the owner admin-only. */
+    call: string;
+  }
 ): Promise<void> => {
   requireAuth(ctx);
 
@@ -325,10 +339,10 @@ export const requireOwnerOrAdmin = async (
   recordAuthorizationDecision(ctx, { action: args.action, allowed });
 
   if (!allowed) {
-    throw callerDenied({
-      authUser: ctx.authUser,
+    throw adminCredentialRequired({
       action: args.action,
-      resource: null,
+      call: args.call,
+      unrestricted: true,
     });
   }
   await admitAuthorized(ctx, args.action);

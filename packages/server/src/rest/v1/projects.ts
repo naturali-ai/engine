@@ -218,6 +218,7 @@ projectsRouter.patch('/projects/:project_id', async (ctx: Context) => {
       ctx,
       projectPublicId: ctx.params.project_id,
       action: 'projects:UpdateProject',
+      call: 'with min_trigger_interval_seconds',
     });
   }
 

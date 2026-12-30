@@ -875,6 +875,7 @@ paths:
         credential only.
       operationId: replaceFormationSystemTags
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
@@ -945,6 +946,7 @@ paths:
         formation's `system_tags`. Unrestricted credential only.
       operationId: mergeFormationSystemTags
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED

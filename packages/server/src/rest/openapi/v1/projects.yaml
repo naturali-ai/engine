@@ -83,7 +83,7 @@ paths:
       description: Creates a new project. Requires admin role.
       operationId: createProject
       x-raises:
-        - FORBIDDEN
+        - ADMIN_CREDENTIAL_REQUIRED
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-naturali-engine-served-actor: shared
@@ -228,6 +228,7 @@ paths:
       operationId: updateProject
       x-raises:
         - ACTION_NOT_HELD
+        - ADMIN_CREDENTIAL_REQUIRED
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - GUARDRAIL_NOT_FOUND
@@ -505,6 +506,7 @@ paths:
         A project under a legal hold is not deleted, with `force=true` too.
       operationId: deleteProject
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - API_KEY_PROJECT_SCOPE
         - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
@@ -686,6 +688,7 @@ paths:
         event as subscribers receive it.
       operationId: publishProjectEvent
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - API_KEY_PROJECT_SCOPE
         - EVENT_NOT_REGISTERED
         - FORBIDDEN

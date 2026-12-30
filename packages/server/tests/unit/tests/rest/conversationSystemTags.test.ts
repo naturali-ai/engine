@@ -160,7 +160,7 @@ describe('conversation system tags', () => {
         });
 
       expect(res.status).toBe(403);
-      expect(res.body.error.code).toBe('FORBIDDEN');
+      expect(res.body.error.code).toBe('ADMIN_CREDENTIAL_REQUIRED');
     });
 
     test('a document update naming system_tags is refused', async () => {
@@ -174,7 +174,7 @@ describe('conversation system tags', () => {
         .send({ system_tags: { actor: 'actor_impostor' } });
 
       expect(res.status).toBe(403);
-      expect(res.body.error.code).toBe('FORBIDDEN');
+      expect(res.body.error.code).toBe('ADMIN_CREDENTIAL_REQUIRED');
     });
 
     test('an actor create naming system_tags is refused', async () => {
@@ -187,7 +187,7 @@ describe('conversation system tags', () => {
         });
 
       expect(res.status).toBe(403);
-      expect(res.body.error.code).toBe('FORBIDDEN');
+      expect(res.body.error.code).toBe('ADMIN_CREDENTIAL_REQUIRED');
     });
 
     test('tags have no reserved keys, and a system-looking one stays in tags', async () => {

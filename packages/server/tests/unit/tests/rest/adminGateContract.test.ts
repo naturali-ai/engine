@@ -33,6 +33,39 @@ const ROUTES_DIR = join(__dirname, '../../../../src/rest/v1');
 const HAND_ROLLED_GATE =
   /role\s*!==\s*'admin'[\s\S]{0,120}?(?:ctx\.status = 403|DomainError\(\s*'FORBIDDEN')/g;
 
+/**
+ * A refusal decided by `unrestricted` or `operator` is no policy's: it answers
+ * `adminCredentialRequired`, never `callerDenied`, whose message blames the
+ * caller's policies and whose hint grants what no policy can.
+ */
+const POLICY_BLAMED_GATE =
+  /authUser\.(?:unrestricted|operator)\b[\s\S]{0,300}?(?:callerDenied|adminCredentialRequired)\(/g;
+
+const SRC_DIR = join(__dirname, '../../../../src');
+
+test('no gate on an admin credential blames a policy', () => {
+  const offenders: string[] = [];
+  let gates = 0;
+
+  for (const entry of readdirSync(SRC_DIR, {
+    recursive: true,
+    encoding: 'utf-8',
+  })) {
+    if (!entry.endsWith('.ts')) continue;
+
+    const source = readFileSync(join(SRC_DIR, entry), 'utf-8');
+    for (const match of source.matchAll(POLICY_BLAMED_GATE)) {
+      gates += 1;
+      if (match[0].endsWith('adminCredentialRequired(')) continue;
+      const line = source.slice(0, match.index).split('\n').length;
+      offenders.push(`${entry}:${line}`);
+    }
+  }
+
+  expect(offenders).toEqual([]);
+  expect(gates).toBeGreaterThan(0);
+});
+
 test('no route hand-rolls the admin gate', () => {
   const offenders: string[] = [];
 

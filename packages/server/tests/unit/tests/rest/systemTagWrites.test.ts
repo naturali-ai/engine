@@ -158,7 +158,7 @@ describe('system tag writes', () => {
         .send({ platform_product: 'devanity' });
 
       expect(res.status).toBe(403);
-      expect(res.body.error.code).toBe('FORBIDDEN');
+      expect(res.body.error.code).toBe('ADMIN_CREDENTIAL_REQUIRED');
       expect(await readActorSystemTags(actorId)).toEqual({});
     });
 

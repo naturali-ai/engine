@@ -95,6 +95,11 @@ const listGlobalPolicies = async (args: {
   });
 };
 
+/** What makes a policy list admin-only. */
+const adminListCall = (userId: string | undefined): string => {
+  return userId === undefined ? 'on no one project' : 'by user_id';
+};
+
 policiesRouter.get('/policies', async (ctx: Context) => {
   const action = 'policies:ListPolicies';
   const userId = parseStringQuery({ ctx, name: 'user_id' });
@@ -133,7 +138,7 @@ policiesRouter.get('/policies', async (ctx: Context) => {
   }
 
   if (userId !== undefined || !targetsProject({ ctx, projectPublicId })) {
-    await requireAdmin(ctx, action, null);
+    await requireAdmin(ctx, action, null, adminListCall(userId));
   }
   const projectIds =
     projectPublicId !== undefined || !ctx.authUser.unrestricted
@@ -144,7 +149,9 @@ policiesRouter.get('/policies', async (ctx: Context) => {
           resourceType: 'policy',
         })
       : undefined;
-  if (projectIds === undefined) await requireAdmin(ctx, action, null);
+  if (projectIds === undefined) {
+    await requireAdmin(ctx, action, null, adminListCall(userId));
+  }
 
   ctx.body = await listPolicies({
     scope: { owner: 'any' },

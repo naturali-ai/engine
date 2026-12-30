@@ -286,6 +286,8 @@ A deployment may register an [admission service](../modules/iam.md#admission) fo
 | `403 POLICY_GRANT_NOT_HELD`       | A writer attaches a grant it does not hold; `meta.ungranted`         |
 | `403 ACTION_NOT_HELD`             | A writer names a target or action it may not start                   |
 | `403 CREDENTIAL_NARROWED`         | A narrowed request tried to create a key or consent to a client      |
+| `403 ADMIN_CREDENTIAL_REQUIRED`   | The operation takes an admin's credential, and no policy opens it    |
+| `403 API_KEY_ORGANIZATION_SCOPE`  | An organization key manages a key outside its organization           |
 | `403 USER_CREDENTIAL_REQUIRED`    | The operation acts as a user, and the credential belongs to none     |
 | `403 IAM_TOKEN_ISSUER_NOT_ALLOWED`| The caller may not issue an IAM token                                |
 | `400 AGENT_RUN_AS_REQUIRES_POLICIES` | `run_as: agent` without `policy_ids`                              |
