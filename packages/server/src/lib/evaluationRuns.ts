@@ -45,6 +45,7 @@ import { parseActiveRelease } from './releaseAssignment';
 import { resourceWorkAuthority } from './resourceWork';
 import { gateStart } from './startGate';
 import { INTERNAL_FAILURE, toStoredError } from './storedError';
+import type { PinnedToolContext } from './toolContext';
 import { acceptStoredToolContext } from './toolContextCarrier';
 import { storedAuthority, type WorkAuthority } from './workAuthority';
 
@@ -287,7 +288,7 @@ const executeSyncRun = async (args: {
   projectIds?: number[];
   plan: RunPlan;
   run: InstanceType<(typeof db)['EvalRun']>;
-  toolContext?: Record<string, string>;
+  toolContext?: PinnedToolContext;
   authority: WorkAuthority | null;
 }): Promise<void> => {
   const { plan, run } = args;

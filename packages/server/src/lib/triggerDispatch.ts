@@ -16,6 +16,7 @@ import {
   type StoredError,
   toStoredError,
 } from './storedError';
+import type { PinnedToolContext } from './toolContext';
 import { resolveStoredToolContext } from './toolContextCarrier';
 import {
   createFiringRecord,
@@ -225,11 +226,11 @@ export { assertFireInputValid };
 const resolveDispatchCredentials = async (args: {
   trigger: TriggerInstance;
   stored: unknown;
-  fireToolContext?: Record<string, string> | null;
+  fireToolContext?: PinnedToolContext | null;
 }): Promise<{
   authority: WorkAuthority;
   actedAs: FiringPrincipal;
-  effectiveToolContext?: Record<string, string>;
+  effectiveToolContext?: PinnedToolContext;
 }> => {
   const { authority, actedAs } = await resolveFiringIdentity({
     trigger: args.trigger,
@@ -317,7 +318,7 @@ export const fireTriggerNow = async (args: FireArgs) => {
 type RunFiringArgs = {
   firing: FiringInstance;
   /** The caller's own, over the trigger's. */
-  toolContext?: Record<string, string>;
+  toolContext?: PinnedToolContext;
   /** Marks the start that must not happen twice; throws where it may not be made. */
   markStarted: () => Promise<void>;
 };

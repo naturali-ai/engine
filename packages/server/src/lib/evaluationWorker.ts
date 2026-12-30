@@ -45,6 +45,7 @@ import {
   type OwnStoredError,
   toStoredError,
 } from './storedError';
+import { readStoredToolContext } from './toolContextCarrier';
 
 const log = createDebug('naturali-engine:evaluations');
 
@@ -319,8 +320,7 @@ const handleEvalItemTask = async (args: {
       item,
       // Re-read from the row per item: this process has no request behind it, and
       // the bag is what makes the item's generation match production.
-      toolContext:
-        (run.toolContext as Record<string, string> | null) ?? undefined,
+      toolContext: readStoredToolContext(run.toolContext),
     });
   });
 

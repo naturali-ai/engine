@@ -17,6 +17,7 @@ import {
 import type { NodeExecutionResult } from './orchestrationNodeTypes';
 import { executePollNode } from './orchestrationPollNode';
 import type { OrchestrationNode } from './orchestrations';
+import type { PinnedToolContext } from './toolContext';
 import type { WorkAuthority } from './workAuthority';
 
 /**
@@ -48,7 +49,7 @@ type DispatchArgs = {
   // The run's `tool_context`, forwarded to the generation an `agent` node
   // creates and inherited by the child run a `loop`/`sub_orchestration` node
   // starts.
-  toolContext?: Record<string, string>;
+  toolContext?: PinnedToolContext;
   traceId: string | null;
   authority: WorkAuthority | null;
   // 1-based attempt number for a resuming poll node; undefined for a first run.
@@ -222,7 +223,7 @@ export const executeNodeById = async (args: {
   runPublicId: string;
   runDepth: number;
   triggerId?: string;
-  toolContext?: Record<string, string>;
+  toolContext?: PinnedToolContext;
   traceId: string | null;
   authority: WorkAuthority | null;
   pollAttempt?: number;

@@ -11,6 +11,7 @@ import { orchestrationQueue } from './orchestrationQueue';
 import type { MappedOrchestrationRun } from './orchestrations';
 import { kickWorker } from './orchestrationWorker';
 import { countItems } from './queue';
+import type { PinnedToolContext } from './toolContext';
 import { forWork, type WorkAuthority } from './workAuthority';
 import type { WorkflowDispatch } from './workflowsValidation';
 
@@ -68,7 +69,7 @@ export const runAgentDispatch = async (args: {
   taskPublicId: string;
   inputs: Record<string, unknown>;
   authority: WorkAuthority | null;
-  toolContext?: Record<string, string>;
+  toolContext?: PinnedToolContext;
   knowledgeConfig?: object;
   onDispatchStarted?: DispatchStarted;
 }): Promise<DispatchResult> => {
@@ -272,7 +273,7 @@ export const runDispatch = async (args: {
    * handed to the run, which carries it to every agent node — and to every child
    * run a `loop` or `sub_orchestration` node starts.
    */
-  toolContext?: Record<string, string>;
+  toolContext?: PinnedToolContext;
   /**
    * An `agent` dispatch's per-call `knowledge_config`, read under `authority`
    * as any caller-named config is.

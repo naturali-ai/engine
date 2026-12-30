@@ -13,6 +13,8 @@ import { assertNamesServedActor, mayRunForActor } from './servedActorNaming';
 import { projectSrn } from './srnNames';
 import { readStepTagBags } from './systemTaggedRecords';
 import {
+  type GenerationToolContext,
+  pinnedActorId,
   pinServerIdentityToolContext,
   type ServerToolContextIdentity,
 } from './toolContext';
@@ -231,21 +233,23 @@ export const resolveEndUserAttribution = async (
 };
 
 /**
- * A turn with no session or actor of its own runs for the actor its authority
- * serves, so work started for an actor (a playbook case) reaches every
- * generation it starts, however deep.
+ * A turn with no session or actor of its own runs for the actor its pinned bag
+ * serves, else its authority's, so work started for an actor (a run, a
+ * playbook case) reaches every generation it starts, however deep.
  */
 export const withServedActor = <
   T extends {
     sessionId?: string;
     actorId?: string;
+    toolContext?: GenerationToolContext;
     authority: WorkAuthority | null;
   },
 >(
   args: T
 ): T => {
-  if (args.sessionId || args.actorId || !args.authority?.actor) return args;
-  return { ...args, actorId: args.authority.actor };
+  if (args.sessionId || args.actorId) return args;
+  const actorId = pinnedActorId(args.toolContext) ?? args.authority?.actor;
+  return actorId ? { ...args, actorId } : args;
 };
 
 /** The session that began a generation's chain: its own, else its chain's. */

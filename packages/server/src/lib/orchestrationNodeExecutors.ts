@@ -18,7 +18,7 @@ import { runToolNodeGate } from './orchestrationToolGuardrail';
 import { stripMarkdownJsonFence } from './outputSchema';
 import { isPlainObject } from './plainObject';
 import { isStringRecord } from './tags';
-import { servedActorId } from './toolContext';
+import type { PinnedToolContext } from './toolContext';
 import { callTool } from './tools';
 import type { WorkAuthority } from './workAuthority';
 
@@ -167,7 +167,8 @@ export const executeAgentNode = async (args: {
   nodeAttempt?: number;
   // The run's `tool_context`, forwarded to this generation so the agent's
   // `http`/`mcp`/`builtin` tool calls carry the caller's context headers.
-  toolContext?: Record<string, string>;
+  // Pinned, so the generation runs for the actor it serves.
+  toolContext?: PinnedToolContext;
 }): Promise<NodeExecutionResult> => {
   const {
     node,
@@ -210,7 +211,6 @@ export const executeAgentNode = async (args: {
     nodeAttempt,
     triggerId,
     toolContext,
-    actorId: servedActorId(toolContext),
   });
 
   if (result instanceof ReadableStream) {

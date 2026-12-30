@@ -1,6 +1,7 @@
 import { createGeneration } from './agentGeneration';
 import { startEvalRun } from './evaluationRuns';
 import { startOrchestrationRun } from './orchestrationEngine';
+import type { PinnedToolContext } from './toolContext';
 import { startToolCall } from './tools';
 import { buildAgentMessages } from './triggerDispatch';
 import { targetRecordId, targetResult } from './triggerFiringTargets';
@@ -22,7 +23,7 @@ export type DispatchArgs = {
   action: string | null;
   projectId: number;
   input: Record<string, unknown>;
-  toolContext?: Record<string, string>;
+  toolContext?: PinnedToolContext;
   authority: WorkAuthority | null;
   triggerId: string;
   firingId: string;

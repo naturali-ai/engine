@@ -17,6 +17,7 @@ import {
   type StoredError,
   toStoredError,
 } from './storedError';
+import { readStoredToolContext } from './toolContextCarrier';
 import type { WorkAuthority } from './workAuthority';
 
 /** The error a failed node or run records. */
@@ -257,9 +258,11 @@ const runNodeAndRecord = async (
     // Read off the run row like `triggerId` above, so every drive of the run
     // carries the same context without having to thread it.
     // Per node: the run outlives a union of its actor into another.
-    toolContext: ctx.runRecord.toolContext
-      ? await currentToolContext(ctx.runRecord.toolContext)
-      : undefined,
+    toolContext: readStoredToolContext(
+      ctx.runRecord.toolContext
+        ? await currentToolContext(ctx.runRecord.toolContext)
+        : undefined
+    ),
     traceId: ctx.traceId,
     authority: ctx.authority,
     pollAttempt: ctx.pollAttempt,
