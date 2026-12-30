@@ -238,6 +238,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - SERVED_ACTOR_REFUSED
         - UNAUTHORIZED
+        - USER_CREDENTIAL_REQUIRED
         - VALIDATION_FAILED
       x-naturali-engine-served-actor: shared
       x-iam-action: formations:ApplyFormation
@@ -434,6 +435,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - SERVED_ACTOR_REFUSED
         - UNAUTHORIZED
+        - USER_CREDENTIAL_REQUIRED
         - VALIDATION_FAILED
       x-naturali-engine-served-actor: shared
       x-iam-action: formations:CreateFormation
@@ -648,6 +650,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - SERVED_ACTOR_REFUSED
         - UNAUTHORIZED
+        - USER_CREDENTIAL_REQUIRED
         - VALIDATION_FAILED
       x-naturali-engine-served-actor: shared
       x-iam-action: formations:UpdateFormation
@@ -790,6 +793,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - SERVED_ACTOR_REFUSED
         - UNAUTHORIZED
+        - USER_CREDENTIAL_REQUIRED
       x-naturali-engine-served-actor: shared
       x-iam-action: formations:DeleteFormation
       x-iam-resource-type: formation

@@ -2230,6 +2230,11 @@
         }
       ]
     },
+    "USER_CREDENTIAL_REQUIRED": {
+      "http_status": 403,
+      "hint": "Call it from your server with a user token or an API key. No policy opens it to a credential that belongs to no user, such as an actor access token.",
+      "routes": []
+    },
     "VALIDATION_FAILED": {
       "http_status": 400,
       "hint": "Fix the request and retry. Unknown fields are rejected outright, so compare the payload against the operation in `/api/v1/openapi.json`; `meta` names the offending field when the check can identify one, and for an unknown query parameter lists `unknown_query_parameters` and `accepted_query_parameters`.",
