@@ -130,6 +130,14 @@ describe('parseFormationTemplateInput', () => {
     });
   });
 
+  test('keeps the blank lines that follow an escaped line break in a YAML string', () => {
+    const yaml = ['metadata:', '  note: "one\\', '', '    two"'].join('\n');
+
+    expect(parseFormationTemplateInput(yaml)).toEqual({
+      metadata: { note: 'one\ntwo' },
+    });
+  });
+
   test('parses a valid JSON string into an object', () => {
     const json = JSON.stringify({
       resources: {
