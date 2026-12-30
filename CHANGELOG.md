@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.235.0](https://github.com/naturali-ai/engine/compare/v0.234.0...v0.235.0) (2026-12-30)
+
+### Features
+
+* **server:** count the units a subscriber holds now ([#3092](https://github.com/naturali-ai/engine/issues/3092)) ([d5e41c6](https://github.com/naturali-ai/engine/commit/d5e41c64dc09d1cee7d3bb18e8f083684bcb9719))
+* **server:** list features per plan state and answer a subscriber's entitlements ([#3091](https://github.com/naturali-ai/engine/issues/3091)) ([e28e4bc](https://github.com/naturali-ai/engine/commit/e28e4bc410b13736bf43c326659961c42e33c1d5))
+
 ## [0.234.0](https://github.com/naturali-ai/engine/compare/v0.233.0...v0.234.0) (2026-12-30)
 
 ### ⚠ BREAKING CHANGES
