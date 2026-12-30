@@ -553,21 +553,21 @@
       "expression": {
         "set_difference": [{ "var": "items" }, { "var": "only_x" }, []]
       },
-      "error": "type_mismatch"
+      "error": "bad_literal"
     },
     {
       "name": "set_intersection by no key",
       "expression": {
         "set_intersection": [{ "var": "items" }, { "var": "only_x" }, []]
       },
-      "error": "type_mismatch"
+      "error": "bad_literal"
     },
     {
       "name": "set_union by no key, of nothing",
       "expression": {
         "set_union": [[], [], []]
       },
-      "error": "type_mismatch"
+      "error": "bad_literal"
     },
     {
       "name": "set_difference by a key every object inherits",
@@ -626,7 +626,7 @@
           {
             "var": "items"
           },
-          "id"
+          ["id"]
         ]
       },
       "value": [
@@ -825,7 +825,7 @@
           {
             "var": "list"
           },
-          "id"
+          ["id"]
         ]
       },
       "error": "type_mismatch"
@@ -840,7 +840,7 @@
           1
         ]
       },
-      "error": "type_mismatch"
+      "error": "bad_literal"
     }
   ]
 }

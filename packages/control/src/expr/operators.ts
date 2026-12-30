@@ -80,14 +80,6 @@ const isEqual = (args: { left: JsonValue; right: JsonValue }): boolean => {
   return left === right;
 };
 
-/** Operators that write each item to compare it: more work than one node. */
-export const COMPARES_ITEMS = [
-  'distinct_by',
-  'set_difference',
-  'set_intersection',
-  'set_union',
-];
-
 /** Negative, zero or positive, as `Array.prototype.sort` reads it. */
 const compare = ([left, right]: JsonValue[]): number => {
   refuseNull([left, right]);
@@ -144,8 +136,6 @@ const canonicalIdentity = (value: JsonValue): string => {
  */
 const identityOf = (keys?: JsonValue) => {
   const names = keys === undefined ? undefined : asList(keys).map(asText);
-  // By no key every item is the same, and a difference would be empty.
-  if (names?.length === 0) throw mismatch('at least one key');
   let written = 0;
   return (item: JsonValue) => {
     const compared =
@@ -273,7 +263,7 @@ export const OPERATORS: Record<string, Operator> = {
       });
     },
   },
-  distinct_by: binary(([list, key]) => {
-    return uniqueBy({ list: asList(list), identity: identityOf([key]) });
+  distinct_by: binary(([list, keys]) => {
+    return uniqueBy({ list: asList(list), identity: identityOf(keys) });
   }),
 };
