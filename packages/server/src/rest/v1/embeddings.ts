@@ -85,6 +85,7 @@ embeddingsRouter.post('/embeddings', async (ctx: Context) => {
       inputs: [body.input!],
       projectPublicId: billingProjectPublicId,
       embedAs: requestPrincipalFromCtx(ctx),
+      caller: ctx.authUser,
     });
     response.embedding = results[0];
   }
@@ -94,6 +95,7 @@ embeddingsRouter.post('/embeddings', async (ctx: Context) => {
       inputs: body.inputs!,
       projectPublicId: billingProjectPublicId,
       embedAs: requestPrincipalFromCtx(ctx),
+      caller: ctx.authUser,
     });
   }
 

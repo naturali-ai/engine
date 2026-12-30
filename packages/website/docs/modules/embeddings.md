@@ -67,6 +67,8 @@ All embeddings from one deployment share a vector space, so cosine similarity be
 
 Every embedding call is metered as an `llm_tokens` usage event with `source` `embedding`, whatever the origin: this endpoint, ingestion, a memory write, an `embedding_similarity` scorer, or a knowledge-search query. Spend appears in [`GET /api/v1/usage/events`](/docs/api/usage/list-usage-events) and counts towards `cost_usd` and `tokens` [quotas](./quotas.md), which refuse it with `429` at the [caller-facing entry points](./quotas.md#token-and-cost-enforcement).
 
+A call made by a request that [serves an actor](./actors.md#work-an-actors-turn-starts), such as a `builtin` tool call, is metered for that actor and held to its `actor` and `actor_group` quotas.
+
 A batch the provider serves in several calls meters every call that completed, even when a later one fails the batch.
 
 A usage event belongs to a project, so an embedding call needs one:

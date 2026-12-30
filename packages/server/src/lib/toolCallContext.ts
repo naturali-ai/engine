@@ -1,43 +1,68 @@
 import { db } from '../db';
 import { resolveGenerationEndUser } from './generationAttribution';
 import { withServedEndUser } from './toolCallEndUser';
-import { pinCallingProject, pinServerIdentityToolContext } from './toolContext';
+import {
+  pinCallingProject,
+  pinServerIdentityToolContext,
+  type ServerToolContextIdentity,
+} from './toolContext';
 import { stampToolContextLayer } from './toolContextLayer';
 import type { ToolCallAttribution } from './usageToolRecording';
 import type { WorkAuthority } from './workAuthority';
 
-/** The bag with the served actor stamped, when it names no session or actor. */
-const withServedActorContext = async (args: {
-  toolContext?: Record<string, string>;
-  actorId: string | null | undefined;
-  projectId: number;
-}): Promise<Record<string, string> | undefined> => {
-  const named = Object.keys(args.toolContext ?? {}).some((key) => {
+type ServedEndUser = { sessionId?: string; actorId?: string };
+
+const namesEndUser = (toolContext?: Record<string, string>): boolean => {
+  return Object.keys(toolContext ?? {}).some((key) => {
     return ['session_id', 'actor_id'].includes(key.toLowerCase());
   });
-  if (!args.actorId || named) return args.toolContext;
-  const { actor } = await resolveGenerationEndUser({
-    actorId: args.actorId,
+};
+
+/** The identity keys of the end user, as resolved in `projectId`. */
+const servedIdentity = async (args: {
+  endUser: ServedEndUser;
+  projectId: number;
+}): Promise<ServerToolContextIdentity | null> => {
+  const { actor, session } = await resolveGenerationEndUser({
+    ...args.endUser,
     projectId: args.projectId,
   });
-  if (!actor) return args.toolContext;
+  if (!actor && !session) return null;
+  return {
+    sessionId: session ? args.endUser.sessionId : undefined,
+    actorId: actor?.publicId,
+    actorExternalId: actor?.externalId ?? undefined,
+  };
+};
+
+/** The bag with the served end user stamped, when it names no session or actor. */
+const withServedActorContext = async (args: {
+  toolContext?: Record<string, string>;
+  endUser: ServedEndUser;
+  projectId: number;
+}): Promise<Record<string, string> | undefined> => {
+  const { sessionId, actorId } = args.endUser;
+  if ((!sessionId && !actorId) || namesEndUser(args.toolContext)) {
+    return args.toolContext;
+  }
+  const identity = await servedIdentity(args);
+  if (!identity) return args.toolContext;
   return pinServerIdentityToolContext({
     toolContext: args.toolContext,
-    identity: {
-      actorId: actor.publicId,
-      actorExternalId: actor.externalId ?? undefined,
-    },
+    identity,
   });
 };
 
 /**
  * The bag a stored tool's call forwards: the authority's layer stamped; when
- * it names no session or actor, the actor the work serves, as
- * `withServedActor` does for a generation; then the calling project pinned.
+ * it names no session or actor, the end user the call is metered against
+ * (`endUser`), as `withServedActor` does for a generation; then the calling
+ * project pinned.
  */
 const toolCallContext = async (args: {
   toolContext: Record<string, string> | undefined;
   authority: WorkAuthority | null;
+  endUser: ServedEndUser;
   projectId: number;
   crossProject: boolean;
 }): Promise<Record<string, string> | undefined> => {
@@ -47,7 +72,7 @@ const toolCallContext = async (args: {
   return pinCallingProject({
     toolContext: await withServedActorContext({
       toolContext: stampToolContextLayer(args),
-      actorId: args.authority?.actor,
+      endUser: args.endUser,
       projectId: args.projectId,
     }),
     callingProjectPublicId: calling?.publicId ?? null,
@@ -59,15 +84,20 @@ const toolCallContext = async (args: {
  * sent and the attribution it is metered, gated and charged by.
  */
 export const serveToolCall = async (
-  args: Parameters<typeof toolCallContext>[0] & {
+  args: Omit<Parameters<typeof toolCallContext>[0], 'endUser'> & {
     attribution: ToolCallAttribution;
   }
 ): Promise<{
   attribution: ToolCallAttribution;
   toolContext: Record<string, string> | undefined;
 }> => {
+  const attribution = withServedEndUser(args);
+  const endUser = {
+    sessionId: attribution.sessionId ?? undefined,
+    actorId: attribution.actorId ?? args.authority?.actor ?? undefined,
+  };
   return {
-    attribution: withServedEndUser(args),
-    toolContext: await toolCallContext(args),
+    attribution,
+    toolContext: await toolCallContext({ ...args, endUser }),
   };
 };

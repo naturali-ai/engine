@@ -8,6 +8,7 @@ import {
 
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
+import { requestSubject } from './callSubject';
 import {
   buildResolvedChatModel,
   buildRoutedChatModel,
@@ -349,7 +350,7 @@ const prepareChatCompletion = async (args: ChatCompletionArgs) => {
       })
     : null;
 
-  const resolvedModel = typedChat
+  const projectModel = typedChat
     ? await resolveChatScopedModel({ typedChat, model: args.model })
     : await resolveChatModel({
         // No chat means `validateChatCompletionTarget` above accepted an
@@ -357,6 +358,14 @@ const prepareChatCompletion = async (args: ChatCompletionArgs) => {
         aiProviderId: args.aiProviderId as string,
         model: args.model,
       });
+  // Held to and metered for the actor the request serves, in its project.
+  const resolvedModel = {
+    ...projectModel,
+    subject: await requestSubject({
+      projectId: projectModel.subject.projectId,
+      caller: args.authUser,
+    }),
+  };
 
   const resolvedMessages = await resolveMessages({
     messages: args.messages,
