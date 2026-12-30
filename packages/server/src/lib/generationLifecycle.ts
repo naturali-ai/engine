@@ -141,7 +141,10 @@ export const recordGenerationFailure = async (args: {
     outcome: { status: 'failed', error: errorPayload },
     effects: () => {
       return [
-        recordTraceError({ traceId: args.traceId, error: errorPayload }),
+        recordTraceError({
+          generationId: args.generationId,
+          error: errorPayload,
+        }),
         // Every attempt the route burned is named on the generation even
         // though it ultimately failed, so an unmetered failed attempt shows.
         saveRoutingMetadata({

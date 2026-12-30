@@ -2,6 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import { findJoinableTrace, findTraceDbId } from './generationTrace';
 import { agentReferences } from './resourceReferences';
 import { resolveAgentTraceContentMode } from './traceContentPolicy';
 import { replaceTraceSteps, stampZeroRetentionTrace } from './traceStepStore';
@@ -22,11 +23,16 @@ const log = createDebug('naturali-engine:traces');
  * skeleton even though its payload is not.
  */
 export const recordTraceError = async (args: {
-  traceId: string;
+  generationId: string;
   error: Record<string, unknown>;
 }): Promise<void> => {
-  log('recordTraceError: traceId=%s', args.traceId);
-  const trace = await db.Trace.findOne({ where: { publicId: args.traceId } });
+  log('recordTraceError: generationId=%s', args.generationId);
+  const generation = await db.Generation.findOne({
+    where: { publicId: args.generationId },
+    attributes: ['id'],
+    include: [{ model: db.Trace, as: 'trace' }],
+  });
+  const trace = generation?.trace;
   if (!trace) return;
 
   const mode = await resolveAgentTraceContentMode({
@@ -37,7 +43,7 @@ export const recordTraceError = async (args: {
   if (mode === 'none') {
     log(
       'recordTraceError: zero-retention, dropping payload for %s',
-      args.traceId
+      trace.publicId
     );
     await trace.update({ error: null });
     await stampZeroRetentionTrace({
@@ -54,14 +60,6 @@ export const recordTraceError = async (args: {
   );
 };
 
-const findTraceId = async (
-  publicId: string | null | undefined
-): Promise<number | null> => {
-  if (!publicId) return null;
-  return ((await db.Trace.findOne({ where: { publicId } }))?.id ?? null) as
-    number | null;
-};
-
 /** The trace row a write records under, created as a skeleton when missing. */
 const ensureTraceRecord = async (args: {
   traceId: string;
@@ -70,10 +68,7 @@ const ensureTraceRecord = async (args: {
   parentTraceId?: string | null;
   rootTraceId?: string | null;
 }): Promise<void> => {
-  const existing = await db.Trace.findOne({
-    where: { publicId: args.traceId },
-  });
-  if (existing) return;
+  if (await findJoinableTrace(args)) return;
 
   const [agent, parentTraceId, rootTraceId] = await Promise.all([
     // The agent that is running: the project's own, or one shared with it.
@@ -82,8 +77,8 @@ const ensureTraceRecord = async (args: {
       projectId: args.projectId,
       reach: 'shares',
     }),
-    findTraceId(args.parentTraceId),
-    findTraceId(args.rootTraceId),
+    findTraceDbId({ traceId: args.parentTraceId, projectId: args.projectId }),
+    findTraceDbId({ traceId: args.rootTraceId, projectId: args.projectId }),
   ]);
   if (!agent) {
     throw new DomainError(
@@ -94,7 +89,7 @@ const ensureTraceRecord = async (args: {
 
   log('ensureTraceRecord: creating traceId=%s', args.traceId);
   await db.Trace.findOrCreate({
-    where: { publicId: args.traceId },
+    where: { publicId: args.traceId, projectId: args.projectId },
     defaults: {
       publicId: args.traceId,
       projectId: args.projectId,

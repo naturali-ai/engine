@@ -62,7 +62,6 @@ const log = createDebug('naturali-engine:generation');
  */
 const recordStreamedTextEncodedToolCall = (args: {
   generationId: string;
-  traceId: string;
   toolName: string;
   usageWrite: Promise<void>;
 }): Promise<boolean> => {
@@ -75,7 +74,7 @@ const recordStreamedTextEncodedToolCall = (args: {
     outcome: { status: 'failed', error },
     effects: () => {
       return [
-        recordTraceError({ traceId: args.traceId, error }),
+        recordTraceError({ generationId: args.generationId, error }),
         args.usageWrite,
       ];
     },
@@ -149,7 +148,6 @@ const fireStreamEndSideEffects = (args: {
   if (streamedToolCall) {
     void recordStreamedTextEncodedToolCall({
       generationId: args.generationId,
-      traceId: args.traceId,
       toolName: streamedToolCall,
       usageWrite,
     }).catch(logSettleFailure(args.generationId));

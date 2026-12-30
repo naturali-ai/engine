@@ -101,6 +101,7 @@ generation's segment. See [Generations → Transcript](./generations.md#transcri
 - **Each grouped generation's steps are its own files**, under `/.system/traces/{trace_id}/{generation_id}/`; the trace's steps are their concatenation.
 - **`step_count` counts them all**; each generation's [transcript](./generations.md#transcript) counts its own.
 - **Sub-agent calls are not grouping**; they get their own trace linked through `parent_trace_id` / `root_trace_id` (see [Trace Ancestry Model](#trace-ancestry-model)).
+- **A trace belongs to one project.** A `trace_id` naming another project's trace is `404`, the answer its read gives, and no generation runs or is recorded. A `parent_trace_id` or `root_trace_id` naming one is treated as an id naming no trace: the generation runs, and its trace links to nothing.
 
 Read one grouped turn via its [transcript](#reading-a-turn-back).
 

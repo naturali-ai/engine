@@ -30,6 +30,7 @@ import {
   createGenerationProvenance,
   trackGenerationProvenance,
 } from './generationProvenance';
+import { isGenerationRecordRefusal } from './generationRecordRefusal';
 import { createGenerationRecord, generations } from './generations';
 import { settleGeneration } from './generationSettle';
 import { loggableError } from './loggableError';
@@ -139,6 +140,7 @@ const buildGuardResult = async (args: {
       return true;
     },
     (error: unknown) => {
+      if (isGenerationRecordRefusal(error)) throw error;
       log(
         'buildGuardResult: record failed %s %o',
         args.generationId,

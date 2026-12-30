@@ -87,7 +87,6 @@ const giveUp = async (args: {
   if (!row) return;
   await failUnrunGeneration({
     generationId,
-    tracePublicId: row.trace.publicId,
     fence: 'unheld',
     error: isInterruption({ item, error })
       ? generationInterrupted(generationId)

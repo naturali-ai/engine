@@ -18,7 +18,6 @@ import type { Transaction } from './dbTransaction';
 import { DECIDER_USAGE_SOURCE } from './deciderQuestions';
 import { EVAL_USAGE_SOURCE } from './evaluationRunExecution';
 import { SCORER_USAGE_SOURCE } from './evaluationToolScorer';
-import { isFileClaimRefusal } from './fileLifetime';
 import type { GenerationConversation } from './generationAttribution';
 import { withOriginSession, withServedActor } from './generationAttribution';
 import { type ChainLineage, resolveChainOrRefuse } from './generationChain';
@@ -35,6 +34,7 @@ import {
 } from './generationInputMessages';
 import { provenanceForNewRow } from './generationProvenance';
 import { enqueueGeneration } from './generationQueue';
+import { isGenerationRecordRefusal } from './generationRecordRefusal';
 import { createGenerationRecord } from './generations';
 import { gateGenerationStart } from './generationStartGate';
 import { loggableError } from './loggableError';
@@ -218,13 +218,10 @@ const resolveContextAndRecord = async (
     ...callerGenerationOf(args.authUser),
   }).catch((error) => {
     if (enqueue) throw error;
-    // Write failures that must not be swallowed: a keyed turn that runs with
-    // no record would run again on a repeat, a claimed single-use file means
-    // another generation owns it, and a starter that named the generation
-    // finds it by its record.
-    if (args.idempotency || args.generationId || isFileClaimRefusal(error)) {
-      throw error;
-    }
+    // Never swallowed: a keyed turn with no record reruns on a repeat, a
+    // refused one must not run, and a starter that named it reads its record.
+    const named = args.idempotency || args.generationId;
+    if (named || isGenerationRecordRefusal(error)) throw error;
     log(
       'resolveContextAndRecord: failed to create generation record generationId=%s error=%o',
       ctx.generationId,

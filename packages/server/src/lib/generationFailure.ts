@@ -18,7 +18,6 @@ export const generationInterrupted = (generationId: string): StoredError => {
 /** True when this call settled it. */
 export const failUnrunGeneration = (args: {
   generationId: string;
-  tracePublicId: string;
   fence: 'expired' | 'unheld';
   now?: Date;
   error: StoredError;
@@ -30,7 +29,7 @@ export const failUnrunGeneration = (args: {
     now: args.now,
     outcome: { status: 'failed', error },
     effects: () => {
-      return [recordTraceError({ traceId: args.tracePublicId, error })];
+      return [recordTraceError({ generationId: args.generationId, error })];
     },
   });
 };
