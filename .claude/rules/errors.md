@@ -49,7 +49,8 @@ without `hint` when `NATURALI_ENGINE_OMIT_ERROR_HINTS` is on and without `docs_u
   from the code (`resolutionFor` / `docsUrlFor`, `src/errors/resolutions.ts`);
   `tests/harness/errorHintChokepoint.test.mjs`.
 - Add an `ERROR_RESOLUTIONS` entry when "what to do" is more specific than the
-  status class. Name a route as a token, `{{PATCH /agents/{agent_id}}}`
+  status class; a `403` code always takes one, since the class hint names a
+  policy (`lib/errorResolutions.test.ts`). Name a route as a token, `{{PATCH /agents/{agent_id}}}`
   (`errors/hintRoutes.ts`), never a literal `/api/v1/` path; then run
   `pnpm --filter @naturali/engine-server generate-error-hints`.
 - Tests read `response.body.error.code`, never `toContain` on `error`.
@@ -81,16 +82,17 @@ Every guard in `src/rest/v1/helpers.ts` throws; call one as a bare statement:
 | `resolveListScope({ ctx, action, resourceType, projectSelector, owner })` (`listScope.ts`) | every list route; reads `?project_id` itself; `owner` states whose items (`permissions.md` § A request serving an actor); empty scope → empty result (`tests/harness/listScopeChokepoint.test.mjs`) | same + `VALIDATION_FAILED` |
 | `requireProjectAccess({ … })` | loads one resource; empty scope → `403` | same + `FORBIDDEN` |
 | `resolveWriteProjectId({ … })` | create/write needing one project | same + `VALIDATION_FAILED` |
-| `requireAdmin(ctx, action, resource)` | non-IAM role gate; `resource` is the top-level name acted on (`topLevelSrn`) or `null` | `UNAUTHORIZED` · `FORBIDDEN` |
-| `requireOwnerOrAdmin(ctx, { ownerPublicId, action })` | own-resource-or-admin | `UNAUTHORIZED` · `FORBIDDEN` |
+| `requireAdmin(ctx, action, resource, call?)` | non-IAM role gate; `resource` is the top-level name acted on (`topLevelSrn`) or `null`; `call` says what makes this call admin-only when others of `action` are not (`'on a global policy'`) | `UNAUTHORIZED` · `ADMIN_CREDENTIAL_REQUIRED` |
+| `requireOwnerOrAdmin(ctx, { ownerPublicId, action, call })` | own-resource-or-admin; `call` says what makes another's admin-only | `UNAUTHORIZED` · `ADMIN_CREDENTIAL_REQUIRED` |
 
 Never call `ctx.authUser.resolveProjectIds` from a route. Never use the read
 helper on a write route.
 
 Static checks: `rest/errorShapeContract.test.ts` (manual error bodies, inline
 `!ctx.authUser`, direct `resolveProjectIds`), `rest/adminGateContract.test.ts`
-(hand-rolled admin gate), `rest/wireKeyContract.test.ts`,
-`rest/readScopeHelperContract.test.ts` (read helper on a non-read action).
+(hand-rolled admin gate, admin gate answering `callerDenied`),
+`rest/wireKeyContract.test.ts`, `rest/readScopeHelperContract.test.ts` (read
+helper on a non-read action).
 
 ## Route handler rules
 
