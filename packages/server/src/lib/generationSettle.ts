@@ -68,16 +68,15 @@ const unheldWhere = (now: Date) => {
 export const findExpiredGenerations = async (args: {
   now: Date;
   limit: number;
-}): Promise<Array<{ generationId: string; tracePublicId: string }>> => {
+}): Promise<Array<{ generationId: string }>> => {
   const rows = await db.Generation.findAll({
     where: expiredLeaseWhere(args.now),
     attributes: ['publicId'],
-    include: [{ model: db.Trace, as: 'trace', attributes: ['publicId'] }],
     order: [['createdAt', 'ASC']],
     limit: args.limit,
   });
   return rows.map((row) => {
-    return { generationId: row.publicId, tracePublicId: row.trace.publicId };
+    return { generationId: row.publicId };
   });
 };
 

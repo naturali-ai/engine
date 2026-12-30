@@ -24,14 +24,12 @@ export const discardWaitingTurns = async (args: {
   const waiting = await db.Generation.findAll({
     where: { ...args.where, status: 'running', leaseToken: null },
     attributes: ['publicId'],
-    include: [{ model: db.Trace, as: 'trace', attributes: ['publicId'] }],
   });
   log('discardWaitingTurns: waiting=%d', waiting.length);
   if (waiting.length === 0) return;
-  for (const { publicId, trace } of waiting) {
+  for (const { publicId } of waiting) {
     await failUnrunGeneration({
       generationId: publicId,
-      tracePublicId: trace.publicId,
       fence: 'unheld',
       error: PURGED,
     });
