@@ -51,9 +51,10 @@ const READING = {
 
 export type ReadingField = keyof typeof READING;
 
-const SHAPES: Record<KindInput['pick'], PathShape> = {
-  all: { status: 'leaf', value: 'any' },
-  latest: READING,
+/** With `all`, `value` is the list of readings. */
+const shapeOfInput = ({ pick, value }: KindInput): PathShape => {
+  if (pick === 'all') return { status: 'leaf', value: 'leaf' };
+  return { ...READING, value: shapeOf(value) };
 };
 
 const asRoots = (shape: PathShape): Roots => {
@@ -69,7 +70,7 @@ const rootsOf = (kind: Kind) => {
   const shapesOf = (read: KindInput[]): PathShape => {
     return Object.fromEntries(
       read.map((input) => {
-        return [input.name, SHAPES[input.pick]];
+        return [input.name, shapeOfInput(input)];
       })
     );
   };

@@ -43,6 +43,7 @@ const INPUT = {
   observer: 'meter',
   since: 'supervision_opened',
   pick: 'latest',
+  value: { type: 'object', properties: { level: { type: 'number' } } },
 };
 const NORMAL = '/machine/states/normal';
 const TICK = `${NORMAL}/on/tick`;

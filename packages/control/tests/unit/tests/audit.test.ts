@@ -67,6 +67,19 @@ const approved = () => {
 };
 
 describe('audit', () => {
+  test('redoes a reading whose value its input does not declare', async () => {
+    const { header, entries } = historyOf({
+      kind: levelKind,
+      config: LEVEL_CONFIG,
+      moves: [{ now: at(2), readings: [{ ...level(1, 9), value: 'nine' }] }],
+    });
+    expect(entries[0].record.inputs[0]).toMatchObject({
+      status: 'invalid',
+      chosen: ['obs_1'],
+    });
+    expect(await audit({ header, entries })).toEqual(VERIFIED);
+  });
+
   test('redoes every decision of a supervision', async () => {
     const { header, entries } = corrected();
     expect(
@@ -102,8 +115,14 @@ describe('audit', () => {
   });
 
   test('redoes failures, readings of the future and lists', async () => {
+    const lettingText = change({
+      kind: 'level',
+      set: {
+        '/inputs/0/value/properties/level': { type: ['number', 'string'] },
+      },
+    });
     const failing = historyOf({
-      kind: levelKind,
+      kind: accepted(lettingText),
       config: LEVEL_CONFIG,
       moves: [
         { now: at(10), readings: [{ ...level(9, 1), value: { level: 'x' } }] },

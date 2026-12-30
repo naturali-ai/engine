@@ -8,6 +8,7 @@ import {
 } from 'src/index';
 import { secondsOf } from 'src/kind/deadline';
 import type { KindInput } from 'src/kind/types';
+import { compileSchema } from 'src/schema';
 
 import {
   type Exploring,
@@ -99,7 +100,10 @@ const isDead = (
   });
 };
 
-/** What the step answers for it no longer has a value. */
+/**
+ * What the step answers for it no longer has a value. One that expired still
+ * says whether it was `invalid`, as `null` does if its value was.
+ */
 const isSpent = (
   { inputs }: Kind,
   config: JsonObject,
@@ -109,9 +113,14 @@ const isSpent = (
     reading.withdrawn_by !== null ||
     inputs.every((input) => {
       const age = ageOf(config, input);
+      const isInvalid = (value: JsonValue) => {
+        return compileSchema(input.value)(value).mismatches.length > 0;
+      };
       return (
         input.observation.name !== reading.name ||
-        (age > 0 && reading.observed_at <= before(NOW, age))
+        (age > 0 &&
+          reading.observed_at <= before(NOW, age) &&
+          isInvalid(reading.value) === isInvalid(null))
       );
     })
   );

@@ -9,6 +9,11 @@ import {
   watchedReadings,
 } from 'src/index';
 
+import { evolutionLine } from '../explorer/evolution';
+import { changeGate } from '../explorer/gate';
+import { aCeiling } from '../explorer/level';
+import { quorumPublication } from '../explorer/quorum';
+import { fourEyes as fourEyesOf } from '../explorer/samples';
 import {
   accepted,
   change,
@@ -54,6 +59,7 @@ describe('inputs', () => {
     since: 'last_settle',
     pick: 'latest',
     name: 'level',
+    value: levelKind.inputs[0].value,
   };
 
   /** Two readings that are `ok` make it act. */
@@ -84,6 +90,15 @@ describe('inputs', () => {
         '/machine/states/review_overdue/confirm/0/when': QUORUM,
         '/machine/states/review_silent/confirm/0/when': QUORUM,
         '/machine/states/blind/confirm/0/when': { '==': [1, 2] },
+        '/machine/states/holding/confirm/0/when': QUORUM,
+        '/machine/states/relapsed/on/tick/rows/1/when': QUORUM,
+        // A list of readings has no level to keep.
+        '/machine/states/normal/on/tick/rows/1': {
+          id: 'gained',
+          when: false,
+          status: 'OK',
+          reason: 'gained',
+        },
       },
     })
   );
@@ -681,4 +696,53 @@ describe('inputs', () => {
       expect(reasonOf(needs)).toBe('evaluation_failed');
     }
   });
+});
+
+describe('the value of a reading', () => {
+  /** Each with a candidate, so that every input asks for a reading. */
+  const PUBLISHED = {
+    level: [aCeiling(), {}],
+    'four-eyes': [fourEyesOf(), {}],
+    'change-gate': [changeGate(['sound']), { candidate: 'sound' }],
+    'evolution-line': [evolutionLine(['plain']), { candidate: 'plain' }],
+    'quorum-publication': [quorumPublication(), {}],
+  } as const;
+
+  test.each(Object.entries(PUBLISHED))(
+    '%s counts no reading whose value its input does not declare',
+    (_, [{ kind, config }, memory]) => {
+      const opened = start({ kind, config });
+      const supervision: Supervision = {
+        ...inState(opened, opened.memory.state, memory),
+        last_action: { generation: 1, evaluated_at: OPENED, seen: {} },
+      };
+      const queries = Object.values(
+        inputQueries({ kind, supervision, event: tick })
+      );
+      const readings = queries.map((query, index) => {
+        const { subject, name, revision, causation } = query;
+        const [{ type, id }] = query.observers;
+        const [nature] = query.principal_kind;
+        return reading({
+          ...{ subject, name, revision, causation },
+          recorded_at: at(1),
+          observation_id: `obs_${index}`,
+          stream_id: `stream_${index}`,
+          value: null,
+          observer: { type, id, kind: nature, identity: `${type}:${id}` },
+        });
+      });
+      const { record } = run({ kind, supervision, now: at(2), readings });
+      expect(queries).toHaveLength(kind.inputs.length);
+      expect(
+        record.inputs.map(({ name, status }) => {
+          return [name, status];
+        })
+      ).toEqual(
+        kind.inputs.map(({ name }) => {
+          return [name, 'invalid'];
+        })
+      );
+    }
+  );
 });

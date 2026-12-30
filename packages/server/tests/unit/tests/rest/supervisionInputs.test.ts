@@ -247,10 +247,13 @@ describe('what an input reads', () => {
       return [base?.status, ids];
     };
 
-    await report({ revision: BASE, value: 1 });
-    const last = await report({ revision: BASE, value: 2 });
+    const value = (score: number) => {
+      return { passed: [], violations: [], worse: [], score, against: BASE };
+    };
+    await report({ revision: BASE, value: value(1) });
+    const last = await report({ revision: BASE, value: value(2) });
     expect(await readOfBase()).toEqual(['ok', [last]]);
-    const other = await report({ revision: 'r2', value: 3 });
+    const other = await report({ revision: 'r2', value: value(3) });
     expect(await readOfBase()).toEqual(['ok', [last]]);
 
     await report({ withdraws: other });
@@ -449,7 +452,7 @@ describe('what an input reads', () => {
     await send('propose', { change: 'one' }, adminToken);
     await send('approve', { proposal: 1 }, approver.token);
 
-    const effect = { subject, name: 'change.applied', value: true };
+    const effect = { subject, name: 'change.applied', value: {} };
     const causation = `supervision:${id}:2`;
     const seen = await measure(meter.token, { ...effect, causation });
     await measure(unbound.key, effect);

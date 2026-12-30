@@ -21,6 +21,16 @@ export const conformanceKind = (name: string): JsonObject => {
   return JSON.parse(fs.readFileSync(path.join(KINDS, `${name}.json`), 'utf-8'));
 };
 
+/** `level` where a reading may be text, which a decision fails to read. */
+export const textLevelKind = (key = 'level-text'): JsonObject => {
+  const kind = JSON.parse(
+    fs.readFileSync(path.join(KINDS, 'level.json'), 'utf-8')
+  );
+  kind.key = key;
+  kind.inputs[0].value.type = ['object', 'string'];
+  return kind;
+};
+
 type Named = { type: string; id: string };
 
 /** A shelf that is filled below 5, by what `meters` say. */

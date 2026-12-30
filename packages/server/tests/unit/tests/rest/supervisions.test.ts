@@ -15,6 +15,7 @@ import {
   createServiceKey,
   crowd,
   sendAsHost,
+  textLevelKind,
   wake,
 } from '../../fixtures/supervisions';
 import { authenticatedTestClient, testClient } from '../../testClient';
@@ -120,7 +121,7 @@ describe('Supervisions', () => {
       projectId,
       service: 'meter',
     });
-    for (const content of [LEVEL, FOUR_EYES]) {
+    for (const content of [LEVEL, FOUR_EYES, textLevelKind()]) {
       await created(
         post('/supervision-kinds', { project_id: projectId, content })
       );
@@ -521,7 +522,7 @@ describe('Supervisions', () => {
       });
       expect((await read(id)).open_action).toBe(2);
 
-      const effect = { subject, name: 'change.applied', value: true };
+      const effect = { subject, name: 'change.applied', value: {} };
       await measure({ ...effect, causation: 'something else' });
       const waiting = await sendAsHost({ id });
       expect(waiting.record.record.decision.reason).toBe('awaiting_effect');
@@ -703,8 +704,24 @@ describe('Supervisions', () => {
       expect(await recordsOf(id)).toBe(1);
     });
 
-    test('what the data makes impossible is recorded and changes nothing', async () => {
+    test('a reading of a value its kind does not declare measures nothing', async () => {
       const { id, subject } = await shelf();
+      await measure({ subject, name: 'level', value: 'not a count' });
+      const { record } = (await sendAsHost({ id })).record;
+      expect(record.inputs[0].status).toBe('invalid');
+      expect(record.decision).toMatchObject({
+        status: 'WAIT',
+        reason: 'no_reading',
+        state_to: 'blind',
+      });
+      const audited = await get(`/supervisions/${id}/audit`, {}, adminToken);
+      expect(audited.body).toMatchObject({ verified: true });
+    });
+
+    test('what the data makes impossible is recorded and changes nothing', async () => {
+      const { id, subject } = await created(
+        create('level-text', levelConfig())
+      );
       await measure({ subject, name: 'level', value: 'not a count' });
       const { record } = await sendAsHost({ id });
       expect(record.record.decision.status).toBe('CONTROL_INVALID');

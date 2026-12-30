@@ -30,6 +30,7 @@ import {
   levelConfig,
   makeDue,
   setBehind,
+  textLevelKind,
   wake,
 } from '../../fixtures/supervisions';
 import { authenticatedTestClient } from '../../testClient';
@@ -266,7 +267,8 @@ describe('the clock of supervisions', () => {
         username,
         actions: ACTIONS,
       });
-      const content = conformanceKind('level');
+      // A reading may be text, so that one can fail a decision.
+      const content = textLevelKind('level');
       const body = { project_id: project, content };
       await done(post('/supervision-kinds', body, token));
       const id = String(decodeJwtClaims(token).publicId);

@@ -1,10 +1,10 @@
-import type { JsonObject } from 'src/index';
+import type { JsonObject, JsonValue, Observation, StepResult } from 'src/index';
 
 import { describeKind } from '../explorer/holds';
 import { aCeiling, aCeilingThatStays, aFloor } from '../explorer/level';
 import { type Edit, withRow } from '../explorer/samples';
 import { LEVEL_CONFIG } from '../fixtures/kinds';
-import { at, level, run, start } from '../fixtures/supervision';
+import { at, level, reading, run, start } from '../fixtures/supervision';
 
 const { kind } = aCeiling();
 
@@ -187,4 +187,40 @@ describe('the numbers of a level', () => {
     expect(absurd).toMatchObject({ reason: 'level_ok', memory: limits });
     expect(high.reason).toBe('limit_reached');
   });
+});
+
+describe('a reading that measures nothing', () => {
+  /** Below the floor, back, and then a reading of no level while it holds. */
+  const holdingThen = (value: JsonValue) => {
+    const decided: StepResult[] = [];
+    let supervision = start({ kind, config: LEVEL_CONFIG });
+    const moves: [number, Observation[]][] = [
+      [10, [level(9, 2, 1)]],
+      [21, [level(20, 15, 2)]],
+      [31, [reading({ recorded_at: at(30), stream_seq: 3, value })]],
+      [631, [reading({ recorded_at: at(30), stream_seq: 3, value })]],
+      [701, [level(700, 15, 4)]],
+    ];
+    for (const [second, readings] of moves) {
+      decided.push(run({ kind, supervision, now: at(second), readings }));
+      ({ supervision } = decided[decided.length - 1]);
+    }
+    return decided.map(({ record }) => {
+      const { reason, state_to } = record.decision;
+      return [reason, state_to, record.inputs[0].status];
+    });
+  };
+
+  test.each<JsonValue>([null, 'text', {}])(
+    'a level of %j while it holds is blind, calls a person, and the next good one resumes',
+    (value) => {
+      expect(holdingThen(value)).toEqual([
+        ['limit_reached', 'correcting', 'ok'],
+        ['back', 'holding', 'ok'],
+        ['no_reading', 'blind', 'invalid'],
+        ['meter_silent', 'review_silent', 'invalid'],
+        ['meter_back', 'normal', 'ok'],
+      ]);
+    }
+  );
 });

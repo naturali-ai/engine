@@ -135,9 +135,12 @@ Each of the `inputs` of a kind, 16 at most, names the [observations](./observati
   "observer": "meter",
   "since": "last_action",
   "causation": true,
-  "pick": "latest"
+  "pick": "latest",
+  "value": { "type": "object", "properties": {} }
 }
 ```
+
+`value` is the JSON Schema of what a reading holds, with the keywords of the config, and its `type` is required. A rule reads in `inputs.<name>.value` only the paths it declares, so a name it does not is refused at publication.
 
 For each decision, a reading is chosen in this order:
 
@@ -146,7 +149,7 @@ For each decision, a reading is chosen in this order:
 3. **Whether it counts.** It was recorded after the supervision was created or, by `since`, came after the `last_action` or the `last_settle`. With `causation`, it also names that action as its cause.
 4. **One, or all.** `latest` takes the one observed last among the streams, less those withdrawn. `all` gives the rule the last of every stream.
 
-With `latest`, the rule reads the `status` of the input, and its `value` only while that is `ok`. It is `missing` when no reading is left, and `expired` from the `valid_until` of the reading, or once the reading is older than the `max_age` of the input, a number of seconds that may come from the config. With `all`, the `value` is the list, each reading with a `status` of its own, a withdrawn one included; the input is `ok` if one of them is, and `missing` if the list is empty.
+With `latest`, the rule reads the `status` of the input, and its `value` only while that is `ok`. It is `missing` when no reading is left, `invalid` when the value of the reading does not match the input's `value`, and `expired` from the `valid_until` of the reading, or once the reading is older than the `max_age` of the input, a number of seconds that may come from the config. With `all`, the `value` is the list, each reading with a `status` of its own, a withdrawn one included; the input is `ok` if one of them is, and `missing` if the list is empty.
 
 An event lists in `needs` the inputs it cannot decide without, and `on_missing` says what it decides when one of them is not `ok`. One that cannot be read at all fails the decision, whatever the others say. [Preview](#previewing-an-event) shows what each input takes, and the [README of `packages/control`](https://github.com/naturali-ai/engine/blob/main/packages/control/README.md#supervisions) has the exact rules.
 

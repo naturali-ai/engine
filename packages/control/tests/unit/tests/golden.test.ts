@@ -196,6 +196,7 @@ describe('the published supervisions', () => {
     expect([...new Set(shown)].sort()).toEqual(
       [
         'input expired',
+        'input invalid',
         'input missing',
         'input ok',
         'input unreadable',

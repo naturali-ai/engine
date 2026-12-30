@@ -944,7 +944,7 @@ describe('Reading supervisions', () => {
         'ACT',
         'REVIEW',
         'OK',
-        'CONTROL_INVALID',
+        'WAIT',
         'CLOSED',
       ]);
       expect(await read(id)).toMatchObject({ closed_at: expect.any(String) });

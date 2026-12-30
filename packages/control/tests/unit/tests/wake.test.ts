@@ -155,6 +155,7 @@ describe('when the supervision wakes', () => {
         kind: 'level',
         set: {
           '/machine/states/review_overdue/on/tick/rows/0/when': true,
+          '/inputs/0/value/properties/at': { type: 'string' },
           '/machine/states/review_overdue/confirm/0/when': {
             or: [guarded, { '>': [{ var: 'now' }, later] }],
           },
@@ -172,6 +173,7 @@ describe('when the supervision wakes', () => {
       change({
         kind: 'level',
         set: {
+          '/inputs/0/value/properties/at': { type: 'string' },
           [compared]: {
             or: [
               {
@@ -224,13 +226,19 @@ describe('when a supervision that failed wakes', () => {
     return start({ kind, config: LEVEL_CONFIG });
   };
 
+  /** A level the kind lets in, and no rule can compare. */
+  const LETS_TEXT = {
+    '/inputs/0/value/properties/level': { type: ['number', 'string'] },
+  };
+
   /** Each time it wakes, and what it decides then, until it sleeps for good. */
   const courseOf = (args: {
     set?: Record<string, JsonValue>;
     readings: Observation[];
     from?: typeof correcting;
   }): string[] => {
-    const kind = accepted(change({ kind: 'level', set: args.set }));
+    const set = { ...LETS_TEXT, ...args.set };
+    const kind = accepted(change({ kind: 'level', set }));
     let supervision = (args.from ?? opening)(kind);
     const course: string[] = [];
     for (let now: string | null = at(10); now !== null;) {
@@ -250,7 +258,7 @@ describe('when a supervision that failed wakes', () => {
 
   test('never, when only new evidence would mend it', () => {
     const kind = accepted(
-      change({ kind: 'level', remove: ['/inputs/0/max_age'] })
+      change({ kind: 'level', set: LETS_TEXT, remove: ['/inputs/0/max_age'] })
     );
     const { record } = run({
       kind,

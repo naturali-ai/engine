@@ -449,7 +449,8 @@
         "name": "level",
         "observer": "meter",
         "since": "supervision_opened",
-        "pick": "latest"
+        "pick": "latest",
+        "value": { "type": "number" }
       }
     },
     "problem": {
@@ -672,6 +673,47 @@
     "problem": {
       "code": "bad_path",
       "at": "/machine/states/normal/on/tick/rows/0/when/is_null/0"
+    }
+  },
+  {
+    "name": "an input without the schema of its value",
+    "kind": "level",
+    "remove": ["/inputs/0/value"],
+    "problem": { "code": "bad_format", "at": "/inputs/0/value" }
+  },
+  {
+    "name": "the schema of a value without its type",
+    "kind": "level",
+    "set": {
+      "/inputs/0/value": { "properties": { "level": { "type": "number" } } }
+    },
+    "problem": { "code": "bad_format", "at": "/inputs/0/value/type" }
+  },
+  {
+    "name": "a path the value of an input does not declare",
+    "kind": "level",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/when": {
+        "is_null": [{ "var": "inputs.level.value.weight" }]
+      }
+    },
+    "problem": {
+      "code": "bad_path",
+      "at": "/machine/states/normal/on/tick/rows/0/when/is_null/0"
+    }
+  },
+  {
+    "name": "a path inside a value that is no object",
+    "kind": "four-eyes",
+    "set": {
+      "/inputs/0/value": { "type": "boolean" },
+      "/machine/states/executing/confirm/0/when": {
+        "var": "inputs.effect.value.ok"
+      }
+    },
+    "problem": {
+      "code": "bad_path",
+      "at": "/machine/states/executing/confirm/0/when"
     }
   },
   {

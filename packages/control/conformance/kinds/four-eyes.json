@@ -134,7 +134,11 @@
       "observer": "meter",
       "since": "last_action",
       "causation": true,
-      "pick": "latest"
+      "pick": "latest",
+      "value": {
+        "type": "object",
+        "properties": {}
+      }
     }
   ],
   "memory": {

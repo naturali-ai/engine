@@ -1804,7 +1804,7 @@ components:
                 example: level
               status:
                 type: string
-                enum: [expired, missing, ok, unreadable, withdrawn]
+                enum: [expired, invalid, missing, ok, unreadable, withdrawn]
                 example: ok
               chosen:
                 type: array

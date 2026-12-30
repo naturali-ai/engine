@@ -196,7 +196,16 @@
       },
       "observer": "source",
       "since": "supervision_opened",
-      "pick": "all"
+      "pick": "all",
+      "value": {
+        "type": "object",
+        "required": ["text"],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      }
     },
     {
       "name": "catalog",
@@ -209,7 +218,16 @@
       "observer": "reader",
       "since": "last_action",
       "causation": true,
-      "pick": "latest"
+      "pick": "latest",
+      "value": {
+        "type": "object",
+        "required": ["text"],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      }
     }
   ],
   "memory": {

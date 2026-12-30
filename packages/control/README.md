@@ -174,7 +174,11 @@ counts what is there and what is on its way, so an order still to arrive, or sto
 came back, makes the next one smaller. An action that can only be a change is confirmed by
 its cause, never by the state it leaves: anything else may have led there.
 
-A `config` or `input` schema uses these keywords of JSON Schema 2020-12:
+Each input declares in `value` the schema of the value of a reading, with its `type`, and a
+rule reads under `inputs.<name>.value` only a path that schema declares. With `pick: all`,
+`value` is the list of readings, and a path goes no further.
+
+A `config`, an event `input` or an input `value` schema uses these keywords of JSON Schema 2020-12:
 `type`, `title`, `description`, `enum`, `const`, `properties`, `required`,
 `additionalProperties` (a boolean), `items`, `minItems`, `maxItems`,
 `minLength`, `maxLength`, `minimum`, `maximum`, `exclusiveMinimum` and
@@ -285,7 +289,8 @@ any other proof, with the `effect` `confirms`.
 
 **Inputs.** The core checks each candidate against the query again, with its `since` and its `causation`,
 and against the role, and leaves out of the record what does not answer them. A `close` reads no input, and changes no memory.
-A reading stops being `ok` at its deadline: `valid_until`, or its age reaching
+A reading whose value the `value` of its input refuses is `invalid`, at any time, and so is
+never `ok`: the event decides by `on_missing`. Otherwise, a reading stops being `ok` at its deadline: `valid_until`, or its age reaching
 `max_age`. The age counts from `observed_at`, however late the reading was
 recorded. `max_age` reads the config alone, as the `after` of a `timeout` does.
 
@@ -299,7 +304,7 @@ or of each in the list, `status`, `value`, `revision`, `observed_at`, `recorded_
 `deadline`, `observation_id` and `observer`. Only a reading that is `ok` has a `value`. One whose time is
 after `now` is kept among the candidates of the record and counts from then.
 
-The `status` of an input is `ok`, `missing`, `expired`, `withdrawn` or `unreadable`. Its
+The `status` of an input is `ok`, `missing`, `expired`, `withdrawn`, `invalid` or `unreadable`. Its
 `deadline` is that of the reading taken, over or not, and with `all` the earliest of those that are `ok`. No reading recorded
 before the supervision was opened counts. With `last_action` and `last_settle`,
 a reading counts if its place in the stream is after what that decision had `seen`, and its

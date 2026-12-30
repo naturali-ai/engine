@@ -66,6 +66,9 @@ const executing = () => {
   return { decide, applied };
 };
 
+/** What the kind declares inside a level: without it, a rule may read any path. */
+const DECLARED = '/inputs/0/value/properties';
+
 describe('the course of a supervision', () => {
   test('acts once below the minimum and opens the action', () => {
     const result = run({
@@ -177,7 +180,7 @@ describe('the course of a supervision', () => {
 
   test('evidence that fails holds the supervision only until the deadline', () => {
     const kind = accepted(
-      change({ kind: 'level', remove: ['/inputs/0/max_age'] })
+      change({ kind: 'level', remove: ['/inputs/0/max_age', DECLARED] })
     );
     const readings = [{ ...level(15, 0, 2), value: { level: 'two' } }];
     const supervision = correcting(kind);
@@ -373,7 +376,8 @@ describe('a failure that the data causes', () => {
     set?: Record<string, JsonValue>;
     readings: Observation[];
   }) => {
-    const kind = accepted(change({ kind: 'level', set: args.set }));
+    const remove = [DECLARED];
+    const kind = accepted(change({ kind: 'level', set: args.set, remove }));
     const supervision = start({ kind, config: LEVEL_CONFIG });
     const result = run({
       kind,
@@ -399,14 +403,10 @@ describe('a failure that the data causes', () => {
 
   const row = '/machine/states/normal/on/tick/rows/0';
 
-  test('a value of another type', () => {
+  test('a value of another type than the rule compares', () => {
     expect(
       invalid({ readings: [{ ...level(9, 2), value: { level: 'two' } }] })
     ).toEqual({ reason: 'evaluation_failed', rule_id: 'reached' });
-    expect(invalid({ readings: [{ ...level(9, 2), value: 'x' }] })).toEqual({
-      reason: 'evaluation_failed',
-      rule_id: 'reached',
-    });
   });
 
   test('a condition that is no boolean', () => {
@@ -546,6 +546,7 @@ describe('a failure that the data causes', () => {
       return record.decision.reason;
     };
     const action = {
+      [`${DECLARED}/t`]: {},
       [`${row}/action`]: { t: { var: 'inputs.level.value.t' } },
     };
     const value = (bytes: number) => {
