@@ -162,13 +162,13 @@ actorAuthRouter.post('/actor-auth/code/redeem', async (ctx: Context) => {
   });
 });
 
-/** A link route acts for the actor the request serves: an actor token's or an On-Behalf-Of assertion's. */
+/** A link route acts for the actor the request serves: an actor token's, an On-Behalf-Of assertion's or the `Actor-Id` header's. */
 const requireServedActor = (ctx: Context): string => {
   const actor = servedActor(ctx);
   if (actor === null) {
     throw new DomainError(
       'SERVED_ACTOR_REQUIRED',
-      'Linking an address acts for an actor: call with its actor access token, or with a project credential and an On-Behalf-Of assertion naming it.'
+      'Linking an address acts for an actor: call with its actor access token, or with a project credential naming it in the Actor-Id header or an On-Behalf-Of assertion.'
     );
   }
   return actor;

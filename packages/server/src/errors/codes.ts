@@ -142,7 +142,7 @@ export const ERROR_CODES = {
   SERVED_ACTOR_REQUIRED: {
     httpStatus: 403,
     description:
-      'The route acts for the actor it serves, and the request serves none: call it with an actor access token, or with a project credential and an On-Behalf-Of assertion naming the actor.',
+      'The route acts for the actor it serves, and the request serves none: call it with an actor access token, or with a project credential naming the actor in the `Actor-Id` header or carrying an On-Behalf-Of assertion that does.',
   },
   SERVED_ACTOR_REFUSED: {
     httpStatus: 403,
@@ -1427,6 +1427,11 @@ export const ERROR_CODES = {
     httpStatus: 400,
     description:
       'The `On-Behalf-Of` header is not an unexpired tool assertion this deployment signed (`meta.reason: unverified`), the request is not made with an API key scoped to the project the assertion names (`meta.reason: project`), or the assertion carries no authority this deployment can read (`meta.reason: bound`).',
+  },
+  ACTOR_HEADER_INVALID: {
+    httpStatus: 400,
+    description:
+      'The `Actor-Id` header is sent with a credential that is neither an API key scoped to a project nor an IAM token that key issued (`meta.reason: credential`), or names no actor of its project (`meta.reason: actor`).',
   },
   PLAYBOOK_SELF_WRITE: {
     httpStatus: 403,

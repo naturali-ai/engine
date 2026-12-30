@@ -30,6 +30,8 @@ export const dispatchMcpApiRequest = async (args: {
     // that arrives without one is refused by the same auth middleware that
     // refuses it over the wire. Sharing a process never implies sharing authority.
     as: { authorization: getApiHeaders().authorization ?? '' },
+    // With the headers that cap it or name whom it serves.
+    headers: getApiHeaders(),
     body: args.body,
     wrapError: (response) => {
       return new ApiError({

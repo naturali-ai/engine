@@ -17,6 +17,8 @@ import {
 } from '../../fixtures/servedActorScenarios';
 import { authenticatedTestClient } from '../../testClient';
 
+const ACTOR_HEADER = 'X-Naturali-Engine-Actor-Id';
+
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
 type Operation = { method: (typeof METHODS)[number]; template: string };
 
@@ -48,6 +50,7 @@ const operationOf = (operationId: string): Operation => {
  */
 describe('Operations a request serving an actor reaches its own items on', () => {
   let adminToken: string;
+  let projectKey: string;
   let policyId: string;
   let project: ProjectItems;
   let mine: PersonItems;
@@ -337,6 +340,11 @@ describe('Operations a request serving an actor reaches its own items on', () =>
       project_id: project.project_id,
       document: { statement: [{ effect: 'Allow', action: ['*'] }] },
     });
+    const key = await admin()
+      .post('/api/v1/api-keys')
+      .send({ name: 'the server', project_id: project.project_id });
+    expect(key.status).toBe(201);
+    projectKey = key.body.key;
     mine = await createPersonItems({
       name: 'mine',
       sequence: 1,
@@ -368,7 +376,11 @@ describe('Operations a request serving an actor reaches its own items on', () =>
     };
   };
 
-  const send = async (args: { token: string; operationId: string }) => {
+  const send = async (args: {
+    token: string;
+    operationId: string;
+    serves?: string;
+  }) => {
     const { method, template } = operationOf(args.operationId);
     const { path, item } = pathOf(template);
     const { query, body } = SCENARIOS[args.operationId].request({
@@ -376,6 +388,7 @@ describe('Operations a request serving an actor reaches its own items on', () =>
       project,
     });
     const call = authenticatedTestClient(args.token)[method](path);
+    if (args.serves) call.set(ACTOR_HEADER, args.serves);
     if (query) call.query(query);
     const res = await (body ? call.send(body) : call);
     return { res, item };
@@ -385,9 +398,25 @@ describe('Operations a request serving an actor reaches its own items on', () =>
     return Object.values(theirs);
   };
 
-  test.each(Object.keys(SCENARIOS))('%s', async (operationId) => {
+  /** Each credential that serves A: their own token, and the server's key naming them. */
+  const SERVING = {
+    'the access token': () => {
+      return { token: mine.access_token };
+    },
+    'a project key naming the actor': () => {
+      return { token: projectKey, serves: mine.actor_id };
+    },
+  };
+
+  test.each(
+    Object.entries(SERVING).flatMap(([credential, serving]) => {
+      return Object.keys(SCENARIOS).map((operationId) => {
+        return { credential, operationId, serving };
+      });
+    })
+  )('$operationId with $credential', async ({ operationId, serving }) => {
     const { answers } = SCENARIOS[operationId];
-    const { res, item } = await send({ token: mine.access_token, operationId });
+    const { res, item } = await send({ ...serving(), operationId });
     const text = JSON.stringify(res.body) + (res.text ?? '');
 
     if (answers.is === 'refused') {

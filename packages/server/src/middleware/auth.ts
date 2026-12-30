@@ -11,6 +11,7 @@ import { AUTH_USER_ATTRIBUTES, verifyApiKey } from '../lib/apiKeyVerifier';
 import { carriedPolicyIds } from '../lib/attachedPolicies';
 import { readBcryptRounds } from '../lib/bcryptRounds';
 import type { CallerContext } from '../lib/callerContext';
+import { callerHeaders } from '../lib/callerHeaders';
 import { attachedWork } from '../lib/inProcessAuthority';
 import { parseBound } from '../lib/principalBound';
 import { isPrincipalRevoked } from '../lib/principalRevocations';
@@ -23,9 +24,11 @@ import {
   workAuthorityMissing,
 } from '../lib/workAuthority';
 import { resolveActorToken } from './authActor';
+import { withActorHeader } from './authActorHeader';
 import { boundDenier, boundIdentityFields } from './authBound';
 import { callerContextOf } from './authCallerContext';
 import { type JwtClaims, verifyJwtClaims } from './authJwt';
+import { loadKeyScope } from './authKeyScope';
 import { type ResolvedCredential, withOnBehalfOf } from './authOnBehalfOf';
 import { buildAuthority } from './authority';
 import {
@@ -118,32 +121,6 @@ const withAuthority = async (args: {
       callerContext,
     }),
   };
-};
-
-/**
- * The project or organization a key is scoped to; null when the one it names is gone,
- * which leaves the key not live.
- */
-const loadKeyScope = async (args: {
-  db: Context['db'];
-  row: { projectId: number | null; organizationId: number | null };
-}) => {
-  const { db, row } = args;
-  const [project, group] = await Promise.all([
-    row.projectId === null
-      ? null
-      : db.Project.findOne({ where: { id: row.projectId } }),
-    row.organizationId === null
-      ? null
-      : db.Organization.findOne({ where: { id: row.organizationId } }),
-  ]);
-  if (
-    (row.projectId !== null && !project) ||
-    (row.organizationId !== null && !group)
-  ) {
-    return null;
-  }
-  return { project, group };
 };
 
 /**
@@ -449,20 +426,31 @@ const authenticate = async (ctx: Context, next: Next) => {
     await next();
     return;
   }
+  const headers = callerHeaders(ctx.headers);
   const resolved = await resolveBearer({
     db: ctx.db,
-    authHeader: ctx.headers?.authorization,
+    authHeader: headers.authorization,
   });
-  const headers = ctx.headers ?? {};
-  ctx.authUser = await withAuthority({
-    resolved: resolved && {
-      ...withOnBehalfOf({ headers, resolved }),
-      preloaded: resolved.preloaded,
-    },
-    replayed: false,
-    db: ctx.db,
-    callerContext: callerContextOf({ headers, resolved }),
-  });
+  const callerContext = callerContextOf({ headers, resolved });
+  const authorize = (credential: Resolved | undefined) => {
+    return withAuthority({
+      resolved: credential,
+      replayed: false,
+      db: ctx.db,
+      callerContext,
+    });
+  };
+  ctx.authUser = await authorize(
+    resolved &&
+      (await withActorHeader({
+        headers,
+        resolved: {
+          ...withOnBehalfOf({ headers, resolved }),
+          preloaded: resolved.preloaded,
+        },
+        authorize,
+      }))
+  );
 
   await next();
 };

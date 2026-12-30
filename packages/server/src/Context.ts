@@ -164,8 +164,9 @@ export type AuthUser = {
   toolCall?: ParentToolCall | null;
   /**
    * The end user the request serves, from the in-process work, the
-   * `On-Behalf-Of` assertion that names one, or the actor access token that
-   * authenticates it; never caller-written.
+   * `On-Behalf-Of` assertion that names one, the `Actor-Id` header a project's
+   * credential sends (`authActorHeader.ts`), or the actor access token that
+   * authenticates it; never read from a body.
    */
   actor?: string | null;
   /** Set when stored work makes the request: the session that began its chain. */
@@ -180,7 +181,8 @@ export type AuthUser = {
   toolContextLayer?: Record<string, string>;
   /**
    * The tool call the request writes on behalf of, from a verified
-   * `On-Behalf-Of` assertion (`lib/onBehalfOf.ts`). Recorded; its generation
+   * `On-Behalf-Of` assertion (`lib/onBehalfOf.ts`), or the actor alone an
+   * `Actor-Id` header names. Recorded; its generation
    * caps what the request may do (`authOnBehalfOf.ts`), and it refuses a write
    * back into the work whose generation made the call.
    */

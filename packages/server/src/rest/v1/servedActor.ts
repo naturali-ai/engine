@@ -5,7 +5,8 @@ import { actorMismatch } from 'src/lib/servedActorNaming';
 
 /**
  * The end user a request serves: a session turn's builtin call, an
- * `On-Behalf-Of` assertion naming one, or an actor access token. Every route
+ * `On-Behalf-Of` assertion naming one, a project key's `Actor-Id` header, or an
+ * actor access token. Every route
  * of an actor-owned item (session, conversation, memory, playbook case) reads
  * it here, so the request reaches that actor's items only
  * (`tests/harness/servedActor.test.mjs`).

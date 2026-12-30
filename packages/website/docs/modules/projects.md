@@ -132,7 +132,7 @@ curl -X PATCH https://api.example.com/api/v1/projects/proj_… \
 
 ### Project actor cap
 
-`actor_policy_ids`, a cap ([Grant and caps](./iam.md#grant-and-caps)), bounds every [actor access token](./actor-tokens.md#the-token-grant) of the project. A request presenting one acts under its actor token's own `policy_ids` ∩ these, both with `${iam:ActorId}` bound to the actor, so one policy keeps every application's tokens to their end user's own resources:
+`actor_policy_ids`, a cap ([Grant and caps](./iam.md#grant-and-caps)), bounds every [actor access token](./actor-tokens.md#the-token-grant) of the project, and every request a project key makes with the [`Actor-Id` header](./actors.md#serving-an-actor-from-your-server). A request presenting one acts under its actor token's own `policy_ids` ∩ these, both with `${iam:ActorId}` bound to the actor, so one policy keeps every application's tokens to their end user's own resources:
 
 ```json
 {
