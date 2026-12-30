@@ -93,7 +93,7 @@ describe('when the supervision wakes', () => {
       change({
         kind: 'level',
         set: {
-          '/memory/schema/properties/late': {},
+          '/memory/schema/properties/late': { type: 'boolean' },
           '/memory/initial/late': false,
           '/machine/states/normal/on/tick/rows/2/set': { late },
         },

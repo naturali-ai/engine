@@ -240,12 +240,8 @@ const KIND: JsonObject = {
       reasons: mapOf({ of: TEXT, max: 1024 }),
       inputs: listOf({ of: INPUT, max: MAX_INPUTS }),
       memory: record({
-        required: ['schema', 'initial', 'max_bytes'],
-        properties: {
-          schema: OBJECT_SCHEMA,
-          initial: EXPRESSIONS,
-          max_bytes: { type: 'integer', minimum: 2, maximum: 65536 },
-        },
+        required: ['schema', 'initial'],
+        properties: { schema: OBJECT_SCHEMA, initial: EXPRESSIONS },
       }),
       machine: record({
         required: ['initial', 'states'],

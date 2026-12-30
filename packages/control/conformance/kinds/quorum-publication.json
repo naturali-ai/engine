@@ -219,10 +219,12 @@
       "required": ["candidate", "published", "attempts"],
       "properties": {
         "candidate": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 4096
         },
         "published": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 4096
         },
         "attempts": {
           "type": "integer",
@@ -234,8 +236,7 @@
       "candidate": "",
       "published": "",
       "attempts": 0
-    },
-    "max_bytes": 4096
+    }
   },
   "machine": {
     "initial": "idle",

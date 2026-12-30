@@ -1,4 +1,4 @@
-import type { JsonObject } from 'src/index';
+import { type JsonObject, validateConfig } from 'src/index';
 
 import { evolutionLine } from '../explorer/evolution';
 import { describeKind } from '../explorer/holds';
@@ -292,6 +292,99 @@ describe('a line of changes evolves', () => {
     });
     expect(result.supervision.memory.obligations).toEqual(['owed']);
   });
+
+  test('a report that promotes more checks than fit calls a person, who keeps what is owed', () => {
+    const { kind, config } = evolutionLine([]);
+    const promote = Array.from({ length: 65 }, (_, index) => {
+      return `check-${index}`;
+    });
+    const report = reading({
+      recorded_at: at(0),
+      subject: 'repo:1',
+      name: 'ci.report',
+      revision: 'new',
+      value: { passed: [], failed: [], promote },
+    });
+    const called = run({
+      kind,
+      supervision: inState(start({ kind, config }), 'late', {
+        candidate: 'new',
+        obligations: ['owed'],
+      }),
+      readings: [report],
+      now: at(0),
+    });
+    expect(decided(called)).toMatchObject({ state_to: 'review' });
+    const { memory } = run({
+      kind,
+      supervision: called.supervision,
+      event: sent('resolve', { adopt: '', note: '' }, 'r'),
+      now: at(1),
+    }).supervision;
+    expect(memory).toMatchObject({ state: 'idle', obligations: ['owed'] });
+  });
+
+  test.each([
+    ['not a list of names', { passed: [], failed: [], promote: 'lint' }],
+    ['not an object', 5],
+  ])(
+    'a report that is %s, seen too late, calls a person in a day',
+    (_, value) => {
+      const { kind, config } = evolutionLine([]);
+      const report = reading({
+        recorded_at: at(0),
+        subject: 'repo:1',
+        name: 'ci.report',
+        revision: 'new',
+        value,
+      });
+      const supervision = inState(start({ kind, config }), 'late', {
+        candidate: 'new',
+      });
+      const stuck = run({
+        kind,
+        supervision,
+        readings: [report],
+        now: at(0),
+      });
+      const called = run({
+        kind,
+        supervision: stuck.supervision,
+        readings: [report],
+        now: at(86_401),
+      });
+      expect(called.supervision.memory.state).toEqual('review');
+    }
+  );
+
+  test('a check revision longer than the memory holds is refused at the event', () => {
+    const { kind, config } = evolutionLine([]);
+    const supervision = start({ kind, config });
+    const refused = run({
+      kind,
+      supervision,
+      event: sent('check', { revision: 'a'.repeat(257) }, 'a'),
+      now: at(0),
+    });
+    expect(decided(refused)).toMatchObject({
+      status: 'CONTROL_INVALID',
+      reason: 'memory_invalid',
+    });
+    expect(refused.supervision.memory).toEqual(supervision.memory);
+  });
+
+  test.each(['debt', 'checks'])(
+    'refuses a config whose %s has a name no memory holds',
+    (field) => {
+      const { kind, config } = evolutionLine([]);
+      const named = (length: number) => {
+        const given = { ...config, [field]: ['a'.repeat(length)] };
+        return validateConfig({ kind, config: given }).problems;
+      };
+      expect(named(200)).toEqual([]);
+      expect(named(201)).not.toEqual([]);
+    }
+  );
 
   test.each([
     ['of the config', {}, ['a', 'b']],

@@ -215,7 +215,6 @@ describe('the published supervisions', () => {
         'CONTROL_INVALID candidates_exceeded',
         'CONTROL_INVALID evaluation_failed',
         'CONTROL_INVALID memory_invalid',
-        'CONTROL_INVALID memory_too_large',
         'HELD stopped',
         'a failure beside a reading that ends',
         'a failure of two entries at once',

@@ -30,14 +30,16 @@
         "debt": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 200
           },
           "maxItems": 64
         },
         "checks": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 200
           },
           "maxItems": 64
         },
@@ -285,22 +287,26 @@
         ],
         "properties": {
           "candidate": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 256
           },
           "base": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 256
           },
           "obligations": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 200
             },
             "maxItems": 64
           },
           "debt": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 200
             },
             "maxItems": 64
           },
@@ -311,7 +317,8 @@
           "next_debt": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 200
             },
             "maxItems": 64
           },
@@ -334,8 +341,7 @@
         "next_debt": [],
         "next_since": 0,
         "attempts": 0
-      },
-      "max_bytes": 4096
+      }
     },
     "machine": {
       "initial": "idle",
@@ -373,7 +379,7 @@
           }
         },
         "late": {
-          "meaning": "calls",
+          "meaning": "waits",
           "on": {
             "tick": {
               "needs": [],
@@ -399,6 +405,25 @@
                               }
                             ]
                           }
+                        ]
+                      },
+                      {
+                        "<=": [
+                          {
+                            "len": [
+                              {
+                                "set_union": [
+                                  {
+                                    "var": "memory.obligations"
+                                  },
+                                  {
+                                    "var": "inputs.report.value.promote"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          64
                         ]
                       }
                     ]
@@ -428,6 +453,12 @@
                 }
               ]
             }
+          },
+          "timeout": {
+            "after": 86400,
+            "status": "REVIEW",
+            "reason": "no_evidence",
+            "to": "review"
           }
         },
         "judging": {
@@ -436,7 +467,7 @@
             "after": {
               "var": "config.evidence_within"
             },
-            "status": "REVIEW",
+            "status": "WAIT",
             "reason": "no_evidence",
             "to": "late"
           },

@@ -4,7 +4,7 @@
     "supervision": "level",
     "generations": 5,
     "set": {
-      "/0/head": "sha256:2dd497668cb003fd224343a2ba1899f6e01cb919d71a60be131982d39b2e7135"
+      "/0/head": "sha256:d90e6524993b35fe16d1e92d8bc1f16e3c8521f617d7f25c7184504afdb5dc9f"
     },
     "verdict": {
       "verified": false,
@@ -33,8 +33,8 @@
     "supervision": "level",
     "generations": 2,
     "set": {
-      "/0/head": "sha256:df5a3a6f3225ae3b9913e0dfd2ce4ea9df2269c1b204071709ecf5bd05114a03",
-      "/2/record/digest": "sha256:df5a3a6f3225ae3b9913e0dfd2ce4ea9df2269c1b204071709ecf5bd05114a03",
+      "/0/head": "sha256:78854811dbad0a3a2bdaed0c3f3dd826b21a0178c0878b22ab9e050122eeda53",
+      "/2/record/digest": "sha256:78854811dbad0a3a2bdaed0c3f3dd826b21a0178c0878b22ab9e050122eeda53",
       "/2/record/note": "x"
     },
     "verdict": {
@@ -67,9 +67,9 @@
     "supervision": "level",
     "generations": 2,
     "set": {
-      "/0/head": "sha256:29e6a80715790e3f39a4131c80d9255ec5b08a4168a9b0df6e2d951b4d3ddeaa",
+      "/0/head": "sha256:3d37557a7dea3fa1046655e059143547b87e83497d250c5afe36d15b96fd97d8",
       "/2/record/generation": 3,
-      "/2/record/digest": "sha256:29e6a80715790e3f39a4131c80d9255ec5b08a4168a9b0df6e2d951b4d3ddeaa"
+      "/2/record/digest": "sha256:3d37557a7dea3fa1046655e059143547b87e83497d250c5afe36d15b96fd97d8"
     },
     "verdict": {
       "verified": false,
@@ -85,9 +85,9 @@
     "supervision": "level",
     "generations": 2,
     "set": {
-      "/0/head": "sha256:9bba4ea85ddfc02592bd72ba918b2cdd6fed40fec71a4ae0a2946efc154f868f",
+      "/0/head": "sha256:8496a7a0d0ae3604f3bdc5381223d6bb9825279c0af0a08a242b7d40d89ecb31",
       "/2/record/evaluated_at": "2026-01-01T10:00:09.000Z",
-      "/2/record/digest": "sha256:9bba4ea85ddfc02592bd72ba918b2cdd6fed40fec71a4ae0a2946efc154f868f"
+      "/2/record/digest": "sha256:8496a7a0d0ae3604f3bdc5381223d6bb9825279c0af0a08a242b7d40d89ecb31"
     },
     "verdict": {
       "verified": false,
@@ -238,9 +238,9 @@
     "supervision": "course",
     "generations": 15,
     "set": {
-      "/0/head": "sha256:07ca30d40cfc4f4b5936e122e36119cefc89f988a637ec9ded1efc67402eb9a0",
+      "/0/head": "sha256:122422812b8719f6860688de79d8586710f2974eccb1a4087a9bab994235d22d",
       "/15/record/inputs/0/candidates/0/withdrawn_by/commitment": "sha256s:81078904806b692f6ad477c32c962de7ea321263e9cb213b718d81c7d10bd710",
-      "/15/record/digest": "sha256:07ca30d40cfc4f4b5936e122e36119cefc89f988a637ec9ded1efc67402eb9a0",
+      "/15/record/digest": "sha256:122422812b8719f6860688de79d8586710f2974eccb1a4087a9bab994235d22d",
       "/15/observations/2/body/stream_id": "other"
     },
     "verdict": {
@@ -273,9 +273,9 @@
     "supervision": "level",
     "generations": 6,
     "set": {
-      "/0/head": "sha256:524d78928cfc8086866545e0b23304b03f620fdc2bca3840128bf2ce04eaf334",
+      "/0/head": "sha256:15d56f7d911d0379dac442a533e801f2de7f093abba4e5c5e052d98d1302eb5d",
       "/6/record/principal/commitment": "sha256s:ffc69b83fe722254d1b2930aeaa308aa6a3407b0b5179acf0c814d5387b31f31",
-      "/6/record/digest": "sha256:524d78928cfc8086866545e0b23304b03f620fdc2bca3840128bf2ce04eaf334",
+      "/6/record/digest": "sha256:15d56f7d911d0379dac442a533e801f2de7f093abba4e5c5e052d98d1302eb5d",
       "/6/content/principal/id": "zz"
     },
     "verdict": {
@@ -292,9 +292,9 @@
     "supervision": "level",
     "generations": 6,
     "set": {
-      "/0/head": "sha256:524d78928cfc8086866545e0b23304b03f620fdc2bca3840128bf2ce04eaf334",
+      "/0/head": "sha256:15d56f7d911d0379dac442a533e801f2de7f093abba4e5c5e052d98d1302eb5d",
       "/6/record/principal/commitment": "sha256s:ffc69b83fe722254d1b2930aeaa308aa6a3407b0b5179acf0c814d5387b31f31",
-      "/6/record/digest": "sha256:524d78928cfc8086866545e0b23304b03f620fdc2bca3840128bf2ce04eaf334",
+      "/6/record/digest": "sha256:15d56f7d911d0379dac442a533e801f2de7f093abba4e5c5e052d98d1302eb5d",
       "/6/content/principal/id": "zz"
     },
     "remove": ["/6/content/input", "/6/salts/input"],
@@ -312,12 +312,12 @@
     "supervision": "level",
     "generations": 3,
     "set": {
-      "/0/head": "sha256:03fdee307cc9f0269ef9e1e372f1698fc9fd7c4a3cf9951188500131ba7063e9",
+      "/0/head": "sha256:cb3ecfd99b326d79745aac0081627297b31460e64c2e89c62fae3b7c95784dab",
       "/3/record/decision/status": "OK",
       "/3/record/decision/reason": "level_ok",
       "/3/record/decision/rule_id": "ok",
       "/3/record/decision/meaning": "waits",
-      "/3/record/digest": "sha256:03fdee307cc9f0269ef9e1e372f1698fc9fd7c4a3cf9951188500131ba7063e9"
+      "/3/record/digest": "sha256:cb3ecfd99b326d79745aac0081627297b31460e64c2e89c62fae3b7c95784dab"
     },
     "verdict": {
       "verified": false,
@@ -333,9 +333,9 @@
     "supervision": "level",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:d263d4bba408a6de54f5e8aa45b1705c9fa5bd59c2b3ec11dc190789a9c91d23",
+      "/0/head": "sha256:18513e0c1ee5687399c46b1cfc1b2bac30ac0745606b9b69b8553fe0629d386d",
       "/1/record/inputs/0/chosen": [],
-      "/1/record/digest": "sha256:d263d4bba408a6de54f5e8aa45b1705c9fa5bd59c2b3ec11dc190789a9c91d23"
+      "/1/record/digest": "sha256:18513e0c1ee5687399c46b1cfc1b2bac30ac0745606b9b69b8553fe0629d386d"
     },
     "verdict": {
       "verified": false,
@@ -351,9 +351,9 @@
     "supervision": "level",
     "generations": 2,
     "set": {
-      "/0/head": "sha256:2951b7186ec060d0ad1546440ddb89611b82f46661bb9b44b2d7b9b15ff8f216",
+      "/0/head": "sha256:85459d4820c316ee8944b080120d28efb43c0e75234771ddbdbfe5c291b9a520",
       "/2/record/memory_commitment": "sha256s:f17756176d66e325b5c12530d64c87b7887f6e525d6759fd001b339d35309e04",
-      "/2/record/digest": "sha256:2951b7186ec060d0ad1546440ddb89611b82f46661bb9b44b2d7b9b15ff8f216",
+      "/2/record/digest": "sha256:85459d4820c316ee8944b080120d28efb43c0e75234771ddbdbfe5c291b9a520",
       "/2/content/memory/open_action": 1
     },
     "verdict": {
@@ -370,9 +370,9 @@
     "supervision": "level",
     "generations": 2,
     "set": {
-      "/0/head": "sha256:6a78664c722c8e15a3efd327c3ef47cba07df5e99ab275bf84fa7452e037a0e1",
+      "/0/head": "sha256:ad456ec51ce60d0cf8ee0bc6e7cb8b7eb91fa48519258fd26dfc137b8c1b7c86",
       "/2/record/versions/kind/version": 2,
-      "/2/record/digest": "sha256:6a78664c722c8e15a3efd327c3ef47cba07df5e99ab275bf84fa7452e037a0e1"
+      "/2/record/digest": "sha256:ad456ec51ce60d0cf8ee0bc6e7cb8b7eb91fa48519258fd26dfc137b8c1b7c86"
     },
     "verdict": {
       "verified": false,
@@ -388,7 +388,7 @@
     "supervision": "level",
     "generations": 5,
     "set": {
-      "/0/head": "sha256:4c0697376e3fd3b301e6a5b36bae92d140ee28d8b518793b4026d62069bf3a8c",
+      "/0/head": "sha256:9dff41b0983f7eb319b835eea99960cc1eca3549328aba296aff431d3b3173b7",
       "/5/record/event/id_commitment": "sha256s:31c3ea077f5767d2718af2b72b700098a9f84a4ff8250baa876e80cc78c2cc6f",
       "/5/record/event/type": "close",
       "/5/record/principal/kind": "human",
@@ -401,7 +401,7 @@
       "/5/record/decision/wake_at": null,
       "/5/record/decision/state_to": "correcting",
       "/5/record/memory_commitment": "sha256s:7b8114948ee7a090ebba011c6523b666627a2c5adafb24db81240e68aa1a36c0",
-      "/5/record/digest": "sha256:4c0697376e3fd3b301e6a5b36bae92d140ee28d8b518793b4026d62069bf3a8c",
+      "/5/record/digest": "sha256:9dff41b0983f7eb319b835eea99960cc1eca3549328aba296aff431d3b3173b7",
       "/5/content/event_id": "close-p",
       "/5/content/principal/type": "user",
       "/5/content/principal/id": "p",
@@ -425,9 +425,9 @@
     "supervision": "level",
     "generations": 6,
     "set": {
-      "/0/head": "sha256:75aa200a452a8ef584e676cc2c2e8b4919a5031a0f9e365e62c1deccc5e0de37",
+      "/0/head": "sha256:20ea0d93728d080f5f67ecfff8a85f71885d69c83575f094cc114f9e276fc4c9",
       "/6/record/event/id_commitment": "sha256s:c589464bf7ca6c4f5b12bd98abad06e59883969a34e3827b7bc1854c3c460ee7",
-      "/6/record/digest": "sha256:75aa200a452a8ef584e676cc2c2e8b4919a5031a0f9e365e62c1deccc5e0de37",
+      "/6/record/digest": "sha256:20ea0d93728d080f5f67ecfff8a85f71885d69c83575f094cc114f9e276fc4c9",
       "/6/content/event_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
     },
     "verdict": {
@@ -444,9 +444,9 @@
     "supervision": "level",
     "generations": 6,
     "set": {
-      "/0/head": "sha256:3926ef8f590161ad20551d26d0a77aac106720a9dbc0372d52ec89fce98dc7e5",
+      "/0/head": "sha256:d1d9fa38dae3a9db202bfda00890e9fc3998560b43fa85e376b3f8f853904d78",
       "/6/record/event/id_commitment": "sha256s:8a97072e3a9532325dba04eeb5f7ce519f756262e150b52d3adde50fee8c21f5",
-      "/6/record/digest": "sha256:3926ef8f590161ad20551d26d0a77aac106720a9dbc0372d52ec89fce98dc7e5",
+      "/6/record/digest": "sha256:d1d9fa38dae3a9db202bfda00890e9fc3998560b43fa85e376b3f8f853904d78",
       "/6/content/event_id": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
     },
     "verdict": {
@@ -539,9 +539,9 @@
     "supervision": "level",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:a4695d46db3ad8d043a6a7205862c5c7a8ac79b98d3dc803f460f3a1d1095105",
+      "/0/head": "sha256:8ab0c5c40dfff35aa09296c63e9b9d59446928232908f5e0c08bbaff80d70d50",
       "/1/record/decision/action_until": "2030-01-01T00:00:00.000Z",
-      "/1/record/digest": "sha256:a4695d46db3ad8d043a6a7205862c5c7a8ac79b98d3dc803f460f3a1d1095105"
+      "/1/record/digest": "sha256:8ab0c5c40dfff35aa09296c63e9b9d59446928232908f5e0c08bbaff80d70d50"
     },
     "remove": ["/1/content/action", "/1/salts/action"],
     "verdict": {
@@ -558,9 +558,9 @@
     "supervision": "level",
     "generations": 5,
     "set": {
-      "/0/head": "sha256:b164d58dd6d0afae0feb6df821cd199edb07fa95355844da632c0517a2c3a758",
+      "/0/head": "sha256:e538e3e6838d29c8e849bc6001ce91b7c1ebf6c8ea9bd5aea53a0eef8e535a93",
       "/5/record/decision/meaning": "rests",
-      "/5/record/digest": "sha256:b164d58dd6d0afae0feb6df821cd199edb07fa95355844da632c0517a2c3a758"
+      "/5/record/digest": "sha256:e538e3e6838d29c8e849bc6001ce91b7c1ebf6c8ea9bd5aea53a0eef8e535a93"
     },
     "remove": ["/5/content/principal", "/5/salts/principal"],
     "verdict": {
@@ -577,9 +577,9 @@
     "supervision": "level",
     "generations": 2,
     "set": {
-      "/0/head": "sha256:73fdf8a5e0763021d63f34f4a8ac192a7a14d2161b4a101e98b06721746a04bb",
+      "/0/head": "sha256:38b6259f7582f297edab0c04ef6cbb4b505754222cd4f63b1669e80cfccf31bf",
       "/2/record/decision/state_from": "normal",
-      "/2/record/digest": "sha256:73fdf8a5e0763021d63f34f4a8ac192a7a14d2161b4a101e98b06721746a04bb"
+      "/2/record/digest": "sha256:38b6259f7582f297edab0c04ef6cbb4b505754222cd4f63b1669e80cfccf31bf"
     },
     "remove": ["/2/content/principal", "/2/salts/principal"],
     "verdict": {
@@ -596,9 +596,9 @@
     "supervision": "level",
     "generations": 2,
     "set": {
-      "/0/head": "sha256:73fdf8a5e0763021d63f34f4a8ac192a7a14d2161b4a101e98b06721746a04bb",
+      "/0/head": "sha256:38b6259f7582f297edab0c04ef6cbb4b505754222cd4f63b1669e80cfccf31bf",
       "/2/record/decision/state_from": "normal",
-      "/2/record/digest": "sha256:73fdf8a5e0763021d63f34f4a8ac192a7a14d2161b4a101e98b06721746a04bb"
+      "/2/record/digest": "sha256:38b6259f7582f297edab0c04ef6cbb4b505754222cd4f63b1669e80cfccf31bf"
     },
     "remove": ["/1/content/memory", "/1/salts/memory"],
     "verdict": {
@@ -615,9 +615,9 @@
     "supervision": "level",
     "generations": 3,
     "set": {
-      "/0/head": "sha256:1e40c8f952002364b7523027a5533cb6e1ed9edbbe977c459ed9bc60f0f617f1",
-      "/3/record/prev": "sha256:2a3e30b8d130f967ef7eba59a14b0711229ee359fba169a8fb7f84774f0e6555",
-      "/3/record/digest": "sha256:1e40c8f952002364b7523027a5533cb6e1ed9edbbe977c459ed9bc60f0f617f1"
+      "/0/head": "sha256:4fae90f9f5030cf268fab0e569d27d75f54d827f63d397c4eb231257a8a500c8",
+      "/3/record/prev": "sha256:c1748476a5be69ac5a17e620b315a3b3198345766eaabdacd8422b700a692b27",
+      "/3/record/digest": "sha256:4fae90f9f5030cf268fab0e569d27d75f54d827f63d397c4eb231257a8a500c8"
     },
     "remove": ["/2/content/principal", "/2/salts/principal"],
     "verdict": {
@@ -634,9 +634,9 @@
     "supervision": "level",
     "generations": 6,
     "set": {
-      "/0/head": "sha256:524d78928cfc8086866545e0b23304b03f620fdc2bca3840128bf2ce04eaf334",
+      "/0/head": "sha256:15d56f7d911d0379dac442a533e801f2de7f093abba4e5c5e052d98d1302eb5d",
       "/6/record/principal/commitment": "sha256s:ffc69b83fe722254d1b2930aeaa308aa6a3407b0b5179acf0c814d5387b31f31",
-      "/6/record/digest": "sha256:524d78928cfc8086866545e0b23304b03f620fdc2bca3840128bf2ce04eaf334",
+      "/6/record/digest": "sha256:15d56f7d911d0379dac442a533e801f2de7f093abba4e5c5e052d98d1302eb5d",
       "/6/content/principal/id": "zz"
     },
     "remove": ["/5/content/memory", "/5/salts/memory"],
@@ -711,9 +711,9 @@
     "set": {
       "/0/creator/commitment": "sha256s:32e40022590a289901f46a8ffb721dab7fc84d132dd44bf3b641bf30ac370b20",
       "/0/content/creator/id": "q",
-      "/0/head": "sha256:eec6e771f11666781ed2b7ac36ae10dbbc77f314a89dd167b64f24467adf360a",
+      "/0/head": "sha256:993b40edcb2517b6736beabb2487d4a0e3e133bfc1e33b6d9896e0868d7c869a",
       "/1/record/prev": "sha256:4385b6baf2fd7cc0198c2273ceabc25c47e1a3ec3366157b4a02c9465e824f6e",
-      "/1/record/digest": "sha256:eec6e771f11666781ed2b7ac36ae10dbbc77f314a89dd167b64f24467adf360a"
+      "/1/record/digest": "sha256:993b40edcb2517b6736beabb2487d4a0e3e133bfc1e33b6d9896e0868d7c869a"
     },
     "verdict": {
       "verified": false,
@@ -750,9 +750,9 @@
     "supervision": "level",
     "generations": 3,
     "set": {
-      "/0/head": "sha256:1e40c8f952002364b7523027a5533cb6e1ed9edbbe977c459ed9bc60f0f617f1",
-      "/3/record/prev": "sha256:2a3e30b8d130f967ef7eba59a14b0711229ee359fba169a8fb7f84774f0e6555",
-      "/3/record/digest": "sha256:1e40c8f952002364b7523027a5533cb6e1ed9edbbe977c459ed9bc60f0f617f1"
+      "/0/head": "sha256:4fae90f9f5030cf268fab0e569d27d75f54d827f63d397c4eb231257a8a500c8",
+      "/3/record/prev": "sha256:c1748476a5be69ac5a17e620b315a3b3198345766eaabdacd8422b700a692b27",
+      "/3/record/digest": "sha256:4fae90f9f5030cf268fab0e569d27d75f54d827f63d397c4eb231257a8a500c8"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -769,9 +769,9 @@
     "supervision": "level",
     "generations": 6,
     "set": {
-      "/0/head": "sha256:524d78928cfc8086866545e0b23304b03f620fdc2bca3840128bf2ce04eaf334",
+      "/0/head": "sha256:15d56f7d911d0379dac442a533e801f2de7f093abba4e5c5e052d98d1302eb5d",
       "/6/record/principal/commitment": "sha256s:ffc69b83fe722254d1b2930aeaa308aa6a3407b0b5179acf0c814d5387b31f31",
-      "/6/record/digest": "sha256:524d78928cfc8086866545e0b23304b03f620fdc2bca3840128bf2ce04eaf334",
+      "/6/record/digest": "sha256:15d56f7d911d0379dac442a533e801f2de7f093abba4e5c5e052d98d1302eb5d",
       "/6/content/principal/id": "zz"
     },
     "remove": ["/0/config", "/0/config_salt"],
@@ -786,9 +786,9 @@
     "supervision": "level",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:3a3826f4943cd2139432d78973671787802565438de3a0c8600a358e067005d6",
+      "/0/head": "sha256:25c39cc495c4ed8ba39f79814bfd253beda8d520c6078d094c967c22096cb24e",
       "/1/record/decision/action_until": "2026-01-01T12:00:10.000Z",
-      "/1/record/digest": "sha256:3a3826f4943cd2139432d78973671787802565438de3a0c8600a358e067005d6"
+      "/1/record/digest": "sha256:25c39cc495c4ed8ba39f79814bfd253beda8d520c6078d094c967c22096cb24e"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -802,9 +802,9 @@
     "supervision": "level",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:8549ff280df4d4ab249311e24bd03f3e113595c3803a086dd639c182c076b724",
+      "/0/head": "sha256:08ef32efe87570d41c09e676e601b7fd885355918e8091c44a9e18cd38139f67",
       "/1/record/decision/action_until": null,
-      "/1/record/digest": "sha256:8549ff280df4d4ab249311e24bd03f3e113595c3803a086dd639c182c076b724"
+      "/1/record/digest": "sha256:08ef32efe87570d41c09e676e601b7fd885355918e8091c44a9e18cd38139f67"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -821,9 +821,9 @@
     "supervision": "level",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:9b644107410d21eabb874027d7f849c17871fedca3b2f3deafc657672923630e",
+      "/0/head": "sha256:8c0bc0ad984a6d7a83972df6c70a86ec27331d447546a6f16b193865d37e7a97",
       "/1/record/decision/action_until": "2026-01-01T10:00:10.000Z",
-      "/1/record/digest": "sha256:9b644107410d21eabb874027d7f849c17871fedca3b2f3deafc657672923630e"
+      "/1/record/digest": "sha256:8c0bc0ad984a6d7a83972df6c70a86ec27331d447546a6f16b193865d37e7a97"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -904,9 +904,9 @@
     "supervision": "level",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:afb716b0df51adbe6a7f47ec0f812657e2736c03af1ae0725b7bd0a75d74908a",
+      "/0/head": "sha256:8590d65bdb750d3e274c46736dd1564357223d4a0a93a7b3f3331b608819fb6b",
       "/1/record/decision/effect": "bogus",
-      "/1/record/digest": "sha256:afb716b0df51adbe6a7f47ec0f812657e2736c03af1ae0725b7bd0a75d74908a"
+      "/1/record/digest": "sha256:8590d65bdb750d3e274c46736dd1564357223d4a0a93a7b3f3331b608819fb6b"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -923,9 +923,9 @@
     "supervision": "level",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:c9ad6b489dc25702e35ab2703b3109db8c6106b026fd7e704631740d0bb557b8",
+      "/0/head": "sha256:78277c9c5757297b9e38320fa86a260f5c87c831134fa53faa50267d4df823f6",
       "/1/record/decision/reason": "level_ok",
-      "/1/record/digest": "sha256:c9ad6b489dc25702e35ab2703b3109db8c6106b026fd7e704631740d0bb557b8"
+      "/1/record/digest": "sha256:78277c9c5757297b9e38320fa86a260f5c87c831134fa53faa50267d4df823f6"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -942,9 +942,9 @@
     "supervision": "level",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:1883fc5170e1464d1e24947673da348507ba4ffcd6338b37b53138939eb4d3a4",
+      "/0/head": "sha256:201644e0a6fa3c62a2c3af4fbb675d3538c3dcfc36324ace0dfe41db160b0213",
       "/1/record/decision/rule_id": "bogus",
-      "/1/record/digest": "sha256:1883fc5170e1464d1e24947673da348507ba4ffcd6338b37b53138939eb4d3a4"
+      "/1/record/digest": "sha256:201644e0a6fa3c62a2c3af4fbb675d3538c3dcfc36324ace0dfe41db160b0213"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -961,9 +961,9 @@
     "supervision": "level",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:1e3e37b317d40a94027b8cf7b9d8c8d8bf7880093748c8c1b04f58de661f6152",
+      "/0/head": "sha256:f0ccfcdba39c1b0934032629d34ee263e208507bdaff0eaa4c9f76fb9d55b7ec",
       "/1/record/decision/wake_at": "soon",
-      "/1/record/digest": "sha256:1e3e37b317d40a94027b8cf7b9d8c8d8bf7880093748c8c1b04f58de661f6152"
+      "/1/record/digest": "sha256:f0ccfcdba39c1b0934032629d34ee263e208507bdaff0eaa4c9f76fb9d55b7ec"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {
@@ -980,9 +980,9 @@
     "supervision": "level",
     "generations": 1,
     "set": {
-      "/0/head": "sha256:a3f200d52c7c4f474d8b324ebf3a4042a330f4c292763adfa683133a1459a4e8",
+      "/0/head": "sha256:1d664c583826f872b60cb9c7cc8b67ced3ffff31842f2d7cb156b8c26d2ba0a7",
       "/1/record/decision/action_until": "2026-01-01T10:00:10.001Z",
-      "/1/record/digest": "sha256:a3f200d52c7c4f474d8b324ebf3a4042a330f4c292763adfa683133a1459a4e8"
+      "/1/record/digest": "sha256:1d664c583826f872b60cb9c7cc8b67ced3ffff31842f2d7cb156b8c26d2ba0a7"
     },
     "remove": ["/0/config", "/0/config_salt"],
     "verdict": {

@@ -1,5 +1,5 @@
 import { isJsonObject, type JsonValue } from '../json';
-import { costOfSchema, propertiesOf } from '../schema';
+import { bytesOfSchema, costOfSchema, propertiesOf } from '../schema';
 import {
   CLOCK,
   confirmsOf,
@@ -143,6 +143,15 @@ const admitsRequired = (schema: JsonValue | undefined): boolean => {
   );
 };
 
+const MAX_MEMORY_BYTES = 256 * 1024;
+
+/** So that no value the schema lets in ever makes a memory too large to keep. */
+const memoryProblems = ({ memory }: Kind): KindProblem[] => {
+  if (bytesOfSchema(memory.schema) <= MAX_MEMORY_BYTES) return [];
+  const message = `a memory takes at most ${MAX_MEMORY_BYTES} bytes: each text has a maxLength, each list a maxItems and each object \`additionalProperties: false\``;
+  return [{ code: 'too_large', at: '/memory/schema', message }];
+};
+
 const schemaProblems = (kind: Kind): KindProblem[] => {
   const places = [
     { at: '/config', schema: kind.config },
@@ -175,6 +184,7 @@ const schemaProblems = (kind: Kind): KindProblem[] => {
 export const structureProblems = (kind: Kind): KindProblem[] => {
   return [
     ...schemaProblems(kind),
+    ...memoryProblems(kind),
     ...roleProblems(kind),
     ...conditionProblems(kind),
     ...needsProblems(kind),

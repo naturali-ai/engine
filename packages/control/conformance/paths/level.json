@@ -302,8 +302,7 @@
           "var": "config.aim_at"
         },
         "relapses": 0
-      },
-      "max_bytes": 1024
+      }
     },
     "machine": {
       "initial": "normal",

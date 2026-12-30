@@ -140,7 +140,6 @@ export const FAILURES = [
   'candidates_exceeded',
   'evaluation_failed',
   'memory_invalid',
-  'memory_too_large',
 ] as const;
 
 /** What the core itself writes as a reason, so no kind declares it. */

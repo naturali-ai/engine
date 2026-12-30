@@ -144,7 +144,8 @@
       "required": ["proposer", "proposal", "approvers"],
       "properties": {
         "proposer": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 256
         },
         "proposal": {
           "type": "integer",
@@ -153,7 +154,8 @@
         "approvers": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 256
           },
           "maxItems": 32
         }
@@ -163,8 +165,7 @@
       "proposer": "",
       "proposal": 0,
       "approvers": []
-    },
-    "max_bytes": 4096
+    }
   },
   "machine": {
     "initial": "idle",

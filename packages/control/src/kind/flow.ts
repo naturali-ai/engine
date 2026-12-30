@@ -269,6 +269,14 @@ const refuseExits = (kind: Kind, steps: Steps, refuse: Refuse): void => {
         'an outcome that names its own state neither leaves it nor starts its deadline again'
       );
     }
+    const isCalling = kind.machine.states[state].meaning === 'calls';
+    if (isCalling && !taken.some(isByPerson)) {
+      refuse(
+        'no_exit',
+        `/machine/states/${state}`,
+        'a state that calls a person has an event only people send that leaves it and reads no input'
+      );
+    }
     if (ending.has(state) && !isRound(state)) continue;
     refuse(
       'no_exit',

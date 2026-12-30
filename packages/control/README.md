@@ -128,6 +128,9 @@ evidence:
   Deadlines and people alone always lead to such a row, and in that state nothing the
   event evaluates reads an input.
 
+A state whose `meaning` is `calls` has an event only people send that leads to
+another state and reads no input there.
+
 Only an `actor` names `events`. Every role names the `principal_kind` it takes, but for the
 `executor`, where nothing would read it.
 
@@ -179,9 +182,11 @@ A `config` or `input` schema uses these keywords of JSON Schema 2020-12:
 schemas, required names and `enum` values in all, and declares what it requires
 when it lets in nothing else. So does the schema of the memory.
 
-Give each list of the memory that a row may add to a `maxItems`, of 256 at most. The row
-that would pass it is then refused; without it the memory keeps a longer list, which every
-operator that reads a list refuses from then on.
+The schema of the memory bounds every value: each text has a `maxLength`, each list
+a `maxItems` and each object `additionalProperties: false`, and the longest canonical
+JSON it lets in has at most 256 KiB, at 6 bytes a code point. A value past a bound
+fails the decision that brings it, with `memory_invalid`. Keep a `maxItems` at 256
+or under: an operator refuses to read a longer list.
 
 `validateConfig({ kind, config })` runs when a supervision is created. It answers the
 declared memory the supervision starts with, or the problems. A config has at most 64
@@ -328,7 +333,6 @@ The reasons of the core, which no kind declares, are:
 | `evaluation_failed`   | An expression, or a query of an input that gives no text               |
 | `candidates_exceeded` | An input has over 64 streams: the record keeps its first 65 candidates |
 | `action_too_large`    | The canonical JSON of the action has over 16 KiB, or it has none       |
-| `memory_too_large`    | The same of the memory the kind declares, by its `max_bytes`           |
 | `memory_invalid`      | That memory breaks its schema                                          |
 | `stopped`             | Nothing: a stop holds the action, and the status is `HELD`             |
 | `closed`              | Nothing: the event is a `close`, and the status is `CLOSED`            |

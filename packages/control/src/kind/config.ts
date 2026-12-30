@@ -5,7 +5,6 @@ import {
   isJsonObject,
   type JsonObject,
   type JsonValue,
-  measureJson,
 } from '../json';
 import { compileSchema, pointerStep } from '../schema';
 import { deadlineProblems } from './deadline';
@@ -28,7 +27,6 @@ type ConfigProblem = {
   message: string;
 };
 
-/** As much as a memory may take. */
 const MAX_CONFIG_BYTES = 64 * 1024;
 
 const roleProblems = (kind: Kind, config: JsonObject): ConfigProblem[] => {
@@ -123,7 +121,7 @@ const startMemory = (
   kind: Kind,
   config: JsonValue
 ): { memory: JsonObject; problems: ConfigProblem[] } => {
-  const { initial, schema, max_bytes } = kind.memory;
+  const { initial, schema } = kind.memory;
   const memory: JsonObject = {};
   const problems: ConfigProblem[] = [];
   const refuse = (at: string, message: string) => {
@@ -135,15 +133,6 @@ const startMemory = (
     else memory[key] = answer.value;
   }
   if (problems.length > 0) return { memory, problems };
-  const size = measureJson(memory);
-  if ('error' in size) {
-    refuse('/initial', size.error);
-    return { memory, problems };
-  }
-  if (size.bytes > max_bytes) {
-    refuse('/max_bytes', `the initial memory has more than ${max_bytes} bytes`);
-    return { memory, problems };
-  }
   for (const { at, message } of compileSchema(schema)(memory).mismatches) {
     refuse(`/initial${at}`, message);
   }
