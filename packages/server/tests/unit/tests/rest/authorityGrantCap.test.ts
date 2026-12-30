@@ -1,3 +1,5 @@
+import { resolutionFor } from 'src/errors';
+
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 
@@ -193,6 +195,10 @@ describe('authority: grant ∩ caps', () => {
 
       expect(res.status).toBe(403);
       expect(res.body.error.code).toBe('CREDENTIAL_NARROWED');
+      expect(res.body.error.meta).toEqual({ writing: 'oauth_consent' });
+      expect(res.body.error.hint).toBe(
+        resolutionFor({ code: 'CREDENTIAL_NARROWED' })
+      );
     });
 
     test('is 401 without a credential', async () => {

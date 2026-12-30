@@ -143,7 +143,7 @@ export const boundKeyPolicyIds = async (
   }
   if (args.narrowed) {
     args.onRefused();
-    throw credentialNarrowed({ writing: 'an API key' });
+    throw credentialNarrowed({ writing: 'api_key' });
   }
   if (
     !keyPolicyIds ||

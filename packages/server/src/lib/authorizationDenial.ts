@@ -1,4 +1,5 @@
 import { DomainError, isDeclaredDenialCode } from '../errors';
+import type { NarrowedWrite } from '../errors/credentialNarrowedResolutions';
 import type { RefuserType } from '../errors/forbiddenResolutions';
 import type { ActingPrincipal } from './actingPrincipal';
 import type { PolicyDenial } from './iam';
@@ -265,13 +266,26 @@ export const isDeniedPrincipal = (value: unknown): value is DeniedPrincipal => {
   return readDeniedPrincipal(value) !== null;
 };
 
+const NARROWED_WRITE_MESSAGES: Record<NarrowedWrite, string> = {
+  api_key:
+    "This request is narrowed beyond its credential's own grant and cannot write an API key.",
+  oauth_consent:
+    "This request is narrowed beyond its credential's own grant and cannot write an OAuth consent.",
+  actor_token:
+    'A request serving an actor creates no actor token: the token would outlive the access the request was given.',
+};
+
 /**
  * A request narrowed beyond its credential's own grant writes no durable
  * credential: the credential would outlive the narrowing it was made under.
+ * `meta.writing` picks the hint (`errors/credentialNarrowedResolutions.ts`).
  */
-export const credentialNarrowed = (args: { writing: string }): DomainError => {
+export const credentialNarrowed = (args: {
+  writing: NarrowedWrite;
+}): DomainError => {
   return new DomainError(
     'CREDENTIAL_NARROWED',
-    `This request is narrowed beyond its credential's own grant and cannot write ${args.writing}.`
+    NARROWED_WRITE_MESSAGES[args.writing],
+    { writing: args.writing }
   );
 };

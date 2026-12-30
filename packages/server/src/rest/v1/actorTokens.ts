@@ -9,6 +9,7 @@ import {
   listActorTokens,
   refreshActorToken,
 } from 'src/lib/actorTokens';
+import { credentialNarrowed } from 'src/lib/authorizationDenial';
 import { recordAuthorizationDecision } from 'src/middleware/audit';
 
 import { mintActorToken } from './actorTokenMint';
@@ -58,10 +59,7 @@ const assertServesNoActor = (ctx: Context): void => {
     action: 'actors:CreateActorToken',
     allowed: false,
   });
-  throw new DomainError(
-    'CREDENTIAL_NARROWED',
-    'A request serving an actor creates no actor token: the token would outlive the access the request was given.'
-  );
+  throw credentialNarrowed({ writing: 'actor_token' });
 };
 
 /**

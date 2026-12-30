@@ -1,6 +1,7 @@
 import { ACTOR_GROUP_RESOLUTIONS } from './actorGroupResolutions';
 import { CHANNEL_RESOLUTIONS } from './channelResolutions';
 import { ERROR_CODES } from './codes';
+import { credentialNarrowedResolution } from './credentialNarrowedResolutions';
 import { DECISION_RESOLUTIONS } from './decisionResolutions';
 import { denialCodeHint } from './denialCodes';
 import { docsBaseUrl } from './docsBaseUrl';
@@ -393,7 +394,10 @@ const META_RESOLUTIONS: Readonly<
     string,
     (meta: Record<string, unknown> | undefined) => string | undefined
   >
-> = { FORBIDDEN: forbiddenResolution };
+> = {
+  FORBIDDEN: forbiddenResolution,
+  CREDENTIAL_NARROWED: credentialNarrowedResolution,
+};
 
 const hintTemplateFor = (args: {
   code: string;
