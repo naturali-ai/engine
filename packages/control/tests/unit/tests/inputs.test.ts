@@ -54,6 +54,7 @@ describe('inputs', () => {
     since: 'last_settle',
     pick: 'latest',
     name: 'level',
+    value: {},
   };
 
   /** Two readings that are `ok` make it act. */
@@ -84,6 +85,11 @@ describe('inputs', () => {
         '/machine/states/review_overdue/confirm/0/when': QUORUM,
         '/machine/states/review_silent/confirm/0/when': QUORUM,
         '/machine/states/blind/confirm/0/when': { '==': [1, 2] },
+        // These read the level of one reading, which a list does not have.
+        '/machine/states/holding/confirm/0/when': false,
+        '/machine/states/normal/on/tick/rows/1/when': false,
+        '/machine/states/normal/on/tick/rows/1/set': {},
+        '/machine/states/relapsed/on/tick/rows/1/when': false,
       },
     })
   );

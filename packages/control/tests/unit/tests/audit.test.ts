@@ -15,6 +15,7 @@ import { ALTERED, DENIED, OTHER } from '../fixtures/alterations';
 import { corrected, historyOf, rechain } from '../fixtures/history';
 import {
   accepted,
+  ANY_VALUE,
   change,
   FOUR_EYES_CONFIG,
   LEVEL_CONFIG,
@@ -103,7 +104,7 @@ describe('audit', () => {
 
   test('redoes failures, readings of the future and lists', async () => {
     const failing = historyOf({
-      kind: levelKind,
+      kind: accepted(change({ kind: 'level', set: ANY_VALUE })),
       config: LEVEL_CONFIG,
       moves: [
         { now: at(10), readings: [{ ...level(9, 1), value: { level: 'x' } }] },

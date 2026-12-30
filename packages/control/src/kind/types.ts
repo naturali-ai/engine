@@ -35,6 +35,8 @@ export type KindInput = {
   causation?: true;
   max_age?: JsonValue;
   pick: Word<'pick'>;
+  /** A reading whose value it lets not in is `invalid`. */
+  value: JsonObject;
 };
 
 /** What a state is to who follows: it rests, it waits, or it calls a person. */

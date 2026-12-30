@@ -19,6 +19,7 @@ import {
 import { decodeJwtClaims } from '../../fixtures/jwtClaims';
 import { pollFor } from '../../fixtures/poll';
 import {
+  anyValueKind,
   auditOutside,
   conformanceKind,
   createServiceKey,
@@ -175,7 +176,8 @@ describe('Reading supervisions', () => {
     });
     meterKey = key;
     for (const name of ['level', 'four-eyes']) {
-      const content = conformanceKind(name);
+      const content =
+        name === 'level' ? anyValueKind(name) : conformanceKind(name);
       await done(
         post('/supervision-kinds', { project_id: projectId, content })
       );
@@ -725,7 +727,7 @@ describe('Reading supervisions', () => {
 
     test('says so where the rules of today refuse its kind', async () => {
       const id = await lived();
-      const levelKind = conformanceKind('level');
+      const levelKind = anyValueKind('level');
       const tick = { input: { type: 'object' } };
       const events = { ...(levelKind.events as JsonObject), tick };
       const content = { ...levelKind, events };

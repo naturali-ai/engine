@@ -14,6 +14,7 @@ import type { SupervisionEvent } from 'src/supervision/types';
 
 import {
   accepted,
+  ANY_VALUE,
   change,
   FOUR_EYES_CONFIG,
   LEVEL_CONFIG,
@@ -176,9 +177,8 @@ describe('the course of a supervision', () => {
   });
 
   test('evidence that fails holds the supervision only until the deadline', () => {
-    const kind = accepted(
-      change({ kind: 'level', remove: ['/inputs/0/max_age'] })
-    );
+    const remove = ['/inputs/0/max_age'];
+    const kind = accepted(change({ kind: 'level', set: ANY_VALUE, remove }));
     const readings = [{ ...level(15, 0, 2), value: { level: 'two' } }];
     const supervision = correcting(kind);
     const before = run({ kind, supervision, now: at(3609), readings });
@@ -373,7 +373,8 @@ describe('a failure that the data causes', () => {
     set?: Record<string, JsonValue>;
     readings: Observation[];
   }) => {
-    const kind = accepted(change({ kind: 'level', set: args.set }));
+    const set = { ...ANY_VALUE, ...args.set };
+    const kind = accepted(change({ kind: 'level', set }));
     const supervision = start({ kind, config: LEVEL_CONFIG });
     const result = run({
       kind,
@@ -536,7 +537,8 @@ describe('a failure that the data causes', () => {
       set: Record<string, JsonValue>;
       value: JsonObject;
     }) => {
-      const kind = accepted(change({ kind: 'level', set: args.set }));
+      const set = { ...ANY_VALUE, ...args.set };
+      const kind = accepted(change({ kind: 'level', set }));
       const { record } = run({
         kind,
         supervision: start({ kind, config: LEVEL_CONFIG }),

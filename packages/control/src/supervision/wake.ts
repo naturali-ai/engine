@@ -63,7 +63,8 @@ export const wakeAt = (args: {
   const first = earliest([
     dueAt({ kind, config, memory }),
     ...inputs.flatMap((input) => {
-      return [input.arrives, input.status === 'ok' ? input.deadline : null];
+      const { deadline } = input;
+      return [input.arrives, deadline && deadline > now ? deadline : null];
     }),
     ...compared,
   ]);

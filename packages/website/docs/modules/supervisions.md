@@ -23,66 +23,66 @@ Use a supervision when a wrong or repeated action costs, and when it must be pos
 
 ### Supervision Kind
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `id` | string | The published version, prefixed with `sup_kd_` |
-| `srn` | string | `srn:project/<project>/supervision_kind/<id>` |
-| `project_id` | string | The project it belongs to |
-| `key` | string | The name of the kind, the same in all its versions |
-| `version` | integer | From the content, chosen by its author |
-| `digest` | string | SHA-256 of the content, which every record names |
-| `content` | object | The kind, in the format `kind/1`; absent from lists |
-| `created_at` | string | When it was published |
+| Field        | Type    | Description                                         |
+| ------------ | ------- | --------------------------------------------------- |
+| `id`         | string  | The published version, prefixed with `sup_kd_`      |
+| `srn`        | string  | `srn:project/<project>/supervision_kind/<id>`       |
+| `project_id` | string  | The project it belongs to                           |
+| `key`        | string  | The name of the kind, the same in all its versions  |
+| `version`    | integer | From the content, chosen by its author              |
+| `digest`     | string  | SHA-256 of the content, which every record names    |
+| `content`    | object  | The kind, in the format `kind/1`; absent from lists |
+| `created_at` | string  | When it was published                               |
 
 ### Supervision
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `id` | string | Public identifier prefixed with `sup_` |
-| `srn` | string | `srn:project/<project>/supervision/<id>` |
-| `project_id` | string | The project it belongs to |
-| `kind` | object | `{ id, key, version, digest }` of the version it applies |
-| `subject` | string | What it supervises, as its config names it, up to 512 characters |
-| `config` | object | What the kind asks for, and who has each role; it never changes |
-| `generation` | integer | How many decisions it recorded |
-| `state` | string | Where it is in the state machine of its kind |
-| `status` | string \| null | What the last decision said; `null` before the first |
-| `open_action` | integer \| null | The generation that decided the action nobody has confirmed or settled |
-| `pending_action` | object \| null | The action [to be done now](#doing-the-action): `{ generation, action, until }` |
-| `suspended_action` | object \| null | The open action that [must not be done](#when-an-action-is-suspended), because of a stop or a pause: `{ generation, action, until, reason }` |
-| `needs_person` | object \| null | Why it [waits for a person](#calling-a-person): `{ reason, since }` |
-| `memory` | object | What the kind remembers from one decision to the next |
-| `head` | string | The digest of the last record |
-| `next_wake_at` | string \| null | When time alone may next change what it decides; `null` for never |
-| `created_at` | string | When it was created |
-| `last_evaluated_at` | string | When it last decided |
-| `closed_at` | string \| null | When it was closed |
-| `content_redacted_at` | string \| null | When its content was [erased](#erasing-content); `null` while it is here |
-| `content_redacted_by_principal_type`, `content_redacted_by_principal_id`, `content_redacted_by_acts_for` | string \| null, string \| null, object \| null | The [principal](./audit-log.md#principals) that erased it, and whom it [acts for](./audit-log.md#acting-for-a-principal) |
+| Field                                                                                                    | Type                                           | Description                                                                                                                                  |
+| -------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                                                                                                     | string                                         | Public identifier prefixed with `sup_`                                                                                                       |
+| `srn`                                                                                                    | string                                         | `srn:project/<project>/supervision/<id>`                                                                                                     |
+| `project_id`                                                                                             | string                                         | The project it belongs to                                                                                                                    |
+| `kind`                                                                                                   | object                                         | `{ id, key, version, digest }` of the version it applies                                                                                     |
+| `subject`                                                                                                | string                                         | What it supervises, as its config names it, up to 512 characters                                                                             |
+| `config`                                                                                                 | object                                         | What the kind asks for, and who has each role; it never changes                                                                              |
+| `generation`                                                                                             | integer                                        | How many decisions it recorded                                                                                                               |
+| `state`                                                                                                  | string                                         | Where it is in the state machine of its kind                                                                                                 |
+| `status`                                                                                                 | string \| null                                 | What the last decision said; `null` before the first                                                                                         |
+| `open_action`                                                                                            | integer \| null                                | The generation that decided the action nobody has confirmed or settled                                                                       |
+| `pending_action`                                                                                         | object \| null                                 | The action [to be done now](#doing-the-action): `{ generation, action, until }`                                                              |
+| `suspended_action`                                                                                       | object \| null                                 | The open action that [must not be done](#when-an-action-is-suspended), because of a stop or a pause: `{ generation, action, until, reason }` |
+| `needs_person`                                                                                           | object \| null                                 | Why it [waits for a person](#calling-a-person): `{ reason, since }`                                                                          |
+| `memory`                                                                                                 | object                                         | What the kind remembers from one decision to the next                                                                                        |
+| `head`                                                                                                   | string                                         | The digest of the last record                                                                                                                |
+| `next_wake_at`                                                                                           | string \| null                                 | When time alone may next change what it decides; `null` for never                                                                            |
+| `created_at`                                                                                             | string                                         | When it was created                                                                                                                          |
+| `last_evaluated_at`                                                                                      | string                                         | When it last decided                                                                                                                         |
+| `closed_at`                                                                                              | string \| null                                 | When it was closed                                                                                                                           |
+| `content_redacted_at`                                                                                    | string \| null                                 | When its content was [erased](#erasing-content); `null` while it is here                                                                     |
+| `content_redacted_by_principal_type`, `content_redacted_by_principal_id`, `content_redacted_by_acts_for` | string \| null, string \| null, object \| null | The [principal](./audit-log.md#principals) that erased it, and whom it [acts for](./audit-log.md#acting-for-a-principal)                     |
 
 `subject`, `config`, `state` and `memory` are `null` once erased.
 
 ### Action Stop
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `id` | string | Public identifier prefixed with `act_st_` |
-| `srn` | string | `srn:project/<project>/action_stop/<id>` |
-| `project_id` | string | The project whose actions it stops |
-| `reason` | string | Why, up to 1024 characters. A null character or half of a surrogate pair is `400 VALIDATION_FAILED` |
-| `created_by`, `created_at` | object, string | [Who](#who-is-who) stopped, and when |
-| `released_by`, `released_at` | object \| null, string \| null | The person who released it, and when |
+| Field                        | Type                           | Description                                                                                         |
+| ---------------------------- | ------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `id`                         | string                         | Public identifier prefixed with `act_st_`                                                           |
+| `srn`                        | string                         | `srn:project/<project>/action_stop/<id>`                                                            |
+| `project_id`                 | string                         | The project whose actions it stops                                                                  |
+| `reason`                     | string                         | Why, up to 1024 characters. A null character or half of a surrogate pair is `400 VALIDATION_FAILED` |
+| `created_by`, `created_at`   | object, string                 | [Who](#who-is-who) stopped, and when                                                                |
+| `released_by`, `released_at` | object \| null, string \| null | The person who released it, and when                                                                |
 
 ### Legal Hold
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `id` | string | Public identifier prefixed with `leg_hd_` |
-| `srn` | string | `srn:project/<project>/legal_hold/<id>` |
-| `project_id` | string | The project whose supervisions and observations it keeps |
-| `reason` | string | Why, up to 1024 characters. A null character or half of a surrogate pair is `400 VALIDATION_FAILED` |
-| `created_by`, `created_at` | object, string | [Who](#who-is-who) made it, and when |
-| `released_by`, `released_at` | object \| null, string \| null | The person who released it, and when |
+| Field                        | Type                           | Description                                                                                         |
+| ---------------------------- | ------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `id`                         | string                         | Public identifier prefixed with `leg_hd_`                                                           |
+| `srn`                        | string                         | `srn:project/<project>/legal_hold/<id>`                                                             |
+| `project_id`                 | string                         | The project whose supervisions and observations it keeps                                            |
+| `reason`                     | string                         | Why, up to 1024 characters. A null character or half of a surrogate pair is `400 VALIDATION_FAILED` |
+| `created_by`, `created_at`   | object, string                 | [Who](#who-is-who) made it, and when                                                                |
+| `released_by`, `released_at` | object \| null, string \| null | The person who released it, and when                                                                |
 
 ## Key Concepts
 
@@ -135,9 +135,12 @@ Each of the `inputs` of a kind, 16 at most, names the [observations](./observati
   "observer": "meter",
   "since": "last_action",
   "causation": true,
-  "pick": "latest"
+  "pick": "latest",
+  "value": { "type": "object", "properties": {} }
 }
 ```
+
+`value` is the JSON Schema of what the input reads, and a rule reads under `inputs.<name>.value` only the paths it declares. A reading that does not match is `invalid`: it has no value, and `on_missing` decides.
 
 For each decision, a reading is chosen in this order:
 
@@ -324,11 +327,11 @@ No refusal leaves a record.
 
 Every kind says what each state decides at the event `tick`, the clock. The server sends it, and nobody else may, within seconds of any of these:
 
-| What happened | `record.event.cause` in [the records](/docs/api/supervisions/list-supervision-records) |
-| --- | --- |
-| `next_wake_at` came: it was just created, a deadline passed, or something recorded expired | `due`, the time it was for |
-| Whom a role lets observe it recorded, or withdrew, an observation under a subject and name the kind reads | `streams`, the first of those that moved |
-| The last stop was released, or the project resumed, and it had held what the clock would do | `released` |
+| What happened                                                                                             | `record.event.cause` in [the records](/docs/api/supervisions/list-supervision-records) |
+| --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `next_wake_at` came: it was just created, a deadline passed, or something recorded expired                | `due`, the time it was for                                                             |
+| Whom a role lets observe it recorded, or withdrew, an observation under a subject and name the kind reads | `streams`, the first of those that moved                                               |
+| The last stop was released, or the project resumed, and it had held what the clock would do               | `released`                                                                             |
 
 - **Nothing is lost.** Each is a state of the supervision and not a message, so it lasts until the clock decides. A server that stops, a wake that fails and an event of a person in between all leave it there, and several servers record one decision.
 - **It does not repeat what failed.** After a `CONTROL_INVALID` it decides again when one of these happens, not before.
@@ -413,10 +416,10 @@ Notices may repeat, arrive out of order or, after the [last attempt](./webhooks.
 
 `suspended_action` has the open action that a stop or a pause keeps from being done, until it is confirmed or settled, the supervision changes state, or `until` passes. Never do it, and stop what you can of one already started. `?suspended_action=true` lists them. An action is in `pending_action` or in `suspended_action`, never in both.
 
-| `reason` | Why | What comes next |
-| --- | --- | --- |
+| `reason`  | Why                                                                               | What comes next                                                                                                                                                     |
+| --------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `stopped` | A stop was made after the action was decided, whether or not it is released since | It is over for good. The action stays open: find out whether any of it was done, and let the effect be observed or a person settle it, as soon as the kind takes it |
-| `paused` | The project is paused | The resume makes it pending again, if it comes before `until`. A stop made meanwhile makes it `stopped` |
+| `paused`  | The project is paused                                                             | The resume makes it pending again, if it comes before `until`. A stop made meanwhile makes it `stopped`                                                             |
 
 Neither moves the deadline: from `until` on, `suspended_action` is `null`, `open_action` still names the action, and the kind's `timeout` decides. What a stop or a pause held before it was decided was never an action: its record is `HELD`, and it is not here.
 
@@ -424,11 +427,11 @@ Neither moves the deadline: from `until` on, `suspended_action` is `null`, `open
 
 `needs_person` says why a supervision waits for somebody, so that nobody depends on having seen a notice. `?needs_person=true` lists them.
 
-| Why | Since | Until |
-| --- | --- | --- |
-| It is in a state whose `meaning` is `calls` | The decision that led there | It leaves that state, or is closed |
-| The clock can decide nothing from the data (`CONTROL_INVALID`) | The first time in a row | The clock decides again |
-| A stop, or a pause of the project, holds what the clock would do (`HELD`) | The first time in a row | The clock decides again, once the stop is released or the project resumes |
+| Why                                                                       | Since                       | Until                                                                     |
+| ------------------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------- |
+| It is in a state whose `meaning` is `calls`                               | The decision that led there | It leaves that state, or is closed                                        |
+| The clock can decide nothing from the data (`CONTROL_INVALID`)            | The first time in a row     | The clock decides again                                                   |
+| A stop, or a pause of the project, holds what the clock would do (`HELD`) | The first time in a row     | The clock decides again, once the stop is released or the project resumes |
 
 When more than one holds, `needs_person` gives the state's. The kind gives each of its states its `meaning`: `calls`, `rests` or `waits`. No decision that stays in a state that calls ends the call: a person's event answers it by leading to another. An action that a person's event asked for, and a stop held, calls nobody: its sender has the answer.
 
@@ -541,24 +544,32 @@ There is no route that deletes a supervision, a record, a kind, a stop or a lega
 
 ## Configuration
 
-| Variable | Default | Description |
-| --- | --- | --- |
-| `SUPERVISION_CLOCK_INTERVAL_MS` | `5000` | How often a process looks for supervisions to wake, at most 500 a time. A look that takes longer delays the next, by a minute at most |
-| `SUPERVISION_CLOCK_WORKERS` | Half of `DATABASE_POOL_MAX` | How many a process decides at once. At most 4 are of one project, and projects take turns. Keep it below `DATABASE_POOL_MAX`, or requests may find no connection |
-| `SUPERVISION_CLOCK_DISABLED` | unset | `true` keeps this process from looking, and it says so once, with `"disabled":true`. At least one API process must look |
+| Variable                        | Default                     | Description                                                                                                                                                      |
+| ------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SUPERVISION_CLOCK_INTERVAL_MS` | `5000`                      | How often a process looks for supervisions to wake, at most 500 a time. A look that takes longer delays the next, by a minute at most                            |
+| `SUPERVISION_CLOCK_WORKERS`     | Half of `DATABASE_POOL_MAX` | How many a process decides at once. At most 4 are of one project, and projects take turns. Keep it below `DATABASE_POOL_MAX`, or requests may find no connection |
+| `SUPERVISION_CLOCK_DISABLED`    | unset                       | `true` keeps this process from looking, and it says so once, with `"disabled":true`. At least one API process must look                                          |
 
 Each process that looks prints one line a minute to standard output, or one a look if they are rarer:
 
 ```json
-{"event":"supervision_clock","woken":12,"failed":0,"slowest_ms":9,"waiting":0,"due":12,"most_late_ms":3100}
+{
+  "event": "supervision_clock",
+  "woken": 12,
+  "failed": 0,
+  "slowest_ms": 9,
+  "waiting": 0,
+  "due": 12,
+  "most_late_ms": 3100
+}
 ```
 
-| Alarm on | It means |
-| --- | --- |
-| No such line for some minutes, or some looks if they are rarer | Nothing wakes, or the database does not answer. Raise it outside the server, so that it does not stop with it |
-| `failed` above 0 | Searches that failed, and supervisions the clock could not decide, or gave up after a minute without an answer from the database; standard error has the first ten since the last line, with the reason |
-| `due`, `most_late_ms` or `waiting` that stays high | What is due is not decided, and `?due=true` [lists it](#deciding-without-anybody-asking): there is more than the processes decide, or the same ones fail each time. What a pause held counts as late from its last decision |
-| `slowest_ms` above 500 | The search itself is slow |
+| Alarm on                                                       | It means                                                                                                                                                                                                                    |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No such line for some minutes, or some looks if they are rarer | Nothing wakes, or the database does not answer. Raise it outside the server, so that it does not stop with it                                                                                                               |
+| `failed` above 0                                               | Searches that failed, and supervisions the clock could not decide, or gave up after a minute without an answer from the database; standard error has the first ten since the last line, with the reason                     |
+| `due`, `most_late_ms` or `waiting` that stays high             | What is due is not decided, and `?due=true` [lists it](#deciding-without-anybody-asking): there is more than the processes decide, or the same ones fail each time. What a pause held counts as late from its last decision |
+| `slowest_ms` above 500                                         | The search itself is slow                                                                                                                                                                                                   |
 
 ## Access Rules
 

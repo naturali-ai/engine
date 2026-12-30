@@ -262,7 +262,18 @@
         "max_age": {
           "var": "config.fresh_for"
         },
-        "pick": "latest"
+        "pick": "latest",
+        "value": {
+          "type": "object",
+          "required": [
+            "level"
+          ],
+          "properties": {
+            "level": {
+              "type": "number"
+            }
+          }
+        }
       }
     ],
     "memory": {
