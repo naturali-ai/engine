@@ -1,4 +1,6 @@
 import type { Context } from 'src/Context';
+import { findActor } from 'src/lib/actorResolution';
+import { findTraceDbId } from 'src/lib/generationTrace';
 import { attachedWork } from 'src/lib/inProcessAuthority';
 import { isActorsTrace } from 'src/lib/traceActor';
 import { traceRows } from 'src/lib/traces';
@@ -11,14 +13,30 @@ type TraceIdFields = {
   root_trace_id?: string | null;
 };
 
-/** An id naming no trace yet is free to take; an existing one must be owned. */
-const isUnusedOrActorsTrace = async (args: {
-  id: string;
-  actorId: string;
-}): Promise<boolean> => {
+type Owned = { id: string; actorId: string };
+
+/** A trace id is unique across projects: one taken in any project is not free. */
+const isUnusedOrActorsTrace = async (args: Owned): Promise<boolean> => {
   return (
     (await traceRows.findScope({ id: args.id })) === null || isActorsTrace(args)
   );
+};
+
+/**
+ * A lineage id is linked only in the turn's project, the served actor's: one
+ * naming no trace there links nothing, as an unknown id does.
+ */
+const isUnlinkedOrActorsTrace = async (args: Owned): Promise<boolean> => {
+  const actor = await findActor({
+    where: { publicId: args.actorId },
+    attributes: ['projectId'],
+  });
+  if (!actor) return false;
+  const linked = await findTraceDbId({
+    traceId: args.id,
+    projectId: actor.projectId,
+  });
+  return linked === null || isActorsTrace(args);
 };
 
 /**
@@ -35,18 +53,14 @@ export const callerTraceIds = async (args: {
   body: TraceIdFields;
 }) => {
   const { ctx, body } = args;
-  const lineage = [body.parent_trace_id, body.root_trace_id];
-  const named = attachedWork(ctx.req)
-    ? [body.trace_id]
-    : [body.trace_id, ...lineage];
-  for (const id of named) {
+  const joined = [{ id: body.trace_id, belongs: isUnusedOrActorsTrace }];
+  const lineage = [body.parent_trace_id, body.root_trace_id].map((id) => {
+    return { id, belongs: isUnlinkedOrActorsTrace };
+  });
+  const named = attachedWork(ctx.req) ? joined : [...joined, ...lineage];
+  for (const { id, belongs } of named) {
     if (id) {
-      await assertServedActorOwns({
-        ctx,
-        id,
-        belongs: isUnusedOrActorsTrace,
-        noun: 'Trace',
-      });
+      await assertServedActorOwns({ ctx, id, belongs, noun: 'Trace' });
     }
   }
   return {
