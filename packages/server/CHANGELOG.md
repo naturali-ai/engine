@@ -3,6 +3,33 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.233.0](https://github.com/naturali-ai/engine/compare/v0.232.0...v0.233.0) (2026-12-30)
+
+### ⚠ BREAKING CHANGES
+
+* **control:** an input of a kind requires `value`, a schema. A reading
+  that does not match it is `invalid`: it has no value and `on_missing` decides.
+  A rule reads under `inputs.<name>.value` only the paths the schema declares. A
+  stored kind or formation template without `value` is refused: publish it again
+  with it.
+
+  * fix(control): admit no value a rule cannot take, and wake when an invalid reading expires
+
+  * fix(control): wake when an invalid reading of a list expires
+
+  * test(control): pin the wake of an expired list that holds an invalid reading
+
+  ---------
+
+### Features
+
+* **control:** every input of a kind declares the schema of the value it reads ([#3077](https://github.com/naturali-ai/engine/issues/3077)) ([ce25927](https://github.com/naturali-ai/engine/commit/ce25927adacbff105935aff6738482250df516ab))
+
+### Bug Fixes
+
+* **server:** a served actor's foreign lineage trace id links nothing, as an unknown one ([#3080](https://github.com/naturali-ai/engine/issues/3080)) ([bae66ab](https://github.com/naturali-ai/engine/commit/bae66ab46b3f5f9a31a8fafa0e633c4617cc0729))
+* **server:** an error message names a route under the route prefix ([#3083](https://github.com/naturali-ai/engine/issues/3083)) ([2c78899](https://github.com/naturali-ai/engine/commit/2c78899910afd8f9d4343bdf9b20ee4323f81b92))
+
 ## [0.232.0](https://github.com/naturali-ai/engine/compare/v0.231.2...v0.232.0) (2026-12-30)
 
 ### ⚠ BREAKING CHANGES
