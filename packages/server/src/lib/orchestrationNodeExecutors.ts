@@ -18,6 +18,7 @@ import { runToolNodeGate } from './orchestrationToolGuardrail';
 import { stripMarkdownJsonFence } from './outputSchema';
 import { isPlainObject } from './plainObject';
 import { isStringRecord } from './tags';
+import { servedActorId } from './toolContext';
 import { callTool } from './tools';
 import type { WorkAuthority } from './workAuthority';
 
@@ -209,6 +210,7 @@ export const executeAgentNode = async (args: {
     nodeAttempt,
     triggerId,
     toolContext,
+    actorId: servedActorId(toolContext),
   });
 
   if (result instanceof ReadableStream) {

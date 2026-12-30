@@ -841,7 +841,7 @@ Usage is metered as each generation settles: read the roll-up from `get-orchestr
 
 ### Reaching an agent node's generation
 
-An `agent` node's [node execution](#node-executions) artifact is the final answer (`{ content, object }`); reasoning, tool calls and token usage live on the [generation](./generations.md), which is stamped with `orchestration_run_id`, `node_id` and `node_attempt`. The generation runs for the actor the run serves: the one whose turn started the run ([Work an actor's turn starts](./actors.md#work-an-actors-turn-starts)), so its `actor_id` and the memories it reads are that actor's. Filter the generations list:
+An `agent` node's [node execution](#node-executions) artifact is the final answer (`{ content, object }`); reasoning, tool calls and token usage live on the [generation](./generations.md), which is stamped with `orchestration_run_id`, `node_id` and `node_attempt`. The generation runs for the actor the run serves: the one the start names in [`actor_id`](#the-actor-a-run-serves), else the one whose turn started the run ([Work an actor's turn starts](./actors.md#work-an-actors-turn-starts)), so its `actor_id`, the memories it reads, the agents it delegates to and the [actor quotas](./quotas.md) it counts toward are that actor's. Filter the generations list:
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -957,7 +957,7 @@ A run carrying `{"ocaToken": "…", "tenant": "acme"}` hands that child `tenant`
 
 #### The actor a run serves
 
-`actor_id` on [`POST /api/v1/orchestration-runs`](/docs/api/orchestrations/start-orchestration-run) names the actor the run's tool calls serve, as `actor_id` on a [direct tool call](tools.md) does: every `tool` and `poll` node, and every `loop` / `sub_orchestration` child, receives `actor_id` and `actor_external_id` as tool context keys, so a `{{context:actor_id}}` header or preset resolves to it. `context_keys` never narrows it away. Those calls are [metered](./usage.md#end-user-attribution) for the actor and [paid](./actor-spend-bindings.md) from its account.
+`actor_id` on [`POST /api/v1/orchestration-runs`](/docs/api/orchestrations/start-orchestration-run) names the actor the run's generations and tool calls serve, as `actor_id` on a [direct tool call](tools.md) does: every `agent` node's generation, and each agent it delegates to, records it; every `tool` and `poll` node, and every `loop` / `sub_orchestration` child, receives `actor_id` and `actor_external_id` as tool context keys, so a `{{context:actor_id}}` header or preset resolves to it. `context_keys` never narrows it away. Those calls are [metered](./usage.md#end-user-attribution) for the actor and [paid](./actor-spend-bindings.md) from its account.
 
 | Refusal | When |
 | --- | --- |
