@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.231.0](https://github.com/naturali-ai/engine/compare/v0.230.1...v0.231.0) (2026-12-30)
+
+### ⚠ BREAKING CHANGES
+
+* **formations:** an operator-registered formation type is 403 SERVED_ACTOR_REFUSED to a request serving an actor unless its registration sets `served_actor: "shared"`.
+
+### Bug Fixes
+
+* **formations:** close an operator-registered type to a request serving an actor unless its registration opens it ([#3063](https://github.com/naturali-ai/engine/issues/3063)) ([d83f230](https://github.com/naturali-ai/engine/commit/d83f230aa2fd22ac4671428d011813f7c3876300))
+* **server:** an agent node's generation runs for the actor its run was started for ([#3064](https://github.com/naturali-ai/engine/issues/3064)) ([968ef97](https://github.com/naturali-ai/engine/commit/968ef97719cd83f8e2ff67c77c385729d6ff4f71))
+
 ## [0.230.1](https://github.com/naturali-ai/engine/compare/v0.230.0...v0.230.1) (2026-12-30)
 
 ### Bug Fixes
