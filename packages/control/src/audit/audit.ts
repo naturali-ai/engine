@@ -220,6 +220,16 @@ const redo = (course: Course, entry: Checked): Supervision => {
 /** What a record has of an input in clear. */
 const CLEAR_OF_INPUT = /^inputs\.[^.]+\.(deadline|status)$/;
 
+/** What an event is decided from. Any other root is bound by an iterator. */
+const SCOPE_ROOTS = [
+  'config',
+  'event',
+  'generation',
+  'inputs',
+  'memory',
+  'now',
+];
+
 /**
  * The `until` of the row, where all that it reads is in clear: the deadline and
  * status of each input, when the state was entered and the config, if it is
@@ -238,6 +248,7 @@ const untilToldBy = (
   if (expression === undefined) return undefined;
   const { config } = supervision;
   const isClear = pathsRead(expression).every((path) => {
+    if (!SCOPE_ROOTS.includes(path.split('.')[0])) return true;
     if (config && path.startsWith('config.')) return true;
     return path === 'memory.entered_at' || CLEAR_OF_INPUT.test(path);
   });

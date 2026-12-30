@@ -120,6 +120,35 @@ describe('the audit of an until', () => {
     }
   });
 
+  test('knows an end that goes over a list of what is in clear', async () => {
+    const statuses = [{ var: 'inputs.level.status' }];
+    const isOk = { '==': [{ var: 'item' }, 'ok'] };
+    const until: JsonValue = {
+      if: [
+        { '>': [{ len: [{ filter: [statuses, isOk] }] }, 0] },
+        { var: 'inputs.level.deadline' },
+        null,
+      ],
+    };
+    const { at: row } = orderingUntil();
+    const kind = accepted(
+      edit(kindJson('level'), { set: { [`${row}/until`]: until } })
+    );
+    const { header, entries } = historyOf({
+      kind,
+      config: { ...LEVEL_CONFIG, fresh_for: 60 },
+      moves: [{ now: at(10), readings: [level(9, 2)] }],
+    });
+    delete entries[0].content.principal;
+    delete entries[0].salts.principal;
+    entries[0].record.decision.action_until = at(11);
+    rechain(entries, header);
+    expect((await audit({ header, entries })).diverged).toEqual({
+      at: 1,
+      reason: 'record',
+    });
+  });
+
   test('knows the end of a proposal with who approved it erased', async () => {
     const roles = (id: string) => {
       return [{ type: 'user', id }];
