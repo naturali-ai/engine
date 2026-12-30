@@ -51,7 +51,7 @@ const SHARD_FILES = [
 ];
 
 /**
- * A GitHub whose runs each have two server shards and their reports, unless
+ * A GitHub whose runs each hold a pair of shard jobs and their reports, unless
  * `jobs` or `artifacts` say otherwise for a run id.
  */
 const github = ({ runs, jobs = {}, artifacts = {}, openPulls = [] }) => {
