@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.231.1](https://github.com/naturali-ai/engine/compare/v0.231.0...v0.231.1) (2026-12-30)
+
+### Bug Fixes
+
+* **server:** ask for a forced tool on a bedrock Claude under budget thinking ([#3069](https://github.com/naturali-ai/engine/issues/3069)) ([e00c5e7](https://github.com/naturali-ai/engine/commit/e00c5e7d2d867055947401da83783229787a1efb))
+
 ## [0.231.0](https://github.com/naturali-ai/engine/compare/v0.230.1...v0.231.0) (2026-12-30)
 
 ### ⚠ BREAKING CHANGES
