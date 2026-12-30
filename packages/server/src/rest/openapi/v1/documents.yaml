@@ -134,6 +134,7 @@ paths:
       operationId: createDocument
       x-raises:
         - ACTOR_SPEND_UNPAYABLE
+        - ADMIN_CREDENTIAL_REQUIRED
         - ADMISSION_REFUSED
         - ADMISSION_UNAVAILABLE
         - AI_PROVIDER_MISCONFIGURED
@@ -731,6 +732,7 @@ paths:
       operationId: updateDocument
       x-raises:
         - ACTOR_SPEND_UNPAYABLE
+        - ADMIN_CREDENTIAL_REQUIRED
         - ADMISSION_REFUSED
         - ADMISSION_UNAVAILABLE
         - AI_PROVIDER_MISCONFIGURED

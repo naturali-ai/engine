@@ -73,7 +73,7 @@ const hidden = (body?: Fields): Scenario => {
 };
 
 /** System tags are an unrestricted credential's to write. */
-const operatorOnly = refused(403, 'FORBIDDEN', () => {
+const operatorOnly = refused(403, 'ADMIN_CREDENTIAL_REQUIRED', () => {
   return { body: TAGS };
 });
 

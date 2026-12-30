@@ -161,6 +161,11 @@
         }
       ]
     },
+    "ADMIN_CREDENTIAL_REQUIRED": {
+      "http_status": 403,
+      "hint": "Call it with an admin's user token, or an admin's API key with no `project_id` and no `policy_ids`. No policy opens it to another credential.",
+      "routes": []
+    },
     "ADMISSION_REFUSED": {
       "http_status": 403,
       "hint": "Read the refusal's own `code` and `message`: the deployment's admission service decides this write, and its answer says what to change.",
@@ -229,6 +234,11 @@
     "AI_PROVIDER_NOT_FOUND": {
       "http_status": 400,
       "hint": "Fix the request and retry — the payload, parameters, or referenced ids are invalid. Compare the request against the operation in `/api/v1/openapi.json`.",
+      "routes": []
+    },
+    "API_KEY_ORGANIZATION_SCOPE": {
+      "http_status": 403,
+      "hint": "Name a key of the organization in `meta.scoped_organization` or of a project in it, or call with the user token of the key's owner.",
       "routes": []
     },
     "API_KEY_POLICY_BOUNDARY": {
@@ -2132,7 +2142,7 @@
     },
     "TRIGGER_RECURSION_FORBIDDEN": {
       "http_status": 403,
-      "hint": "The credential is authenticated but lacks this action, or is scoped to another project. Grant the action in an IAM policy, or use a credential that has it.",
+      "hint": "Fire the trigger from outside the firing's work, with your own credential. To chain from that work, have an event trigger start on what it does; no policy lets the work fire a trigger.",
       "routes": []
     },
     "TRIGGER_TARGET_NOT_FOUND": {

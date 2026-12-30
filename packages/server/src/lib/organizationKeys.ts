@@ -127,9 +127,9 @@ export const assertCredentialOrganizationScope = async (args: {
       },
     })) > 0;
   if (inOrganization) return;
-  throw callerDenied({
-    authUser: args.authUser,
-    action: args.action,
-    resource: null,
-  });
+  throw new DomainError(
+    'API_KEY_ORGANIZATION_SCOPE',
+    `This API key is scoped to organization '${scoped}' and manages only the keys of it and of its projects.`,
+    { scoped_organization: scoped, action: args.action }
+  );
 };

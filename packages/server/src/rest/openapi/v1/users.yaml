@@ -60,7 +60,7 @@ paths:
       description: Returns a list of all users
       operationId: listUsers
       x-raises:
-        - FORBIDDEN
+        - ADMIN_CREDENTIAL_REQUIRED
         - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -106,7 +106,7 @@ paths:
       description: Creates a new user in the system
       operationId: createUser
       x-raises:
-        - FORBIDDEN
+        - ADMIN_CREDENTIAL_REQUIRED
         - UNAUTHORIZED
       x-naturali-engine-served-actor: refused
       x-iam-action: users:CreateUser
@@ -170,7 +170,7 @@ paths:
       description: Returns the data of a specific user
       operationId: getUser
       x-raises:
-        - FORBIDDEN
+        - ADMIN_CREDENTIAL_REQUIRED
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
       x-naturali-engine-served-actor: refused
@@ -220,7 +220,7 @@ paths:
       description: Deletes a specific user
       operationId: deleteUser
       x-raises:
-        - FORBIDDEN
+        - ADMIN_CREDENTIAL_REQUIRED
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
       x-naturali-engine-served-actor: refused
@@ -378,6 +378,7 @@ paths:
       operationId: attachUserPolicies
       x-raises:
         - ACTION_NOT_HELD
+        - ADMIN_CREDENTIAL_REQUIRED
         - FORBIDDEN
         - POLICY_GRANT_NOT_HELD
         - POLICY_NOT_FOUND
@@ -465,6 +466,7 @@ paths:
         `policy_ids`.
       operationId: createUserApiKey
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED

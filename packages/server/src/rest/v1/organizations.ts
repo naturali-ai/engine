@@ -112,7 +112,8 @@ organizationsRouter.patch(
         topLevelSrn({
           type: 'organization',
           id: ctx.params.organization_id,
-        })
+        }),
+        'with control_policy_ids'
       );
     }
     const group = await authorizeOrganization({

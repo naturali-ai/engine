@@ -137,7 +137,7 @@ A key created with `organization_id` in place of `project_id` acts on its [group
 
 ### Who is behind a key
 
-[Observations](./observations.md#who-observed) and [supervisions](./supervisions.md#who-is-who) tell a person, an agent and a service apart by the credential. A key is an `agent` that is its owner, unless an unrestricted credential says otherwise with [`POST`](/docs/api/api-keys/create-api-key) or [`PATCH /api/v1/api-keys`](/docs/api/api-keys/update-api-key); anyone else who sends either field, to clear it included, gets `403 FORBIDDEN`.
+[Observations](./observations.md#who-observed) and [supervisions](./supervisions.md#who-is-who) tell a person, an agent and a service apart by the credential. A key is an `agent` that is its owner, unless an unrestricted credential says otherwise with [`POST`](/docs/api/api-keys/create-api-key) or [`PATCH /api/v1/api-keys`](/docs/api/api-keys/update-api-key); anyone else who sends either field, to clear it included, gets `403 ADMIN_CREDENTIAL_REQUIRED`.
 
 - `service` names the service that holds the key: a `service` whose identity is `service:<name>`, the same for all its keys. Work the key starts, and the IAM tokens it issues, are still an `agent` of its owner.
 - `trusted_issuer` takes the `principal` of the [IAM tokens](./iam.md#iam-tokens) the key issues as who is acting, for a backend that signs its own users in: a `user` is a `human`, an `oauth_grant` or an `api_key` an `agent`, and a `service` a `service`. Any other `type` leaves the token its key's.

@@ -455,7 +455,7 @@ describe('Collections', () => {
         body: { data: {}, system_tags: { owner: 'x' } },
       });
       expect(response.status).toBe(403);
-      expect(response.body.error.code).toBe('FORBIDDEN');
+      expect(response.body.error.code).toBe('ADMIN_CREDENTIAL_REQUIRED');
     });
 
     test('stores a system-looking key as a tenant tag', async () => {

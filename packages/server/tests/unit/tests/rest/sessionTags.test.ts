@@ -88,7 +88,7 @@ describe('SessionTags', () => {
         .send({ agent_id: agentId, system_tags: { channel: 'app' } });
 
       expect(response.status).toBe(403);
-      expect(response.body.error.code).toBe('FORBIDDEN');
+      expect(response.body.error.code).toBe('ADMIN_CREDENTIAL_REQUIRED');
     });
   });
 

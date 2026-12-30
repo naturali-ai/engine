@@ -12,7 +12,7 @@ import {
   resolveKeyProjectId,
   updateApiKey,
 } from 'src/lib/apiKeys';
-import { callerDenied } from 'src/lib/authorizationDenial';
+import { adminCredentialRequired } from 'src/lib/authorizationDenial';
 import {
   assertCredentialOrganizationScope,
   assertOrganizationKeyItemAction,
@@ -132,6 +132,8 @@ const resolveScopedProjectId = async (args: {
   return (project?.id as number | undefined) ?? undefined;
 };
 
+const ANOTHER_USERS_KEY = "on another user's API key";
+
 /**
  * What the body says is behind the key. Only an unrestricted credential says
  * so, clearing included: a supervision takes it as proof of who acts.
@@ -151,7 +153,11 @@ const vouchOf = (ctx: Context, action: string): KeyVouch => {
     return vouch;
   }
   recordAuthorizationDecision(ctx, { action, allowed: false });
-  throw callerDenied({ authUser: ctx.authUser, action, resource: null });
+  throw adminCredentialRequired({
+    action,
+    call: 'with service or trusted_issuer',
+    unrestricted: true,
+  });
 };
 
 apiKeysRouter.get('/api-keys', async (ctx: Context) => {
@@ -330,6 +336,7 @@ apiKeysRouter.get('/api-keys/:api_key_id', async (ctx: Context) => {
   await requireOwnerOrAdmin(ctx, {
     ownerPublicId: apiKey.user_id,
     action: 'api-keys:GetApiKey',
+    call: ANOTHER_USERS_KEY,
   });
   await assertOrganizationKeyItemAction({
     authUser: ctx.authUser,
@@ -364,6 +371,7 @@ apiKeysRouter.patch('/api-keys/:api_key_id', async (ctx: Context) => {
   await requireOwnerOrAdmin(ctx, {
     ownerPublicId: existing.user_id,
     action: 'api-keys:UpdateApiKey',
+    call: ANOTHER_USERS_KEY,
   });
   await assertOrganizationKeyItemAction({
     authUser: ctx.authUser,
@@ -415,6 +423,7 @@ apiKeysRouter.delete('/api-keys/:api_key_id', async (ctx: Context) => {
   await requireOwnerOrAdmin(ctx, {
     ownerPublicId: existing.user_id,
     action: 'api-keys:DeleteApiKey',
+    call: ANOTHER_USERS_KEY,
   });
   await assertOrganizationKeyItemAction({
     authUser: ctx.authUser,

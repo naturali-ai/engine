@@ -158,7 +158,7 @@ paths:
         credential cannot assert its own context.
       operationId: createCallerContextToken
       x-raises:
-        - FORBIDDEN
+        - ADMIN_CREDENTIAL_REQUIRED
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -309,6 +309,7 @@ paths:
         never `403`.
       operationId: checkIamPolicyCoverage
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE

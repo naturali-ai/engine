@@ -467,7 +467,7 @@ describe('Actors', () => {
         .send({ system_tags: { owner: 'me' } });
 
       expect(response.status).toBe(403);
-      expect(response.body.error.code).toBe('FORBIDDEN');
+      expect(response.body.error.code).toBe('ADMIN_CREDENTIAL_REQUIRED');
     });
 
     test('a tag value that is not a string is refused', async () => {

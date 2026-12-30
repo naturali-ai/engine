@@ -256,7 +256,9 @@ describe('system_tags in a create or update body', () => {
       const allowed = await create({ token: userToken });
 
       expect(refused.status).toBe(403);
-      expect(refused.body).toMatchObject({ error: { code: 'FORBIDDEN' } });
+      expect(refused.body).toMatchObject({
+        error: { code: 'ADMIN_CREDENTIAL_REQUIRED' },
+      });
       expect(allowed.status).toBe(201);
     });
 
@@ -291,7 +293,9 @@ describe('system_tags in a create or update body', () => {
       });
 
       expect(response.status).toBe(403);
-      expect(response.body).toMatchObject({ error: { code: 'FORBIDDEN' } });
+      expect(response.body).toMatchObject({
+        error: { code: 'ADMIN_CREDENTIAL_REQUIRED' },
+      });
     });
 
     test('400 for a key outside the prefix', async () => {

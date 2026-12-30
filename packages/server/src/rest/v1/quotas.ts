@@ -48,6 +48,8 @@ const quotaAccess = makeItemRouteAuthorizer({
   owner: 'nobody',
 });
 
+const ORGANIZATION_QUOTA = "on an organization's quota";
+
 /**
  * An organization's quota is reached by an unrestricted credential only: a
  * write by any other is `403`, a read `404`. `undefined` when `quota_id` names
@@ -64,7 +66,7 @@ const authorizeOrganizationQuota = async (args: {
   if (args.access === 'read' && !args.ctx.authUser.unrestricted) {
     throw notFound({ noun: 'Quota', id });
   }
-  await requireAdmin(args.ctx, args.action, null);
+  await requireAdmin(args.ctx, args.action, null, ORGANIZATION_QUOTA);
   return { projectIds: undefined };
 };
 
@@ -104,7 +106,7 @@ quotasRouter.post('/quotas', async (ctx: Context) => {
   const body = ctx.request.body as Record<string, unknown>;
 
   if (body.scope === 'organization') {
-    await requireAdmin(ctx, 'quotas:CreateQuota', null);
+    await requireAdmin(ctx, 'quotas:CreateQuota', null, ORGANIZATION_QUOTA);
     if (body.project_id !== undefined) {
       throw new DomainError(
         'VALIDATION_FAILED',

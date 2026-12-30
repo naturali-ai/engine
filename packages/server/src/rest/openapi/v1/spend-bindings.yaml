@@ -33,7 +33,7 @@ paths:
       description: Returns the spend bindings, oldest first. Unrestricted credential only.
       operationId: listSpendBindings
       x-raises:
-        - FORBIDDEN
+        - ADMIN_CREDENTIAL_REQUIRED
         - INVALID_CURSOR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
@@ -92,7 +92,7 @@ paths:
         credential only.'
       operationId: createSpendBinding
       x-raises:
-        - FORBIDDEN
+        - ADMIN_CREDENTIAL_REQUIRED
         - RESOURCE_NOT_FOUND
         - SPEND_BINDING_CONFLICT
         - UNAUTHORIZED
@@ -146,7 +146,7 @@ paths:
       description: Returns one spend binding. Unrestricted credential only.
       operationId: getSpendBinding
       x-raises:
-        - FORBIDDEN
+        - ADMIN_CREDENTIAL_REQUIRED
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
       x-naturali-engine-served-actor: shared
@@ -192,7 +192,7 @@ paths:
         Unrestricted credential only.'
       operationId: updateSpendBinding
       x-raises:
-        - FORBIDDEN
+        - ADMIN_CREDENTIAL_REQUIRED
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -243,7 +243,7 @@ paths:
         transfers it wrote stay in the ledger. Unrestricted credential only."
       operationId: deleteSpendBinding
       x-raises:
-        - FORBIDDEN
+        - ADMIN_CREDENTIAL_REQUIRED
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
       x-naturali-engine-served-actor: shared
@@ -286,7 +286,7 @@ paths:
         Unrestricted credential only."
       operationId: chargeSpendBinding
       x-raises:
-        - FORBIDDEN
+        - ADMIN_CREDENTIAL_REQUIRED
         - IDEMPOTENCY_KEY_REUSED
         - INTERNAL_ERROR
         - LEDGER_ACCOUNT_FROZEN
@@ -361,7 +361,7 @@ paths:
         deployment. Unrestricted credential only.'
       operationId: checkSpendBinding
       x-raises:
-        - FORBIDDEN
+        - ADMIN_CREDENTIAL_REQUIRED
         - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - SPEND_LIMIT_REACHED

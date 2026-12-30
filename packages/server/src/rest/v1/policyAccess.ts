@@ -143,7 +143,12 @@ export const authorizeGlobalPolicies = async (args: {
   }
   const projectsHolding = GLOBAL_POLICY_READS[action];
   if (unrestricted || projectsHolding === undefined) {
-    await requireAdmin(ctx, action, globalPolicySrn(args.policy));
+    await requireAdmin(
+      ctx,
+      action,
+      globalPolicySrn(args.policy),
+      'on a global policy'
+    );
     return { publishedOnly: false };
   }
   const projectIds = await projectsHolding(ctx);

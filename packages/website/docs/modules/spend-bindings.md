@@ -111,7 +111,7 @@ Each event is delivered in the binding's project, on its `spend_binding` record,
 
 ## Access Rules
 
-- Only an unrestricted credential creates, reads, updates, deletes, charges and checks a binding; any other credential is `403`.
+- Only an unrestricted credential creates, reads, updates, deletes, charges and checks a binding; any other credential is `403 ADMIN_CREDENTIAL_REQUIRED`.
 - The binding may live in any project: its ledger's project need not belong to the organization it pays for.
 - A binding changes no permission: a refused call is refused whatever the caller may do.
 

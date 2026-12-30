@@ -557,6 +557,16 @@ export const ERROR_CODES = {
     description:
       'The operation acts as a user, and the credential belongs to none, such as an actor access token. `meta.action` names the action. No policy opens it: call it with a user token, or a credential created by a user (an API key, an OAuth access token).',
   },
+  ADMIN_CREDENTIAL_REQUIRED: {
+    httpStatus: 403,
+    description:
+      "The operation takes an admin's credential, and an instance-wide one takes it unrestricted: a user token, or an API key with no `project_id` and no `policy_ids`. `meta.action` names the action, and the message what makes the call admin-only. No policy opens it.",
+  },
+  API_KEY_ORGANIZATION_SCOPE: {
+    httpStatus: 403,
+    description:
+      'The API key is scoped to one organization and manages only the keys of that organization and of its projects. `meta.scoped_organization` names it, and `meta.action` the action.',
+  },
   CREDENTIAL_NARROWED: {
     httpStatus: 403,
     description:

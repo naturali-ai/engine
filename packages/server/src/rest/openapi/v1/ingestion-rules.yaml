@@ -485,6 +485,7 @@ paths:
         credential only.
       operationId: replaceIngestionRuleSystemTags
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
@@ -559,6 +560,7 @@ paths:
         ingestion rule's `system_tags`. Unrestricted credential only.
       operationId: mergeIngestionRuleSystemTags
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE

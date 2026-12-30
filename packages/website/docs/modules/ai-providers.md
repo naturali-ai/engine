@@ -367,7 +367,7 @@ Both are authorized on the provider (`ai-providers:GetAiProviderPrices` / `ai-pr
 
 ### System tags
 
-An unrestricted credential classifies a provider from its first instant by sending `system_tags` on [`POST /api/v1/ai-providers`](/docs/api/ai-providers/create-ai-provider): the keys follow the same rules as [`PUT /api/v1/ai-providers/{ai_provider_id}/system-tags`](/docs/api/ai-providers/replace-ai-provider-system-tags) (see [System tags](./iam.md#system-tags)), and any other credential naming the field is `403 FORBIDDEN`. A [formation](./formations.md) `ai_provider` declares no `system_tags`. A [spend binding](./spend-bindings.md#what-is-charged) charges a provider by these keys.
+An unrestricted credential classifies a provider from its first instant by sending `system_tags` on [`POST /api/v1/ai-providers`](/docs/api/ai-providers/create-ai-provider): the keys follow the same rules as [`PUT /api/v1/ai-providers/{ai_provider_id}/system-tags`](/docs/api/ai-providers/replace-ai-provider-system-tags) (see [System tags](./iam.md#system-tags)), and any other credential naming the field is `403 ADMIN_CREDENTIAL_REQUIRED`. A [formation](./formations.md) `ai_provider` declares no `system_tags`. A [spend binding](./spend-bindings.md#what-is-charged) charges a provider by these keys.
 
 ### Sharing a provider
 

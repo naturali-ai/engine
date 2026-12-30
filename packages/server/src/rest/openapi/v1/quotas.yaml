@@ -210,6 +210,7 @@ paths:
         budget *per* actor or group.
       operationId: createQuota
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
@@ -653,6 +654,7 @@ paths:
       description: Returns a specific quota, including current window usage
       operationId: getQuota
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
@@ -712,6 +714,7 @@ paths:
       description: Updates a quota's limit and/or mode. Other fields are immutable.
       operationId: updateQuota
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
@@ -806,6 +809,7 @@ paths:
       description: Deletes a quota and drops its window counters
       operationId: deleteQuota
       x-raises:
+        - ADMIN_CREDENTIAL_REQUIRED
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE

@@ -212,7 +212,7 @@ describe('system tags on formations, ingestion rules, policies, workflows and ta
           .send({ platform_managed: 'true' });
 
         expect(res.status).toBe(403);
-        expect(res.body.error.code).toBe('FORBIDDEN');
+        expect(res.body.error.code).toBe('ADMIN_CREDENTIAL_REQUIRED');
         const read = await admin().get(path);
         expect(read.body.system_tags).toEqual({});
       }
@@ -233,7 +233,7 @@ describe('system tags on formations, ingestion rules, policies, workflows and ta
           .send({ platform_managed: 'true' });
 
         expect(res.status).toBe(403);
-        expect(res.body.error.code).toBe('FORBIDDEN');
+        expect(res.body.error.code).toBe('ADMIN_CREDENTIAL_REQUIRED');
       }
     );
 
