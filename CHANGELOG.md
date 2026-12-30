@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.231.2](https://github.com/naturali-ai/engine/compare/v0.231.1...v0.231.2) (2026-12-30)
+
+### Bug Fixes
+
+* **server:** charge the served actor for builtin model spend and tell a converter whom it serves ([#3071](https://github.com/naturali-ai/engine/issues/3071)) ([d3a3659](https://github.com/naturali-ai/engine/commit/d3a36598632c3eb52f5b54cfe9528b738eb064f5))
+
 ## [0.231.1](https://github.com/naturali-ai/engine/compare/v0.231.0...v0.231.1) (2026-12-30)
 
 ### Bug Fixes
