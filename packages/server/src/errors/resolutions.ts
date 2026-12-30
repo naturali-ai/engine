@@ -78,7 +78,7 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
   USER_CREDENTIAL_REQUIRED:
     'Call it from your server with a user token or an API key. No policy opens it to a credential that belongs to no user, such as an actor access token.',
   SERVED_ACTOR_REFUSED:
-    'Call it from your server with a project credential and no `On-Behalf-Of` header. No policy opens the operation to a request serving an actor.',
+    'Call it from your server with a project credential and neither the `On-Behalf-Of` nor the `Actor-Id` header. No policy opens the operation to a request serving an actor.',
   IAM_TOKEN_POLICY_INVALID:
     "Send `policy` as a valid policy document naming known actions, or `policy_ids` naming policies of the key's project or global ones.",
   IAM_TOKEN_ISSUER_NOT_ALLOWED:
@@ -295,6 +295,8 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     'Mint a fresh token with {{POST /iam/caller-context-tokens}} for the project of the key making the call, or drop the header to call as the key alone.',
   ON_BEHALF_OF_INVALID:
     'Forward the tool assertion of the call being served unchanged, within its lifetime, with the API key of the project it names; or drop the header to write as the key.',
+  ACTOR_HEADER_INVALID:
+    'Send an `actor_…` id of the project the API key is scoped to, with that key; or drop the header to call for the project.',
   PLAYBOOK_NODE_NOT_RUNNABLE:
     'Read the case: fill what `missing` names, wait for the nodes `blocked_by` names, or answer the decision a `decision` node names in `decision_id` instead of running it. A `running` node settles on its own; a `waiting` one settles when the task or run its `run` names closes or ends.',
   PLAYBOOK_EXECUTION_INTERRUPTED:

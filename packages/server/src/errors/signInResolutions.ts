@@ -22,7 +22,7 @@ export const SIGN_IN_RESOLUTIONS: Record<string, string> = {
   TOO_MANY_ATTEMPTS:
     'Ask for a new code with {{POST /actor-auth/code}}, or {{POST /actor-auth/link/code}} for a link code.',
   SERVED_ACTOR_REQUIRED:
-    'Call with the actor access token {{POST /actor-auth/code/verify}} or {{POST /actor-tokens}} returns, or with a project credential and the On-Behalf-Of assertion of a tool call made for the actor.',
+    'Call with the actor access token {{POST /actor-auth/code/verify}} or {{POST /actor-tokens}} returns, or with a project credential and the actor in the `Actor-Id` header, or the On-Behalf-Of assertion of a tool call made for them.',
   ADDRESS_LINK_REQUIRED:
     'Ask for a channel link code with {{POST /actor-auth/link/channel-code}} and have the person send it from the address; a project credential creates addresses and sets `actor_id`.',
   ACTOR_SIGN_IN_CODE_ADDRESS_LIMIT:

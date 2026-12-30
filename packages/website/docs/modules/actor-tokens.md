@@ -45,7 +45,7 @@ Whoever creates an actor token names its grant in `policy_ids`: policies of the 
 
 - **Required.** Absent or empty is `400 VALIDATION_FAILED` (`meta.field: policy_ids`); an unknown id is `400 POLICY_NOT_FOUND`; a policy of another project is `400 POLICY_OUTSIDE_PROJECT`.
 - **The creator holds it.** The caller must hold every grant the policies carry, else `403 POLICY_GRANT_NOT_HELD`.
-- **The server creates it.** A request serving an actor (an actor token, an [`On-Behalf-Of`](./tools.md#writing-on-behalf-of-a-tool-call) assertion naming one, a session turn's call) is `403 CREDENTIAL_NARROWED`, whichever actor it names.
+- **The server creates it.** A request serving an actor (an actor token, an [`On-Behalf-Of`](./tools.md#writing-on-behalf-of-a-tool-call) assertion or an [`Actor-Id` header](./actors.md#serving-an-actor-from-your-server) naming one, a session turn's call) is `403 CREDENTIAL_NARROWED`, whichever actor it names.
 - **Kept across refresh, read live.** A refresh keeps `policy_ids`; each request reads the policies as they stand, so an edit to one takes effect at the next request.
 - **Capped by the project.** The project's [`actor_policy_ids`](./projects.md#project-actor-cap), when set, narrows every actor token of the project; absent or empty, it narrows nothing.
 - **Refusals name the actor**: `meta.denied_by` is `{ "type": "actor", "id": "actor_…" }`.
@@ -80,7 +80,7 @@ The request serves the actor, so it reaches that actor's items only:
 - An address is created, and its `actor_id` set, only through [a link code](./actor-auth.md#linking-a-channel-address): either is `403 ADDRESS_LINK_REQUIRED`.
 - An operation that reads across the project's people is `403 SERVED_ACTOR_REFUSED`, whatever the policies grant: the [activity log](./activity.md), the [audit log](./audit-log.md), [webhook deliveries](./webhooks.md), [trigger firings](./triggers.md), [static sign-in codes](./actor-auth.md), the other [users](./users.md), and [`POST /api/v1/iam/principal-revocations`](/docs/api/iam/revoke-iam-principal).
 
-The same holds for a request an [On-Behalf-Of assertion](./tools.md) makes for an actor and for an agent's `builtin` or MCP call in the actor's turn. Each operation states which it is in its `x-naturali-engine-served-actor` of the [OpenAPI spec](/openapi.json): `own` (of people's items, that actor's only; the project's stay under the policies), `shared` (the project's configuration) or `refused`.
+The same holds for a request a project key makes with the [`Actor-Id` header](./actors.md#serving-an-actor-from-your-server) or an [On-Behalf-Of assertion](./tools.md), and for an agent's `builtin` or MCP call in the actor's turn. Each operation states which it is in its `x-naturali-engine-served-actor` of the [OpenAPI spec](/openapi.json): `own` (of people's items, that actor's only; the project's stay under the policies), `shared` (the project's configuration) or `refused`.
 
 An application hands the access token to the person's client, which calls the API directly:
 

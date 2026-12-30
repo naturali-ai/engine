@@ -175,6 +175,7 @@ Every header naturali engine names is `<NATURALI_ENGINE_HEADER_PREFIX><name>` (e
 | [Webhook](../modules/webhooks.md) `Event`, `Delivery`, `Signature`                           | webhook subscribers                                         | `X-Acme-Signature`       |
 | [Formation handler](../modules/formations.md) `Signature`, `Idempotency-Key`                 | registered resource-type handlers                           | `X-Acme-Idempotency-Key` |
 | [On-behalf-of](../modules/tools.md#writing-on-behalf-of-a-tool-call) `On-Behalf-Of`          | read from a tool server writing back with its project's key | `X-Acme-On-Behalf-Of`    |
+| [Actor served](../modules/actors.md#serving-an-actor-from-your-server) `Actor-Id`             | read from a server acting for a person with its project's key | `X-Acme-Actor-Id`       |
 | [Inbound trigger hook](../modules/triggers.md) `Signature`                                   | read from the caller of `/hooks/triggers/{trigger_id}`      | `X-Acme-Signature`       |
 
 Prepended verbatim, so include the trailing `-`. Must be a valid HTTP header-name prefix (letters, digits and ``!#$%&'*+-.^_`|~``); an invalid value stops the server and the worker at startup with an error naming the variable. Empty or unset keeps the default. Changing it breaks every receiver and sender already using these names: set it before wiring anything up, or update both sides together.

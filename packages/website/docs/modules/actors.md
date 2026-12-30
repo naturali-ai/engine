@@ -128,9 +128,28 @@ Create one [memory store](./memories.md) per end user (keyed by `external_id`, f
 
 ### Work an actor's turn starts
 
-A request serves an actor when a turn of that actor makes it (a [`builtin`](./tools.md#builtin) tool call of a [session](./sessions.md) bound to the actor), when it carries an [`On-Behalf-Of`](./tools.md#writing-on-behalf-of-a-tool-call) assertion of such a call, or when the actor's own [access token](./actor-tokens.md#calling-the-api-as-the-actor) authenticates it. Work the request starts serves the same actor: an [orchestration run](./orchestrations.md), a [task](./workflows.md)'s dispatches and a generation with no session of its own run their generations for it, so they read and write [that actor's memories](./memories.md) only. A [playbook case](./playbooks.md#cases-of-an-end-user) serves its own `actor_id`. A request serving an actor reaches [that actor's items](./actor-tokens.md#calling-the-api-as-the-actor) only: another actor's, or one of no actor, is `404`, a listing returns the actor's own, and a create or a listing naming another `actor_id` is `400 ACTOR_MISMATCH` (a create must name the actor).
+A request serves an actor when a turn of that actor makes it (a [`builtin`](./tools.md#builtin) tool call of a [session](./sessions.md) bound to the actor), when it carries an [`On-Behalf-Of`](./tools.md#writing-on-behalf-of-a-tool-call) assertion of such a call, when a project key names the actor in the [`Actor-Id` header](#serving-an-actor-from-your-server), or when the actor's own [access token](./actor-tokens.md#calling-the-api-as-the-actor) authenticates it. Work the request starts serves the same actor: an [orchestration run](./orchestrations.md), a [task](./workflows.md)'s dispatches and a generation with no session of its own run their generations for it, so they read and write [that actor's memories](./memories.md) only. A [playbook case](./playbooks.md#cases-of-an-end-user) serves its own `actor_id`. A request serving an actor reaches [that actor's items](./actor-tokens.md#calling-the-api-as-the-actor) only: another actor's, or one of no actor, is `404`, a listing returns the actor's own, and a create or a listing naming another `actor_id` is `400 ACTOR_MISMATCH` (a create must name the actor).
 
 Of the actors themselves it reaches that one only: [`GET /actors`](/docs/api/actors/list-actors) lists it alone, whatever the filters, and every `/actors/{actor_id}` route (its [identities](#identities) and [tags](#tags) included) answers `404` for any other, whatever the policies. [`POST /actors`](/docs/api/actors/create-actor) creates a new actor for it and finds the served one; an `external_id` any other actor holds is `409 IDENTITY_ALREADY_LINKED`, naming no actor and changing nothing. An actor it created is another one too, so repeating that create is the same `409`.
+
+### Serving an actor from your server
+
+A server that has already authenticated the person acts for them on its project's key, with no [actor token](./actor-tokens.md) to create: it names their actor in `X-Naturali-Engine-Actor-Id` (prefixed by [`NATURALI_ENGINE_HEADER_PREFIX`](../self-hosting/configuration.md#header-prefix)), on any route and on `/mcp`.
+
+```http
+POST /api/v1/actor-auth/link/channel-code
+Authorization: Bearer sk_…
+X-Naturali-Engine-Actor-Id: actor_V1StGXR8Z5jdHi6B
+```
+
+- The request [serves the actor](#work-an-actors-turn-starts), and so does the work it starts: it reaches that person's items only, and what is closed to a request serving an actor is closed to it.
+- It never widens the key: the request holds the key's own policies, capped by the project's [`actor_policy_ids`](./projects.md#project-actor-cap).
+- The key needs `actors:CreateActorToken` on the actor, what creating their token takes; without it the answer is `403 FORBIDDEN`.
+- The principal stays the key; the [audit log](./audit-log.md) and playbook records name the actor in `on_behalf_of.actor_id`.
+- It takes an API key scoped to the project, or an [IAM token](./iam.md#iam-tokens) that key issued. Another credential is `400 ACTOR_HEADER_INVALID` with `meta.reason: credential`; an id that is no actor of the project, with `meta.reason: actor`.
+- A request that already serves an actor may name that one only: another is `400 ACTOR_MISMATCH`.
+
+Your server vouches for the person: set the header from its own session, never from a value the client sends.
 
 ### Instructions
 

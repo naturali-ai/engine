@@ -41,6 +41,11 @@
       "hint": "Set the policies with a project credential, not one serving an actor.",
       "routes": []
     },
+    "ACTOR_HEADER_INVALID": {
+      "http_status": 400,
+      "hint": "Send an `actor_…` id of the project the API key is scoped to, with that key; or drop the header to call for the project.",
+      "routes": []
+    },
     "ACTOR_ISSUER_NOT_CONFIGURED": {
       "http_status": 503,
       "hint": "Set `TOOL_ASSERTION_PRIVATE_KEY` on the deployment to an Ed25519 PEM private key; actor tokens are signed with it.",
@@ -1692,12 +1697,12 @@
     },
     "SERVED_ACTOR_REFUSED": {
       "http_status": 403,
-      "hint": "Call it from your server with a project credential and no `On-Behalf-Of` header. No policy opens the operation to a request serving an actor.",
+      "hint": "Call it from your server with a project credential and neither the `On-Behalf-Of` nor the `Actor-Id` header. No policy opens the operation to a request serving an actor.",
       "routes": []
     },
     "SERVED_ACTOR_REQUIRED": {
       "http_status": 403,
-      "hint": "Call with the actor access token POST /api/v1/actor-auth/code/verify or POST /api/v1/actor-tokens returns, or with a project credential and the On-Behalf-Of assertion of a tool call made for the actor.",
+      "hint": "Call with the actor access token POST /api/v1/actor-auth/code/verify or POST /api/v1/actor-tokens returns, or with a project credential and the actor in the `Actor-Id` header, or the On-Behalf-Of assertion of a tool call made for them.",
       "routes": [
         {
           "method": "POST",

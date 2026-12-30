@@ -91,8 +91,8 @@ paths:
         signed by the project's actor issuer (`GET /api/v1/actor-issuer`) and
         its `aud` is `audience`. Its requests act under `policy_ids`, which the
         caller must hold. Create one only for the person the actor is. A
-        request serving an actor (an actor token, an `On-Behalf-Of` assertion
-        naming one, a session turn's call) creates none:
+        request serving an actor (an actor token, an `On-Behalf-Of` assertion or
+        an `Actor-Id` header naming one, a session turn's call) creates none:
         `403 CREDENTIAL_NARROWED`.
       operationId: createActorToken
       x-raises:

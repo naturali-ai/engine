@@ -121,6 +121,28 @@ const definition = (file, name) => {
  * actor belongs to one of those modules, unless listed below.
  */
 describe('served actor confinement', () => {
+  // A route that names its own way to act for someone is one more place to
+  // confine: any route serves the actor these state, and reads no other.
+  test('only the credential resolvers state whom a request serves', () => {
+    const srcDir = path.join(repoRoot, 'packages/server/src');
+    const stating = fs
+      .readdirSync(srcDir, { recursive: true })
+      .filter((file) => {
+        return (
+          file.endsWith('.ts') &&
+          /\b(requestActorId|requestOnBehalfOf|resolveActorToken)\(/.test(
+            stripComments(fs.readFileSync(path.join(srcDir, file), 'utf-8'))
+          )
+        );
+      })
+      .sort();
+    assert.deepEqual(stating, [
+      'middleware/auth.ts',
+      'middleware/authActorHeader.ts',
+      'middleware/authOnBehalfOf.ts',
+    ]);
+  });
+
   test('every actor-owned route confines to the served actor', () => {
     const routes = ownedRoutes();
     for (const module of MODULES) {

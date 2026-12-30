@@ -7,12 +7,12 @@ import {
 } from '@ttoss/http-server-mcp';
 
 import { version } from '../../package.json' with { type: 'json' };
+import { callerHeaders } from '../lib/callerHeaders';
 import { getDocPage, getDocsIndex } from '../lib/docs';
 import {
   buildNaturaliEngineActionTarget,
   naturaliEngineMcpTools,
 } from '../lib/naturaliEngineTools';
-import { onBehalfOfHeaderName } from '../lib/onBehalfOf';
 import { ISSUER } from '../lib/serverIssuer';
 import { verifyMcpBearer } from '../middleware/mcpBearer';
 import { dispatchMcpApiRequest } from './dispatchApi';
@@ -116,17 +116,9 @@ const mcpRouter = createMcpRouter(mcpServer, {
   getApiHeaders: (ctx) => {
     // Read back inside each tool handler through `getApiHeaders()`
     // (`dispatchMcpApiRequest`); the handlers receive only tool arguments.
-    // The caller's own credential, and the assertion capping it, re-verified
+    // The caller's own credential, and what caps or narrows it, re-verified
     // by the in-process request exactly as on the wire.
-    const headers: Record<string, string> = {};
-    for (const name of [
-      'authorization',
-      onBehalfOfHeaderName().toLowerCase(),
-    ]) {
-      const value = ctx.headers?.[name];
-      if (typeof value === 'string') headers[name] = value;
-    }
-    return headers;
+    return callerHeaders(ctx.headers);
   },
   auth: {
     verifyToken: async (token) => {

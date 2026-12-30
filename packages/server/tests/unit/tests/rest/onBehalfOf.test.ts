@@ -7,6 +7,7 @@ import {
   startAgentToolTurn,
 } from '../../fixtures/agentToolTurn';
 import { testGrant } from '../../fixtures/bootstrap';
+import { decodeJwtClaims } from '../../fixtures/jwtClaims';
 import { createPlaybookCase } from '../../fixtures/playbookCase';
 import { authenticatedTestClient, testClient } from '../../testClient';
 
@@ -17,6 +18,7 @@ import { authenticatedTestClient, testClient } from '../../testClient';
  */
 
 const HEADER = 'X-Naturali-Engine-On-Behalf-Of';
+const ACTOR_HEADER = 'X-Naturali-Engine-Actor-Id';
 
 const encode = (value: object): string => {
   return Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -66,11 +68,13 @@ describe('On-Behalf-Of', () => {
     caseId: string;
     credential: string;
     onBehalfOf?: string;
+    actorId?: string;
   }) => {
     const request = authenticatedTestClient(args.credential).post(
       `/api/v1/playbook-cases/${args.caseId}/inputs`
     );
     if (args.onBehalfOf) request.set(HEADER, args.onBehalfOf);
+    if (args.actorId) request.set(ACTOR_HEADER, args.actorId);
     return request.send({
       inputs: [
         {
@@ -238,6 +242,90 @@ describe('On-Behalf-Of', () => {
         action: 'playbooks:WritePlaybookCaseInputs',
         on_behalf_of: { tool_id: toolId, generation_id: generationId },
       });
+    });
+
+    test('caps and records a write made through MCP too', async () => {
+      const caseId = await newCase();
+      const res = await authenticatedTestClient(projectKey)
+        .post('/mcp')
+        .set('Accept', 'application/json, text/event-stream')
+        .set(HEADER, token)
+        .send({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: {
+            name: 'call',
+            arguments: {
+              name: 'write-playbook-case-inputs',
+              arguments: {
+                case_id: caseId,
+                inputs: [
+                  {
+                    node_id: 'revenue',
+                    name: 'amount',
+                    value: 1,
+                    expected_revision: null,
+                  },
+                ],
+              },
+            },
+          },
+        });
+
+      expect(res.status).toBe(200);
+      const entry = await inputEntryOf(caseId);
+      expect(entry?.on_behalf_of).toMatchObject({
+        generation_id: generationId,
+      });
+    });
+
+    test('naming an actor beside it serves that actor, and keeps the call', async () => {
+      const actor = await asAdmin()
+        .post('/api/v1/actors')
+        .send({ project_id: turn.projectId, name: 'Ana' });
+      expect(actor.status).toBe(201);
+      const created = await createPlaybookCase({
+        client: asAdmin(),
+        playbookId,
+        body: { subject: 'obo-ana', actor_id: actor.body.id },
+      });
+      expect(created.status).toBe(201);
+      const write = (caseId: string) => {
+        return writeAmount({
+          caseId,
+          credential: projectKey,
+          onBehalfOf: token,
+          actorId: actor.body.id,
+        });
+      };
+
+      expect((await write(created.body.id)).status).toBe(200);
+      const entry = await inputEntryOf(created.body.id);
+      expect(entry?.on_behalf_of).toMatchObject({
+        generation_id: generationId,
+        actor_id: actor.body.id,
+      });
+      expect((await write(await newCase())).status).toBe(404);
+    });
+
+    test('naming another actor than the one it serves is refused', async () => {
+      const { ath, ...call } = decodeJwtClaims(token);
+      const serving = sign({
+        privateKey,
+        kid,
+        claims: { ...call, ath, actor_id: 'actor_served' },
+      });
+
+      const res = await writeAmount({
+        caseId: await newCase(),
+        credential: projectKey,
+        onBehalfOf: serving,
+        actorId: 'actor_another',
+      });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('ACTOR_MISMATCH');
     });
 
     test('a write without the header records none', async () => {

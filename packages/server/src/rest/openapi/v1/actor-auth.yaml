@@ -333,7 +333,8 @@ paths:
       summary: Send a link code
       description: >-
         Called for the actor the request serves (its actor access token, or a
-        project credential with an On-Behalf-Of assertion naming it): issues
+        project credential naming it in the `Actor-Id` header or an
+        On-Behalf-Of assertion): issues
         a six-digit link code for `email`, valid for ten minutes and
         replacing any link code the address held, and `POST`s it, signed and
         with `purpose: link`, to the deployment's delivery URL. A link code
@@ -421,11 +422,12 @@ paths:
       summary: Verify a link code
       description: >-
         Called for the actor the request serves (its actor access token, or a
-        project credential with an On-Behalf-Of assertion naming it): spends
+        project credential naming it in the `Actor-Id` header or an
+        On-Behalf-Of assertion): spends
         the link code `email` holds and adds the identity `email:<address>`
         to that actor, as `POST /api/v1/actors/{actor_id}/identities` does,
         with the calling credential as the identity's source (the project
-        key under On-Behalf-Of). `201` when it links the address,
+        key otherwise). `201` when it links the address,
         `200` when the actor already held it. An address linked to another
         actor is `409 IDENTITY_ALREADY_LINKED`, naming no actor, and leaves
         the code unspent; the fifth wrong code spends it.
@@ -534,7 +536,8 @@ paths:
       summary: Create a channel link code
       description: >-
         Called for the actor the request serves (its actor access token, or a
-        project credential with an On-Behalf-Of assertion naming it): issues a
+        project credential naming it in the `Actor-Id` header or an
+        On-Behalf-Of assertion): issues a
         code that links an address of the channel, such as a WhatsApp number,
         to that actor. The person sends the code to the channel in a direct
         message, the chat names the account, says what linking does and asks
