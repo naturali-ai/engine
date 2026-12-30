@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.234.0](https://github.com/naturali-ai/engine/compare/v0.233.0...v0.234.0) (2026-12-30)
+
+### ⚠ BREAKING CHANGES
+
+* **control:** `distinct_by` takes its key as a list.
+
+### Features
+
+* **control:** compare-by-keys operators take a list of keys, checked at publication ([#3087](https://github.com/naturali-ai/engine/issues/3087)) ([daee3e9](https://github.com/naturali-ai/engine/commit/daee3e97894c9143d74be6fa698addf60666944e))
+
 ## [0.233.0](https://github.com/naturali-ai/engine/compare/v0.232.0...v0.233.0) (2026-12-30)
 
 ### ⚠ BREAKING CHANGES
