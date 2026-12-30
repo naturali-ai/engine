@@ -267,10 +267,12 @@
       "required": ["candidate", "base", "floor", "score", "attempts"],
       "properties": {
         "candidate": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 256
         },
         "base": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 256
         },
         "floor": {
           "type": "integer",
@@ -292,8 +294,7 @@
       "floor": 0,
       "score": 0,
       "attempts": 0
-    },
-    "max_bytes": 4096
+    }
   },
   "machine": {
     "initial": "idle",

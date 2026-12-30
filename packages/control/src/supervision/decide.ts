@@ -101,12 +101,11 @@ const actionOf = (row: Row, scope: JsonObject): JsonObject | null => {
 };
 
 const checkMemory = (kind: Kind, memory: JsonObject): void => {
-  const { schema, max_bytes } = kind.memory;
-  const size = measureJson(memory);
-  if ('error' in size || size.bytes > max_bytes) {
-    throw new DataFailure({ reason: 'memory_too_large' });
-  }
-  if (compileSchema(schema)(memory).mismatches.length > 0) {
+  // A schema lets in a text that has no canonical JSON.
+  if (
+    'error' in measureJson(memory) ||
+    compileSchema(kind.memory.schema)(memory).mismatches.length > 0
+  ) {
     throw new DataFailure({ reason: 'memory_invalid' });
   }
 };

@@ -89,7 +89,6 @@ export type Kind = {
   memory: {
     schema: JsonObject;
     initial: { [key: string]: JsonValue };
-    max_bytes: number;
   };
   machine: {
     initial: string;

@@ -136,8 +136,8 @@ describe('audit', () => {
       const historyWith = (entries: JsonObject) => {
         const tick = '/machine/states/normal/on/tick';
         const set = {
-          '/memory/schema/properties/B': {},
-          '/memory/schema/properties/a': {},
+          '/memory/schema/properties/B': { type: 'number' },
+          '/memory/schema/properties/a': { type: 'number' },
           '/memory/initial/B': 0,
           '/memory/initial/a': 0,
           [tick]: {

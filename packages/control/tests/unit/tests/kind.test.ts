@@ -253,7 +253,7 @@ describe('validateKind', () => {
       change({
         kind: 'level',
         set: {
-          '/memory/schema/properties/at': {},
+          '/memory/schema/properties/at': { type: 'string', maxLength: 64 },
           '/memory/initial/at': '',
           [`${rows}/set`]: { at },
         },
@@ -269,7 +269,7 @@ describe('validateKind', () => {
       change({
         kind: 'level',
         set: {
-          '/memory/schema/properties/at': {},
+          '/memory/schema/properties/at': { type: 'string', maxLength: 64 },
           '/memory/initial/at': '',
           '/machine/states/normal/on/tick/rows/2/set': { at: expression },
         },
@@ -454,9 +454,9 @@ describe('validateKind', () => {
       change({
         kind: 'level',
         set: {
-          '/memory/schema/properties/listed': listed,
+          '/config/properties/listed': listed,
           '/machine/states/normal/on/tick/rows/0/when': {
-            is_null: [{ var: 'memory.listed.elsewhere' }],
+            is_null: [{ var: 'config.listed.elsewhere' }],
           },
         },
       })
@@ -494,10 +494,10 @@ describe('validateKind', () => {
       );
       const kind = change({
         kind: 'level',
-        set: { '/memory/schema/properties/listed': { properties } },
+        set: { '/events/settle/input': { type: 'object', properties } },
       });
       expect(found(kind)).toEqual([
-        { code: 'too_costly', at: '/memory/schema' },
+        { code: 'too_costly', at: '/events/settle/input' },
       ]);
     }
   });
@@ -921,13 +921,16 @@ describe('validateConfig', () => {
     ]);
   });
 
-  test('refuses an initial memory that cannot be written', () => {
+  test('refuses an initial memory deeper than its schema', () => {
+    const list = (items: JsonValue) => {
+      return { type: 'array', maxItems: 1, items };
+    };
     const kind = accepted(
       change({
         kind: 'level',
         set: {
           '/config/properties/deep': {},
-          '/memory/schema/properties/deep': {},
+          '/memory/schema/properties/deep': list(list({ type: 'integer' })),
           '/memory/initial/deep': [[{ var: 'config.deep' }]],
         },
       })
@@ -936,11 +939,11 @@ describe('validateConfig', () => {
     for (let level = 0; level < 62; level += 1) deep = [deep];
     const config = { ...LEVEL_CONFIG, deep };
     expect(validateConfig({ kind, config }).problems).toMatchObject([
-      { code: 'bad_memory', at: '/memory/initial' },
+      { code: 'bad_memory', at: '/memory/initial/deep/0/0' },
     ]);
   });
 
-  test('refuses an initial memory outside its schema or its size', () => {
+  test('refuses an initial memory outside its schema', () => {
     const start = (edit: Record<string, JsonValue>) => {
       const kind = accepted(change({ kind: 'four-eyes', set: edit }));
       return validateConfig({ kind, config: FOUR_EYES_CONFIG }).problems;
@@ -951,18 +954,9 @@ describe('validateConfig', () => {
     expect(
       start({ '/memory/initial/proposal': { '-': ['a', 1] } })
     ).toMatchObject([{ code: 'bad_memory', at: '/memory/initial/proposal' }]);
-    const bytes = canonicalJson({ proposer: '', proposal: 0, approvers: [] });
-    expect(start({ '/memory/max_bytes': bytes.length })).toEqual([]);
     expect(
-      start({ '/memory/max_bytes': 8, '/memory/initial/proposal': -1 })
-    ).toMatchObject([{ code: 'bad_memory', at: '/memory/max_bytes' }]);
-    const accents = { '/memory/initial/proposer': 'é'.repeat(20) };
-    expect(start({ ...accents, '/memory/max_bytes': 75 })).toMatchObject([
-      { code: 'bad_memory', at: '/memory/max_bytes' },
-    ]);
-    expect(start({ '/memory/max_bytes': 8 })).toMatchObject([
-      { code: 'bad_memory', at: '/memory/max_bytes' },
-    ]);
+      start({ '/memory/initial/proposer': 'é'.repeat(257) })
+    ).toMatchObject([{ code: 'bad_memory', at: '/memory/initial/proposer' }]);
   });
 
   test.each<JsonValue>([

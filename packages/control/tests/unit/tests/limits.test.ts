@@ -66,7 +66,6 @@ const FORMAT: [string, (size: number) => JsonValue, number | null, number][] = [
   ['/inputs/0/name', text, 1, 64],
   ['/inputs/0/observation/name', text, 1, 128],
   ['/memory/initial', mapOf(1), null, 256],
-  ['/memory/max_bytes', itself, 2, 65_536],
   ['/machine/states', mapOf({ meaning: 'rests', on: {} }), null, 64],
   ['/machine/default', mapOf({ rows: [ROW] }), null, 64],
   [`${NORMAL}/on`, mapOf({ rows: [ROW] }), null, 64],
@@ -82,6 +81,50 @@ const FORMAT: [string, (size: number) => JsonValue, number | null, number][] = [
   [`${FIELD}/properties`, mapOf({}), null, 256],
   [`${FIELD}/required`, names, null, 256],
 ];
+
+describe('the bound of a memory', () => {
+  const refused = (schema: JsonValue) => {
+    const set = {
+      '/memory/schema/properties': { t: schema },
+      '/memory/schema/required': [],
+      '/memory/initial': {},
+    };
+    const { problems } = validateKind(change({ kind: 'level', set }));
+    return problems.some(({ at }) => {
+      return at === '/memory/schema';
+    });
+  };
+  const text = (maxLength: number) => {
+    return { type: 'string', maxLength };
+  };
+
+  // `{"t":""}` is 8 bytes, and a code point takes 6 at most.
+  const most = Math.floor((262_144 - 8) / 6);
+
+  test('is 262,144 bytes of its longest canonical JSON', () => {
+    expect(refused(text(most))).toBe(false);
+    expect(refused(text(most + 1))).toBe(true);
+  });
+
+  test.each<[string, JsonValue]>([
+    ['any value', {}],
+    ['a type that may be text', { type: ['integer', 'string'] }],
+    ['an open object', { type: 'object', properties: {} }],
+    ['a list of any item', { type: 'array', maxItems: 1 }],
+  ])('refuses %s', (_, schema) => {
+    expect(refused(schema)).toBe(true);
+  });
+
+  test.each<[string, JsonValue]>([
+    ['one of few values', { enum: ['a', null] }],
+    ['a constant', { const: 'a' }],
+    ['a closed object', { type: 'object', additionalProperties: false }],
+    ['a list that holds nothing', { type: 'array', maxItems: 0 }],
+    ['a number, or null', { type: ['number', 'null'] }],
+  ])('accepts %s', (_, schema) => {
+    expect(refused(schema)).toBe(false);
+  });
+});
 
 describe('the limits of the version', () => {
   const refusedAt = (at: string, value: JsonValue) => {

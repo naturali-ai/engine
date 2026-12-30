@@ -110,17 +110,6 @@
     }
   },
   {
-    "name": "memory above the limit",
-    "kind": "level",
-    "set": {
-      "/memory/max_bytes": 65537
-    },
-    "problem": {
-      "code": "bad_format",
-      "at": "/memory/max_bytes"
-    }
-  },
-  {
     "name": "an actor without events",
     "kind": "level",
     "remove": ["/roles/reviewer/events"],
@@ -1567,17 +1556,6 @@
     "problem": {
       "code": "reserved",
       "at": "/reasons/memory_invalid"
-    }
-  },
-  {
-    "name": "the reason memory_too_large of the core",
-    "kind": "level",
-    "set": {
-      "/reasons/memory_too_large": "x"
-    },
-    "problem": {
-      "code": "reserved",
-      "at": "/reasons/memory_too_large"
     }
   },
   {
@@ -7168,7 +7146,7 @@
     "name": "a clock that keeps an answer about the time nobody knows when changes",
     "kind": "level",
     "set": {
-      "/memory/schema/properties/late": {},
+      "/memory/schema/properties/late": { "type": "boolean" },
       "/memory/initial/late": false,
       "/machine/states/normal/on/tick/rows/2/set": {
         "late": {
@@ -7223,7 +7201,7 @@
     "name": "a settle that keeps a measurement",
     "kind": "level",
     "set": {
-      "/memory/schema/properties/q": {},
+      "/memory/schema/properties/q": { "type": "number" },
       "/memory/initial/q": 0,
       "/machine/states/review_overdue/on/settle/rows/0/set": {
         "q": {
@@ -7270,7 +7248,7 @@
     "name": "a clock that keeps a delay from the time",
     "kind": "level",
     "set": {
-      "/memory/schema/properties/until": {},
+      "/memory/schema/properties/until": { "type": "string", "maxLength": 64 },
       "/memory/initial/until": "",
       "/machine/states/normal/on/tick/rows/2/set": {
         "until": {
@@ -8559,5 +8537,29 @@
       "code": "no_exit",
       "at": "/machine/states/pa"
     }
+  },
+  {
+    "name": "a memory text without maxLength",
+    "kind": "four-eyes",
+    "remove": ["/memory/schema/properties/proposer/maxLength"],
+    "problem": { "code": "too_large", "at": "/memory/schema" }
+  },
+  {
+    "name": "a memory list without maxItems",
+    "kind": "four-eyes",
+    "remove": ["/memory/schema/properties/approvers/maxItems"],
+    "problem": { "code": "too_large", "at": "/memory/schema" }
+  },
+  {
+    "name": "a memory over its limit",
+    "kind": "four-eyes",
+    "set": { "/memory/schema/properties/approvers/maxItems": 200 },
+    "problem": { "code": "too_large", "at": "/memory/schema" }
+  },
+  {
+    "name": "a state that calls a person with no way out for one",
+    "kind": "level",
+    "remove": ["/machine/states/review_silent/on/resolve"],
+    "problem": { "code": "no_exit", "at": "/machine/states/review_silent" }
   }
 ]

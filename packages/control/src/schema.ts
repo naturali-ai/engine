@@ -5,7 +5,12 @@ import {
 } from 'ajv/dist/2020.js';
 
 import type { PathShape } from './expr/check';
-import { isJsonObject, type JsonObject, type JsonValue } from './json';
+import {
+  isJsonObject,
+  type JsonObject,
+  type JsonValue,
+  measureJson,
+} from './json';
 
 /** `ownProperties`: a name every object inherits is never a value it has. */
 const createAjv = (): Ajv2020 => {
@@ -82,6 +87,37 @@ export const costOfSchema = (schema: JsonValue | undefined): number => {
   return parts.reduce<number>((total, part) => {
     return total + costOfSchema(part);
   }, 1 + listed.length);
+};
+
+/** The most bytes of the canonical JSON of a value the schema lets in. */
+export const bytesOfSchema = (schema: JsonValue | undefined): number => {
+  if (!isJsonObject(schema)) return Infinity;
+  const listed = schema.enum ?? schema.const;
+  if (listed !== undefined) {
+    const size = measureJson(listed);
+    return 'bytes' in size ? size.bytes : Infinity;
+  }
+  const { maxLength, maxItems, items, additionalProperties } = schema;
+  const bytesOfType = (type: unknown): number => {
+    // A control character takes six bytes, the most a code point may.
+    if (type === 'string') return 2 + 6 * Number(maxLength ?? Infinity);
+    if (type === 'array') {
+      if (maxItems === 0) return 2;
+      return 2 + Number(maxItems ?? Infinity) * (1 + bytesOfSchema(items));
+    }
+    if (type === 'object') {
+      if (additionalProperties !== false) return Infinity;
+      return Object.entries(propertiesOf(schema) ?? {}).reduce<number>(
+        (total, [name, property]) => {
+          return total + name.length + 4 + bytesOfSchema(property);
+        },
+        2
+      );
+    }
+    // No number, boolean or `null` is longer written than this.
+    return type === undefined ? Infinity : 25;
+  };
+  return Math.max(...[schema.type].flat().map(bytesOfType));
 };
 
 /** The paths a value of this schema has, for `checkExpression`. */

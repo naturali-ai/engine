@@ -436,7 +436,7 @@ describe('a failure that the data causes', () => {
   test('of an action and a memory that both fail, the action', () => {
     const set = {
       [`${row}/action`]: { t: { var: 'inputs.level.value.t' } },
-      '/memory/schema/properties/last': {},
+      '/memory/schema/properties/last': { type: 'number' },
       '/memory/initial/last': 1,
       [`${row}/set`]: { last: { '+': [{ var: 'inputs.level.value.t' }, 1] } },
     };
@@ -447,7 +447,7 @@ describe('a failure that the data causes', () => {
     });
   });
 
-  test('a memory outside its schema or its size', () => {
+  test('a memory outside its schema, and a value longer than it holds', () => {
     const remember = (schema: JsonValue) => {
       return {
         '/memory/schema/properties/last': schema,
@@ -466,8 +466,18 @@ describe('a failure that the data causes', () => {
       })
     ).toEqual({ reason: 'memory_invalid', rule_id });
     expect(
-      invalid({ set: remember({}), readings: readings('a'.repeat(1024)) })
-    ).toEqual({ reason: 'memory_too_large', rule_id });
+      invalid({
+        set: remember({ type: ['integer', 'string'], maxLength: 8 }),
+        readings: readings('a'.repeat(9)),
+      })
+    ).toEqual({ reason: 'memory_invalid', rule_id });
+    // A text that has no canonical JSON.
+    expect(
+      invalid({
+        set: remember({ type: ['integer', 'string'], maxLength: 8 }),
+        readings: readings('a\u0000'),
+      })
+    ).toEqual({ reason: 'memory_invalid', rule_id });
   });
 
   test('more than 64 streams, only where the rule reads them', () => {
@@ -538,14 +548,6 @@ describe('a failure that the data causes', () => {
     const action = {
       [`${row}/action`]: { t: { var: 'inputs.level.value.t' } },
     };
-    // What the memory of the kind holds beside it.
-    const LIMITS = '"act_at":4,"aim_at":20,"back_at":10,"relapses":0,';
-    const memory = {
-      '/memory/schema/properties/t': {},
-      '/memory/initial/t': '',
-      '/memory/max_bytes': 1024 + LIMITS.length,
-      [`${row}/set`]: { t: { var: 'inputs.level.value.t' } },
-    };
     const value = (bytes: number) => {
       return { level: 2, t: 'a'.repeat(bytes - '{"t":""}'.length) };
     };
@@ -553,10 +555,6 @@ describe('a failure that the data causes', () => {
     expect(decide({ set: action, value: value(full) })).toBe('limit_reached');
     expect(decide({ set: action, value: value(full + 1) })).toBe(
       'action_too_large'
-    );
-    expect(decide({ set: memory, value: value(1024) })).toBe('limit_reached');
-    expect(decide({ set: memory, value: value(1025) })).toBe(
-      'memory_too_large'
     );
     let deep: JsonValue = 1;
     for (let depth = 0; depth < 64; depth += 1) deep = [deep];
