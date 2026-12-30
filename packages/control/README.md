@@ -467,9 +467,10 @@ Of each entry, the first of these that does not hold is why it diverges:
     one decision that its event may lead to from that state: by a row, by evidence, by the deadline, by
     `on_missing`, or by the core, which closes, holds an action under a stop and records a failure. Its `meaning` is that of the
     state it leads to. `action_commitment` and `action_until` are `null` but where it `acts`, and then the
-    second is no later than the deadline of the state it leads to. Where the row's `until` is `null` or reads only
-    `inputs`, whose deadlines the record has in clear, it is that earlier time itself: where only an erased config
-    tells the deadline of the state, the `until` or a number of whole seconds, one at least, after `evaluated_at`. `wake_at` is `null`, as after a `close`, or a second at least after `evaluated_at`.
+    second is no later than the deadline of the state it leads to. Where the row's `until` is `null`, or reads only
+    what is in clear, namely the `deadline` and `status` of inputs, `memory.entered_at` and a config not erased, the
+    audit works it out and the second is the earlier of the two: where only an erased config tells the deadline of
+    the state, the `until` or a number of whole seconds, one at least, after `evaluated_at`. `wake_at` is `null`, as after a `close`, or a second at least after `evaluated_at`.
 
 Of a record that is not redone, these points are all that is checked. Whatever else in it is not what the step
 would give or take is only unverifiable: another decision the kind allows there, another `wake_at`, other

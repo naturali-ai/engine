@@ -1,7 +1,22 @@
-import { type JsonValue, validateKind } from 'src/index';
+import {
+  audit,
+  type AuditEntry,
+  type AuditHeader,
+  type JsonValue,
+  validateKind,
+} from 'src/index';
 
+import { erasures, historyOf, rechain } from '../fixtures/history';
 import { accepted, edit, kindJson, LEVEL_CONFIG } from '../fixtures/kinds';
-import { at, decided, level, run, start } from '../fixtures/supervision';
+import {
+  at,
+  decided,
+  fourEyes,
+  level,
+  run,
+  sent,
+  start,
+} from '../fixtures/supervision';
 
 const ROW = '/machine/states/normal/on/tick/rows';
 
@@ -76,6 +91,72 @@ describe('the until of an action', () => {
     expect(record.decision).toMatchObject({
       status: 'CONTROL_INVALID',
       reason: 'evaluation_failed',
+    });
+  });
+});
+
+describe('the audit of an until', () => {
+  const rows = '/machine/states/normal/on/tick/rows';
+
+  test.each<[string, JsonValue]>([
+    ['when a reading was observed', { var: 'inputs.level.observed_at' }],
+    [
+      'a time counted from it',
+      { time_add: [{ var: 'inputs.level.observed_at' }, 30] },
+    ],
+  ])('accuses no honest history whose until is %s', async (_, until) => {
+    const { at: row } = orderingUntil();
+    expect(row.startsWith(rows)).toBe(true);
+    const kind = accepted(
+      edit(kindJson('level'), { set: { [`${row}/until`]: until } })
+    );
+    const history = historyOf({
+      kind,
+      config: LEVEL_CONFIG,
+      moves: [{ now: at(10), readings: [level(9, 2)] }],
+    });
+    for (const erased of erasures(history)) {
+      expect((await audit(erased)).diverged).toBeNull();
+    }
+  });
+
+  test('knows the end of a proposal with who approved it erased', async () => {
+    const roles = (id: string) => {
+      return [{ type: 'user', id }];
+    };
+    const history = historyOf({
+      kind: fourEyes,
+      config: {
+        subject: 'repo:1',
+        n: 1,
+        ttl: 60,
+        confirm_within: 600,
+        roles: {
+          proposer: roles('a'),
+          approver: roles('b'),
+          executor: roles('x'),
+          meter: [{ type: 'service', id: 'm' }],
+          provisioner: roles('p'),
+        },
+      },
+      moves: [
+        { now: at(1), event: sent('propose', { change: 'c' }, 'a') },
+        { now: at(2), event: sent('approve', { proposal: 1 }, 'b') },
+      ],
+    });
+    const forged = (header: AuditHeader, entries: AuditEntry[]) => {
+      delete entries[1].content.principal;
+      delete entries[1].salts.principal;
+      return audit({ header, entries });
+    };
+    const honest = structuredClone(history);
+    expect((await forged(honest.header, honest.entries)).diverged).toBeNull();
+    expect(history.entries[1].record.decision.action_until).toBe(at(61));
+    history.entries[1].record.decision.action_until = at(3);
+    rechain(history.entries, history.header);
+    expect((await forged(history.header, history.entries)).diverged).toEqual({
+      at: 2,
+      reason: 'record',
     });
   });
 });

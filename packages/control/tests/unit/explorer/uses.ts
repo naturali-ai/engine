@@ -52,6 +52,7 @@ export const usesOf = (kind: Kind): Use[] => {
   const { machine, inputs } = kind;
   // An `until` only shortens the life of an action, which the explorer takes to
   // be that of its state: every order of events it may cut off is still tried.
+  // That holds where it is a time or `null`, as in the conformance kinds.
   const text = JSON.stringify([machine, inputs], function (key, value) {
     return key === 'until' && 'action' in this ? undefined : value;
   });

@@ -1,5 +1,5 @@
 import { evaluate } from '../expr/evaluate';
-import { readsRoot } from '../expr/reads';
+import { pathsRead, readsRoot } from '../expr/reads';
 import { canonicalJson, type JsonValue } from '../json';
 import { CLOSE, isEntitled } from '../kind/authorize';
 import { handlerIn } from '../kind/machine';
@@ -217,12 +217,16 @@ const redo = (course: Course, entry: Checked): Supervision => {
   return redone.supervision;
 };
 
+/** What a record has of an input in clear. */
+const CLEAR_OF_INPUT = /^inputs\.[^.]+\.(deadline|status)$/;
+
 /**
- * The `until` of the row, where the clear text of the record tells it: it is
- * `null`, or reads nothing but the inputs. `undefined` where it may be erased.
+ * The `until` of the row, where all that it reads is in clear: the deadline and
+ * status of each input, when the state was entered and the config, if it is
+ * there. `undefined` where any of it is not.
  */
 const untilToldBy = (
-  kind: Kind,
+  { kind, supervision }: Course,
   { event, decision, inputs }: SupervisionRecord
 ): string | null | undefined => {
   const { state_from: state, rule_id } = decision;
@@ -231,16 +235,23 @@ const untilToldBy = (
     return id === rule_id;
   });
   const { until: expression } = row ?? {};
-  const erasable = ['config', 'memory', 'generation', 'event', 'now'];
   if (expression === undefined) return undefined;
-  if (readsRoot({ expression, roots: erasable })) return undefined;
+  const { config } = supervision;
+  const isClear = pathsRead(expression).every((path) => {
+    if (config && path.startsWith('config.')) return true;
+    return path === 'memory.entered_at' || CLEAR_OF_INPUT.test(path);
+  });
+  if (!isClear) return undefined;
   const read = Object.fromEntries(
     inputs.map(({ name, status, deadline }) => {
       return [name, { status, deadline }];
     })
   );
+  const { entered_at } = supervision.memory;
+  const memory = { entered_at };
+  const scope = { inputs: read, memory, ...(config && { config }) };
   const until = orNone(() => {
-    return { value: evaluate({ expression, scope: { inputs: read } }) };
+    return { value: evaluate({ expression, scope }) };
   });
   const value = until?.value;
   return value === null || isCanonicalTime(value) ? value : undefined;
@@ -260,14 +271,15 @@ const isItsEndUnsized = (args: {
 
 /** Whether the action may end when the record says. */
 const isItsEnd = (
-  { kind, supervision }: Course,
+  course: Course,
   record: SupervisionRecord,
   end: string
 ): boolean => {
+  const { kind, supervision } = course;
   const { decision, evaluated_at, generation } = record;
   const { state_to: state } = decision;
   const { config } = supervision;
-  const until = untilToldBy(kind, record);
+  const until = untilToldBy(course, record);
   const { after = null } = kind.machine.states[state].timeout ?? {};
   if (!config && readsRoot({ expression: after, roots: ['config'] })) {
     return isItsEndUnsized({ until, evaluated_at, end });
@@ -322,7 +334,10 @@ const follow = (course: Course, entry: Checked): AuditedSupervision => {
   const { action_until, wake_at, state_to: state } = record.decision;
   requireTimes([record.evaluated_at, action_until, wake_at]);
   if (isImpossible(course, entry)) throw new Divergence('record');
-  const memory = content.memory ?? { ...supervision.memory, state };
+  // When a state was entered is in the clear of the record that entered it.
+  const { entered_at: since, state: from } = supervision.memory;
+  const entered_at = state === from ? since : record.evaluated_at;
+  const memory = content.memory ?? { ...supervision.memory, state, entered_at };
   return afterRecord({ supervision, record, memory });
 };
 

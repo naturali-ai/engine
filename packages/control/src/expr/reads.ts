@@ -17,22 +17,23 @@ const comparedSide = (operator: string, args: JsonValue[]) => {
   return isNow(left) ? right : left;
 };
 
+/** Every path a checked expression reads. */
+export const pathsRead = (expression: JsonValue): string[] => {
+  const node = readNode(expression);
+  if (node.type === 'var') {
+    return typeof node.path === 'string' ? [node.path] : [];
+  }
+  if (node.type !== 'call' && node.type !== 'list') return [];
+  return (node.type === 'call' ? node.args : node.items).flatMap(pathsRead);
+};
+
 /** Whether a checked expression reads a path of one of these roots. */
 export const readsRoot = (args: {
   expression: JsonValue;
   roots: string[];
 }): boolean => {
-  const { expression, roots } = args;
-  const node = readNode(expression);
-  if (node.type === 'var') {
-    return (
-      typeof node.path === 'string' && roots.includes(node.path.split('.')[0])
-    );
-  }
-  if (node.type !== 'call' && node.type !== 'list') return false;
-  const parts = node.type === 'call' ? node.args : node.items;
-  return parts.some((part) => {
-    return readsRoot({ expression: part, roots });
+  return pathsRead(args.expression).some((path) => {
+    return args.roots.includes(path.split('.')[0]);
   });
 };
 
