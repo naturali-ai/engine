@@ -216,8 +216,8 @@ export const requireAuth: (
 };
 
 /**
- * The user the caller acts as, for `action` only a user can take: refused for
- * work a trigger's own grant runs, which acts as no user.
+ * The user the caller acts as, for `action` only a user can take: refused to a
+ * credential that belongs to none (an actor access token, a trigger's grant).
  */
 export const requireCallerUser = (
   ctx: Context,
@@ -226,7 +226,11 @@ export const requireCallerUser = (
   requireAuth(ctx);
   const { id, publicId } = ctx.authUser;
   if (id === undefined || publicId === undefined) {
-    throw callerDenied({ authUser: ctx.authUser, action, resource: null });
+    throw new DomainError(
+      'USER_CREDENTIAL_REQUIRED',
+      `${action} takes a user's credential, and this one belongs to no user.`,
+      { action }
+    );
   }
   return { id, publicId };
 };

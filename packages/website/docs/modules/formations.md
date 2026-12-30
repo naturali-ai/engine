@@ -791,7 +791,7 @@ The check runs over the whole template **before anything is applied**: no format
 
 ### A deploy that serves an actor
 
-A deploy, plan or teardown by a request that [serves an actor](./actors.md#work-an-actors-turn-starts) reaches the items that actor's own calls reach, whatever the policies:
+A deploy, plan or teardown by a request that [serves an actor](./actors.md#work-an-actors-turn-starts) reaches the items that actor's own calls reach, whatever the policies. A deploy or teardown acts as a user, so an [actor token](./actor-tokens.md), which belongs to none, is `403 USER_CREDENTIAL_REQUIRED`; it may plan.
 
 | Resource                  | Create                                                                                                                          | Plan, update, remove, delete                                          |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |

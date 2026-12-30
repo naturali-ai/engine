@@ -74,6 +74,8 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     "This API key is narrowed by `policy_ids`. Omit `policy_ids` on create to inherit the key's own boundary, or name policies `key_policy_ids` cover, with every `Deny` among them that meets the grants; `meta.ungranted` lists the grants outside them. A wider key requires a credential that holds those grants.",
   CREDENTIAL_NARROWED:
     'Write the key, or consent, with a user token or an API key and no `On-Behalf-Of` header; to consent, use a key with no `policy_ids` of its own. Create an actor token from your server, with a project credential serving no actor.',
+  USER_CREDENTIAL_REQUIRED:
+    'Call it from your server with a user token or an API key. No policy opens it to a credential that belongs to no user, such as an actor access token.',
   SERVED_ACTOR_REFUSED:
     'Call it from your server with a project credential and no `On-Behalf-Of` header. No policy opens the operation to a request serving an actor.',
   IAM_TOKEN_POLICY_INVALID:

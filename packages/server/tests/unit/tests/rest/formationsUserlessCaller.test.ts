@@ -5,7 +5,9 @@ import { authenticatedTestClient } from '../../testClient';
 
 /**
  * A formation write deploys as a user, so a credential that acts as no user
- * (an actor access token) is refused, naming the action of the route called.
+ * (an actor access token) is refused, naming the action of the route called and
+ * the credential it takes: the token's policies allow the action, so none is
+ * blamed.
  */
 
 const AUDIENCE = 'https://api.example.com';
@@ -88,14 +90,17 @@ describe('Formation writes by a credential with no user', () => {
   });
 
   const expectRefused = (
-    res: { status: number; body: { error?: { meta?: unknown } } },
+    res: { status: number; body: { error?: Record<string, unknown> } },
     action: string
   ) => {
     expect(res.status).toBe(403);
     expect(res.body.error).toMatchObject({
-      code: 'FORBIDDEN',
-      meta: { action },
+      code: 'USER_CREDENTIAL_REQUIRED',
+      message: expect.stringContaining(action),
+      hint: expect.stringContaining('No policy opens it'),
     });
+    expect(res.body.error?.meta).toEqual({ action });
+    expect(JSON.stringify(res.body.error)).not.toContain('policy_ids');
   };
 
   test('create names formations:CreateFormation', async () => {

@@ -107,6 +107,7 @@ paths:
         - POLICY_NOT_FOUND
         - POLICY_OUTSIDE_PROJECT
         - UNAUTHORIZED
+        - USER_CREDENTIAL_REQUIRED
         - VALIDATION_FAILED
       x-naturali-engine-served-actor: shared
       x-iam-action: api-keys:CreateApiKey

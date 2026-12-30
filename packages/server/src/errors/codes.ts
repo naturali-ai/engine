@@ -552,6 +552,11 @@ export const ERROR_CODES = {
     description:
       'Only an API key scoped to one project, or an organization key for `project_id` in its organization, issues an IAM token. A user token, an unscoped key, a project-scoped token (OAuth or IAM), a project key naming another project and a request carrying `On-Behalf-Of` are refused.',
   },
+  USER_CREDENTIAL_REQUIRED: {
+    httpStatus: 403,
+    description:
+      'The operation acts as a user, and the credential belongs to none, such as an actor access token. `meta.action` names the action. No policy opens it: call it with a user token, or a credential created by a user (an API key, an OAuth access token).',
+  },
   CREDENTIAL_NARROWED: {
     httpStatus: 403,
     description:
