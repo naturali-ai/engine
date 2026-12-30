@@ -1,7 +1,7 @@
 import { type JsonValue, MAX_CANONICAL_LENGTH } from '../json';
 import type { SyntaxRefusal } from './error';
-import { COMPARES_ITEMS, MAX_LIST_ITEMS } from './operators';
-import { isIterator, readNode } from './syntax';
+import { MAX_LIST_ITEMS } from './operators';
+import { isIterator, KEYS_AT, readNode } from './syntax';
 
 /** `leaf` ends a path; `any` is a value nobody declared the inside of. */
 export type PathShape = 'any' | 'leaf' | { [key: string]: PathShape };
@@ -91,7 +91,7 @@ const COMPARISON_COST = MAX_CANONICAL_LENGTH / 256;
 const weightOf = (expression: JsonValue): number => {
   const node = readNode(expression);
   const compares =
-    node.type === 'call' && COMPARES_ITEMS.includes(node.operator);
+    node.type === 'call' && Object.hasOwn(KEYS_AT, node.operator);
   return compares ? COMPARISON_COST : 1;
 };
 

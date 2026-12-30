@@ -156,18 +156,18 @@ describe('the explorer', () => {
     ],
     [
       'many readings compared whole',
-      { len: [{ distinct_by: [COUNTS, 'recorded_at'] }] },
+      { len: [{ distinct_by: [COUNTS, ['recorded_at']] }] },
     ],
     ['many readings kept', { filter: [COUNTS, OK] }],
     [
-      'many readings compared whole',
-      { len: [{ distinct_by: [COUNTS, { var: 'config.subject' }] }] },
-    ],
-    [
       'the first of many',
-      { len: [{ distinct_by: [{ distinct_by: [COUNTS, 'value'] }, 'value'] }] },
+      {
+        len: [
+          { distinct_by: [{ distinct_by: [COUNTS, ['value']] }, ['value']] },
+        ],
+      },
     ],
-    ['the first of many', any({ distinct_by: [COUNTS, 'value'] }, OK)],
+    ['the first of many', any({ distinct_by: [COUNTS, ['value']] }, OK)],
     ['the first of many', any({ set_union: [COUNTS, COUNTS, ['value']] }, OK)],
     [
       'the status of many',

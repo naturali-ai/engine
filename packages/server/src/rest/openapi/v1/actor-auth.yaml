@@ -332,12 +332,14 @@ paths:
         - Actor Auth
       summary: Send a link code
       description: >-
-        Called for the actor the request serves (its actor access token, or a
-        project credential with an On-Behalf-Of assertion naming it): issues
-        a six-digit link code for `email`, valid for ten minutes and
+        Issues a six-digit link code for `email`, valid for ten minutes and
         replacing any link code the address held, and `POST`s it, signed and
-        with `purpose: link`, to the deployment's delivery URL. A link code
-        links the address to that actor and never signs in; a sign-in code
+        with `purpose: link`, to the deployment's delivery URL.
+        Call it with the actor's access token, or with a project credential
+        naming the actor in the `Actor-Id` header or an On-Behalf-Of
+        assertion.
+        A link code
+        links the address to the actor the request serves and never signs in; a sign-in code
         never links. The answer is `204` whether or not the delivery URL accepted it; the
         address's limits are the sign-in code's, shared with it.
       operationId: sendActorLinkCode
@@ -420,12 +422,14 @@ paths:
         - Actor Auth
       summary: Verify a link code
       description: >-
-        Called for the actor the request serves (its actor access token, or a
-        project credential with an On-Behalf-Of assertion naming it): spends
-        the link code `email` holds and adds the identity `email:<address>`
-        to that actor, as `POST /api/v1/actors/{actor_id}/identities` does,
+        Spends the link code `email` holds and adds the identity `email:<address>`
+        to the actor the request serves, as `POST /api/v1/actors/{actor_id}/identities` does,
         with the calling credential as the identity's source (the project
-        key under On-Behalf-Of). `201` when it links the address,
+        key otherwise).
+        Call it with the actor's access token, or with a project credential
+        naming the actor in the `Actor-Id` header or an On-Behalf-Of
+        assertion.
+        `201` when it links the address,
         `200` when the actor already held it. An address linked to another
         actor is `409 IDENTITY_ALREADY_LINKED`, naming no actor, and leaves
         the code unspent; the fifth wrong code spends it.
@@ -533,10 +537,12 @@ paths:
         - Actor Auth
       summary: Create a channel link code
       description: >-
-        Called for the actor the request serves (its actor access token, or a
-        project credential with an On-Behalf-Of assertion naming it): issues a
-        code that links an address of the channel, such as a WhatsApp number,
-        to that actor. The person sends the code to the channel in a direct
+        Issues a code that links an address of the channel, such as a WhatsApp number,
+        to the actor the request serves.
+        Call it with the actor's access token, or with a project credential
+        naming the actor in the `Actor-Id` header or an On-Behalf-Of
+        assertion.
+        The person sends the code to the channel in a direct
         message, the chat names the account, says what linking does and asks
         for a yes, and only a yes from the same address binds it. The same yes
         moves the chat's cases and memories to the actor, or erases them with

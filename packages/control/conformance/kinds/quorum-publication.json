@@ -337,7 +337,7 @@
                                     }
                                   ]
                                 },
-                                "value"
+                                ["value"]
                               ]
                             }
                           ]
@@ -388,7 +388,7 @@
                                     ["observer"]
                                   ]
                                 },
-                                "origin"
+                                ["origin"]
                               ]
                             }
                           ]
@@ -457,7 +457,7 @@
                                     }
                                   ]
                                 },
-                                "value"
+                                ["value"]
                               ]
                             }
                           ]
@@ -502,7 +502,7 @@
                                 ["observer"]
                               ]
                             },
-                            "origin"
+                            ["origin"]
                           ]
                         }
                       ]

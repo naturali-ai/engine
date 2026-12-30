@@ -8565,5 +8565,233 @@
     "kind": "level",
     "remove": ["/machine/states/review_silent/on/resolve"],
     "problem": { "code": "no_exit", "at": "/machine/states/review_silent" }
+  },
+  {
+    "name": "distinct_by with a key written as text",
+    "kind": "level",
+    "set": {
+      "/config_invariants": [
+        {
+          "is_null": [
+            {
+              "distinct_by": [[], "id"]
+            }
+          ]
+        }
+      ]
+    },
+    "problem": {
+      "code": "bad_literal",
+      "at": "/config_invariants/0/is_null/0"
+    }
+  },
+  {
+    "name": "distinct_by with an empty list of keys",
+    "kind": "level",
+    "set": {
+      "/config_invariants": [
+        {
+          "is_null": [
+            {
+              "distinct_by": [[], []]
+            }
+          ]
+        }
+      ]
+    },
+    "problem": {
+      "code": "bad_literal",
+      "at": "/config_invariants/0/is_null/0"
+    }
+  },
+  {
+    "name": "distinct_by with a key that is no text",
+    "kind": "level",
+    "set": {
+      "/config_invariants": [
+        {
+          "is_null": [
+            {
+              "distinct_by": [[], ["id", 1]]
+            }
+          ]
+        }
+      ]
+    },
+    "problem": {
+      "code": "bad_literal",
+      "at": "/config_invariants/0/is_null/0"
+    }
+  },
+  {
+    "name": "set_union with a key written as text",
+    "kind": "level",
+    "set": {
+      "/config_invariants": [
+        {
+          "is_null": [
+            {
+              "set_union": [[], [], "id"]
+            }
+          ]
+        }
+      ]
+    },
+    "problem": {
+      "code": "bad_literal",
+      "at": "/config_invariants/0/is_null/0"
+    }
+  },
+  {
+    "name": "set_union with an empty list of keys",
+    "kind": "level",
+    "set": {
+      "/config_invariants": [
+        {
+          "is_null": [
+            {
+              "set_union": [[], [], []]
+            }
+          ]
+        }
+      ]
+    },
+    "problem": {
+      "code": "bad_literal",
+      "at": "/config_invariants/0/is_null/0"
+    }
+  },
+  {
+    "name": "set_union with a key that is no text",
+    "kind": "level",
+    "set": {
+      "/config_invariants": [
+        {
+          "is_null": [
+            {
+              "set_union": [[], [], ["id", 1]]
+            }
+          ]
+        }
+      ]
+    },
+    "problem": {
+      "code": "bad_literal",
+      "at": "/config_invariants/0/is_null/0"
+    }
+  },
+  {
+    "name": "set_intersection with a key written as text",
+    "kind": "level",
+    "set": {
+      "/config_invariants": [
+        {
+          "is_null": [
+            {
+              "set_intersection": [[], [], "id"]
+            }
+          ]
+        }
+      ]
+    },
+    "problem": {
+      "code": "bad_literal",
+      "at": "/config_invariants/0/is_null/0"
+    }
+  },
+  {
+    "name": "set_intersection with an empty list of keys",
+    "kind": "level",
+    "set": {
+      "/config_invariants": [
+        {
+          "is_null": [
+            {
+              "set_intersection": [[], [], []]
+            }
+          ]
+        }
+      ]
+    },
+    "problem": {
+      "code": "bad_literal",
+      "at": "/config_invariants/0/is_null/0"
+    }
+  },
+  {
+    "name": "set_intersection with a key that is no text",
+    "kind": "level",
+    "set": {
+      "/config_invariants": [
+        {
+          "is_null": [
+            {
+              "set_intersection": [[], [], ["id", 1]]
+            }
+          ]
+        }
+      ]
+    },
+    "problem": {
+      "code": "bad_literal",
+      "at": "/config_invariants/0/is_null/0"
+    }
+  },
+  {
+    "name": "set_difference with a key written as text",
+    "kind": "level",
+    "set": {
+      "/config_invariants": [
+        {
+          "is_null": [
+            {
+              "set_difference": [[], [], "id"]
+            }
+          ]
+        }
+      ]
+    },
+    "problem": {
+      "code": "bad_literal",
+      "at": "/config_invariants/0/is_null/0"
+    }
+  },
+  {
+    "name": "set_difference with an empty list of keys",
+    "kind": "level",
+    "set": {
+      "/config_invariants": [
+        {
+          "is_null": [
+            {
+              "set_difference": [[], [], []]
+            }
+          ]
+        }
+      ]
+    },
+    "problem": {
+      "code": "bad_literal",
+      "at": "/config_invariants/0/is_null/0"
+    }
+  },
+  {
+    "name": "set_difference with a key that is no text",
+    "kind": "level",
+    "set": {
+      "/config_invariants": [
+        {
+          "is_null": [
+            {
+              "set_difference": [[], [], ["id", 1]]
+            }
+          ]
+        }
+      ]
+    },
+    "problem": {
+      "code": "bad_literal",
+      "at": "/config_invariants/0/is_null/0"
+    }
   }
 ]
