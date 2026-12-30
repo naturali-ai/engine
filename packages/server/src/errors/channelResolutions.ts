@@ -16,7 +16,7 @@ export const CHANNEL_RESOLUTIONS: Record<string, string> = {
   CHANNEL_PROVIDER_UNAVAILABLE:
     'Send the request again once the provider’s status is good; an answer a contact did not get is in the session of the event.',
   CHANNEL_POST_REJECTED:
-    'Check the channel’s credentials and `meta.provider_status`; {{PATCH /channels/{channel_id}}} replaces the credentials.',
+    'Look `meta.provider_code` up in the provider’s documentation: it may be the account, its billing or the contact it refuses. If it is the credentials, {{PATCH /channels/{channel_id}}} replaces the credentials.',
   CHANNEL_CONNECTION_REFUSED:
     'Fix what `meta.reason` names at the provider, then send {{PATCH /channels/{channel_id}}}: any update tries the connection again.',
   CHANNEL_TURN_UNANSWERED:

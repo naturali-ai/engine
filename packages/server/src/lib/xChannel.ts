@@ -119,6 +119,7 @@ const refusedByX = (error: unknown): never => {
   if (!(error instanceof XApiError)) throw error;
   throw postRefused({
     status: error.status,
+    said: error.said,
     retryAfterMs: error.retryAfterMs,
     rateLimitResetMs:
       error.resetAt === null ? null : error.resetAt - Date.now(),

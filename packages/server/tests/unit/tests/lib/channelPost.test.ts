@@ -6,6 +6,7 @@ import {
   retryAfterHeaderMs,
 } from 'src/lib/channelPost';
 import { splitText } from 'src/lib/channelText';
+import { providerWords } from 'src/lib/providerRefusal';
 import { INTERNAL_FAILURE, toStoredError } from 'src/lib/storedError';
 
 // What a kind's `post` throws and how long a resend waits: no kind of this
@@ -13,10 +14,10 @@ import { INTERNAL_FAILURE, toStoredError } from 'src/lib/storedError';
 
 const waitAfter = (args: {
   failures: number;
-  refusal: Parameters<typeof postRefused>[0];
+  refusal: Omit<Parameters<typeof postRefused>[0], 'said'>;
 }) => {
   const error = toStoredError({
-    error: postRefused(args.refusal),
+    error: postRefused({ said: null, ...args.refusal }),
     opaque: INTERNAL_FAILURE,
     label: 'test',
   });
@@ -31,10 +32,11 @@ describe('a refused post', () => {
     [{ status: 503 }, false],
     [{ status: 400 }, true],
     [{ status: 503, final: true }, true],
+    [{ status: 400, transient: true }, false],
     // The contact would wait longer than an answer is worth.
     [{ status: 429, retryAfterMs: 61_000 }, true],
   ])('%j is final: %s', (refusal, final) => {
-    expect(isFinalRefusal(postRefused(refusal))).toBe(final);
+    expect(isFinalRefusal(postRefused({ said: null, ...refusal }))).toBe(final);
   });
 
   test('anything else thrown is a provider that gave no answer', () => {
@@ -45,6 +47,28 @@ describe('a refused post', () => {
       meta: { provider_status: null },
     });
     expect(failure.message).not.toContain('fetch failed');
+  });
+});
+
+describe('the words of a provider', () => {
+  test('are kept without the credential, a number or an excess', () => {
+    const words = providerWords({
+      code: '131026',
+      message: `Bearer tok-1 cannot reach +55 (11) 99999-8888 (#131026) ${'x'.repeat(400)}`,
+      secret: 'tok-1',
+    });
+
+    expect(words.code).toBe('131026');
+    expect(words.message).toMatch(
+      /^Bearer \[redacted\] cannot reach \[number\] \(#131026\) x+$/
+    );
+    expect(words.message).toHaveLength(300);
+  });
+
+  test('are null where it gave none', () => {
+    expect(providerWords({ code: null, message: '', secret: 'tok-1' })).toEqual(
+      { code: null, message: null }
+    );
   });
 });
 

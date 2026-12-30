@@ -118,7 +118,7 @@ test('reads the message again when X does not give the keys at first', async () 
   const lookup = 'GET /2/users/{id}/public_keys';
   flow.kinds.refuse(lookup, () => {
     flow.kinds.allow(lookup);
-    return postRefused({ status: 503 });
+    return postRefused({ status: 503, said: null });
   });
   await deliver({ encoded_event: person.encrypt('hello') });
   await settledOutcomes({ channelId, events: 1 });
@@ -133,7 +133,7 @@ test('stores the encrypted reply before it is sent, and a resend is the same mes
   flow.kinds.refuse(xDriver.postMethod, () => {
     failures += 1;
     if (failures === 2) flow.kinds.allow(xDriver.postMethod);
-    return postRefused({ status: 503 });
+    return postRefused({ status: 503, said: null });
   });
   await write({ text: 'hi' });
   const watch = async () => {
@@ -167,7 +167,11 @@ test.each([
   const reset = String(Math.floor(Date.now() / 1000) + 3600);
   flow.answerApiWith((request) => {
     return xApi.methodOf(request) === xDriver.postMethod
-      ? { status, headers: { 'x-rate-limit-reset': reset }, body: {} }
+      ? {
+          status,
+          headers: { 'x-rate-limit-reset': reset },
+          body: { detail: 'Not now', errors: [{ code: 88 }] },
+        }
       : undefined;
   });
   await write({ text: 'hi' });
@@ -176,7 +180,13 @@ test.each([
   const event = await flow.eventOf('channels.delivery_failed');
   expect(event.data).toMatchObject({
     attempts,
-    error: { meta: { provider_status: status } },
+    error: {
+      meta: {
+        provider_status: status,
+        provider_code: '88',
+        provider_message: 'Not now',
+      },
+    },
   });
 });
 
@@ -193,7 +203,7 @@ test('asks a person who sends only an attachment to write instead', async () => 
 
 test('answers though X refuses to accept the request again', async () => {
   flow.kinds.refuse(ACCEPT, () => {
-    return postRefused({ status: 403 });
+    return postRefused({ status: 403, said: null });
   });
   const { channelId, write } = await flow.connect({ driver: xDriver });
   await write({ text: 'hi' });

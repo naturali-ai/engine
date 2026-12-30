@@ -259,7 +259,7 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
   test('resends an answer the provider does not take, then announces it', async () => {
     const { channelId, write } = await connect();
     flow.kinds.refuse(driver.postMethod, () => {
-      return postRefused({ status: 503 });
+      return postRefused({ status: 503, said: null });
     });
 
     try {
@@ -294,7 +294,7 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
   test('does not resend an answer refused for good', async () => {
     const { channelId, write } = await connect();
     flow.kinds.refuse(driver.postMethod, () => {
-      return postRefused({ status: 403 });
+      return postRefused({ status: 403, said: null });
     });
 
     try {

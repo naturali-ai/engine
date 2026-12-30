@@ -5,6 +5,7 @@ import { readCappedBody } from '@ttoss/egress';
 import { retryAfterHeaderMs } from './channelPost';
 import { isPlainObject } from './plainObject';
 import { listAt, recordAt, textAt } from './providerPayload';
+import { type ProviderWords, providerWords } from './providerRefusal';
 
 /**
  * The X API calls an x channel makes. Each takes the credential it needs: the
@@ -19,15 +20,11 @@ const CALL_TIMEOUT_MS = 10_000;
 /** Above this, an answer is not one X gives to these calls. */
 const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 
-/** What X says of a refusal, in a response or a log. */
-const MAX_DETAIL_LENGTH = 300;
-
 /** The status of an answer X refused a call with, and when it takes another. */
 export class XApiError extends Error {
   constructor(
     readonly status: number,
-    /** X's own words, without the credential the call carried. */
-    readonly detail: string,
+    readonly said: ProviderWords,
     /** When the rate limit's window resets, in milliseconds since the epoch. */
     readonly resetAt: number | null,
     readonly retryAfterMs: number | null
@@ -72,17 +69,21 @@ const refusalOf = (args: {
 }): XApiError => {
   const { response, secret, text } = args;
   const body = parsed(text);
-  const detail =
-    textAt({ value: body, key: 'detail' }) ??
-    textAt({ value: listIn(body, 'errors')[0], key: 'message' }) ??
-    textAt({ value: body, key: 'title' }) ??
-    '';
+  const [error] = listIn(body, 'errors');
+  const said = providerWords({
+    code: textAt({ value: error, key: 'code' }),
+    message:
+      textAt({ value: body, key: 'detail' }) ??
+      textAt({ value: error, key: 'message' }) ??
+      textAt({ value: body, key: 'title' }),
+    secret,
+  });
   const reset =
     response.headers.get('x-user-limit-24hour-reset') ??
     response.headers.get('x-rate-limit-reset');
   return new XApiError(
     response.status,
-    detail.replaceAll(secret, '[redacted]').slice(0, MAX_DETAIL_LENGTH),
+    said,
     reset && Number.isFinite(Number(reset)) ? Number(reset) * 1000 : null,
     retryAfterHeaderMs(response.headers.get('retry-after'))
   );

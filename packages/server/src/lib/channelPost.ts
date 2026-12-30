@@ -1,5 +1,6 @@
 import { DomainError } from '../errors';
 import { isPlainObject } from './plainObject';
+import { providerMeta, type ProviderWords } from './providerRefusal';
 import { type StoredError, toStoredError } from './storedError';
 
 /** Attempts to post one answer, the first included. */
@@ -28,14 +29,16 @@ export const retryAfterHeaderMs = (value: string | null): number | null => {
  * What a kind's `post` throws when the provider does not take a request:
  * `status` is the provider's, `null` when it gave none. `retryAfterMs` always
  * governs the next attempt; `rateLimitResetMs`, when the rate limit's window
- * resets, only one a `429` refused. `final` is a refusal no resend changes,
- * whatever its status.
+ * resets, only one a `429` refused. `final` is a refusal no resend changes, and
+ * `transient` one a resend may, whatever its status.
  */
 export const postRefused = (args: {
   status: number | null;
+  said: ProviderWords | null;
   retryAfterMs?: number | null;
   rateLimitResetMs?: number | null;
   final?: boolean;
+  transient?: boolean;
 }): DomainError => {
   const { status } = args;
   const waitMs =
@@ -44,10 +47,10 @@ export const postRefused = (args: {
     null;
   const resendable =
     args.final !== true &&
-    isWorthResending(status) &&
+    (args.transient === true || isWorthResending(status)) &&
     (waitMs === null || waitMs <= MAX_RETRY_AFTER_MS);
   const meta = {
-    provider_status: status,
+    ...providerMeta({ status, said: args.said }),
     ...(waitMs !== null && { retry_after_ms: Math.max(0, waitMs) }),
   };
   return resendable
@@ -71,7 +74,7 @@ export const postFailure = (error: unknown): DomainError => {
     opaque: { code: 'CHANNEL_PROVIDER_UNAVAILABLE', message: '' },
     label: 'channel post',
   });
-  return postRefused({ status: null });
+  return postRefused({ status: null, said: null });
 };
 
 export const isFinalRefusal = (error: DomainError): boolean => {

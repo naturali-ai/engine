@@ -165,14 +165,14 @@ A `channel` [formation resource](./formations.md#resource-declaration) takes the
 | --- | --- |
 | `channels.message_received` | The channel accepted a message, before anything answers it |
 | `channels.turn_refused` | An accepted message started no turn; `error.code` says what refused it |
-| `channels.delivery_failed` | An answer was resent until the channel gave up |
+| `channels.delivery_failed` | The provider refused an answer for good, or it was resent until the channel gave up; `error.meta` holds the provider's `provider_status`, `provider_code` and `provider_message` |
 | `sessions.created` | A new dialogue opened: its session names the channel and the address in `system_tags.channel` and `system_tags.address` |
 
 A channel event's `data` is the channel as [`GET /channels/{channel_id}`](/docs/api/channels/get-channel) answers it, plus `surface`, `address_id`, `session_id` and the provider's `message_id`; a refused turn adds `error`, and a refused continuation names the message of the turn it continues, a failed delivery `attempts` and `error`. `address_id` and `session_id` are null for an action that keeps neither. A subscriber needs `channels:GetChannel` on the channel. The event holds no text of the message: reading that takes the permission on its [session](./sessions.md).
 
 ### Kinds
 
-A provider that does not accept what a channel connects with is `400 CHANNEL_CREDENTIALS_REJECTED`, whose `meta.field` names what to correct; one that does not answer is `502 CHANNEL_PROVIDER_UNAVAILABLE`. Either way nothing is stored.
+A provider that does not accept what a channel connects with is `400 CHANNEL_CREDENTIALS_REJECTED`, whose `meta.field` names what to correct; one that does not answer is `502 CHANNEL_PROVIDER_UNAVAILABLE`. Both carry the provider's own `meta.provider_code` and `meta.provider_message` where it gave them. Either way nothing is stored.
 
 #### Discord
 
