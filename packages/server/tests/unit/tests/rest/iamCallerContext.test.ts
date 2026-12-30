@@ -157,7 +157,7 @@ describe('iam:CallerContext', () => {
     test('is 403 for a tenant project key', async () => {
       const res = await mint({ token: deniedKey });
       expect(res.status).toBe(403);
-      expect(res.body.error.code).toBe('FORBIDDEN');
+      expect(res.body.error.code).toBe('ADMIN_CREDENTIAL_REQUIRED');
     });
 
     test('is 403 for an admin key pinned to a project', async () => {

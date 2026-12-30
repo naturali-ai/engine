@@ -249,7 +249,7 @@ describe('Registered events', () => {
       });
 
       expect(res.status).toBe(403);
-      expect(res.body.error.code).toBe('FORBIDDEN');
+      expect(res.body.error.code).toBe('ADMIN_CREDENTIAL_REQUIRED');
     });
 
     test.each(['documents.created', 'repositories.pull_request_reopened'])(

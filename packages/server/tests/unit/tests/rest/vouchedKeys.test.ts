@@ -47,7 +47,10 @@ describe('A key an admin vouches for', () => {
     ]) {
       const body = { name: unique('key'), project_id: projectId, ...vouch };
       const res = await post('/api-keys', body, userToken);
-      expect([res.status, res.body.error.code]).toEqual([403, 'FORBIDDEN']);
+      expect([res.status, res.body.error.code]).toEqual([
+        403,
+        'ADMIN_CREDENTIAL_REQUIRED',
+      ]);
     }
     const own = await created(
       post('/api-keys', { name: 'own', project_id: projectId }, userToken)
@@ -57,7 +60,10 @@ describe('A key an admin vouches for', () => {
     const update = await authenticatedTestClient(userToken)
       .patch(path)
       .send({ service: 'meter' });
-    expect([update.status, update.body.error.code]).toEqual([403, 'FORBIDDEN']);
+    expect([update.status, update.body.error.code]).toEqual([
+      403,
+      'ADMIN_CREDENTIAL_REQUIRED',
+    ]);
 
     const byAdmin = await authenticatedTestClient(adminToken)
       .patch(path)
@@ -218,7 +224,10 @@ describe('A key an admin vouches for', () => {
       const res = await authenticatedTestClient(userToken)
         .patch(path)
         .send(cleared);
-      expect([res.status, res.body.error.code]).toEqual([403, 'FORBIDDEN']);
+      expect([res.status, res.body.error.code]).toEqual([
+        403,
+        'ADMIN_CREDENTIAL_REQUIRED',
+      ]);
     }
     const { body } = await authenticatedTestClient(userToken).get(path);
     expect(body).toMatchObject(said);

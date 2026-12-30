@@ -287,7 +287,7 @@ describe('Global policies read by tenant credentials', () => {
         .send({ document: document(projectId) });
 
       expect(res.status).toBe(403);
-      expect(res.body.error.code).toBe('FORBIDDEN');
+      expect(res.body.error.code).toBe('ADMIN_CREDENTIAL_REQUIRED');
     });
 
     test.each(callerNames())('a %s cannot delete one', async (name) => {
@@ -296,7 +296,7 @@ describe('Global policies read by tenant credentials', () => {
       );
 
       expect(res.status).toBe(403);
-      expect(res.body.error.code).toBe('FORBIDDEN');
+      expect(res.body.error.code).toBe('ADMIN_CREDENTIAL_REQUIRED');
     });
 
     test.each(callerNames())(
@@ -322,7 +322,7 @@ describe('Global policies read by tenant credentials', () => {
           .send({ document: document(projectId) });
 
         expect(res.status).toBe(403);
-        expect(res.body.error.code).toBe('FORBIDDEN');
+        expect(res.body.error.code).toBe('ADMIN_CREDENTIAL_REQUIRED');
       }
     );
   });
