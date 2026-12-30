@@ -118,6 +118,8 @@ evidence:
   never stays. Going round by what a `confirm` says, or a row whose evidence is needed, is not
   refused. A row of a clock without `needs` counts whatever it reads, so evidence that leads
   out of there belongs in a `confirm`;
+- a row with an `action` says `until` when it may be done: an expression that
+  gives a time, or `null` for as long as its state lasts;
 - an action leads to another state that has a timeout, and none is decided while
   another is open;
 - no outcome names the state it is already in, if that has a timeout: to stay does not
@@ -384,7 +386,9 @@ clear. Its `decision` tells a host all that follows, without the kind. Only `HEL
 
 `effect` is what became of the open action: it `acts`, `confirms` it by evidence, `settles` it by
 a person, or `keeps` things as they were, as evidence does with no action open.
-`action_until` is until when the action decided here may be done, and `null` where none is. `digest` covers it all, so
+`action_until` is until when the action decided here may be done, and `null` where none is: the `until` of its
+row or the deadline of the state it leads to, the earlier of the two. The state still waits to its own deadline for
+the effect, and an `until` already past offers the action to nobody. `digest` covers it all, so
 erasing a content and its salt leaves the chain whole. The config is never changed: to give a role to
 another, close the supervision and open a new one. A step needs it, so only that of a closed
 supervision can be erased, and an audit then redoes none of its decisions. Nor can an id be erased, of a supervision,
@@ -463,8 +467,10 @@ Of each entry, the first of these that does not hold is why it diverges:
     one decision that its event may lead to from that state: by a row, by evidence, by the deadline, by
     `on_missing`, or by the core, which closes, holds an action under a stop and records a failure. Its `meaning` is that of the
     state it leads to. `action_commitment` and `action_until` are `null` but where it `acts`, and then the
-    second is the deadline of the state it leads to: where only an erased config tells it, a number of whole seconds,
-    one at least, after `evaluated_at`. `wake_at` is `null`, as after a `close`, or a second at least after `evaluated_at`.
+    second is no later than the deadline of the state it leads to. Where the row's `until` is `null`, or reads only
+    what is in clear, namely the `deadline` and `status` of inputs, `memory.entered_at` and a config not erased, the
+    audit works it out and the second is the earlier of the two: where only an erased config tells the deadline of
+    the state, the `until` or a number of whole seconds, one at least, after `evaluated_at`. `wake_at` is `null`, as after a `close`, or a second at least after `evaluated_at`.
 
 Of a record that is not redone, these points are all that is checked. Whatever else in it is not what the step
 would give or take is only unverifiable: another decision the kind allows there, another `wake_at`, other

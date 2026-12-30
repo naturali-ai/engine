@@ -140,7 +140,8 @@ describe('a config that may be erased', () => {
   test('only the config tells when an action ends, unless the kind does', async () => {
     const forgedBy = async (kind = levelKind) => {
       const { header, entries } = corrected(kind);
-      entries[3].record.decision.action_until = at(9999);
+      // Sooner than the reading expires, so only the config could tell.
+      entries[3].record.decision.action_until = at(2000);
       rechain(entries, header);
       return audit({ header: withoutConfig(header), entries });
     };

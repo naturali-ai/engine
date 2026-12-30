@@ -54,7 +54,7 @@ export type ReadingField = keyof typeof READING;
 /** Of `all`, the value is the list of the readings. */
 const SHAPES: Record<KindInput['pick'], (input: KindInput) => PathShape> = {
   all: () => {
-    return { status: 'leaf', value: 'leaf' };
+    return { status: 'leaf', deadline: 'leaf', value: 'leaf' };
   },
   latest: ({ value }) => {
     return { ...READING, value: shapeOf(value) };

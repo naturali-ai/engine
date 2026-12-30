@@ -575,6 +575,7 @@
     "name": "an action while another is open",
     "kind": "level",
     "set": {
+      "/machine/states/correcting/on/tick/rows/0/until": null,
       "/machine/states/correcting/on/tick/rows/0/action": {
         "reach": 1
       },
@@ -7812,6 +7813,7 @@
     "name": "a person who leaves only by an action that reads the evidence",
     "kind": "level",
     "set": {
+      "/machine/states/review_silent/on/resolve/rows/0/until": null,
       "/machine/states/review_silent/on/resolve/rows/0/action": {
         "reach": {
           "var": "inputs.level.value.level"
@@ -8094,6 +8096,7 @@
             "status": "WAIT",
             "reason": "in_review",
             "to": "o2",
+            "until": null,
             "action": {
               "reach": 5
             }
