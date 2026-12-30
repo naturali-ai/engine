@@ -26,11 +26,14 @@ type Resource = {
 /**
  * Whether an operation the type's writes stand for is `refused` to a request
  * serving an actor, or states nothing, as `middleware/servedActor.ts` reads it.
+ * A registered type has no such operation: its registration states it.
  */
 const closedToServed = (
   authorization: FormationModuleAuthorization
 ): boolean => {
-  if ('operatorRegistered' in authorization) return false;
+  if ('operatorRegistered' in authorization) {
+    return authorization.servedActor !== 'shared';
+  }
   const { create, update, delete: remove } = authorization;
   return [create, update, remove].some((action) => {
     if (action === undefined) return false;

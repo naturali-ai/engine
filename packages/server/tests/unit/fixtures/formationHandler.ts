@@ -10,7 +10,10 @@
 import { createServer, type RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import type { FormationResourceTypeRegistration } from 'src/lib/formationResourceTypeConfig';
+import type {
+  FormationResourceTypeRegistration,
+  FormationServedActorStance,
+} from 'src/lib/formationResourceTypeConfig';
 import {
   registerIamRegistrations,
   unregisterIamRegistrations,
@@ -60,6 +63,7 @@ export type FakeFormationHandler = {
     timeoutMs?: number;
     writeOnlyProperties?: string[];
     attributes?: string[];
+    servedActor?: FormationServedActorStance;
   }) => FormationResourceTypeRegistration;
   reset: () => void;
   close: () => Promise<void>;
@@ -71,6 +75,7 @@ const buildRegistration = (args: {
   timeoutMs?: number;
   writeOnlyProperties?: string[];
   attributes?: string[];
+  servedActor?: FormationServedActorStance;
 }): FormationResourceTypeRegistration => {
   // Held in a variable rather than inlined: as a literal in the return, `type`
   // trips the excess-property check against `SchemaWithProperties`.
@@ -98,6 +103,7 @@ const buildRegistration = (args: {
     capabilities: new Set(args.capabilities ?? []),
     writeOnlyProperties: new Set(args.writeOnlyProperties ?? []),
     ...(args.attributes ? { attributes: new Set(args.attributes) } : {}),
+    servedActor: args.servedActor ?? 'refused',
     writer: {
       resourceType: 'test_channel',
       actions: {
