@@ -449,7 +449,8 @@
         "name": "level",
         "observer": "meter",
         "since": "supervision_opened",
-        "pick": "latest"
+        "pick": "latest",
+        "value": {}
       }
     },
     "problem": {

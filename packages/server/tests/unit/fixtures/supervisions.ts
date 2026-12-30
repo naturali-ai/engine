@@ -21,6 +21,15 @@ export const conformanceKind = (name: string): JsonObject => {
   return JSON.parse(fs.readFileSync(path.join(KINDS, `${name}.json`), 'utf-8'));
 };
 
+/** Its inputs take any value, so a rule finds out what it cannot read. */
+export const anyValueKind = (name: string): JsonObject => {
+  const kind = conformanceKind(name) as JsonObject & { inputs: JsonObject[] };
+  const inputs = kind.inputs.map((input) => {
+    return { ...input, value: {} };
+  });
+  return { ...kind, inputs };
+};
+
 type Named = { type: string; id: string };
 
 /** A shelf that is filled below 5, by what `meters` say. */

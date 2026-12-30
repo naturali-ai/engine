@@ -5,7 +5,7 @@ import {
   type Observation,
 } from 'src/index';
 
-import { accepted, change, LEVEL_CONFIG } from '../fixtures/kinds';
+import { accepted, ANY_VALUE, change, LEVEL_CONFIG } from '../fixtures/kinds';
 import {
   at,
   correcting,
@@ -154,6 +154,7 @@ describe('when the supervision wakes', () => {
       change({
         kind: 'level',
         set: {
+          ...ANY_VALUE,
           '/machine/states/review_overdue/on/tick/rows/0/when': true,
           '/machine/states/review_overdue/confirm/0/when': {
             or: [guarded, { '>': [{ var: 'now' }, later] }],
@@ -172,6 +173,7 @@ describe('when the supervision wakes', () => {
       change({
         kind: 'level',
         set: {
+          ...ANY_VALUE,
           [compared]: {
             or: [
               {
@@ -230,7 +232,8 @@ describe('when a supervision that failed wakes', () => {
     readings: Observation[];
     from?: typeof correcting;
   }): string[] => {
-    const kind = accepted(change({ kind: 'level', set: args.set }));
+    const set = { ...ANY_VALUE, ...args.set };
+    const kind = accepted(change({ kind: 'level', set }));
     let supervision = (args.from ?? opening)(kind);
     const course: string[] = [];
     for (let now: string | null = at(10); now !== null;) {
@@ -250,7 +253,11 @@ describe('when a supervision that failed wakes', () => {
 
   test('never, when only new evidence would mend it', () => {
     const kind = accepted(
-      change({ kind: 'level', remove: ['/inputs/0/max_age'] })
+      change({
+        kind: 'level',
+        set: ANY_VALUE,
+        remove: ['/inputs/0/max_age'],
+      })
     );
     const { record } = run({
       kind,
@@ -283,7 +290,10 @@ describe('when a supervision that failed wakes', () => {
     const readings = [{ ...level(15, 0, 2), value: { level: 'two' } }];
     expect(
       courseOf({
-        set: { '/inputs/0/max_age': 86_400 },
+        set: {
+          ...ANY_VALUE,
+          '/inputs/0/max_age': 86_400,
+        },
         readings,
         from: correcting,
       }).slice(0, 3)

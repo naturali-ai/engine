@@ -11,6 +11,7 @@ import { captureEvents } from '../../fixtures/eventCapture';
 import { decodeJwtClaims } from '../../fixtures/jwtClaims';
 import { pollFor } from '../../fixtures/poll';
 import {
+  anyValueKind,
   conformanceKind,
   createServiceKey,
   crowd,
@@ -33,7 +34,7 @@ const ACTIONS = [
   'supervisions:ReleaseActionStop',
 ];
 
-const LEVEL = conformanceKind('level');
+const LEVEL = anyValueKind('level');
 const FOUR_EYES = conformanceKind('four-eyes');
 
 let seq = 0;
@@ -521,7 +522,7 @@ describe('Supervisions', () => {
       });
       expect((await read(id)).open_action).toBe(2);
 
-      const effect = { subject, name: 'change.applied', value: true };
+      const effect = { subject, name: 'change.applied', value: {} };
       await measure({ ...effect, causation: 'something else' });
       const waiting = await sendAsHost({ id });
       expect(waiting.record.record.decision.reason).toBe('awaiting_effect');

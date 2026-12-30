@@ -52,6 +52,9 @@ export const change = (args: Edit & { kind: string }): JsonObject => {
   return edit(kindJson(args.kind), args);
 };
 
+/** So a level may be anything, and a rule finds out what it cannot read. */
+export const ANY_VALUE = { '/inputs/0/value': {} };
+
 export const accepted = (json: JsonValue): Kind => {
   const { kind, problems } = validateKind(json);
   expect(problems).toEqual([]);

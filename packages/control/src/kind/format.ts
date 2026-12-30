@@ -143,7 +143,7 @@ const ROLE = {
 const EVENT = record({ properties: { input: OBJECT_SCHEMA } });
 
 const INPUT = record({
-  required: ['name', 'observation', 'observer', 'since', 'pick'],
+  required: ['name', 'observation', 'observer', 'since', 'pick', 'value'],
   properties: {
     name: NAMED,
     observation: record({
@@ -159,6 +159,7 @@ const INPUT = record({
     causation: { const: true },
     max_age: ANY,
     pick: { enum: [...WORDS.pick] },
+    value: { $ref: '#/$defs/schema' },
   },
 });
 

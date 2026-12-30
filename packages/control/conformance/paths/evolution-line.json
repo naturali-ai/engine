@@ -229,7 +229,36 @@
         },
         "observer": "ci",
         "since": "supervision_opened",
-        "pick": "latest"
+        "pick": "latest",
+        "value": {
+          "type": "object",
+          "required": [
+            "passed",
+            "failed"
+          ],
+          "properties": {
+            "passed": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "failed": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "promote": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "maxItems": 64
+            }
+          }
+        }
       },
       {
         "name": "imports",
@@ -244,7 +273,23 @@
         },
         "observer": "analyser",
         "since": "supervision_opened",
-        "pick": "latest"
+        "pick": "latest",
+        "value": {
+          "type": "object",
+          "required": [
+            "forbidden"
+          ],
+          "properties": {
+            "forbidden": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "maxItems": 64
+            }
+          }
+        }
       },
       {
         "name": "reference",
@@ -256,7 +301,19 @@
         },
         "observer": "reader",
         "since": "supervision_opened",
-        "pick": "latest"
+        "pick": "latest",
+        "value": {
+          "type": "object",
+          "required": [
+            "revision"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "maxLength": 256
+            }
+          }
+        }
       },
       {
         "name": "landed",
@@ -268,7 +325,19 @@
         },
         "observer": "reader",
         "since": "last_action",
-        "pick": "latest"
+        "pick": "latest",
+        "value": {
+          "type": "object",
+          "required": [
+            "revision"
+          ],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "maxLength": 256
+            }
+          }
+        }
       }
     ],
     "memory": {

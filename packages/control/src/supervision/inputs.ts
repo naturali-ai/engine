@@ -6,6 +6,7 @@ import type { ReadingField } from '../kind/expressions';
 import { own } from '../kind/machine';
 import { hasRole, type Holder, holdersOf } from '../kind/roles';
 import type { Kind, KindInput, PrincipalKind } from '../kind/types';
+import { compileSchema } from '../schema';
 import { addSeconds } from '../time';
 import { attempt, DataFailure, orNone } from './failure';
 import type { Observation, Seen, Supervision, SupervisionEvent } from './types';
@@ -25,7 +26,8 @@ export type InputQuery = {
   causation: string | null;
 };
 
-type InputStatus = 'expired' | 'missing' | 'ok' | 'unreadable' | 'withdrawn';
+type InputStatus =
+  'expired' | 'invalid' | 'missing' | 'ok' | 'unreadable' | 'withdrawn';
 
 type Reading = {
   observation: Observation;
@@ -215,7 +217,10 @@ const readingOf = (args: {
   const deadline = deadlineOf(input, observation, config);
   const statusOf = (): InputStatus => {
     if (observation.withdrawn_by !== null) return 'withdrawn';
-    return deadline !== null && now >= deadline ? 'expired' : 'ok';
+    // What no longer counts has no value, so nothing asks what it was.
+    if (deadline !== null && now >= deadline) return 'expired';
+    const { mismatches } = compileSchema(input.value)(observation.value);
+    return mismatches.length > 0 ? 'invalid' : 'ok';
   };
   return { observation, status: statusOf(), deadline };
 };

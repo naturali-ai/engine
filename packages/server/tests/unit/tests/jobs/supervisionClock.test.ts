@@ -23,6 +23,7 @@ import {
 } from '../../fixtures/poll';
 import { silentConnections } from '../../fixtures/silentConnections';
 import {
+  anyValueKind,
   closeSupervisions,
   conformanceKind,
   createServiceKey,
@@ -266,7 +267,7 @@ describe('the clock of supervisions', () => {
         username,
         actions: ACTIONS,
       });
-      const content = conformanceKind('level');
+      const content = anyValueKind('level');
       const body = { project_id: project, content };
       await done(post('/supervision-kinds', body, token));
       const id = String(decodeJwtClaims(token).publicId);

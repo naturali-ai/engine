@@ -247,10 +247,16 @@ describe('what an input reads', () => {
       return [base?.status, ids];
     };
 
-    await report({ revision: BASE, value: 1 });
-    const last = await report({ revision: BASE, value: 2 });
+    await report({ revision: BASE, value: { violations: [], score: 1 } });
+    const last = await report({
+      revision: BASE,
+      value: { violations: [], score: 2 },
+    });
     expect(await readOfBase()).toEqual(['ok', [last]]);
-    const other = await report({ revision: 'r2', value: 3 });
+    const other = await report({
+      revision: 'r2',
+      value: { violations: [], score: 3 },
+    });
     expect(await readOfBase()).toEqual(['ok', [last]]);
 
     await report({ withdraws: other });
@@ -426,6 +432,17 @@ describe('what an input reads', () => {
     expect(await decisionOf(id)).toEqual({ reason: 'no_reading', chosen: [] });
   });
 
+  test('a value its input lets not in is invalid, and measures nothing', async () => {
+    const { id, level } = await shelf(ANY, [bound.principal]);
+    const wrong = await level(bound.key, 9, { value: 'not a count' });
+    const { record } = (await sendAsHost({ id })).record;
+    expect(record.decision.reason).toBe('no_reading');
+    expect(record.inputs[0]).toMatchObject({
+      status: 'invalid',
+      chosen: [wrong],
+    });
+  });
+
   test('the confirmation of an effect outlives any reading without the cause', async () => {
     const { id, subject } = await supervise(String(CAUSED.key), {
       subject: unique('repo'),
@@ -449,7 +466,7 @@ describe('what an input reads', () => {
     await send('propose', { change: 'one' }, adminToken);
     await send('approve', { proposal: 1 }, approver.token);
 
-    const effect = { subject, name: 'change.applied', value: true };
+    const effect = { subject, name: 'change.applied', value: {} };
     const causation = `supervision:${id}:2`;
     const seen = await measure(meter.token, { ...effect, causation });
     await measure(unbound.key, effect);

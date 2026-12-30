@@ -299,7 +299,12 @@ or of each in the list, `status`, `value`, `revision`, `observed_at`, `recorded_
 `deadline`, `observation_id` and `observer`. Only a reading that is `ok` has a `value`. One whose time is
 after `now` is kept among the candidates of the record and counts from then.
 
-The `status` of an input is `ok`, `missing`, `expired`, `withdrawn` or `unreadable`. Its
+Each input has a `value`, the schema of what it reads, with the keywords of `config`. A
+reading whose value it lets not in is `invalid`, so it measures nothing: the input is not
+`ok`, and `on_missing` decides. A rule reads only the paths that the schema declares. Of
+`all`, the schema is that of each reading.
+
+The `status` of an input is `ok`, `missing`, `expired`, `invalid`, `withdrawn` or `unreadable`. Its
 `deadline` is that of the reading taken, over or not, and with `all` the earliest of those that are `ok`. No reading recorded
 before the supervision was opened counts. With `last_action` and `last_settle`,
 a reading counts if its place in the stream is after what that decision had `seen`, and its

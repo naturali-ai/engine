@@ -37,7 +37,7 @@ const leaves = (names: string[]): PathShape => {
 
 const PRINCIPAL = leaves(['type', 'id', 'kind', 'identity', 'acts_for']);
 
-/** What a rule reads of one reading. */
+/** What a rule reads of one reading, but for the shape of its value. */
 const READING = {
   status: 'leaf',
   value: 'any',
@@ -51,9 +51,14 @@ const READING = {
 
 export type ReadingField = keyof typeof READING;
 
-const SHAPES: Record<KindInput['pick'], PathShape> = {
-  all: { status: 'leaf', value: 'any' },
-  latest: READING,
+/** Of `all`, the value is the list of the readings. */
+const SHAPES: Record<KindInput['pick'], (input: KindInput) => PathShape> = {
+  all: () => {
+    return { status: 'leaf', value: 'leaf' };
+  },
+  latest: ({ value }) => {
+    return { ...READING, value: shapeOf(value) };
+  },
 };
 
 const asRoots = (shape: PathShape): Roots => {
@@ -69,7 +74,7 @@ const rootsOf = (kind: Kind) => {
   const shapesOf = (read: KindInput[]): PathShape => {
     return Object.fromEntries(
       read.map((input) => {
-        return [input.name, SHAPES[input.pick]];
+        return [input.name, SHAPES[input.pick](input)];
       })
     );
   };

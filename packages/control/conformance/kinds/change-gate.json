@@ -202,7 +202,38 @@
       },
       "observer": "meter",
       "since": "supervision_opened",
-      "pick": "latest"
+      "pick": "latest",
+      "value": {
+        "type": "object",
+        "required": ["passed", "violations", "worse", "score", "against"],
+        "properties": {
+          "passed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "worse": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "score": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "against": {
+            "type": "string"
+          }
+        }
+      }
     },
     {
       "name": "base",
@@ -232,7 +263,23 @@
       },
       "observer": "meter",
       "since": "supervision_opened",
-      "pick": "latest"
+      "pick": "latest",
+      "value": {
+        "type": "object",
+        "required": ["violations", "score"],
+        "properties": {
+          "violations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "score": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
     },
     {
       "name": "head",
@@ -244,7 +291,17 @@
       },
       "observer": "meter",
       "since": "last_action",
-      "pick": "latest"
+      "pick": "latest",
+      "value": {
+        "type": "object",
+        "required": ["revision"],
+        "properties": {
+          "revision": {
+            "type": "string",
+            "maxLength": 256
+          }
+        }
+      }
     },
     {
       "name": "refusal",
@@ -257,7 +314,11 @@
       "observer": "meter",
       "since": "last_action",
       "causation": true,
-      "pick": "latest"
+      "pick": "latest",
+      "value": {
+        "type": "object",
+        "properties": {}
+      }
     }
   ],
   "memory": {

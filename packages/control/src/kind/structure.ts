@@ -159,6 +159,9 @@ const schemaProblems = (kind: Kind): KindProblem[] => {
     ...Object.entries(kind.events).map(([event, { input }]) => {
       return { at: `/events/${event}/input`, schema: input };
     }),
+    ...kind.inputs.map(({ value }, index) => {
+      return { at: `/inputs/${index}/value`, schema: value };
+    }),
   ];
   return places.flatMap(({ at, schema }) => {
     const problems: KindProblem[] = [];
