@@ -26,6 +26,8 @@ import {
 import { projectSrn } from 'src/lib/srnNames';
 import {
   assertNoReservedPrefixKeys,
+  type CallerToolContext,
+  callerToolContext,
   toStoredToolContext,
 } from 'src/lib/toolContext';
 import { readWritePrecondition } from 'src/lib/writePrecondition';
@@ -139,8 +141,8 @@ export const parseNullableToolContextBody = (args: {
 export const parseToolContextBody = (args: {
   raw: unknown;
   reservedPrefix: ReservedPrefixAnswer;
-}): Record<string, string> | undefined => {
-  return parseNullableToolContextBody(args) ?? undefined;
+}): CallerToolContext | undefined => {
+  return callerToolContext(parseNullableToolContextBody(args) ?? undefined);
 };
 
 export type ProjectOwned = { project_id: string | undefined };

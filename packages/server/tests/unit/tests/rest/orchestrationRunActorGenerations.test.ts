@@ -163,6 +163,37 @@ describe('Generations of a run started for an actor', () => {
     expect(other.body.status).toBe('completed');
   });
 
+  test('an actor_id a run bag names is stripped, never served', async () => {
+    const orchestrationId = await orchestrationOf(answerWith('one').content);
+
+    const res = await run({
+      orchestration_id: orchestrationId,
+      tool_context: { actor_id: await createActor() },
+    });
+
+    expect(res.status).toBe(201);
+    expect(res.body.status).toBe('completed');
+    expect(await generationsOfRun(res.body.id)).toEqual([
+      { nodeId: 'ask', actorId: null },
+    ]);
+  });
+
+  test("a direct generation never runs for its caller bag's actor_id", async () => {
+    const res = await turn
+      .api()
+      .post(`/api/v1/agents/${parentAgentId}/generate?wait=true`)
+      .send({
+        messages: [{ role: 'user', content: answerWith('one').content }],
+        tool_context: { actor_id: await createActor() },
+      });
+
+    expect(res.status).toBe(200);
+    const generation = await db.Generation.findOne({
+      where: { publicId: res.body.id },
+    });
+    expect(generation?.startedByActorId).toBeNull();
+  });
+
   test('a run naming no actor stays unattributed', async () => {
     const orchestrationId = await orchestrationOf(
       proposeCalls([{ name: askChild, args: { messages: HELLO } }]).content

@@ -55,6 +55,7 @@ import {
   routeUnknownToolCall,
 } from './tasksToolInterruption';
 import { resolveTaskDefinition } from './taskWorkflowDefinition';
+import { readStoredToolContext } from './toolContextCarrier';
 
 const log = createDebug('naturali-engine:tasks');
 
@@ -231,7 +232,7 @@ const makeAttempt = async (args: {
       inputs: snapshot.inputs,
       taskContext: snapshot.context,
       authority: attempt.authority,
-      toolContext: attempt.toolContext ?? undefined,
+      toolContext: readStoredToolContext(attempt.toolContext),
       runId: attempt.runId,
       idempotencyKey: taskDispatchIdempotencyKey({
         taskPublicId: attempt.taskPublicId,

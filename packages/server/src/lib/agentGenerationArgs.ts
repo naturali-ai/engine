@@ -9,6 +9,7 @@ import type { TextDeltaSink } from './answerTextDeltas';
 import type { GenerationConversation } from './generationAttribution';
 import type { GenerationIdempotency } from './generationIdempotency';
 import type { GenerationInputMessage } from './generationInputMessages';
+import type { GenerationToolContext } from './toolContext';
 import type { WorkAuthority } from './workAuthority';
 
 /** What a caller passes to start an agent generation (`createGeneration`). */
@@ -27,7 +28,7 @@ export type CreateGenerationArgs = {
   remainingDepth?: number;
   authority: WorkAuthority | null;
   authUser?: AuthUser;
-  toolContext?: Record<string, string>;
+  toolContext?: GenerationToolContext;
   abortSignal?: AbortSignal;
   knowledgeConfig?: object;
   citationConfig?: object;

@@ -6,7 +6,11 @@
 import { currentToolContext } from './actorAuthority';
 import { decryptValue, encryptValue } from './secrets';
 import { isStringRecord } from './stringBag';
-import { acceptQueuedToolContext } from './toolContextCarrier';
+import type { PinnedToolContext } from './toolContext';
+import {
+  acceptQueuedToolContext,
+  readStoredToolContext,
+} from './toolContextCarrier';
 
 /** A `tool_context` in the only form an item stores it: `sealToolContext`. */
 export type SealedToolContext = { tool_context: string } | null;
@@ -41,11 +45,11 @@ export const sealValue = (value: unknown): string => {
 /** The bag an item stores, or undefined for none. */
 export const openToolContext = async (
   payload: Record<string, unknown>
-): Promise<Record<string, string> | undefined> => {
+): Promise<PinnedToolContext | undefined> => {
   if (payload.tool_context === undefined) return undefined;
   const bag = openValue(payload.tool_context);
   if (!isStringRecord(bag)) {
     throw new Error('A queued item stores a tool_context it cannot read.');
   }
-  return currentToolContext(bag);
+  return readStoredToolContext(await currentToolContext(bag));
 };

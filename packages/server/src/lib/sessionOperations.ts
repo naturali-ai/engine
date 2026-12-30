@@ -24,6 +24,7 @@ import {
 } from './sessionMessageHelpers';
 import { takeSessionTurn } from './sessionTurnMark';
 import { stableDigest } from './stableDigest';
+import { callerToolContext } from './toolContext';
 import type { WorkAuthority } from './workAuthority';
 
 /**
@@ -143,14 +144,12 @@ const openSessionTurn = async (args: SessionTurnArgs) => {
     (typeof db)['Conversation']
   >;
   const agent = requireSessionAgent(session);
-  // Both layers are caller-owned and a request value wins. The server-derived
-  // identity keys are deliberately not pinned here — they are stamped at the
-  // generation chokepoint, which covers every entry point uniformly;
-  // the per-path pin that lived here left the sibling paths open.
-  const mergedToolContext = {
+  // Both layers are caller-owned and a request value wins. The identity keys
+  // are stamped at the generation chokepoint, which covers every entry point.
+  const mergedToolContext = callerToolContext({
     ...(session.toolContext ?? {}),
     ...(args.toolContext ?? {}),
-  };
+  });
 
   const hold = await takeSessionTurn({
     session,

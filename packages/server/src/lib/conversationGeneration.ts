@@ -22,6 +22,7 @@ import {
   sumProvenance,
 } from './generationProvenance';
 import { agentReferences } from './resourceReferences';
+import type { GenerationToolContext } from './toolContext';
 import { storeReplyOnce } from './turnReplyOnce';
 import type { WorkAuthority } from './workAuthority';
 
@@ -63,7 +64,7 @@ const generationRequestOf = (args: {
   runProjectId: number;
   messagesForModel: Array<{ role: string; content: unknown }>;
   model: string | undefined;
-  toolContext?: Record<string, string>;
+  toolContext?: GenerationToolContext;
   connectionNotice?: boolean;
   abortSignal?: AbortSignal;
   sessionId?: string;
@@ -377,7 +378,7 @@ export type ConversationTurnArgs = {
   conversationId: string;
   agentId: string;
   model?: string;
-  toolContext?: Record<string, string>;
+  toolContext?: GenerationToolContext;
   // See `CreateGenerationArgs.connectionNotice`.
   connectionNotice?: boolean;
   abortSignal?: AbortSignal;

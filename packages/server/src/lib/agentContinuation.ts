@@ -3,6 +3,7 @@ import createDebug from 'debug';
 import { createGeneration, type CreateGenerationArgs } from './agentGeneration';
 import { agentReferences } from './resourceReferences';
 import { sendSessionNotice } from './sessionNotice';
+import type { PinnedToolContext } from './toolContext';
 import type { WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:agent-continuation');
@@ -14,7 +15,7 @@ type AgentContinuation = {
   initiatorGenerationId: string | null;
   message: string;
   authority: WorkAuthority | null;
-  toolContext?: Record<string, string>;
+  toolContext?: PinnedToolContext;
   /** Appends the message once, when the continuation may be repeated. */
   messageKey?: string;
   onRecorded?: CreateGenerationArgs['onRecorded'];

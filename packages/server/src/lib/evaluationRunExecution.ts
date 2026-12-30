@@ -39,6 +39,7 @@ import type { GenerationInputMessage } from './generationInputMessages';
 import { principalOfAuthority } from './principals';
 import { isStepRefusal } from './stepRefusal';
 import { type StoredError, toStoredErrorKeepingMessage } from './storedError';
+import type { PinnedToolContext } from './toolContext';
 import type { WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:evaluations');
@@ -218,7 +219,7 @@ export const runEvalItem = async (args: {
   input: unknown;
   expectedOutput: string | null;
   itemMetadata: unknown;
-  toolContext?: Record<string, string>;
+  toolContext?: PinnedToolContext;
   /** The run's stored authority, which its generations and scorers run under. */
   authority: WorkAuthority | null;
 }): Promise<ItemOutcome> => {
@@ -322,7 +323,7 @@ export const executeAndRecordItem = async (args: {
   deciderScoring: DeciderScoring;
   scorerModels: ScorerModels | null;
   item: DatasetItemRow;
-  toolContext?: Record<string, string>;
+  toolContext?: PinnedToolContext;
   authority: WorkAuthority | null;
 }): Promise<ItemOutcome> => {
   const outcome = await runEvalItem({

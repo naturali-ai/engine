@@ -38,14 +38,11 @@ const getContextHeaderPrefix = (): string => {
  * (`X-Naturali-Engine-Context-` by default) and transform **no character**, so the header
  * is a concatenation the caller can compute from the prefix alone.
  *
- * Deliberately neither title-casing nor uppercasing the first character.
- * Normalizing separators would change which header an existing caller's key
- * lands on, and caller keys take precedence over the session's, so it could
- * rewrite the identity an `http` tool authorizes against; uppercasing one
- * character avoided that but kept the shape of a transform this project has
- * already paid for four times. It was never observable
- * either — header names are case-insensitive (RFC 9110 §5.1) and HTTP/2
- * lowercases them (RFC 9113 §8.2.1).
+ * No casing transform: normalizing a key would change which header a caller's
+ * key lands on, and caller keys take precedence over the session's, so it
+ * could rewrite the identity an `http` tool authorizes against. Casing is not
+ * observable either — header names are case-insensitive (RFC 9110 §5.1) and
+ * HTTP/2 lowercases them (RFC 9113 §8.2.1).
  */
 export const buildContextHeaderName = (key: string): string => {
   return `${getContextHeaderPrefix()}${key}`;
@@ -167,6 +164,51 @@ export const RESERVED_TOOL_CONTEXT_KEYS = [
   'actor_external_id',
   'calling_project_id',
 ] as const;
+
+const PINNED = Symbol('pinnedToolContext');
+
+/**
+ * A bag whose identity keys only the server wrote: a caller's were stripped
+ * and the trusted identity stamped. Its `actor_id` names who work runs for.
+ */
+export type PinnedToolContext = Record<string, string> & {
+  readonly [PINNED]: true;
+};
+
+declare const CALLER: unique symbol;
+
+/** A bag as a caller sent it: its identity keys are stripped, never read. */
+export type CallerToolContext = Record<string, string> & {
+  readonly [CALLER]: true;
+};
+
+/** The bag a generation starts with, saying whose identity keys it holds. */
+export type GenerationToolContext = PinnedToolContext | CallerToolContext;
+
+/**
+ * `bag`, copied, as one whose identity keys only the server wrote. Called only
+ * where that holds (`tests/harness/pinnedToolContext.test.mjs`).
+ */
+export const asPinnedToolContext = (
+  bag: Record<string, string>
+): PinnedToolContext => {
+  return Object.defineProperty({ ...bag }, PINNED, {
+    value: true,
+  }) as PinnedToolContext;
+};
+
+/** A request body's bag, for a generation to strip its identity keys from. */
+export const callerToolContext = (
+  bag: Record<string, string> | undefined
+): CallerToolContext | undefined => {
+  return bag as CallerToolContext | undefined;
+};
+
+const isPinnedToolContext = (
+  bag: GenerationToolContext | undefined
+): bag is PinnedToolContext => {
+  return bag !== undefined && PINNED in bag;
+};
 
 export type ServerToolContextIdentity = {
   sessionId?: string;
@@ -295,7 +337,7 @@ export const assertAssignableToolContextKeys = (args: {
 export const pinServerIdentityToolContext = (args: {
   toolContext?: Record<string, string>;
   identity: ServerToolContextIdentity | null;
-}): Record<string, string> | undefined => {
+}): PinnedToolContext | undefined => {
   if (!args.toolContext && !args.identity) return undefined;
 
   const stripped = Object.fromEntries(
@@ -304,7 +346,7 @@ export const pinServerIdentityToolContext = (args: {
     })
   );
 
-  if (!args.identity) return stripped;
+  if (!args.identity) return asPinnedToolContext(stripped);
 
   const identity: Record<string, string> = {};
   if (args.identity.sessionId) {
@@ -317,7 +359,7 @@ export const pinServerIdentityToolContext = (args: {
     identity.actor_external_id = args.identity.actorExternalId;
   }
 
-  return { ...stripped, ...identity };
+  return asPinnedToolContext({ ...stripped, ...identity });
 };
 
 /**
@@ -360,7 +402,7 @@ export const pinCallingProject = (args: {
  */
 export const sanitizeCallerToolContext = (
   toolContext?: Record<string, string> | null
-): Record<string, string> | undefined => {
+): PinnedToolContext | undefined => {
   if (!toolContext) return undefined;
   assertValidToolContext(toolContext);
   const stripped = pinServerIdentityToolContext({
@@ -391,21 +433,6 @@ export const toStoredToolContext = (
 };
 
 /**
- * Narrows a `tool_context` bag to what one tool may receive.
- * `undefined`/`null` `contextKeys` forwards everything, so a tool that declares
- * no allowlist is unrestricted; an empty list forwards nothing but the identity
- * keys.
- *
- * Matching is case-insensitive because an entry names an outbound header (RFC
- * 9110 §5.1) — `assertValidToolContext` refuses two keys differing only in
- * case for the same reason — so a header cannot be allowed or denied depending
- * on how the entry was typed.
- *
- * The reserved identity keys survive any allowlist: they are derived from the
- * session, not supplied by the caller, and are how a downstream tool knows who
- * it acts for. The containment this provides is over *caller* data.
- */
-/**
  * The actor a stored bag serves. Only the server pins `actor_id` into one: a
  * caller's is stripped on the way in (`acceptStoredToolContext`).
  */
@@ -413,6 +440,15 @@ export const servedActorId = (
   toolContext?: Record<string, string>
 ): string | undefined => {
   return toolContext?.actor_id;
+};
+
+/** The actor a generation's bag serves: a pinned one's, never a caller's. */
+export const pinnedActorId = (
+  toolContext: GenerationToolContext | undefined
+): string | undefined => {
+  return isPinnedToolContext(toolContext)
+    ? servedActorId(toolContext)
+    : undefined;
 };
 
 /**
@@ -428,6 +464,21 @@ export const identityToolContext = (
   return identity.length > 0 ? Object.fromEntries(identity) : undefined;
 };
 
+/**
+ * Narrows a `tool_context` bag to what one tool may receive.
+ * `undefined`/`null` `contextKeys` forwards everything, so a tool that declares
+ * no allowlist is unrestricted; an empty list forwards nothing but the identity
+ * keys.
+ *
+ * Matching is case-insensitive because an entry names an outbound header (RFC
+ * 9110 §5.1) — `assertValidToolContext` refuses two keys differing only in
+ * case for the same reason — so a header cannot be allowed or denied depending
+ * on how the entry was typed.
+ *
+ * The reserved identity keys survive any allowlist: they are derived from the
+ * session, not supplied by the caller, and are how a downstream tool knows who
+ * it acts for. The containment this provides is over *caller* data.
+ */
 export const filterToolContext = (args: {
   toolContext?: Record<string, string>;
   contextKeys?: string[] | null;

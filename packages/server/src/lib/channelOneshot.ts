@@ -25,6 +25,7 @@ import {
 } from './channelTurnRun';
 import type { Citation } from './citationVerification';
 import { getGenerationTranscript } from './generationTranscript';
+import { callerToolContext } from './toolContext';
 
 /** The author's actor when they already have one: a `oneshot` creates none. */
 const existingAuthorActor = async (args: {
@@ -170,7 +171,8 @@ export const runOneshot = async (args: {
     messages: [{ role: 'user', content }],
     authority: await channelAuthority({ channel, agentId }),
     actorId: actorId ?? undefined,
-    toolContext: turn.toolContext ?? undefined,
+    // A kind's bag, whose identity keys the turn strips.
+    toolContext: callerToolContext(turn.toolContext ?? undefined),
     onRecorded: recordGeneration([row.id as number]),
   });
   if (result instanceof ReadableStream) {

@@ -2,7 +2,9 @@ import type { IsAllowedFn } from '../middleware/authProjectResolvers';
 import { assertSecretRefsExist, resolveSecretRefsInString } from './secrets';
 import { assertSecretUseAllowed, secretRefIds } from './secretUse';
 import {
+  asPinnedToolContext,
   assertNoReservedPrefixKeys,
+  type PinnedToolContext,
   sanitizeCallerToolContext,
 } from './toolContext';
 
@@ -25,7 +27,7 @@ import {
  */
 export const acceptQueuedToolContext = (
   toolContext: Record<string, string> | null | undefined
-): Record<string, string> | undefined => {
+): PinnedToolContext | undefined => {
   if (toolContext) {
     assertNoReservedPrefixKeys({
       field: 'tool_context',
@@ -33,6 +35,17 @@ export const acceptQueuedToolContext = (
     });
   }
   return sanitizeCallerToolContext(toolContext);
+};
+
+/**
+ * A bag read back from a carrier's row or a queue item. Its ingress
+ * (`acceptQueuedToolContext`) stripped a caller's identity keys, so any it
+ * holds the server pinned.
+ */
+export const readStoredToolContext = (
+  bag: Record<string, string> | null | undefined
+): PinnedToolContext | undefined => {
+  return bag ? asPinnedToolContext(bag) : undefined;
 };
 
 /**
@@ -79,7 +92,7 @@ type AcceptToolContextArgs =
 
 export const acceptStoredToolContext = async (
   args: AcceptToolContextArgs
-): Promise<Record<string, string> | undefined> => {
+): Promise<PinnedToolContext | undefined> => {
   const accepted = acceptQueuedToolContext(args.toolContext);
   if (!accepted) return undefined;
 
@@ -103,7 +116,7 @@ export const acceptStoredToolContext = async (
  */
 export const acceptStoredToolContextUpdate = async (
   args: AcceptToolContextArgs
-): Promise<Record<string, string> | null | undefined> => {
+): Promise<PinnedToolContext | null | undefined> => {
   if (args.toolContext === undefined) return undefined;
   return (await acceptStoredToolContext(args)) ?? null;
 };
@@ -126,9 +139,9 @@ export const acceptStoredToolContextUpdate = async (
  */
 export const resolveStoredToolContext = async (args: {
   stored?: Record<string, string> | null;
-  supplied?: Record<string, string> | null;
+  supplied?: PinnedToolContext | null;
   projectId: number;
-}): Promise<Record<string, string> | undefined> => {
+}): Promise<PinnedToolContext | undefined> => {
   const resolvedStored = await Promise.all(
     Object.entries(args.stored ?? {}).map(
       async ([key, value]): Promise<[string, string]> => {
@@ -144,5 +157,7 @@ export const resolveStoredToolContext = async (args: {
     ...Object.fromEntries(resolvedStored),
     ...(args.supplied ?? {}),
   };
-  return Object.keys(merged).length === 0 ? undefined : merged;
+  return Object.keys(merged).length === 0
+    ? undefined
+    : asPinnedToolContext(merged);
 };

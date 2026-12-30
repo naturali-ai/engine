@@ -4,6 +4,7 @@ import { fireAgentContinuation } from 'src/lib/agentContinuation';
 import { deliveryQueue, turnQueue } from 'src/lib/channelQueueNames';
 import { onTurnStoring } from 'src/lib/generatedTurnHook';
 import { enqueue } from 'src/lib/queue';
+import { readStoredToolContext } from 'src/lib/toolContextCarrier';
 import { parseWorkAuthority } from 'src/lib/workAuthority';
 
 import {
@@ -287,7 +288,7 @@ test('runs once a continuation handed over twice', async () => {
       message: 'It was approved',
       messageKey: 'continuation:twice',
       authority: parseWorkAuthority(first.authority),
-      toolContext: { approver: 'token' },
+      toolContext: readStoredToolContext({ approver: 'token' }),
     });
   };
 
