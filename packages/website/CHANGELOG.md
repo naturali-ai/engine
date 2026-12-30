@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.232.0](https://github.com/naturali-ai/engine/compare/v0.231.2...v0.232.0) (2026-12-30)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** applying, creating, updating or deleting a formation with an actor access token is `403 USER_CREDENTIAL_REQUIRED` in place of `403 FORBIDDEN`, and its `meta` holds `action` alone.
+
+### Bug Fixes
+
+* **server:** an operation that takes a user's credential says so ([#3074](https://github.com/naturali-ai/engine/issues/3074)) ([8967dcb](https://github.com/naturali-ai/engine/commit/8967dcbe80f2c3f97034ba0026d1338a08e64500))
+
 ## [0.231.2](https://github.com/naturali-ai/engine/compare/v0.231.1...v0.231.2) (2026-12-30)
 
 ### Bug Fixes
