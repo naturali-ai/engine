@@ -136,7 +136,11 @@ Each of the `inputs` of a kind, 16 at most, names the [observations](./observati
   "since": "last_action",
   "causation": true,
   "pick": "latest",
-  "value": { "type": "object", "properties": {} }
+  "value": {
+    "type": "object",
+    "required": ["applied"],
+    "properties": { "applied": { "type": "boolean" } }
+  }
 }
 ```
 

@@ -188,6 +188,23 @@ const byPeople = (
   ];
 };
 
+/** What the owner says is no longer due, which counts between changes. */
+const retiring = (
+  reference: Reference,
+  { state }: Memory
+): Move<Reference>[] => {
+  return reference.owed.map((check) => {
+    const sends = sent('retire', { checks: [check], note: 'n' }, 'r');
+    const label = `retires ${check}`;
+    if (state !== 'idle' && state !== 'review') return { label, sends };
+    const owed = reference.owed.filter((other) => {
+      return other !== check;
+    });
+    const flying = state === 'review' ? [] : reference.flying;
+    return { label, sends, world: { ...reference, owed, flying } };
+  });
+};
+
 const LIMIT = 2;
 
 const misjudgedIn = (
@@ -232,6 +249,7 @@ const evolutionWorld = (
         ...byExecutor({ world, pending, land }),
         ...byMeters(world, memory),
         ...byPeople(world, memory, own),
+        ...retiring(world, memory),
         ...(isShared ? fromOutside(world, memory) : []),
       ];
     },
@@ -247,7 +265,13 @@ const evolutionWorld = (
         event,
         result,
         spends: ['reduce', 'repair'],
-        restores: ['accepted', 'adopted', 'resolved', 'settled'],
+        restores: [
+          'accepted',
+          'adopted',
+          'resolved',
+          'settled',
+          ...(state_from === 'review' ? ['retired'] : []),
+        ],
       });
       const isTaken = ['judging', 'replaced'].includes(reason);
       const { revision } = Object(event.input);

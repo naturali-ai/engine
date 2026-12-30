@@ -511,6 +511,7 @@ describe('inputs', () => {
         stream_seq: 4,
         subject: 'repo:1',
         name: 'change.applied',
+        value: { applied: true },
         causation: 'supervision:sup_1:4',
         ...edit,
       });

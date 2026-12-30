@@ -466,7 +466,11 @@ describe('what an input reads', () => {
     await send('propose', { change: 'one' }, adminToken);
     await send('approve', { proposal: 1 }, approver.token);
 
-    const effect = { subject, name: 'change.applied', value: {} };
+    const effect = {
+      subject,
+      name: 'change.applied',
+      value: { applied: true },
+    };
     const causation = `supervision:${id}:2`;
     const seen = await measure(meter.token, { ...effect, causation });
     await measure(unbound.key, effect);

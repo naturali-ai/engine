@@ -67,10 +67,15 @@ itself, and `tick`, the clock, which every state decides.
 | Kind                 | What it decides                                                                                               |
 | -------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `level`              | A correction when a level reaches a limit, floor or ceiling, and no second one while it is on its way         |
-| `four-eyes`          | A change, once enough people other than its author approve it                                                 |
+| `four-eyes`          | A change, once enough people other than its author approve it, and whether the meter saw it applied           |
 | `change-gate`        | A merge, if the change is no worse than its base; an author may contest, and only a person breaks the glass   |
 | `evolution-line`     | An integration, with the checks that earlier changes made due and a debt that must fall every so many changes |
 | `quorum-publication` | A publication, once enough independent origins say the same; it goes to review when they stop                 |
+
+`four-eyes` ends its action by what the meter reports in `applied`: `true` is `executed`,
+`false` is `not_applied`, and a reading of any other shape confirms nothing. In
+`evolution-line` the checks a report made due stay due until the owner, a person, sends
+`retire` with their names, between changes or in a review; a review then ends.
 
 `level` takes three limits: it acts at `act_at`, is well again at `back_at`, and asks to
 reach `aim_at`. Their order says whether the limit is a ceiling (`back_at` below `act_at`) or a
@@ -162,7 +167,7 @@ generation or reading for another, or that a rule reads a time. `tests/unit/test
 holds a shelf kept by `level`, and `four-eyes`, to it, and `tests/unit/tests/kind-*.test.ts` every
 other kind of the table and `level` with any limits, each with defects planted in its rules.
 
-`conformance/paths` holds, for `level` and `evolution-line`, a path to each decision
+`conformance/paths` holds, for `level`, `four-eyes` and `evolution-line`, a path to each decision
 that the worlds of its tests reach, but to `stopped`, with the kind and the config it holds
 for. A host that repeats each step and finds the same `reason`, `state` and `pending` action
 decides as the core does. The model counts seconds: a host may make each last longer, if it

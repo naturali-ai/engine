@@ -88,6 +88,7 @@
         "class": "actor",
         "events": [
           "resolve",
+          "retire",
           "settle"
         ],
         "principal_kind": [
@@ -178,6 +179,28 @@
             }
           }
         }
+      },
+      "retire": {
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "checks",
+            "note"
+          ],
+          "properties": {
+            "checks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 64
+            },
+            "note": {
+              "type": "string"
+            }
+          }
+        }
       }
     },
     "statuses": [
@@ -213,7 +236,9 @@
       "adopted": "A person accepts the revision of the reference",
       "busy": "Another change is on its way",
       "nothing_to_resolve": "Nothing waits for a review",
-      "nothing_to_settle": "No integration waits for a person"
+      "nothing_to_settle": "No integration waits for a person",
+      "retired": "A person says which checks are no longer due",
+      "nothing_to_retire": "Checks are retired between changes or in a review"
     },
     "inputs": [
       {
@@ -445,6 +470,28 @@
                   "when": true,
                   "status": "OK",
                   "reason": "idle"
+                }
+              ]
+            },
+            "retire": {
+              "rows": [
+                {
+                  "id": "retired",
+                  "when": true,
+                  "status": "OK",
+                  "reason": "retired",
+                  "set": {
+                    "obligations": {
+                      "set_difference": [
+                        {
+                          "var": "memory.obligations"
+                        },
+                        {
+                          "var": "event.input.checks"
+                        }
+                      ]
+                    }
+                  }
                 }
               ]
             }
@@ -1387,6 +1434,30 @@
                   }
                 }
               ]
+            },
+            "retire": {
+              "rows": [
+                {
+                  "id": "retired",
+                  "when": true,
+                  "status": "OK",
+                  "reason": "retired",
+                  "to": "idle",
+                  "set": {
+                    "obligations": {
+                      "set_difference": [
+                        {
+                          "var": "memory.obligations"
+                        },
+                        {
+                          "var": "event.input.checks"
+                        }
+                      ]
+                    },
+                    "attempts": 0
+                  }
+                }
+              ]
             }
           }
         }
@@ -1419,6 +1490,16 @@
               "when": true,
               "status": "WAIT",
               "reason": "nothing_to_settle"
+            }
+          ]
+        },
+        "retire": {
+          "rows": [
+            {
+              "id": "nothing",
+              "when": true,
+              "status": "WAIT",
+              "reason": "nothing_to_retire"
             }
           ]
         }
@@ -3776,6 +3857,117 @@
         "pending": null
       }
     ],
+    "judging > nothing_to_retire > judging": [
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "fails"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "fails",
+          "value": {
+            "passed": [
+              "owed"
+            ],
+            "failed": [
+              "test"
+            ],
+            "promote": [
+              "owed"
+            ]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "taught",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "retire",
+          "input": {
+            "checks": [
+              "owed"
+            ],
+            "note": "n"
+          },
+          "by": "r"
+        },
+        "reason": "nothing_to_retire",
+        "state": "judging",
+        "pending": null
+      }
+    ],
+    "late > nothing_to_retire > late": [
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "fails"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "fails",
+          "value": {
+            "passed": [
+              "owed"
+            ],
+            "failed": [
+              "test"
+            ],
+            "promote": [
+              "owed"
+            ]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "wait": 1
+      },
+      {
+        "clock": true,
+        "reason": "no_evidence",
+        "state": "late",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "retire",
+          "input": {
+            "checks": [
+              "owed"
+            ],
+            "note": "n"
+          },
+          "by": "r"
+        },
+        "reason": "nothing_to_retire",
+        "state": "late",
+        "pending": null
+      }
+    ],
     "judging > repair > returned": [
       {
         "observes": {
@@ -3842,6 +4034,330 @@
         "clock": true,
         "reason": "repair",
         "state": "returned",
+        "pending": null
+      }
+    ],
+    "review > retired > idle": [
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "fails"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "fails",
+          "value": {
+            "passed": [
+              "owed"
+            ],
+            "failed": [
+              "test"
+            ],
+            "promote": [
+              "owed"
+            ]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "wait": 1
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "fails"
+          },
+          "by": "a"
+        },
+        "reason": "no_evidence",
+        "state": "late",
+        "pending": null
+      },
+      {
+        "clock": true,
+        "reason": "no_evidence",
+        "state": "review",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "retire",
+          "input": {
+            "checks": [
+              "owed"
+            ],
+            "note": "n"
+          },
+          "by": "r"
+        },
+        "reason": "retired",
+        "state": "idle",
+        "pending": null
+      }
+    ],
+    "returned > nothing_to_retire > returned": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "fails"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "fails",
+          "value": {
+            "passed": [
+              "owed"
+            ],
+            "failed": [
+              "test"
+            ],
+            "promote": [
+              "owed"
+            ]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "taught",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "fails",
+          "value": {
+            "forbidden": [
+              "a",
+              "b"
+            ]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "repair",
+        "state": "returned",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "retire",
+          "input": {
+            "checks": [
+              "owed"
+            ],
+            "note": "n"
+          },
+          "by": "r"
+        },
+        "reason": "nothing_to_retire",
+        "state": "returned",
+        "pending": null
+      }
+    ],
+    "integrating > nothing_to_retire > integrating": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "silent"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "silent",
+          "value": {
+            "passed": [
+              "test",
+              "other"
+            ],
+            "failed": [],
+            "promote": [
+              "other"
+            ]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "taught",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "silent",
+          "value": {
+            "forbidden": [
+              "a",
+              "b"
+            ]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "authorized",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "silent"
+        }
+      },
+      {
+        "sends": {
+          "type": "retire",
+          "input": {
+            "checks": [
+              "other"
+            ],
+            "note": "n"
+          },
+          "by": "r"
+        },
+        "reason": "nothing_to_retire",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "silent"
+        }
+      }
+    ],
+    "idle > retired > idle": [
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "fails"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "fails",
+          "value": {
+            "passed": [
+              "owed"
+            ],
+            "failed": [
+              "test"
+            ],
+            "promote": [
+              "owed"
+            ]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "wait": 1
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "fails"
+          },
+          "by": "a"
+        },
+        "reason": "no_evidence",
+        "state": "late",
+        "pending": null
+      },
+      {
+        "clock": true,
+        "reason": "no_evidence",
+        "state": "review",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "resolve",
+          "input": {
+            "adopt": "",
+            "note": "n"
+          },
+          "by": "r"
+        },
+        "reason": "resolved",
+        "state": "idle",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "retire",
+          "input": {
+            "checks": [
+              "owed"
+            ],
+            "note": "n"
+          },
+          "by": "r"
+        },
+        "reason": "retired",
+        "state": "idle",
         "pending": null
       }
     ],
@@ -3947,6 +4463,209 @@
         "clock": true,
         "reason": "inconclusive",
         "state": "review",
+        "pending": null
+      }
+    ],
+    "review_integration > nothing_to_retire > review_integration": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "silent"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "silent",
+          "value": {
+            "passed": [
+              "test",
+              "other"
+            ],
+            "failed": [],
+            "promote": [
+              "other"
+            ]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "taught",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "silent",
+          "value": {
+            "forbidden": [
+              "a",
+              "b"
+            ]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "authorized",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "silent"
+        }
+      },
+      {
+        "wait": 1
+      },
+      {
+        "clock": true,
+        "reason": "unconfirmed",
+        "state": "review_integration",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "retire",
+          "input": {
+            "checks": [
+              "other"
+            ],
+            "note": "n"
+          },
+          "by": "r"
+        },
+        "reason": "nothing_to_retire",
+        "state": "review_integration",
+        "pending": null
+      }
+    ],
+    "integrated > nothing_to_retire > integrated": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "silent"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "silent",
+          "value": {
+            "passed": [
+              "test",
+              "other"
+            ],
+            "failed": [],
+            "promote": [
+              "other"
+            ]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "taught",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "silent",
+          "value": {
+            "forbidden": [
+              "a",
+              "b"
+            ]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "authorized",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "silent"
+        }
+      },
+      {
+        "takes": {
+          "base": "main",
+          "revision": "silent"
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "silent"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "integrated",
+        "state": "integrated",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "retire",
+          "input": {
+            "checks": [
+              "other"
+            ],
+            "note": "n"
+          },
+          "by": "r"
+        },
+        "reason": "nothing_to_retire",
+        "state": "integrated",
         "pending": null
       }
     ],
