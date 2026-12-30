@@ -622,7 +622,7 @@ paths:
           # channel to poll a background generation later, so it must block —
           # the mirror image of `stream`, which a tool call cannot receive.
           x-naturali-engine-tool-forced: true
-          description: 'When omitted or `false` (default), the generation runs in the background and `202 Accepted` is returned immediately with a `generation_id` to poll. Pass `true` to block until the generation settles and receive the result. Mutually exclusive with `stream: true`. A tool call, `builtin` or MCP, always waits. An agent''s `builtin` call that is still waiting after `NATURALI_ENGINE_TOOL_CALL_TIMEOUT_MS` answers with the running generation (`status: running`, `generation_id`), and the generation''s outcome is sent to that agent as a continuation once both have settled.'
+          description: "When omitted or `false` (default), the generation runs in the background and `202 Accepted` is returned immediately with a `generation_id` to poll. Pass `true` to block until the generation settles and receive the result. Mutually exclusive with `stream: true`. A tool call, `builtin` or MCP, always waits. An agent's `builtin` call that is still waiting after `NATURALI_ENGINE_TOOL_CALL_TIMEOUT_MS` answers with the running generation (`status: running`, `generation_id`), and the generation's outcome is sent to that agent as a continuation once both have settled."
           schema:
             type: boolean
             default: false
@@ -1832,7 +1832,7 @@ components:
             is left of it, so a turn that arrives with nothing left completes
             with `stop_reason: "max_steps"` instead of calling the model again.
         tool_choice:
-          description: 'Tool choice strategy. Accepts `"auto"`, `"required"`, `"none"` or an object (`{ "type": "tool", "tool_name": "my_tool" }`); any other value is refused with `VALIDATION_FAILED`. A forcing value (`"required"` or the object form) forbids a final assistant message on every step of every turn, including a resumed or continued one, so it requires a `has_tool_call` entry in `stop_conditions` — otherwise the write is refused with `FORCED_TOOL_CHOICE_CANNOT_STOP`. A named tool must be one the agent offers under that resolved name, or the write (or, for names only a tool server lists, the generation) is refused with `AGENT_TOOL_NOT_OFFERED`. A model whose vendor refuses forcing (Claude Opus and Sonnet 5.5 and 5.6, Fable 5.1 and 5.2; with `reasoning.effort` `low` or higher, an older Claude that takes a thinking budget, such as Haiku 4.5) is asked for the tool instead; an answer without the call fails the generation with `AI_PROVIDER_ERROR` on every model.'
+          $ref: '#/components/schemas/AgentToolChoice'
         stop_conditions:
           type: array
           nullable: true
@@ -2409,7 +2409,7 @@ components:
           type: integer
           default: 20
         tool_choice:
-          description: 'Tool choice strategy. Accepts `"auto"`, `"required"`, `"none"` or an object (`{ "type": "tool", "tool_name": "my_tool" }`); any other value is refused with `VALIDATION_FAILED`. A forcing value (`"required"` or the object form) forbids a final assistant message on every step of every turn, including a resumed or continued one, so it requires a `has_tool_call` entry in `stop_conditions` — otherwise the write is refused with `FORCED_TOOL_CHOICE_CANNOT_STOP`. A named tool must be one the agent offers under that resolved name, or the write (or, for names only a tool server lists, the generation) is refused with `AGENT_TOOL_NOT_OFFERED`. A model whose vendor refuses forcing (Claude Opus and Sonnet 5.5 and 5.6, Fable 5.1 and 5.2; with `reasoning.effort` `low` or higher, an older Claude that takes a thinking budget, such as Haiku 4.5) is asked for the tool instead; an answer without the call fails the generation with `AI_PROVIDER_ERROR` on every model.'
+          $ref: '#/components/schemas/AgentToolChoice'
         stop_conditions:
           type: array
           items:
@@ -2686,7 +2686,7 @@ components:
           type: integer
           nullable: true
         tool_choice:
-          description: 'Tool choice strategy. Accepts `"auto"`, `"required"`, `"none"` or an object (`{ "type": "tool", "tool_name": "my_tool" }`); any other value is refused with `VALIDATION_FAILED`. A forcing value (`"required"` or the object form) forbids a final assistant message on every step of every turn, including a resumed or continued one, so it requires a `has_tool_call` entry in `stop_conditions` — otherwise the write is refused with `FORCED_TOOL_CHOICE_CANNOT_STOP`. A named tool must be one the agent offers under that resolved name, or the write (or, for names only a tool server lists, the generation) is refused with `AGENT_TOOL_NOT_OFFERED`. A model whose vendor refuses forcing (Claude Opus and Sonnet 5.5 and 5.6, Fable 5.1 and 5.2; with `reasoning.effort` `low` or higher, an older Claude that takes a thinking budget, such as Haiku 4.5) is asked for the tool instead; an answer without the call fails the generation with `AI_PROVIDER_ERROR` on every model.'
+          $ref: '#/components/schemas/AgentToolChoice'
         stop_conditions:
           type: array
           nullable: true
@@ -3417,6 +3417,8 @@ components:
             Generations the continuation chain may reach before further
             resumptions stop with `chain_limit`. Required for
             `max_chain_generations`, and must be a positive integer.
+    AgentToolChoice:
+      description: 'Tool choice strategy. Accepts `"auto"`, `"required"`, `"none"` or an object (`{ "type": "tool", "tool_name": "my_tool" }`); any other value is refused with `VALIDATION_FAILED`. A forcing value (`"required"` or the object form) forbids a final assistant message on every step of every turn, including a resumed or continued one, so it requires a `has_tool_call` entry in `stop_conditions` — otherwise the write is refused with `FORCED_TOOL_CHOICE_CANNOT_STOP`. A named tool must be one the agent offers under that resolved name, or the write (or, for names only a tool server lists, the generation) is refused with `AGENT_TOOL_NOT_OFFERED`. A model whose vendor refuses forcing (Claude Opus and Sonnet 5.5 and 5.6, Fable 5.1 and 5.2; with `reasoning.effort` `low` or higher, an older Claude that takes a thinking budget, such as Haiku 4.5) is asked for the tool instead; an answer without the call fails the generation with `AI_PROVIDER_ERROR` on every model.'
     AgentStepRule:
       type: object
       additionalProperties: false
