@@ -1278,7 +1278,7 @@ components:
           default: 20
           description: Maximum number of agentic steps per generation
         tool_choice:
-          description: 'Controls how the model selects tools. Accepts `"auto"`, `"required"`, `"none"` or an object (`{ "type": "tool", "tool_name": "my_tool" }`); any other value is refused with `VALIDATION_FAILED`.'
+          $ref: './agents.yaml#/components/schemas/AgentToolChoice'
         stop_conditions:
           type: array
           nullable: true
