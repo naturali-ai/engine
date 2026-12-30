@@ -47,6 +47,8 @@ Use observations when a later decision must be able to show what was known at th
 
 ### Recording a reading
 
+Record a value again only when you measured it again. A value repeated under a new `observed_at` is a new reading, and nothing tells a frozen meter from a world that stands still. When you cannot measure, record nothing, and give each reading a `valid_until` so the last one stops being evidence.
+
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
 

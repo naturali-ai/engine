@@ -426,14 +426,24 @@ The core cannot see what a host does around it. A host:
   that state, until the supervision is closed;
 - gives an action to who does it once, by its generation, until its `action_until` and not under a stop;
 - decides nothing for a kind whose `evaluator` it does not know, and leaves it due;
-- keeps the head of the chain where who writes the records cannot.
+- keeps the head of the chain where who writes the records cannot;
+- has its meters record a value again only when they measured it again: otherwise nothing, or
+  a `valid_until` on each reading;
+- has something outside it watch that its clock runs: a host that is down calls nobody.
 
 ## Audit
 
 `audit({ header, entries })` redoes the history of a supervision from what the host kept,
 one record at a time: it opens the supervision from the `header`, checks what each record
 commits to, calls `step` with the same evidence and compares the whole record. It
-answers `{ verified, diverged, unverifiable }`:
+answers `{ verified, diverged, unverifiable }`. It is asynchronous, since `entries` may be a
+stream:
+
+```ts
+const { verified, diverged } = await audit({ header, entries });
+```
+
+The answer has:
 
 - `diverged` is the first generation that does not hold, and why; the audit ends
   there. Generation 0 is the opening: `record` if its creator and their salt are

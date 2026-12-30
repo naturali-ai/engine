@@ -439,6 +439,8 @@ Neither moves `until` or the deadline: from `until` on, `suspended_action` is `n
 | The clock can decide nothing from the data (`CONTROL_INVALID`)            | The first time in a row     | The clock decides again                                                   |
 | A stop, or a pause of the project, holds what the clock would do (`HELD`) | The first time in a row     | The clock decides again, once the stop is released or the project resumes |
 
+A server that is down calls nobody: [watch it from outside](#configuration).
+
 When more than one holds, `needs_person` gives the state's. The kind gives each of its states its `meaning`: `calls`, `rests` or `waits`. No decision that stays in a state that calls ends the call: a person's event answers it by leading to another. An action that a person's event asked for, and a stop held, calls nobody: its sender has the answer.
 
 ### Closing
@@ -581,5 +583,6 @@ Each process that looks prints one line a minute to standard output, or one a lo
 
 - A supervision, a kind, a stop and a legal hold are `srn:project/<project>/supervision/<id>`, `…/supervision_kind/<id>`, `…/action_stop/<id>` and `…/legal_hold/<id>`.
 - A purge of a subject takes its own permission, `supervisions:CreateSupervisionPurge`, checked on the project: it reaches supervisions and observations that the caller may not read.
+- Supervising takes no permission to erase, stop or hold. Grant whoever creates, feeds or answers supervisions none of `supervisions:PurgeSupervisionContent`, `CreateSupervisionPurge`, `CreateActionStop`, `ReleaseActionStop`, `CreateLegalHold` and `ReleaseLegalHold`, which `supervisions:*` includes: once a supervision is closed, whoever may purge erases it for good, with no role in it.
 - Whoever may read a supervision reads its config, its memory and its pending or suspended action.
 - Whoever may list its records reads what was sent, by whom, every action, and the memory after each. Whoever may export it reads, besides, its config and kind, every observation it had to choose from, even withdrawn, with the value and who made it, and the salts, with which a guessed value can be checked against a digest.
