@@ -188,8 +188,8 @@ describe('evaluate', () => {
     });
     const union = (count: number) => {
       return evaluate({
-        expression: { set_union: [{ var: 'rows' }, [], { var: 'names' }] },
-        scope: { rows: rows(count), names },
+        expression: { set_union: [{ var: 'rows' }, [], names] },
+        scope: { rows: rows(count) },
       });
     };
     expect(union(30)).toHaveLength(30);
@@ -382,7 +382,7 @@ describe('checkExpression', () => {
   test.each(ARITIES)('takes %d to %d arguments in %j', (min, max, names) => {
     for (const operator of names) {
       const taken = [0, 1, 2, 3, 4, 5].filter((length) => {
-        return codesOf({ [operator]: Array(length).fill(1) }).length === 0;
+        return codesOf({ [operator]: Array(length).fill(['id']) }).length === 0;
       });
       const expected = [0, 1, 2, 3, 4, 5].filter((length) => {
         return length >= min && length <= max;
@@ -440,7 +440,8 @@ describe('checkExpression', () => {
     ]) {
       expect(cost({ [operator]: [[], []] })).toBe(2 + 4096);
     }
-    expect(cost({ distinct_by: [[], 'id'] })).toBe(2 + 4096);
+    // The list of keys holds one node of its own.
+    expect(cost({ distinct_by: [[], ['id']] })).toBe(3 + 4096);
   });
 
   test('checks a list as long as a kind can hold', () => {

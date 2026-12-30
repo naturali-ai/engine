@@ -23,6 +23,27 @@ const arityOf = (
   return undefined;
 };
 
+/**
+ * Where an operator that compares items by keys takes them: a list of names
+ * written in the expression.
+ */
+export const KEYS_AT: Record<string, number> = {
+  distinct_by: 1,
+  set_difference: 2,
+  set_intersection: 2,
+  set_union: 2,
+};
+
+const isKeyList = (keys: JsonValue): boolean => {
+  return (
+    Array.isArray(keys) &&
+    keys.length > 0 &&
+    keys.every((key) => {
+      return typeof key === 'string';
+    })
+  );
+};
+
 type ExpressionNode =
   | { type: 'literal'; value: null | boolean | number | string }
   | { type: 'list'; items: JsonValue[] }
@@ -51,6 +72,13 @@ const readCall = (args: {
     return refused({
       code: 'bad_arity',
       message: `${operator} has the wrong arguments`,
+    });
+  }
+  const at = Object.hasOwn(KEYS_AT, operator) ? KEYS_AT[operator] : -1;
+  if (at >= 0 && at < list.length && !isKeyList(list[at])) {
+    return refused({
+      code: 'bad_literal',
+      message: `${operator} takes its keys as a list of one or more texts`,
     });
   }
   return { type: 'call', operator, args: list };
