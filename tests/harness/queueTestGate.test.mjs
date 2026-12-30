@@ -109,6 +109,14 @@ describe('runQueueGate', () => {
   });
 });
 
+/** Jobs cheap enough to run on every queue entry. */
+const CHEAP = [
+  'docs-lint',
+  'build-and-test',
+  'release-lockfile',
+  'release-changelog',
+];
+
 describe('pr.yml wiring', () => {
   const [, jobsText] = PR_WORKFLOW.split(/\njobs:\n/);
   const jobIds = [...jobsText.matchAll(/^ {2}["']?([\w-]+)["']?\s*:/gm)].map(
@@ -125,8 +133,6 @@ describe('pr.yml wiring', () => {
     return match[1];
   };
 
-  /** Jobs cheap enough to run on every queue entry. */
-  const CHEAP = ['docs-lint', 'build-and-test', 'release-lockfile'];
   const heavy = jobIds.filter((job) => {
     return !['changes', 'all-checks', ...CHEAP].includes(job);
   });
