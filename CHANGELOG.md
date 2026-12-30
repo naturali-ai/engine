@@ -124,6 +124,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * **server:** a request serving an actor reaches only that actor's items ([#3030](https://github.com/naturali-ai/engine/issues/3030)) ([9a0881a](https://github.com/naturali-ai/engine/commit/9a0881a7a0773dec1ca59b8764e7e2055779463a))
 * **server:** call a guardrail's context tool for the person the call runs for ([#3027](https://github.com/naturali-ai/engine/issues/3027)) ([8a65681](https://github.com/naturali-ai/engine/commit/8a6568140c8404e2bfda7ba26139d8b161a41205))
 * **server:** run an approved tool call for the end user who proposed it ([#3026](https://github.com/naturali-ai/engine/issues/3026)) ([c30337d](https://github.com/naturali-ai/engine/commit/c30337d31caf0e51c5934deb9e29b3640800a654))
+* **tools:** spend a tool call as the actor it serves ([#3036](https://github.com/naturali-ai/engine/issues/3036)) ([ef5a2dd](https://github.com/naturali-ai/engine/commit/ef5a2dd1c593ea8c030ee2394b787633b3363b26))
 
 ## [0.225.0](https://github.com/naturali-ai/engine/compare/v0.224.1...v0.225.0) (2026-12-29)
 
