@@ -232,7 +232,9 @@ describe('syncSchemaWithAdvisoryLock', () => {
 });
 
 describe('a schema sync kept waiting by an open transaction', () => {
-  const HELD = 'LOCK TABLE supervision_watches IN ROW EXCLUSIVE MODE';
+  // Every sync sets this table's triggers again, and it is among the first it
+  // reaches: the wait for it to block does not grow with the models.
+  const HELD = 'LOCK TABLE action_stops IN ROW EXCLUSIVE MODE';
   const savedTimeout = process.env.SCHEMA_SYNC_LOCK_TIMEOUT_MS;
 
   const write = () => {
