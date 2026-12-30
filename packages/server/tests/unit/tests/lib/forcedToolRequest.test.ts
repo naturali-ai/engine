@@ -302,24 +302,30 @@ describe.each(PROVIDERS)('a refused forced tool on %s', (provider) => {
   });
 
   /**
-   * The SDK's own downgrade decides which calls are asked: a model it learns to
-   * downgrade, or stops downgrading, changes this side of the comparison.
+   * Anthropic's SDK downgrade decides which calls are asked, on both providers:
+   * Bedrock refuses what Anthropic does, and its SDK keeps budget thinking
+   * forced.
    */
   test.each([
     ...Object.keys(anthropicModelCatalog),
     'claude-opus-5-6-20261201',
     'claude-opus-9',
     'claude-2.1',
-  ])('%s is asked exactly where the SDK drops the forcing', async (model) => {
+  ])('%s is asked exactly where Anthropic drops the forcing', async (model) => {
     for (const toolChoice of [LOOKUP, 'required' as const]) {
       for (const reasoning of [undefined, 'none' as const, 'high' as const]) {
         const call = { provider, toolChoice, reasoning };
+        const anthropic = await oneCall({
+          ...call,
+          provider: 'anthropic',
+          model: bare('anthropic', model),
+        });
         const sdk = await oneCall({ ...call, model: bare(provider, model) });
         const engine = await oneCall({
           ...call,
           model: built(provider, model),
         });
-        if (forces(sdk)) {
+        if (forces(anthropic)) {
           expect(engine).toEqual(sdk);
         } else {
           expect(lastText(engine)).toMatch(/^Before answering, call /);
@@ -332,24 +338,52 @@ describe.each(PROVIDERS)('a refused forced tool on %s', (provider) => {
 
 // Outside the refusing models, thinking is bound to nothing, and the vendor
 // requires it back while a tool call is open.
-test('a model refusing only under reasoning keeps its thinking', async () => {
-  answers('anthropic', [THINKING.anthropic, CALL.anthropic]);
-  answers('anthropic', [TEXT.anthropic]);
-  await generateText({
-    model: built('anthropic', 'claude-haiku-4-5'),
-    prompt: 'hi',
+test.each(PROVIDERS)(
+  'a model refusing only under reasoning keeps its thinking on %s',
+  async (provider) => {
+    answers(provider, [THINKING[provider], CALL[provider]]);
+    answers(provider, [TEXT[provider]]);
+    await generateText({
+      model: built(provider, 'claude-haiku-4-5'),
+      prompt: 'hi',
+      reasoning: 'high',
+      tools: TOOLS,
+      prepareStep: ({ stepNumber }) => {
+        return stepNumber === 0 ? { toolChoice: LOOKUP } : {};
+      },
+      stopWhen: ({ steps }) => {
+        return steps.length === 2;
+      },
+    });
+    const [forced, after] = sentBodies();
+    expect(lastText(forced)).toBe(ASKS_LOOKUP);
+    expect(forces(forced)).toBe(false);
+    expect(JSON.stringify(after.messages)).toContain('sig_forced');
+  }
+);
+
+test('a model other than Claude on bedrock is forced under reasoning', async () => {
+  const model = 'amazon.nova-pro-v1:0';
+  const call = { provider: 'bedrock' as const, toolChoice: LOOKUP };
+  const sdk = await oneCall({
+    ...call,
     reasoning: 'high',
-    tools: TOOLS,
-    prepareStep: ({ stepNumber }) => {
-      return stepNumber === 0 ? { toolChoice: LOOKUP } : {};
-    },
-    stopWhen: ({ steps }) => {
-      return steps.length === 2;
-    },
+    model: createAmazonBedrock({ apiKey: 'ABSKexample', region: 'us-east-1' })(
+      model
+    ),
   });
-  const [forced, after] = sentBodies();
-  expect(lastText(forced)).toBe(ASKS_LOOKUP);
-  expect(JSON.stringify(after.messages)).toContain('sig_forced');
+  const engine = await oneCall({
+    ...call,
+    reasoning: 'high',
+    model: buildUnaliasedModel({
+      provider: 'bedrock',
+      secretValue: 'ABSKexample',
+      model,
+      config: { region: 'us-east-1' },
+    }),
+  });
+  expect(forces(engine)).toBe(true);
+  expect(engine).toEqual(sdk);
 });
 
 test('a streamed forced step asks, and its thinking is not replayed', async () => {

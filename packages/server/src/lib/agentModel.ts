@@ -26,7 +26,7 @@ import {
   assertAmbientCredentialsAllowed,
   usesAnthropicTenantEndpoint,
 } from './ambientCredentials';
-import { replaysReasoning } from './anthropicConversation';
+import { replaysReasoning, servesClaude } from './anthropicConversation';
 import {
   ANTHROPIC_API_URL,
   requireAnthropicFederationSettings,
@@ -326,19 +326,17 @@ const PROVIDER_BUILDERS: Partial<Record<AiProviderSlug, ProviderBuilder>> = {
 
 /**
  * Where a forcing `tool_choice` is refused, from the capabilities both vendor
- * SDKs read: by the model, or with the budget thinking only Anthropic's own
- * API is sent for a model without adaptive thinking.
+ * SDKs read: by the model, or with the budget thinking a model without
+ * adaptive thinking is sent.
  */
 const forcedToolRefusal = (args: {
   provider: AiProviderSlug;
   vendorModel: string;
 }): ForcedToolRefusal | null => {
-  if (args.provider !== 'anthropic' && args.provider !== 'bedrock') return null;
+  if (!servesClaude(args)) return null;
   const capabilities = getModelCapabilities(args.vendorModel);
   if (capabilities.rejectsForcedToolUse) return 'every_call';
-  return args.provider === 'anthropic' && !capabilities.supportsAdaptiveThinking
-    ? 'reasoning_calls'
-    : null;
+  return capabilities.supportsAdaptiveThinking ? null : 'reasoning_calls';
 };
 
 /**
