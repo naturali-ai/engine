@@ -163,6 +163,7 @@ import { supervisionWatchObserver } from './2026-12-28-supervisionWatchObserver'
 import { supervisionWatchObserverContracted } from './2026-12-28-supervisionWatchObserverContracted';
 import { actorOwner } from './2026-12-29-actorOwner';
 import { orchestrationRunActorIndex } from './2026-12-29-orchestrationRunActorIndex';
+import { quotaUnitReportReleasedAt } from './2026-12-30-quotaUnitReportReleasedAt';
 
 /**
  * The schema changes `sync` cannot make, in the order they run. Order is a
@@ -347,4 +348,5 @@ export const MIGRATIONS: Migration[] = [
   generationReplyPendingIndex,
   orchestrationRunActorIndex,
   actorOwner,
+  quotaUnitReportReleasedAt,
 ];

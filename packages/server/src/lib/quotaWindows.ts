@@ -12,9 +12,10 @@ export const QUOTA_WINDOWS = [
 export type QuotaWindow = (typeof QUOTA_WINDOWS)[number];
 
 /**
- * The `window` a stock metric carries. A stock — `storage_bytes` — is not
- * aggregated over time at all: the measurement *is* the footprint, it never
- * resets, and waiting never clears it, so none of the math below applies to it.
+ * The `window` a stock metric carries, and a `units` quota that counts what is
+ * held. A stock — `storage_bytes` — is not aggregated over time at all: the
+ * measurement *is* the footprint, it never resets, and waiting never clears it,
+ * so none of the math below applies to it.
  *
  * A sentinel rather than a nullable column: the quota's identity is
  * `(project, scope, scope_ref, metric, window)`, and a null there would make
@@ -105,6 +106,21 @@ export const windowStartsAt = (args: {
       d.setUTCSeconds(0, 0);
       return d;
   }
+};
+
+/** The key a quota's usage is read under, and when it resets: never for `current`. */
+export const windowPeriod = (args: {
+  window: string;
+  now: Date;
+}): { key: string; resetsAt: Date | null } => {
+  if (args.window === STOCK_QUOTA_WINDOW) {
+    return { key: STOCK_QUOTA_WINDOW, resetsAt: null };
+  }
+  const window = args.window as QuotaWindow;
+  return {
+    key: windowKeyFor({ window, now: args.now }),
+    resetsAt: windowResetsAt({ window, now: args.now }),
+  };
 };
 
 /** Seconds from `now` until `resetsAt`, floored at 0, rounded up. */

@@ -13,14 +13,14 @@ import type { Transaction } from './dbTransaction';
 import { idempotencyKeyReused } from './idempotencyClaim';
 import { loggableError } from './loggableError';
 import { resolveNamedSubject } from './namedSubject';
-import { limitBreach, quotaBreachError } from './quotaBreach';
+import { quotaBreachError, unitBreach } from './quotaBreach';
 import { firstBreach } from './quotaEnforcement';
 import { fireQuotaExceeded } from './quotaEvents';
 import { namedByScope, spendQuotaMatches } from './quotaScopeMatch';
 import { type HeldQuota, isSubscriptionQuota } from './quotaTerms';
 import { usedUnits } from './quotaUnitCount';
 import { validateUnitName } from './quotaUnitShape';
-import { type QuotaWindow, windowKeyFor, windowResetsAt } from './quotaWindows';
+import { windowPeriod } from './quotaWindows';
 import { subscriptionQuotasOf } from './subscriptionQuotas';
 
 const log = createDebug('naturali-engine:quotas');
@@ -29,19 +29,24 @@ type ReportInstance = InstanceType<(typeof db)['QuotaUnitReport']>;
 
 const MAX_QUANTITY = 1_000_000;
 
-/** What a report counts and for whom, as its request names it. */
-export type UnitRequest = {
+/** Units and whose they are, as a request names them. */
+export type UnitHolderRequest = {
   projectId: number;
   projectPublicId: string;
   unit: string;
-  quantity: number;
   actorId?: string;
   actorGroupId?: string;
 };
 
-const assertUnits = (args: { unit: string; quantity: number }): void => {
-  const unitError = validateUnitName(args.unit);
+export type UnitRequest = UnitHolderRequest & { quantity: number };
+
+export const assertUnitName = (unit: string): void => {
+  const unitError = validateUnitName(unit);
   if (unitError) throw new DomainError('VALIDATION_FAILED', unitError);
+};
+
+const assertUnits = (args: { unit: string; quantity: number }): void => {
+  assertUnitName(args.unit);
   const { quantity } = args;
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) {
     throw new DomainError(
@@ -51,15 +56,17 @@ const assertUnits = (args: { unit: string; quantity: number }): void => {
   }
 };
 
-type UnitBudget = { quota: HeldQuota; used: number; limit: number };
+export type UnitBudget = { quota: HeldQuota; used: number; limit: number };
 
-/** Every `units` quota the subject answers to, with what its window holds. */
-const unitBudgets = async (args: {
+type UnitRead = {
   subject: CallSubject;
   unit: string;
   now: Date;
   transaction?: Transaction;
-}): Promise<UnitBudget[]> => {
+};
+
+/** Every `units` quota the subject answers to. */
+export const unitQuotasOf = async (args: UnitRead): Promise<HeldQuota[]> => {
   const { subject, unit, now, transaction } = args;
   const rows = await db.Quota.findAll({
     where: { projectId: subject.projectId, metric: 'units', unit },
@@ -67,7 +74,7 @@ const unitBudgets = async (args: {
     transaction,
   });
   const metrics = ['units'] as const;
-  const quotas: HeldQuota[] = [
+  return [
     ...rows.filter((quota) => {
       return spendQuotaMatches({ quota, subject });
     }),
@@ -77,13 +84,55 @@ const unitBudgets = async (args: {
       return quota.unit === unit;
     }),
   ];
+};
+
+/** Each of them, with what its window holds. */
+export const unitBudgets = async (args: UnitRead): Promise<UnitBudget[]> => {
+  const { subject, now, transaction } = args;
   const budgets: UnitBudget[] = [];
-  for (const quota of quotas) {
+  for (const quota of await unitQuotasOf(args)) {
     const heldBy = namedByScope({ scope: quota.scope, subject });
     const used = await usedUnits({ quota, heldBy, now, transaction });
     budgets.push({ quota, used, limit: Number(quota.limit) });
   }
   return budgets;
+};
+
+export const mapUnitBudget = (args: { budget: UnitBudget; now: Date }) => {
+  const { quota, used, limit } = args.budget;
+  return {
+    ...(isSubscriptionQuota(quota)
+      ? { quota_id: null, subscription_id: quota.subscription.publicId }
+      : { quota_id: quota.publicId, subscription_id: null }),
+    scope: quota.scope,
+    scope_ref: quota.scopeRef,
+    window: quota.window,
+    mode: quota.mode,
+    limit,
+    used,
+    remaining: Math.max(0, limit - used),
+    excess: Math.max(0, used - limit),
+    resets_at: windowPeriod({ window: quota.window, now: args.now }).resetsAt,
+  };
+};
+
+/**
+ * Runs `write` with no other report, release or holdings of the project
+ * beside it, so what it counts stays true until it commits.
+ */
+export const writeProjectUnits = <Result>(args: {
+  projectId: number;
+  write: (at: { transaction: Transaction; now: Date }) => Promise<Result>;
+}): Promise<Result> => {
+  return db.sequelize.transaction(async (transaction) => {
+    await lockForTransaction({
+      sequelize: db.sequelize,
+      transaction,
+      namespace: 'projectUnitReports',
+      id: args.projectId,
+    });
+    return args.write({ transaction, now: new Date() });
+  });
 };
 
 /** The budgets `quantity` more units go past. */
@@ -126,7 +175,7 @@ const claimedReport = async (args: {
 }): Promise<ReportInstance | null> => {
   const { values, idempotencyKey, transaction } = args;
   const report = await db.QuotaUnitReport.findOne({
-    where: { projectId: values.projectId, idempotencyKey },
+    where: { projectId: values.projectId, idempotencyKey, releasedAt: null },
     transaction,
   });
   if (!report) return null;
@@ -151,7 +200,7 @@ const announce = async (args: {
       await fireQuotaExceeded({
         quota,
         projectId: Number(quota.projectId),
-        windowKey: windowKeyFor({ window: quota.window as QuotaWindow, now }),
+        windowKey: windowPeriod({ window: quota.window, now }).key,
         observedValue: used + args.quantity,
         now,
       });
@@ -190,15 +239,9 @@ export const reportUnits = async (
     actorGroupPublicId: subject.actorGroupPublicId,
   };
 
-  const { report, created, exceeded, now } = await db.sequelize.transaction(
-    async (transaction) => {
-      await lockForTransaction({
-        sequelize: db.sequelize,
-        transaction,
-        namespace: 'projectUnitReports',
-        id: projectId,
-      });
-      const now = new Date();
+  const { report, created, exceeded, now } = await writeProjectUnits({
+    projectId,
+    write: async ({ transaction, now }) => {
       const claimed = await claimedReport({
         values,
         idempotencyKey,
@@ -217,8 +260,8 @@ export const reportUnits = async (
         { transaction }
       );
       return { report, created: true, exceeded, now };
-    }
-  );
+    },
+  });
 
   // Outside the transaction, whose lock every other report waits for. A
   // refused report was counted by no `monitor` quota, so none announces it.
@@ -232,7 +275,7 @@ export const reportUnits = async (
   }
   const breach = firstBreach(
     refusing(exceeded).map(({ quota, used }) => {
-      return limitBreach({ quota, used, now });
+      return unitBreach({ quota, used, now });
     })
   );
   if (!breach) throw new Error('A refused unit report names no breach.');
@@ -257,21 +300,8 @@ export const readUnitAllowance = async (args: UnitRequest) => {
     actor_id: subject.actor?.publicId ?? null,
     actor_group_id: subject.actorGroupPublicId,
     allowed: refusing(exceededBy({ budgets, quantity })).length === 0,
-    quotas: budgets.map(({ quota, used, limit }) => {
-      return {
-        ...(isSubscriptionQuota(quota)
-          ? { quota_id: null, subscription_id: quota.subscription.publicId }
-          : { quota_id: quota.publicId, subscription_id: null }),
-        scope: quota.scope,
-        scope_ref: quota.scopeRef,
-        window: quota.window,
-        mode: quota.mode,
-        limit,
-        used,
-        remaining: Math.max(0, limit - used),
-        excess: Math.max(0, used - limit),
-        resets_at: windowResetsAt({ window: quota.window as QuotaWindow, now }),
-      };
+    quotas: budgets.map((budget) => {
+      return mapUnitBudget({ budget, now });
     }),
   };
 };

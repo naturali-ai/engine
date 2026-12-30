@@ -17,6 +17,16 @@
       "description": "Report units of the app's own events, counted by its units quotas"
     },
     {
+      "operationId": "releaseQuotaUnits",
+      "action": "quotas:ReleaseQuotaUnits",
+      "description": "Release reported units, so its current units quotas stop counting them"
+    },
+    {
+      "operationId": "setQuotaUnitHoldings",
+      "action": "quotas:SetQuotaUnitHoldings",
+      "description": "Set what an actor, a group or a project holds of a unit"
+    },
+    {
       "operationId": "getQuotaUnits",
       "action": "quotas:GetQuotaUnits",
       "description": "Read what is left of the units quotas of an actor, a group or a project"

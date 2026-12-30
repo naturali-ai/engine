@@ -8,6 +8,7 @@ import {
   type SystemAuditEntry,
 } from './auditor';
 import type { PricingCoverage } from './costEnforceability';
+import type { Transaction } from './dbTransaction';
 import { resolveProjectPublicId } from './eventBus';
 import { fileException } from './exceptions';
 import { loggableError } from './loggableError';
@@ -21,6 +22,7 @@ import {
 } from './quotaTerms';
 import { emitLoadedRecordEvent } from './recordEvents';
 import {
+  clearSubscriptionWindowFired,
   isSubscriptionWindowFired,
   markSubscriptionWindowFired,
 } from './subscriptionQuotaEvents';
@@ -190,6 +192,22 @@ const announceBreach = (
   return isSubscriptionQuota(quota)
     ? markSubscriptionWindowFired({ ...args, quota })
     : markWindowFired({ ...args, quota });
+};
+
+/**
+ * Lets the next breach of a quota with no window to turn fire again, once what
+ * it counts is back within its limit.
+ */
+export const clearQuotaFired = async (args: {
+  quota: HeldQuota;
+  transaction: Transaction;
+}): Promise<void> => {
+  const { quota, transaction } = args;
+  if (isSubscriptionQuota(quota)) {
+    await clearSubscriptionWindowFired({ quota, transaction });
+  } else if (quota.firedWindowKey !== null) {
+    await quota.update({ firedWindowKey: null }, { transaction, silent: true });
+  }
 };
 
 const isWindowFired = async (args: {

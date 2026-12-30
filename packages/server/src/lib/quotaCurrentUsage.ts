@@ -14,6 +14,7 @@ import {
   type QuotaWindow,
   STOCK_QUOTA_WINDOW,
   windowKeyFor,
+  windowPeriod,
   windowResetsAt,
 } from './quotaWindows';
 import {
@@ -26,7 +27,7 @@ type QuotaInstance = InstanceType<(typeof db)['Quota']>;
 export type CurrentUsage = {
   windowKey: string;
   count: number;
-  /** Null for a record count, which no window reset clears. */
+  /** Null for a stock, which no window reset clears. */
   resetsAt: Date | null;
 } | null;
 
@@ -95,13 +96,9 @@ const windowTotal = async (args: {
   const { quota, now } = args;
   // A null ref is one budget per actor, or per group: no one total to report.
   if (HELD_PER_ENTITY.has(quota.scope) && quota.scopeRef == null) return null;
-  const window = quota.window as QuotaWindow;
+  const { key, resetsAt } = windowPeriod({ window: quota.window, now });
   const usage = (count: number): CurrentUsage => {
-    return {
-      windowKey: windowKeyFor({ window, now }),
-      count,
-      resetsAt: windowResetsAt({ window, now }),
-    };
+    return { windowKey: key, count, resetsAt };
   };
   if (quota.metric === 'units') {
     return usage(await usedUnits({ quota, heldBy: quota.scopeRef, now }));

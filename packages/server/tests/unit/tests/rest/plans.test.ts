@@ -179,6 +179,7 @@ describe('Plans', () => {
       ['a unit without its name', { ...CASES, unit: undefined }],
       ['a metric no subscriber has', { ...CASES, metric: 'requests' }],
       ['a stored total', { metric: 'triggers', window: 'current', limit: 3 }],
+      ['tokens held now', { metric: 'tokens', window: 'current', limit: 3 }],
       ['an unknown window', { ...CASES, window: 'forever' }],
       ['an unknown mode', { ...CASES, mode: 'warn' }],
       ['a scope of its own', { ...CASES, scope: 'project' }],

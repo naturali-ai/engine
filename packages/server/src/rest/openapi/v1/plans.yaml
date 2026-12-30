@@ -325,8 +325,10 @@ components:
           example: case
         window:
           type: string
-          enum: [rolling_1m, rolling_1h, rolling_24h, calendar_month]
-          description: The window the count is over.
+          enum: [rolling_1m, rolling_1h, rolling_24h, calendar_month, current]
+          description: >-
+            The window the count is over; `current`, for units only, counts
+            what the subscriber holds now.
         limit:
           type: number
           description: >-
@@ -375,7 +377,7 @@ components:
           example: case
         window:
           type: string
-          enum: [rolling_1m, rolling_1h, rolling_24h, calendar_month]
+          enum: [rolling_1m, rolling_1h, rolling_24h, calendar_month, current]
         limit:
           type: number
           example: 30

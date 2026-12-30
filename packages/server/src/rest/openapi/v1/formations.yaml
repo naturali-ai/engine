@@ -2896,8 +2896,8 @@ components:
           description: >-
             The window over which the metric is aggregated. storage_bytes,
             triggers and channels cap a stored total rather than a windowed one, so they
-            take current and refuse every other value; current is refused for
-            every other metric.
+            take current and refuse every other value; units takes current to
+            count what is held; it is refused for every other metric.
         limit:
           type: number
           description: >-
