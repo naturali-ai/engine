@@ -3,6 +3,7 @@ import type { IsAllowedFn } from '../middleware/authProjectResolvers';
 import type { SenderCredential } from './assertionSender';
 import type { Refusal } from './authorizationDenial';
 import type { RefExpression } from './formationIntrinsics';
+import type { FormationServedActorStance } from './formationResourceTypeConfig';
 import type { senderOf } from './identifiedPrincipal';
 import type { RequestPrincipal } from './principals';
 import type { SrnParent } from './srnNames';
@@ -210,6 +211,7 @@ export type FormationModuleAuthorization =
        * deployer's authority and acts within it.
        */
       operatorRegistered: true;
+      servedActor: FormationServedActorStance;
     };
 
 /** The authorization a `defineFormationModule` module declares: naturali engine actions. */

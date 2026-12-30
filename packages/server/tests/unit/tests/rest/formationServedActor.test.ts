@@ -3,6 +3,10 @@ import crypto from 'node:crypto';
 import { db } from 'src/db';
 import { actorTokenAudience } from 'src/lib/actorIssuer';
 import {
+  type FormationResourceTypeRegistration,
+  parseFormationResourceTypeConfig,
+} from 'src/lib/formationResourceTypeConfig';
+import {
   registerFormationResourceTypes,
   unregisterFormationResourceTypes,
 } from 'src/lib/formationsRegistry';
@@ -14,7 +18,9 @@ import {
 import { createProjectPolicy } from '../../fixtures/bootstrap';
 import {
   type FakeFormationHandler,
+  HANDLER_SECRET,
   startFakeFormationHandler,
+  TEST_CHANNEL_ACTIONS,
 } from '../../fixtures/formationHandler';
 import { proposeCalls } from '../../fixtures/scriptedModel';
 import {
@@ -320,7 +326,12 @@ describe('A formation a request serving an actor applies', () => {
     beforeEach(() => {
       handler.reset();
       registerFormationResourceTypes({
-        registrations: [handler.registration({ capabilities: ['read'] })],
+        registrations: [
+          handler.registration({
+            capabilities: ['read'],
+            servedActor: 'shared',
+          }),
+        ],
       });
       handler.replies.create = {
         status: 200,
@@ -702,6 +713,121 @@ describe('A formation a request serving an actor applies', () => {
     });
   });
 
+  describe('an operator-registered type its registration does not open', () => {
+    /** As a registration file declares it, stating no `served_actor`. */
+    const unstated = (): FormationResourceTypeRegistration => {
+      const [create, update, remove] = TEST_CHANNEL_ACTIONS;
+      const [registration] = parseFormationResourceTypeConfig({
+        config: {
+          resource_types: [
+            {
+              name: 'test_channel',
+              handler: {
+                url: `${handler.baseUrl}/formation-resources`,
+                secret_env: 'TEST_CHANNEL_SECRET',
+              },
+              writer: {
+                resource_type: 'test_channel',
+                create,
+                update,
+                delete: remove,
+              },
+              schema: {
+                type: 'object',
+                properties: {
+                  name: { type: 'string' },
+                  kind: { type: 'string' },
+                },
+                required: ['name', 'kind'],
+              },
+            },
+          ],
+        },
+        builtInTypes: new Set(),
+        env: { TEST_CHANNEL_SECRET: HANDLER_SECRET },
+        source: 'formationServedActor.test.ts',
+      });
+      return registration;
+    };
+
+    const writes = () => {
+      return handler.recorded.filter(({ body }) => {
+        return ['create', 'update', 'delete'].includes(
+          String(body.request_type)
+        );
+      });
+    };
+
+    const closed = async (run: () => PromiseLike<Refusal>) => {
+      const before = await rows();
+      const written = writes().length;
+      const res = await run();
+      expect(res.body.error?.code).toBe('SERVED_ACTOR_REFUSED');
+      expect(res.status).toBe(403);
+      expect(res.body.error?.meta).toMatchObject({
+        actor_id: actorA,
+        logical_id: 'Chan',
+        resource_type: 'test_channel',
+      });
+      expect(await rows()).toEqual(before);
+      expect(writes()).toHaveLength(written);
+    };
+
+    describe.each<[string, () => FormationResourceTypeRegistration]>([
+      ['stating no served_actor', unstated],
+      [
+        'refused',
+        () => {
+          return handler.registration({ servedActor: 'refused' });
+        },
+      ],
+    ])('%s', (_label, registration) => {
+      beforeEach(() => {
+        handler.reset();
+        registerFormationResourceTypes({ registrations: [registration()] });
+        handler.replies.create = {
+          status: 200,
+          body: { physical_resource_id: 'chn_1' },
+        };
+      });
+
+      afterEach(() => {
+        unregisterFormationResourceTypes({ names: ['test_channel'] });
+      });
+
+      test('is not declared or planned', async () => {
+        await closed(async () => {
+          return deploy(asActor(), {
+            Mine: conversation({ actor_id: actorA }),
+            Chan: chan,
+          });
+        });
+        await closed(async () => {
+          return plan(asActor(), { template: { resources: { Chan: chan } } });
+        });
+      });
+
+      test('is deployed by a project credential, and not changed or deleted for the actor', async () => {
+        const { id } = await deployed(turn.api(), { Chan: chan });
+        expect(writes()).toHaveLength(1);
+        const renamed = {
+          Chan: {
+            ...chan,
+            properties: { ...chan.properties, name: 'Renamed' },
+          },
+        };
+        await closed(async () => {
+          return update(asActor(), id, renamed);
+        });
+        await closed(async () => {
+          return asActor().delete(`/api/v1/formations/${id}`);
+        });
+        const removed = await turn.api().delete(`/api/v1/formations/${id}`);
+        expect(removed.status).toBe(200);
+      });
+    });
+  });
+
   describe("a session turn's apply", () => {
     let builtinAgent: string;
     let builtinName: string;
@@ -757,6 +883,26 @@ describe('A formation a request serving an actor applies', () => {
       });
       expect(other).toContain('ACTOR_MISMATCH');
       expect((await rows()).formations).toBe(before.formations);
+    });
+
+    test('deploys no operator-registered type its registration does not open', async () => {
+      handler.reset();
+      registerFormationResourceTypes({
+        registrations: [handler.registration({})],
+      });
+      try {
+        const before = await rows();
+        const answer = await applyInTurn(turn.unique('turn'), { Chan: chan });
+        expect(answer).toContain('SERVED_ACTOR_REFUSED');
+        const after = await rows();
+        expect([after.formations, after.ledger]).toEqual([
+          before.formations,
+          before.ledger,
+        ]);
+        expect(handler.recorded).toEqual([]);
+      } finally {
+        unregisterFormationResourceTypes({ names: ['test_channel'] });
+      }
     });
 
     describe('in an actor group', () => {

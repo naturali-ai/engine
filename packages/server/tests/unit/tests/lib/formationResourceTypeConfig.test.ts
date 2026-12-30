@@ -165,6 +165,17 @@ describe('parseFormationResourceTypeConfig', () => {
       expect(registration.overridesBuiltin).toBe(true);
     });
 
+    test('served_actor is refused unless the entry opens the type as shared', () => {
+      const [absent] = parse({ resource_types: [VALID_ENTRY] });
+      expect(absent.servedActor).toBe('refused');
+      for (const stance of ['refused', 'shared']) {
+        const [declared] = parse({
+          resource_types: [{ ...VALID_ENTRY, served_actor: stance }],
+        });
+        expect(declared.servedActor).toBe(stance);
+      }
+    });
+
     test('overrides_builtin defaults to false', () => {
       const [registration] = parse({ resource_types: [VALID_ENTRY] });
       expect(registration.overridesBuiltin).toBe(false);
@@ -360,6 +371,15 @@ describe('parseFormationResourceTypeConfig', () => {
         { resource_types: [{ ...VALID_ENTRY, capabilities: 'validate' }] },
         /`capabilities` must be an array/
       );
+    });
+
+    test('rejects a served_actor other than refused or shared', () => {
+      for (const stance of ['own', 'open', true, null]) {
+        rejects(
+          { resource_types: [{ ...VALID_ENTRY, served_actor: stance }] },
+          /`served_actor` must be one of: refused, shared/
+        );
+      }
     });
 
     test('rejects write_only_properties that is not an array of strings', () => {

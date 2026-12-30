@@ -446,7 +446,10 @@ export const buildRegisteredFormationModule = (args: {
     // Gated on the request's own `formations:*` action; each write then asserts
     // what its `writer` declares for the deployer (`assertDeployerHolds`). See
     // `FormationModuleAuthorization`.
-    authorization: { operatorRegistered: true },
+    authorization: {
+      operatorRegistered: true,
+      servedActor: registration.servedActor,
+    },
 
     clearableProperties: () => {
       return nullableFields(registration.schemaFields);

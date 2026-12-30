@@ -157,6 +157,26 @@ describe('the actor a formation resource belongs to', () => {
     }
   });
 
+  test('a registered type is refused unless its registration opens it', () => {
+    assert.match(
+      definition('formationServedActor.ts', 'closedToServed'),
+      /=> \{\s*if \('operatorRegistered' in authorization\) \{\s*return authorization\.servedActor !== 'shared';\s*\}/
+    );
+    assert.match(
+      code('formation-modules/registeredFormationModule.ts'),
+      /\bauthorization: \{\s*operatorRegistered: true,\s*servedActor: registration\.servedActor,\s*\}/
+    );
+    const config = 'formationResourceTypeConfig.ts';
+    assert.match(
+      definition(config, 'parseServedActor'),
+      /if \(value === undefined\) return 'refused';/
+    );
+    assert.match(
+      definition(config, 'parseEntry'),
+      /\bservedActor: parseServedActor\(\{ value: entry\.served_actor,/
+    );
+  });
+
   test('a type taking an actor_id is held to the one it names', () => {
     const naming = Object.entries(schemas)
       .filter(([name, schema]) => {

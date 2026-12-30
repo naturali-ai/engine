@@ -55,6 +55,15 @@ const isHandlerCapability = (value: unknown): value is HandlerCapability => {
   return HANDLER_CAPABILITIES.includes(value as HandlerCapability);
 };
 
+/**
+ * What a request serving an actor may do with the type: `shared` deploys it as
+ * any caller does; `refused` answers `SERVED_ACTOR_REFUSED`. Absent is
+ * `refused`: the handler is never told which actor a request serves.
+ */
+export const SERVED_ACTOR_STANCES = ['refused', 'shared'] as const;
+
+export type FormationServedActorStance = (typeof SERVED_ACTOR_STANCES)[number];
+
 // ── Registration ──────────────────────────────────────────────────────────
 
 export type FormationHandlerConfig = {
@@ -79,6 +88,7 @@ export type FormationResourceTypeRegistration = {
   writeOnlyProperties: ReadonlySet<string>;
   /** What a write to it performs, asserted for the deployer before the handler is called. */
   writer: FormationTypeWriter;
+  servedActor: FormationServedActorStance;
   /** The declared property schema, kept for the docs/plan surfaces. */
   schema: SchemaWithProperties;
   /** The field sets template validation is driven from. */
@@ -289,6 +299,25 @@ const parseOverridesBuiltin = (args: {
   return overrides;
 };
 
+const parseServedActor = (args: {
+  value: unknown;
+  source: string;
+  at: string;
+}): FormationServedActorStance => {
+  const { value, source, at } = args;
+  if (value === undefined) return 'refused';
+  const stance = SERVED_ACTOR_STANCES.find((known) => {
+    return known === value;
+  });
+  return (
+    stance ??
+    fail({
+      source,
+      message: `${at}\`served_actor\` must be one of: ${SERVED_ACTOR_STANCES.join(', ')}`,
+    })
+  );
+};
+
 /** The optional operations, and the attributes `read` publishes. */
 const parseReadContract = (args: {
   entry: Record<string, unknown>;
@@ -384,6 +413,7 @@ const parseEntry = (args: {
         return fail({ source, message: `${at}${message}` });
       },
     }),
+    servedActor: parseServedActor({ value: entry.served_actor, source, at }),
     schema,
     schemaFields,
   };
