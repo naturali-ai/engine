@@ -3,6 +3,20 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.234.0](https://github.com/naturali-ai/engine/compare/v0.233.0...v0.234.0) (2026-12-30)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** an operation only an admin's credential opens is `403 ADMIN_CREDENTIAL_REQUIRED` in place of `403 FORBIDDEN`, and an organization key managing a key outside its organization is `403 API_KEY_ORGANIZATION_SCOPE`; their `meta` holds no `denied_by` or `resource`.
+
+### Features
+
+* **server:** a project key serves an actor it names in the Actor-Id header ([#3085](https://github.com/naturali-ai/engine/issues/3085)) ([1c4337c](https://github.com/naturali-ai/engine/commit/1c4337c11e3240abe13b72b740a9383193a75ca1))
+
+### Bug Fixes
+
+* **server:** an admin-only operation says it takes an admin's credential ([#3089](https://github.com/naturali-ai/engine/issues/3089)) ([4121bf3](https://github.com/naturali-ai/engine/commit/4121bf32c4ae71ff7f1c68749fa3effc21ec0668))
+
 ## [0.233.0](https://github.com/naturali-ai/engine/compare/v0.232.0...v0.233.0) (2026-12-30)
 
 ### ⚠ BREAKING CHANGES
