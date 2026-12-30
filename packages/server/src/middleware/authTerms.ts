@@ -405,9 +405,7 @@ export const subscriptionCaps = async (args: {
     group?.actor ?? (args.actor && (await currentActorId(args.actor)));
   if (!actor) return [];
   const terms = await subscriptionTermsOf({
-    subscriber: group
-      ? { type: 'actor_group', publicId: group.group }
-      : { type: 'actor', publicId: actor },
+    parties: { actorId: actor, actorGroupId: group?.group ?? null },
     now: new Date(),
   });
   if (!terms) return [];

@@ -16,6 +16,7 @@ import {
   type SubscriptionEventInput,
 } from './subscriptionEventShape';
 import {
+  emitSubscriptionEvent,
   type MappedSubscription,
   readWrittenSubscription,
 } from './subscriptions';
@@ -129,7 +130,11 @@ const applyLocked = async (args: {
   projectId: number;
   event: SubscriptionEventInput;
   transaction: Transaction;
-}): Promise<{ row: SubscriptionRow; outcome: SubscriptionEventOutcome }> => {
+}): Promise<{
+  row: SubscriptionRow;
+  outcome: SubscriptionEventOutcome;
+  created: boolean;
+}> => {
   const { projectId, event, transaction } = args;
   const { externalReference, eventId, occurredAt } = event;
   const row = await db.Subscription.findOne({
@@ -143,7 +148,7 @@ const applyLocked = async (args: {
       transaction,
     }));
   // Before anything it names is read: what it names may be gone since.
-  if (row && received) return { row, outcome: 'replayed' };
+  if (row && received) return { row, outcome: 'replayed', created: false };
   const subscriber = await subscriberColumns({
     projectId,
     subscriber: event.subscriber,
@@ -173,7 +178,11 @@ const applyLocked = async (args: {
     { subscriptionId: written.id, eventId, occurredAt, applied },
     { transaction }
   );
-  return { row: written, outcome: applied ? 'applied' : 'outdated' };
+  return {
+    row: written,
+    outcome: applied ? 'applied' : 'outdated',
+    created: row === null,
+  };
 };
 
 /** The project's events are serialized, so none is applied over a newer one. */
@@ -195,7 +204,19 @@ export const applySubscriptionEvent = async (args: {
         namespace: 'projectSubscriptions',
         id: projectId,
       });
-      return applyLocked({ projectId, event, transaction });
+      const result = await applyLocked({ projectId, event, transaction });
+      if (result.outcome === 'applied') {
+        const type = result.created
+          ? 'subscriptions.created'
+          : 'subscriptions.updated';
+        await emitSubscriptionEvent({
+          type,
+          row: result.row,
+          now,
+          transaction,
+        });
+      }
+      return result;
     }
   );
   log('applySubscriptionEvent: %s %s', row.publicId, outcome);

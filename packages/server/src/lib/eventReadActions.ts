@@ -30,6 +30,7 @@ export const EVENT_READ_ACTIONS: Readonly<
   supervision: 'supervisions:GetSupervision',
   oauth_connection: 'oauth-connections:GetOauthConnection',
   orchestration_run: 'orchestrations:GetRun',
+  plan: 'plans:GetPlan',
   project: 'projects:GetProject',
   quota: 'quotas:GetQuota',
   session: 'agents:GetSession',

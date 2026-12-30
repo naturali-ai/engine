@@ -22,8 +22,8 @@ export type PlanQuota = {
 };
 
 /**
- * What a project sells: the quotas and policies a subscriber is under in each
- * state of its subscription. It names no price and no payment provider.
+ * What a project sells: the quotas, policies and features a subscriber is under
+ * in each state of its subscription. It names no price and no payment provider.
  */
 @Table({
   tableName: 'plans',
@@ -82,6 +82,16 @@ export class Plan extends Model {
 
   @Column({ type: DataType.JSONB, allowNull: false })
   declare endedPolicyIds: string[];
+
+  // The features each state lists.
+  @Column({ type: DataType.JSON, allowNull: false, defaultValue: [] })
+  declare activeFeatures: string[];
+
+  @Column({ type: DataType.JSON, allowNull: false, defaultValue: [] })
+  declare pastDueFeatures: string[];
+
+  @Column({ type: DataType.JSON, allowNull: false, defaultValue: [] })
+  declare endedFeatures: string[];
 
   @Column({ type: DataType.DATE })
   declare createdAt: Date;

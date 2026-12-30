@@ -1,4 +1,5 @@
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { asWire, captureEvents } from '../../fixtures/eventCapture';
 import { authenticatedTestClient, testClient } from '../../testClient';
 
 /** What a plan names for a subscriber in each state of its subscription. */
@@ -247,6 +248,99 @@ describe('Plans', () => {
       const read = await admin().get(`/api/v1/plans/${plan.id}`);
       expect(read.body).toEqual(plan);
     });
+  });
+
+  describe('its features', () => {
+    /** A plan whose `active` state lists these features. */
+    const withFeatures = (features: unknown) => {
+      return post({ states: states({ active: { ...NOTHING, features } }) });
+    };
+
+    test('are listed per state, none where none is stated', async () => {
+      const plan = await createPlan({
+        states: states({
+          active: { ...NOTHING, features: ['case_export', 'x2'] },
+          ended: { ...NOTHING, features: [] },
+        }),
+      });
+      expect(plan.states).toMatchObject({
+        active: { features: ['case_export', 'x2'] },
+        past_due: { features: [] },
+        ended: { features: [] },
+      });
+      const read = await admin().get(`/api/v1/plans/${plan.id}`);
+      expect(read.body).toEqual(plan);
+    });
+
+    test('go with the state an update replaces', async () => {
+      const plan = await createPlan({
+        states: states({
+          active: { ...NOTHING, features: ['case_export'] },
+          ended: { ...NOTHING, features: ['history'] },
+        }),
+      });
+      const res = await admin()
+        .patch(`/api/v1/plans/${plan.id}`)
+        .send({ states: { active: NOTHING } });
+      expect(res.status).toBe(200);
+      expect(res.body.states.active.features).toEqual([]);
+      expect(res.body.states.ended.features).toEqual(['history']);
+    });
+
+    test.each<[string, unknown]>([
+      ['no list', 'case_export'],
+      ['null', null],
+      ['a key that is no string', [1]],
+      ['an empty key', ['']],
+      ['a capital', ['caseExport']],
+      ['a hyphen', ['case-export']],
+      ['a leading digit', ['2x']],
+      ['a trailing line break', ['case\n']],
+      ['a key over 64 characters', ['a'.repeat(65)]],
+      ['a key twice', ['case_export', 'case_export']],
+      [
+        'more than 100',
+        Array.from({ length: 101 }, (_, index) => {
+          return `f${index}`;
+        }),
+      ],
+    ])('refuse %s', async (_name, features) => {
+      const res = await withFeatures(features);
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_FAILED');
+    });
+
+    test('hold 100 keys of 64 characters', async () => {
+      const features = Array.from({ length: 100 }, (_, index) => {
+        return `f${index}`.padEnd(64, '_');
+      });
+      const res = await withFeatures(features);
+      expect(res.status).toBe(201);
+      expect(res.body.states.active.features).toEqual(features);
+    });
+  });
+
+  test('a change announces the plan as GET answers it', async () => {
+    const { id } = await createPlan();
+    const announced = await captureEvents({
+      type: 'plans.updated',
+      where: (event) => {
+        return event.resourceId === id;
+      },
+      settle: true,
+      action: async () => {
+        const plan = admin().patch(`/api/v1/plans/${id}`);
+        expect((await plan.send({ name: ' ' })).status).toBe(400);
+        await admin().patch(`/api/v1/plans/${id}`).send({ name: 'Hospital' });
+      },
+    });
+    const { body } = await admin().get(`/api/v1/plans/${id}`);
+    expect(announced).toHaveLength(1);
+    expect(announced[0]).toMatchObject({
+      resourceType: 'plan',
+      name: body.srn,
+    });
+    expect(asWire(announced[0].data)).toEqual(body);
   });
 
   describe('its policies', () => {

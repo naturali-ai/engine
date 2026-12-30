@@ -2,6 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import { emitResourceEvent } from './eventBus';
 import { paginatedList } from './pagination';
 import { PLAN_STATE_COLUMNS } from './planColumns';
 import {
@@ -45,9 +46,21 @@ const mapPlan = (row: PlanRow) => {
     name: row.name,
     grace_period_seconds: row.gracePeriodSeconds,
     states: {
-      active: { quotas: row.activeQuotas, policy_ids: row.activePolicyIds },
-      past_due: { quotas: row.pastDueQuotas, policy_ids: row.pastDuePolicyIds },
-      ended: { quotas: row.endedQuotas, policy_ids: row.endedPolicyIds },
+      active: {
+        quotas: row.activeQuotas,
+        policy_ids: row.activePolicyIds,
+        features: row.activeFeatures,
+      },
+      past_due: {
+        quotas: row.pastDueQuotas,
+        policy_ids: row.pastDuePolicyIds,
+        features: row.pastDueFeatures,
+      },
+      ended: {
+        quotas: row.endedQuotas,
+        policy_ids: row.endedPolicyIds,
+        features: row.endedFeatures,
+      },
     },
     created_at: row.createdAt,
     updated_at: row.updatedAt,
@@ -76,6 +89,7 @@ const stateColumns = async (args: {
       },
     });
     columns[PLAN_STATE_COLUMNS[state].quotas] = terms.quotas;
+    columns[PLAN_STATE_COLUMNS[state].features] = terms.features;
     columns[PLAN_STATE_COLUMNS[state].policyIds] = policies.map((policy) => {
       return policy.publicId;
     });
@@ -135,7 +149,10 @@ export const listPlans = async (args: {
   });
 };
 
-/** A state sent replaces that state whole; an absent field stays. */
+/**
+ * A state sent replaces that state whole; an absent field stays. The event
+ * commits with the write: it tells what every subscriber has may have changed.
+ */
 export const updatePlan = async (args: {
   id: string;
   projectIds?: number[];
@@ -151,14 +168,27 @@ export const updatePlan = async (args: {
     args.states === undefined
       ? {}
       : readPlanStates({ states: args.states, every: false });
-  await row.update({
+  const values = {
     ...(args.name === undefined ? {} : { name: readPlanName(args.name) }),
     ...(args.gracePeriodSeconds === undefined
       ? {}
       : { gracePeriodSeconds: readGracePeriod(args.gracePeriodSeconds) }),
     ...(await stateColumns({ states, projectId: row.projectId, writer })),
+  };
+  return db.sequelize.transaction(async (transaction) => {
+    await row.update(values, { transaction });
+    const plan = mapPlan(await plans.reload(row, { transaction }));
+    await emitResourceEvent({
+      transaction,
+      type: 'plans.updated',
+      projectId: row.projectId,
+      projectPublicId: plan.project_id,
+      resourceType: 'plan',
+      resourceId: plan.id,
+      data: plan,
+    });
+    return plan;
   });
-  return mapPlan(await plans.reload(row));
 };
 
 export const deletePlan = async (args: {

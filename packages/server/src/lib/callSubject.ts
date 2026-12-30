@@ -7,6 +7,7 @@ import { type EndUserPayer, endUserPayer } from './actorSpendBindings';
 import { type CallEndUser, resolveCallEndUser } from './generationAttribution';
 import { projectScopeWhere } from './projectScope';
 import { asSqlRow } from './sqlRow';
+import { subscriberOf } from './subscriber';
 import type { WorkAuthority } from './workAuthority';
 
 /**
@@ -33,19 +34,14 @@ export type CallSubject = {
   payer: EndUserPayer | null;
 };
 
-/** A call in a group's context is paid by the group, any other by its actor. */
 export const payerOf = (
   args: Pick<CallSubject, 'actor' | 'actorGroupPublicId'>
 ): EndUserPayer | null => {
-  if (args.actorGroupPublicId) {
-    return endUserPayer({
-      type: 'actor_group',
-      publicId: args.actorGroupPublicId,
-    });
-  }
-  return args.actor
-    ? endUserPayer({ type: 'actor', publicId: args.actor.publicId })
-    : null;
+  const subscriber = subscriberOf({
+    actorId: args.actor?.publicId ?? null,
+    actorGroupId: args.actorGroupPublicId,
+  });
+  return subscriber && endUserPayer(subscriber);
 };
 
 /** The one place a subject is built, so its payer always follows its group. */

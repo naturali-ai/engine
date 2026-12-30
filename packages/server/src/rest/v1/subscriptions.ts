@@ -1,6 +1,9 @@
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
+import { actingGroup } from 'src/lib/actorGroupContext';
+import { callerDenied } from 'src/lib/authorizationDenial';
 import { readsShowing } from 'src/lib/permissionCatalog';
+import { readEntitlements } from 'src/lib/subscriptionEntitlements';
 import { applySubscriptionEvent } from 'src/lib/subscriptionEvents';
 import type { SubscriptionEventBody } from 'src/lib/subscriptionEventShape';
 import {
@@ -14,7 +17,7 @@ import { parsePagination, requireAuth, resolveWriteProjectId } from './helpers';
 import { resolveListScope } from './listScope';
 import { parseStringQuery } from './queryParams';
 import { makeItemRouteAuthorizer } from './resourceAccess';
-import { namedListOwner } from './servedActor';
+import { namedListOwner, servedActorGroup } from './servedActor';
 
 const subscriptionsRouter = new Router<Context>();
 
@@ -44,6 +47,37 @@ subscriptionsRouter.get('/subscriptions', async (ctx: Context) => {
     actorId,
     actorGroupId: parseStringQuery({ ctx, name: 'actor_group_id' }),
     ...parsePagination(ctx),
+  });
+});
+
+subscriptionsRouter.get('/subscriptions/entitlements', async (ctx: Context) => {
+  requireAuth(ctx);
+  const { projectIds, actorId } = await resolveListScope({
+    ctx,
+    action: 'subscriptions:GetSubscriptionEntitlements',
+    resourceType: 'subscription',
+    projectSelector: 'implied',
+    owner: namedListOwner({
+      ctx,
+      actorId: parseStringQuery({ ctx, name: 'actor_id' }),
+    }),
+  });
+  const projectId = projectIds?.[0];
+  if (projectId === undefined) {
+    throw callerDenied({
+      authUser: ctx.authUser,
+      action: 'subscriptions:GetSubscriptionEntitlements',
+      resource: null,
+    });
+  }
+  const group = actingGroup({
+    credential: servedActorGroup(ctx),
+    named: parseStringQuery({ ctx, name: 'actor_group_id' }),
+  });
+  ctx.body = await readEntitlements({
+    projectId,
+    actorId,
+    actorGroupId: group ?? undefined,
   });
 });
 

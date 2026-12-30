@@ -2766,8 +2766,8 @@ components:
 
     PlanResourceProperties:
       description: >-
-        A plan of the project: the quotas and policies a subscriber is under in
-        each state of its subscription. An update sends `states` whole. Mirrors
+        A plan of the project: the quotas, policies and features a subscriber is
+        under in each state of its subscription. An update sends `states` whole. Mirrors
         the plans REST contract.
       type: object
       additionalProperties: false

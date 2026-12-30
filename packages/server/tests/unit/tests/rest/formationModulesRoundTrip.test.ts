@@ -471,18 +471,26 @@ const CASES: RoundTripCase[] = [
         limit: 30,
         mode: 'monitor',
       };
+      const readOnly = { quotas: [], policy_ids: [fx.converterPolicy] };
       const states = {
-        active: { quotas: [cases], policy_ids: [] },
-        past_due: { quotas: [], policy_ids: [fx.converterPolicy] },
-        ended: { quotas: [], policy_ids: [fx.converterPolicy] },
+        active: { quotas: [cases], policy_ids: [], features: ['export'] },
+        past_due: readOnly,
+        ended: { ...readOnly, features: ['history'] },
       };
       const read = { ...cases, on_unpriced: null, meter_type: null };
+      const readStates = {
+        ...states,
+        past_due: { ...readOnly, features: [] },
+      };
       return {
         create: { name: 'Plan A', grace_period_seconds: 3600, states },
         expectRead: {
           name: 'Plan A',
           grace_period_seconds: 3600,
-          states: { ...states, active: { quotas: [read], policy_ids: [] } },
+          states: {
+            ...readStates,
+            active: { ...states.active, quotas: [read] },
+          },
         },
         update: {
           name: 'Plan B',
@@ -491,7 +499,10 @@ const CASES: RoundTripCase[] = [
         },
         expectAfterUpdate: {
           name: 'Plan B',
-          states: { ...states, active: { quotas: [], policy_ids: [] } },
+          states: {
+            ...readStates,
+            active: { quotas: [], policy_ids: [], features: [] },
+          },
         },
       };
     },

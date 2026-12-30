@@ -110,6 +110,7 @@ paths:
         - ACTOR_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -137,6 +138,76 @@ paths:
           $ref: ./errors.yaml#/components/responses/Forbidden
         '413':
           $ref: ./errors.yaml#/components/responses/PayloadTooLarge
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        4XX:
+          $ref: ./errors.yaml#/components/responses/AdmissionRefused
+        '502':
+          $ref: ./errors.yaml#/components/responses/AdmissionUnavailable
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+  /api/v1/subscriptions/entitlements:
+    get:
+      tags:
+        - Subscriptions
+      summary: Read what a subscriber has
+      description: >-
+        Returns the features the plan lists for the state its governing
+        subscription is in now: the group's with `actor_group_id`, else the
+        actor's own. A subscriber with no subscription has none. A request
+        serving an actor names neither to read what it is itself under.
+      operationId: getSubscriptionEntitlements
+      x-raises:
+        - ACTOR_GROUP_MEMBERSHIP_REQUIRED
+        - ACTOR_GROUP_MISMATCH
+        - ACTOR_MISMATCH
+        - ACTOR_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-naturali-engine-served-actor: own
+      x-iam-action: subscriptions:GetSubscriptionEntitlements
+      x-iam-resource-type: subscription
+      parameters:
+        - name: project_id
+          in: query
+          required: false
+          description: Project public ID (proj_ prefix); a project credential's own when absent
+          schema:
+            type: string
+            example: proj_V1StGXR8Z5jdHi6B
+        - name: actor_id
+          in: query
+          required: false
+          description: The subscriber, when it is an actor
+          schema:
+            type: string
+            example: actor_V1StGXR8Z5jdHi6B
+        - name: actor_group_id
+          in: query
+          required: false
+          description: >-
+            The subscriber, when it is an actor group. With `actor_id`, the
+            actor must be one of its members.
+          schema:
+            type: string
+            example: agrp_V1StGXR8Z5jdHi6B
+      responses:
+        '200':
+          description: What the subscriber has now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionEntitlements'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
         '429':
           $ref: ./errors.yaml#/components/responses/TooManyRequests
         '500':
@@ -267,7 +338,7 @@ components:
         plan_state:
           type: string
           enum: [active, past_due, ended]
-          description: The state of the plan whose quotas and policies apply now
+          description: The state of the plan whose quotas, policies and features apply now
           example: active
         past_due_since:
           type: string
@@ -300,6 +371,47 @@ components:
           type: string
           format: date-time
           description: When an event last changed the subscription
+    SubscriptionEntitlements:
+      type: object
+      required:
+        - features
+        - plan_id
+        - plan_state
+        - subscription_id
+        - valid_until
+      properties:
+        features:
+          type: array
+          items:
+            type: string
+          description: The feature keys the plan lists for `plan_state`; empty with no subscription
+          example: ['case_export']
+        plan_id:
+          x-naturali-engine-ref: plans
+          type: string
+          nullable: true
+          description: The plan of the governing subscription; null with none
+          example: plan_V1StGXR8Z5jdHi6B
+        plan_state:
+          type: string
+          nullable: true
+          enum: [active, past_due, ended, null]
+          description: The state of the plan that applies now; null with no subscription
+          example: active
+        subscription_id:
+          type: string
+          nullable: true
+          description: The subscription that governs; null when the subscriber has none
+          example: sub_V1StGXR8Z5jdHi6B
+        valid_until:
+          type: string
+          format: date-time
+          nullable: true
+          description: >-
+            When the answer next changes with no `subscriptions.*` or
+            `plans.updated` event: the end of the grace period it is in. Null
+            when only an event changes it; `current_period_end` never does.
+          example: null
     ApplySubscriptionEventRequest:
       type: object
       additionalProperties: false

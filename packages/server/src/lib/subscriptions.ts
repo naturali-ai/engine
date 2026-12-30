@@ -8,6 +8,7 @@ import { findActor } from './actorResolution';
 import type { Transaction } from './dbTransaction';
 import { paginatedList } from './pagination';
 import { projectScopeWhere } from './projectScope';
+import { emitLoadedRecordEvent } from './recordEvents';
 import { makeResourceAccessor } from './resourceAccessor';
 import { rowSrn } from './srnNames';
 import { planStateOf } from './subscriptionState';
@@ -69,6 +70,29 @@ export const readWrittenSubscription = async (args: {
   return mapSubscription({
     row: await subscriptions.reload(row, { transaction }),
     now,
+  });
+};
+
+/** Announces a change to a subscription, in the transaction that made it. */
+export const emitSubscriptionEvent = async (args: {
+  type: 'subscriptions.created' | 'subscriptions.updated';
+  row: InstanceType<typeof db.Subscription>;
+  now: Date;
+  transaction: Transaction;
+}): Promise<void> => {
+  const { type, row, now, transaction } = args;
+  await emitLoadedRecordEvent({
+    transaction,
+    type,
+    projectId: row.projectId,
+    resourceType: 'subscription',
+    resourceId: row.publicId,
+    load: () => {
+      return readWrittenSubscription({ row, now, transaction });
+    },
+    place: () => {
+      return {};
+    },
   });
 };
 

@@ -311,6 +311,15 @@ export const SCENARIOS: Readonly<Record<string, Scenario>> = {
 
   listSubscriptions: narrowed('subscription_id'),
   getSubscription: hidden(),
+  getSubscriptionEntitlements: refused(
+    400,
+    'ACTOR_MISMATCH',
+    ({ theirs, project }) => {
+      return {
+        query: { project_id: project.project_id, actor_id: theirs.actor_id },
+      };
+    }
+  ),
 
   listAddresses: narrowed('address_id'),
   createAddress: refused(403, 'ADDRESS_LINK_REQUIRED', ({ theirs }) => {
