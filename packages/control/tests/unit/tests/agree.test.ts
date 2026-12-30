@@ -118,6 +118,7 @@ const FOUR_EYES: World = {
       recorded_at: at(seconds),
       stream_seq: seq,
       name: 'change.applied',
+      value: { applied: true },
       subject: 'repo:1',
       // Of the decision before, if every event was taken.
       causation: `supervision:sup_1:${seq - 1}`,

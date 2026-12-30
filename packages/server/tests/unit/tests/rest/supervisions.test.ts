@@ -522,7 +522,7 @@ describe('Supervisions', () => {
       });
       expect((await read(id)).open_action).toBe(2);
 
-      const effect = { subject, name: 'change.applied', value: {} };
+      const effect = { subject, name: 'change.applied', value: { applied: true } };
       await measure({ ...effect, causation: 'something else' });
       const waiting = await sendAsHost({ id });
       expect(waiting.record.record.decision.reason).toBe('awaiting_effect');

@@ -63,7 +63,7 @@ describe('a line of changes evolves', () => {
       },
     },
     spare: ['nothing_to_settle'],
-    people: ['resolve', 'settle'],
+    people: ['resolve', 'retire', 'settle'],
     isPublished: true,
     defects: [
       [
@@ -180,6 +180,38 @@ describe('a line of changes evolves', () => {
         'a change enters without a check it owes',
       ],
       [
+        'a person retires every check between changes',
+        'a check it owes',
+        withRow({
+          kind: 'evolution-line',
+          at: 'idle/on/retire/rows',
+          id: 'retired',
+          change: { set: { obligations: [] } },
+        }),
+        'a change enters without a check it owes',
+      ],
+      [
+        'a person retires every check in a review',
+        'a check it owes',
+        withRow({
+          kind: 'evolution-line',
+          at: 'review/on/retire/rows',
+          id: 'retired',
+          change: { set: { obligations: [], attempts: 0 } },
+        }),
+        'a change enters without a check it owes',
+      ],
+      [
+        'a retirement sent too soon forgets every check',
+        'a check it owes',
+        {
+          set: {
+            '/machine/default/retire/rows/0/set': { obligations: [] },
+          },
+        },
+        'a change enters without a check it owes',
+      ],
+      [
         'what is made due replaces what was',
         'a check it owes',
         judging('taught', {
@@ -269,6 +301,37 @@ describe('a line of changes evolves', () => {
     ];
     const result = run({ kind, supervision, readings, now: at(0) });
     expect(decided(result)).toMatchObject({ status, reason });
+  });
+
+  test('a change that revokes a guarantee enters once a person retires it', () => {
+    const { kind, config } = evolutionLine([]);
+    const report = (name: string, value: JsonObject) => {
+      const revision = name === 'git.ref' ? null : 'new';
+      const told = { recorded_at: at(0), stream_id: name, subject: 'repo:1' };
+      return reading({ ...told, name, revision, value });
+    };
+    const readings = [
+      report('ci.report', { passed: ['test'], failed: [], promote: [] }),
+      report('arch.imports', { forbidden: ['a'] }),
+      report('git.ref', { revision: 'main' }),
+    ];
+    const known = { candidate: 'new', obligations: ['owed'] };
+    const judging = inState(start({ kind, config }), 'judging', known);
+    const called = run({ kind, supervision: judging, readings, now: at(0) });
+    expect(decided(called)).toMatchObject({ reason: 'inconclusive' });
+    const retire = (by: string) => {
+      const event = sent('retire', { checks: ['owed'], note: 'n' }, by);
+      const { supervision } = called;
+      return run({ kind, supervision, event, now: at(1) });
+    };
+    expect(() => {
+      return retire('a');
+    }).toThrow('the sender has no role for it');
+    const { supervision } = retire('r');
+    expect(supervision.memory).toMatchObject({
+      state: 'idle',
+      obligations: [],
+    });
   });
 
   test('a report seen too late teaches, and the person reads why they are called', () => {

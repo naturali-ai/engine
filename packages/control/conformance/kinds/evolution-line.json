@@ -80,7 +80,7 @@
     },
     "owner": {
       "class": "actor",
-      "events": ["resolve", "settle"],
+      "events": ["resolve", "retire", "settle"],
       "principal_kind": ["human"]
     },
     "ci": {
@@ -146,6 +146,25 @@
           }
         }
       }
+    },
+    "retire": {
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["checks", "note"],
+        "properties": {
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
     }
   },
   "statuses": ["OK", "WAIT", "READY", "REPAIR", "REDUCE", "REVIEW"],
@@ -174,7 +193,9 @@
     "adopted": "A person accepts the revision of the reference",
     "busy": "Another change is on its way",
     "nothing_to_resolve": "Nothing waits for a review",
-    "nothing_to_settle": "No integration waits for a person"
+    "nothing_to_settle": "No integration waits for a person",
+    "retired": "A person says which checks are no longer due",
+    "nothing_to_retire": "Checks are retired between changes or in a review"
   },
   "inputs": [
     {
@@ -396,6 +417,28 @@
                 "when": true,
                 "status": "OK",
                 "reason": "idle"
+              }
+            ]
+          },
+          "retire": {
+            "rows": [
+              {
+                "id": "retired",
+                "when": true,
+                "status": "OK",
+                "reason": "retired",
+                "set": {
+                  "obligations": {
+                    "set_difference": [
+                      {
+                        "var": "memory.obligations"
+                      },
+                      {
+                        "var": "event.input.checks"
+                      }
+                    ]
+                  }
+                }
               }
             ]
           }
@@ -1338,6 +1381,30 @@
                 }
               }
             ]
+          },
+          "retire": {
+            "rows": [
+              {
+                "id": "retired",
+                "when": true,
+                "status": "OK",
+                "reason": "retired",
+                "to": "idle",
+                "set": {
+                  "obligations": {
+                    "set_difference": [
+                      {
+                        "var": "memory.obligations"
+                      },
+                      {
+                        "var": "event.input.checks"
+                      }
+                    ]
+                  },
+                  "attempts": 0
+                }
+              }
+            ]
           }
         }
       }
@@ -1370,6 +1437,16 @@
             "when": true,
             "status": "WAIT",
             "reason": "nothing_to_settle"
+          }
+        ]
+      },
+      "retire": {
+        "rows": [
+          {
+            "id": "nothing",
+            "when": true,
+            "status": "WAIT",
+            "reason": "nothing_to_retire"
           }
         ]
       }

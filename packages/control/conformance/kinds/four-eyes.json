@@ -120,7 +120,8 @@
     "in_review": "Waiting for a person to decide",
     "settled": "A person said how the action ended",
     "nothing_to_settle": "There is no action to settle",
-    "dismissed": "A person let the expired proposal go"
+    "dismissed": "A person let the expired proposal go",
+    "not_applied": "The effect was not applied"
   },
   "inputs": [
     {
@@ -137,7 +138,12 @@
       "pick": "latest",
       "value": {
         "type": "object",
-        "properties": {}
+        "required": ["applied"],
+        "properties": {
+          "applied": {
+            "type": "boolean"
+          }
+        }
       }
     }
   ],
@@ -394,15 +400,53 @@
           {
             "id": "executed",
             "when": {
-              "==": [
+              "and": [
                 {
-                  "var": "inputs.effect.status"
+                  "==": [
+                    {
+                      "var": "inputs.effect.status"
+                    },
+                    "ok"
+                  ]
                 },
-                "ok"
+                {
+                  "==": [
+                    {
+                      "var": "inputs.effect.value.applied"
+                    },
+                    true
+                  ]
+                }
               ]
             },
             "status": "OK",
             "reason": "executed",
+            "to": "idle"
+          },
+          {
+            "id": "not-applied",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "inputs.effect.status"
+                    },
+                    "ok"
+                  ]
+                },
+                {
+                  "==": [
+                    {
+                      "var": "inputs.effect.value.applied"
+                    },
+                    false
+                  ]
+                }
+              ]
+            },
+            "status": "OK",
+            "reason": "not_applied",
             "to": "idle"
           }
         ],
@@ -438,15 +482,53 @@
           {
             "id": "executed",
             "when": {
-              "==": [
+              "and": [
                 {
-                  "var": "inputs.effect.status"
+                  "==": [
+                    {
+                      "var": "inputs.effect.status"
+                    },
+                    "ok"
+                  ]
                 },
-                "ok"
+                {
+                  "==": [
+                    {
+                      "var": "inputs.effect.value.applied"
+                    },
+                    true
+                  ]
+                }
               ]
             },
             "status": "OK",
             "reason": "executed",
+            "to": "idle"
+          },
+          {
+            "id": "not-applied",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "inputs.effect.status"
+                    },
+                    "ok"
+                  ]
+                },
+                {
+                  "==": [
+                    {
+                      "var": "inputs.effect.value.applied"
+                    },
+                    false
+                  ]
+                }
+              ]
+            },
+            "status": "OK",
+            "reason": "not_applied",
             "to": "idle"
           }
         ],

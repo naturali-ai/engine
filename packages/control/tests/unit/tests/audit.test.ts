@@ -53,6 +53,7 @@ const approved = () => {
   const effect = reading({
     recorded_at: at(3),
     name: 'change.applied',
+    value: { applied: true },
     subject: 'repo:1',
     causation: 'supervision:sup_1:2',
   });

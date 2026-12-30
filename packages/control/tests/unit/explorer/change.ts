@@ -1,4 +1,4 @@
-import type { Memory } from 'src/index';
+import type { Memory, Observation } from 'src/index';
 
 import { sent } from '../fixtures/supervision';
 import { FIRST_GENERATION, type Move, type World } from './model';
@@ -6,9 +6,12 @@ import { FIRST_GENERATION, type Move, type World } from './model';
 type Change = {
   /** The open proposal, and who really approved it. */
   proposal: { generation: number; by: string; approvals: string[] } | null;
-  /** Changes made that the meter has not told of yet. */
-  made: { generation: number }[];
+  /** Changes made or refused that the meter has not told of yet. */
+  untold: Told[];
+  wrong: string | null;
 };
+
+type Told = { generation: number; applied: boolean };
 
 const APPROVERS = ['ana', 'bia', 'caio'];
 
@@ -33,47 +36,65 @@ const byPeople = (memory: Memory): Move<Change>[] => {
 };
 
 const byMeter = (world: Change): Move<Change>[] => {
-  return world.made.flatMap(({ generation }, index) => {
-    const left = { ...world, made: world.made.toSpliced(index, 1) };
+  return world.untold.flatMap(({ generation, applied }, index) => {
+    const left = { ...world, untold: world.untold.toSpliced(index, 1) };
     return [
       {
-        label: 'the effect is recorded',
+        label: applied ? 'the effect is recorded' : 'the refusal is recorded',
         world: left,
         observes: {
           stream_id: 'stream_m',
           name: 'change.applied',
-          value: {},
+          value: { applied },
           causation: `supervision:sup_1:${generation}`,
         },
       },
-      { label: 'the effect is never recorded', world: left },
+      { label: 'nothing is recorded', world: left },
     ];
   });
 };
 
+/** Whether the supervision says of a change what no reading says. */
+const misreadIn = (reason: string, readings: Observation[]): string | null => {
+  const isTold = (applied: boolean) => {
+    return readings.some(({ value }) => {
+      return Object(value).applied === applied;
+    });
+  };
+  if (reason === 'executed' && !isTold(true)) {
+    return 'takes a change that was not made as executed';
+  }
+  return reason === 'not_applied' && !isTold(false)
+    ? 'takes a change that was made as not applied'
+    : null;
+};
+
 /** People who propose and approve, and a change whose effect may go unseen. */
 export const changeWorld: World<Change> = {
-  initial: { proposal: null, made: [] },
+  initial: { proposal: null, untold: [], wrong: null },
   moves: ({ world, memory, pending }) => {
     const generation = memory.open_action;
-    // More than two untold changes teach nothing new.
-    const made = [...world.made, { generation }].slice(-2);
+    const outcomes = [
+      { label: 'the change is made', applied: true },
+      { label: 'the change is refused', applied: false },
+    ];
     return [
       ...byPeople(memory),
       ...byMeter(world),
       ...(pending
-        ? [
-            {
-              label: 'the change is made',
-              world: { ...world, made },
-              executes: true as const,
-            },
-          ]
+        ? outcomes.map(({ label, applied }) => {
+            // More than two untold changes teach nothing new.
+            const untold = [...world.untold, { generation, applied }];
+            const next = { ...world, untold: untold.slice(-2) };
+            return { label, world: next, executes: true as const };
+          })
         : []),
     ];
   },
-  follow: ({ world, event, result }) => {
+  follow: ({ world: before, event, result, readings }) => {
     const { decision, generation } = result.record;
+    const wrong = before.wrong ?? misreadIn(decision.reason, readings);
+    const world = { ...before, wrong };
     const { id: by } = event.principal;
     const isEnded = ['idle', 'expired'].includes(decision.state_to);
     if (isEnded) return { ...world, proposal: null };
@@ -95,6 +116,6 @@ export const changeWorld: World<Change> = {
     const approvals = world.proposal?.approvals ?? [];
     return pending && approvals.length < 2
       ? 'acts without two approvals'
-      : null;
+      : world.wrong;
   },
 };
