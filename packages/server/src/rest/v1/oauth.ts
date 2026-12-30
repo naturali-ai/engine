@@ -134,7 +134,7 @@ oauthRouter.post('/oauth/consent', async (ctx: Context) => {
   // The consented token holds the user's grant ∩ the selection, so the
   // consenting credential may be pinned to the project but capped by nothing.
   if (ctx.authUser.narrowing !== 'none') {
-    throw credentialNarrowed({ writing: 'an OAuth consent' });
+    throw credentialNarrowed({ writing: 'oauth_consent' });
   }
   await getProject({ id: body.project_id, authUser: ctx.authUser });
 

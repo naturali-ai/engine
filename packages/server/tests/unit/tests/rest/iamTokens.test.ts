@@ -1,4 +1,5 @@
 import { db } from 'src/db';
+import { resolutionFor } from 'src/errors';
 import type { PolicyDocument } from 'src/lib/iam';
 import type { PrincipalBound } from 'src/lib/principalBound';
 import { signToken } from 'src/lib/signedTokens';
@@ -540,6 +541,10 @@ describe('IAM tokens', () => {
         .send({ name: turn.unique('fromtoken') });
       expect(res.status).toBe(403);
       expect(res.body.error.code).toBe('CREDENTIAL_NARROWED');
+      expect(res.body.error.meta).toEqual({ writing: 'api_key' });
+      expect(res.body.error.hint).toBe(
+        resolutionFor({ code: 'CREDENTIAL_NARROWED' })
+      );
     });
 
     test('the audit log names the key and records the token id and principal', async () => {

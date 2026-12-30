@@ -1,4 +1,5 @@
 import { db } from 'src/db';
+import { resolutionFor } from 'src/errors';
 
 import {
   ACTOR_TOKEN_TEST_AUDIENCE,
@@ -194,6 +195,14 @@ describe('Actor tokens a request serving an actor reaches', () => {
           const res = await mint({ client: asActor(), actorId: actorId() });
           expect(res.status).toBe(403);
           expect(res.body.error.code).toBe('CREDENTIAL_NARROWED');
+          expect(res.body.error.meta).toEqual({ writing: 'actor_token' });
+          expect(res.body.error.hint).toBe(
+            resolutionFor({
+              code: 'CREDENTIAL_NARROWED',
+              meta: { writing: 'actor_token' },
+            })
+          );
+          expect(res.body.error.hint).not.toMatch(/consent|the key/i);
           expect(await tokensOf(actorA)).toEqual([mine.id]);
           expect(await tokensOf(actorB)).toEqual([theirs.id]);
         })();

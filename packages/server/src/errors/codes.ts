@@ -555,7 +555,7 @@ export const ERROR_CODES = {
   CREDENTIAL_NARROWED: {
     httpStatus: 403,
     description:
-      "The request is narrowed beyond its credential's own grant (an OAuth access token, an IAM token, an `On-Behalf-Of` assertion, or a call durable work makes under its stored authority), and a credential it wrote would outlive that narrowing. Such a request never creates or updates an API key, directly or through an `api_key` formation resource. Consenting to an OAuth client also needs a credential its own `policy_ids` do not narrow. Creating an actor token is refused only to a request serving an actor (an actor access token, an `On-Behalf-Of` assertion naming an actor, or a session turn's call).",
+      "The request is narrowed beyond its credential's own grant (an OAuth access token, an IAM token, an `On-Behalf-Of` assertion, or a call durable work makes under its stored authority), and a credential it wrote would outlive that narrowing. Such a request never creates or updates an API key, directly or through an `api_key` formation resource. Consenting to an OAuth client also needs a credential its own `policy_ids` do not narrow. Creating an actor token is refused only to a request serving an actor (an actor access token, an `On-Behalf-Of` assertion naming an actor, or a session turn's call). `meta.writing` is what was refused: `api_key`, `oauth_consent` or `actor_token`.",
   },
   API_KEY_PROJECT_SCOPE: {
     httpStatus: 403,
