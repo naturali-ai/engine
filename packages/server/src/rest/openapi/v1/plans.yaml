@@ -3,8 +3,8 @@ info:
   title: naturali engine Plans API
   version: 1.0.0
   description: >-
-    Plans: the quotas and policies a subscriber is under in each state of its
-    subscription, with no price and no payment provider.
+    Plans: the quotas, policies and features a subscriber is under in each
+    state of its subscription, with no price and no payment provider.
   contact:
     name: naturali engine Team
     url: https://github.com/naturali-ai/engine
@@ -191,6 +191,7 @@ paths:
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
+        - INTERNAL_ERROR
         - POLICY_GRANT_NOT_HELD
         - POLICY_NOT_FOUND
         - POLICY_OUTSIDE_PROJECT
@@ -399,11 +400,21 @@ components:
               null,
             ]
           description: The one meter a cost_usd quota counts; null is every meter.
+    PlanFeatures:
+      type: array
+      maxItems: 100
+      items:
+        type: string
+        pattern: '^[a-z][a-z0-9_]{0,63}$'
+      description: >-
+        The features the app unlocks in the state, by keys of its own, each
+        named once. They cap nothing: the app reads which ones a subscriber has.
+      example: ['case_export']
     PlanStateInput:
       type: object
       description: >-
-        What applies in one state. Both lists are stated, so a state that limits
-        or forbids nothing says so with an empty one.
+        What applies in one state. `quotas` and `policy_ids` are stated, so a
+        state that limits or forbids nothing says so with an empty list.
       additionalProperties: false
       required: [quotas, policy_ids]
       properties:
@@ -424,6 +435,8 @@ components:
             plan's project or global ones; the caller must hold every grant they
             carry, else `403 POLICY_GRANT_NOT_HELD`. Empty forbids nothing.
           example: ['pol_V1StGXR8Z5jdHi6B']
+        features:
+          $ref: '#/components/schemas/PlanFeatures'
     PlanStates:
       type: object
       description: What each state of a subscription applies; every state is stated.
@@ -438,7 +451,7 @@ components:
           $ref: '#/components/schemas/PlanStateInput'
     PlanState:
       type: object
-      required: [quotas, policy_ids]
+      required: [quotas, policy_ids, features]
       properties:
         quotas:
           type: array
@@ -450,6 +463,8 @@ components:
             x-naturali-engine-ref: policies
             type: string
           example: ['pol_V1StGXR8Z5jdHi6B']
+        features:
+          $ref: '#/components/schemas/PlanFeatures'
     Plan:
       type: object
       required:

@@ -19,7 +19,8 @@ export type UnionStep =
   | 'signInCodes'
   | 'channelLinks'
   | 'unlinkQuestions'
-  | 'actorTokens';
+  | 'actorTokens'
+  | 'subscriptions';
 
 export type UnionRule =
   /** The row becomes the staying actor's: its column names that actor. */
@@ -82,7 +83,7 @@ export const ACTOR_UNION_RULES: Record<
   }),
   'ActorGroupMember.actorId': both({ does: 'moves', by: 'groupMembers' }),
   'ActorGroupMember.actorPublicId': both({ does: 'moves', by: 'groupMembers' }),
-  'Subscription.actorId': both({ does: 'moves' }),
+  'Subscription.actorId': both({ does: 'moves', by: 'subscriptions' }),
   'Document.pendingActorId': both({ does: 'moves' }),
   'Generation.startedByActorId': both({
     does: 'kept',

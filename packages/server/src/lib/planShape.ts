@@ -89,7 +89,11 @@ const readQuotas = (args: { value: unknown; field: string }): PlanQuota[] => {
   return quotas;
 };
 
-export type PlanStateTerms = { quotas: PlanQuota[]; policyIds: string[] };
+export type PlanStateTerms = {
+  quotas: PlanQuota[];
+  policyIds: string[];
+  features: string[];
+};
 
 const readPolicyIds = (args: { value: unknown; field: string }): string[] => {
   const { value, field } = args;
@@ -107,9 +111,35 @@ const readPolicyIds = (args: { value: unknown; field: string }): string[] => {
   return value;
 };
 
+const FEATURE_KEY = /^[a-z][a-z0-9_]{0,63}$/;
+
+const MAX_FEATURES = 100;
+
+/** The features a state lists; one that states none has none. */
+const readFeatures = (args: { value: unknown; field: string }): string[] => {
+  const { value = [], field } = args;
+  const valid =
+    Array.isArray(value) &&
+    value.length <= MAX_FEATURES &&
+    value.every((key): key is string => {
+      return typeof key === 'string' && FEATURE_KEY.test(key);
+    });
+  if (!valid) {
+    throw refuse({
+      field,
+      message: `${field} must be a list of at most ${MAX_FEATURES} feature keys, each of lowercase letters, digits and underscores, starting with a letter, of at most 64 characters.`,
+    });
+  }
+  if (new Set(value).size !== value.length) {
+    throw refuse({ field, message: `${field} names one feature twice.` });
+  }
+  return value;
+};
+
 /**
- * The terms each state sent names. A write states both lists of a state, so a
- * state that limits or forbids nothing says so. `every` refuses a missing state.
+ * The terms each state sent names. A write states the quotas and policies of a
+ * state, so one that limits or forbids nothing says so. `every` refuses a
+ * missing state.
  */
 export const readPlanStates = (args: {
   states: unknown;
@@ -132,6 +162,10 @@ export const readPlanStates = (args: {
       policyIds: readPolicyIds({
         value: terms.policy_ids,
         field: `${field}.policy_ids`,
+      }),
+      features: readFeatures({
+        value: terms.features,
+        field: `${field}.features`,
       }),
     };
   }

@@ -150,6 +150,10 @@ export const NATURALI_ENGINE_EVENTS = {
     'orchestration_runs.completed': 'An orchestration run completed.',
     'orchestration_runs.failed': 'An orchestration run failed.',
   },
+  plan: {
+    'plans.updated':
+      "A plan's name, grace period or states changed, and with them what each of its subscribers has.",
+  },
   project: {
     'projects.paused':
       'A project was paused: nothing new starts in it, and the runs and tasks it had in motion park at their next checkpoint.',
@@ -161,6 +165,10 @@ export const NATURALI_ENGINE_EVENTS = {
       'A quota limit was exceeded; the payload carries the quota plus the breached `window_key` and the `observed_value`.',
   },
   subscription: {
+    'subscriptions.created':
+      'The first event of a subscription put its subscriber under a plan.',
+    'subscriptions.updated':
+      'An event was applied to a subscription, or its subscriber was joined into another actor. The end of a grace period emits nothing.',
     'subscriptions.quota_exceeded':
       'A quota of the plan a subscriber is under was exceeded; the payload carries the subscription plus the `quota`, the breached `window_key` and the `observed_value`.',
   },

@@ -1,5 +1,5 @@
 ---
-description: 'Put an end user or a group under a plan, and keep it in the state its payment gateway reports, one ordered event at a time.'
+description: 'Who subscribes to the plans a project sells to its users, in the state the payment gateway reports, and the features each one has now.'
 ---
 
 import Tabs from '@theme/Tabs';
@@ -7,11 +7,11 @@ import TabItem from '@theme/TabItem';
 
 # Subscriptions
 
-A Subscription puts an [actor](./actors.md) or an [actor group](./actor-groups.md) under a [plan](./plans.md), in the state its payment gateway last reported.
+The plans a project sells to its users are held by subscriptions: a Subscription puts an [actor](./actors.md) or an [actor group](./actor-groups.md) under a [plan](./plans.md), in the state its payment gateway last reported.
 
 ## Overview
 
-A subscription belongs to a project and is identified by a public `id` prefixed with `sub_`. It is written only by events, so any gateway drives it: yours sends what happened, and the plan's quotas and policies for the new state apply to the subscriber's next check. It holds no price, card or payment provider.
+A subscription belongs to a project and is identified by a public `id` prefixed with `sub_`. It is written only by events, so any gateway drives it: yours sends what happened, and the plan's quotas, policies and features for the new state apply to the subscriber's next check. It holds no price, card or payment provider.
 
 > See the [Permissions Reference](../permissions.md) for the IAM action strings for this module.
 
@@ -50,6 +50,7 @@ Gateways send events twice and out of order, so each carries its own `id` and th
 | `outdated` | An event that occurred after it was applied already; nothing changed |
 
 - Of two events of the same instant the last received applies, except that `ended` stands.
+- An applied event emits `subscriptions.created` or `subscriptions.updated`; the other two emit nothing.
 - An `external_reference` names one subscriber for good: an event naming another is `400 VALIDATION_FAILED`.
 - An `occurred_at` more than five minutes ahead of the server's clock is `400 VALIDATION_FAILED`.
 
@@ -82,10 +83,27 @@ The `policy_ids` of the plan's state cap every check made for the subscriber: a 
 
 Your app's own key, serving no actor, is not capped.
 
+### Entitlements
+
+[`GET /api/v1/subscriptions/entitlements`](/docs/api/subscriptions/get-subscription-entitlements) answers what a subscriber has now, for your app to unlock:
+
+| Field             | Description                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------ |
+| `features`        | The [features](./plans.md#features-are-what-your-app-unlocks) the plan lists for its state |
+| `plan_id`         | The plan it is under                                                                       |
+| `plan_state`      | The [state of the plan](#status-and-plan-state) that applies                               |
+| `subscription_id` | The subscription that [governs](#whose-calls-it-governs)                                   |
+| `valid_until`     | When the answer next changes with no event: the end of the grace period it is in           |
+
+`actor_id` names an actor outside any group, `actor_group_id` a group, and both a member acting in the group. A subscriber with no subscription has no feature: `features` is `[]` and every other field `null`.
+
+Keep the answer until `valid_until`, or until a [webhook](./webhooks.md) delivers `subscriptions.created` or `subscriptions.updated` for the subscriber, or `plans.updated` for its plan. `valid_until` is `null` when only an event changes the answer: reaching `current_period_end` never does.
+
 ## Access Rules
 
 - Each route needs its `subscriptions:*` action on `srn:project/<project>/subscription/<id>`.
 - A request serving an actor reads its own subscriptions and those of the groups it is in; any other is `404`. It applies no event.
+- Of entitlements it reads its own, and with `actor_group_id` those of a group it is in; a request [acting in a group](./actor-groups.md) reads that group's. The [plan's cap](#the-plans-cap) holds this read too, so a state's policies allow `subscriptions:GetSubscriptionEntitlements` for its actors to read it.
 - Deleting an actor or an actor group deletes its subscriptions here, and cancels nothing at the gateway.
 - A plan with subscriptions cannot be deleted: `409 PLAN_IN_USE`.
 
@@ -132,6 +150,44 @@ curl -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/subscriptions/events" \
   -H "Authorization: Bearer $NATURALI_ENGINE_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"project_id":"proj_V1StGXR8Z5jdHi6B","external_reference":"gateway-subscription-42","id":"gateway-event-7","occurred_at":"2026-01-01T00:00:00Z","actor_group_id":"agrp_V1StGXR8Z5jdHi6B","plan_id":"plan_V1StGXR8Z5jdHi6B","status":"active"}'
+```
+
+</TabItem>
+</Tabs>
+
+### Read what a subscriber has
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine get-subscription-entitlements \
+  --project-id proj_V1StGXR8Z5jdHi6B \
+  --actor-group-id agrp_V1StGXR8Z5jdHi6B
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data } = await naturaliEngine.subscriptions.getSubscriptionEntitlements(
+  {
+    query: {
+      project_id: 'proj_V1StGXR8Z5jdHi6B',
+      actor_group_id: 'agrp_V1StGXR8Z5jdHi6B',
+    },
+  }
+);
+
+const canExport = data?.features.includes('case_export') ?? false;
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl "$NATURALI_ENGINE_BASE_URL/api/v1/subscriptions/entitlements?project_id=proj_V1StGXR8Z5jdHi6B&actor_group_id=agrp_V1StGXR8Z5jdHi6B" \
+  -H "Authorization: Bearer $NATURALI_ENGINE_TOKEN"
 ```
 
 </TabItem>

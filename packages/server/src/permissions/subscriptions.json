@@ -15,6 +15,11 @@
       "operationId": "getSubscription",
       "action": "subscriptions:GetSubscription",
       "description": "Get a subscription by ID"
+    },
+    {
+      "operationId": "getSubscriptionEntitlements",
+      "action": "subscriptions:GetSubscriptionEntitlements",
+      "description": "Read the features an actor or an actor group has now"
     }
   ]
 }

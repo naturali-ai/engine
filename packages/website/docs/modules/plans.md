@@ -1,5 +1,5 @@
 ---
-description: 'Declare what a subscriber may use and do while its subscription is active, past due or ended, with no payment provider in it.'
+description: 'The plans a project sells to its users: what a subscriber may use and do, and the features it has, while active, past due or ended.'
 ---
 
 import Tabs from '@theme/Tabs';
@@ -7,7 +7,7 @@ import TabItem from '@theme/TabItem';
 
 # Plans
 
-A Plan names the limits and permissions a subscriber is under in each state of its subscription.
+The plans a project sells to its users: a Plan names the limits, permissions and features a subscriber has in each state of its subscription.
 
 ## Overview
 
@@ -32,7 +32,7 @@ A plan belongs to a project and is identified by a public `id` prefixed with `pl
 
 ### States
 
-`states` holds all three, each with its `quotas` and its `policy_ids`:
+`states` holds all three, each with its `quotas`, its `policy_ids` and its `features`:
 
 | State      | When                                                          |
 | ---------- | ------------------------------------------------------------- |
@@ -40,7 +40,7 @@ A plan belongs to a project and is identified by a public `id` prefixed with `pl
 | `past_due` | A payment is missing and `grace_period_seconds` have gone by  |
 | `ended`    | The subscription is over, or paused                           |
 
-Both lists are required in every state, so a state that limits or forbids nothing says so with an empty one. `ended` with two empty lists leaves a former subscriber under no limit of the plan.
+`quotas` and `policy_ids` are required in every state, so a state that limits or forbids nothing says so with an empty list; `features` left out is an empty list. `ended` with both empty leaves a former subscriber under no limit of the plan.
 
 ### Limits are quotas
 
@@ -64,9 +64,13 @@ What a plan allows or forbids is a [policy](./policies.md), never a quota: a `li
 
 The caller must hold every grant the policies carry, else `403 POLICY_GRANT_NOT_HELD`. A policy a plan names cannot be deleted.
 
+### Features are what your app unlocks
+
+A state's `features` are keys of your app, such as `case_export`: at most 100 per state, each once, of lowercase letters, digits and underscores, starting with a letter, up to 64 characters. They cap nothing in naturali engine, and no policy names them. Your app reads the ones a subscriber has now from its [entitlements](./subscriptions.md#entitlements). What naturali engine itself must refuse is a policy or a quota.
+
 ### Changing a plan
 
-[`PATCH /api/v1/plans/{plan_id}`](/docs/api/plans/update-plan) replaces each state it sends whole and leaves the others. A change applies to every subscriber's next check.
+[`PATCH /api/v1/plans/{plan_id}`](/docs/api/plans/update-plan) replaces each state it sends whole, `features` included, and leaves the others. A change applies to every subscriber's next check, and emits `plans.updated`, which a [webhook](./webhooks.md) delivers.
 
 ### Deleting a plan
 
@@ -81,7 +85,7 @@ A plan with subscriptions, ended ones included, cannot be deleted: `409 PLAN_IN_
 
 ### Create a plan
 
-Thirty cases a month; reading only once a payment is missing for seven days, or the subscription ends.
+Thirty cases a month and their export; reading only once a payment is missing for seven days, or the subscription ends.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -91,7 +95,7 @@ naturali-engine create-plan \
   --project-id proj_V1StGXR8Z5jdHi6B \
   --name Clinic \
   --grace-period-seconds 604800 \
-  --states '{"active":{"quotas":[{"metric":"units","unit":"case","window":"calendar_month","limit":30}],"policy_ids":[]},"past_due":{"quotas":[],"policy_ids":["pol_V1StGXR8Z5jdHi6B"]},"ended":{"quotas":[],"policy_ids":["pol_V1StGXR8Z5jdHi6B"]}}'
+  --states '{"active":{"quotas":[{"metric":"units","unit":"case","window":"calendar_month","limit":30}],"policy_ids":[],"features":["case_export"]},"past_due":{"quotas":[],"policy_ids":["pol_V1StGXR8Z5jdHi6B"]},"ended":{"quotas":[],"policy_ids":["pol_V1StGXR8Z5jdHi6B"]}}'
 ```
 
 </TabItem>
@@ -116,6 +120,7 @@ const { data: plan } = await naturaliEngine.plans.createPlan({
           },
         ],
         policy_ids: [],
+        features: ['case_export'],
       },
       past_due: readOnly,
       ended: readOnly,
@@ -131,7 +136,7 @@ const { data: plan } = await naturaliEngine.plans.createPlan({
 curl -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/plans" \
   -H "Authorization: Bearer $NATURALI_ENGINE_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"project_id":"proj_V1StGXR8Z5jdHi6B","name":"Clinic","grace_period_seconds":604800,"states":{"active":{"quotas":[{"metric":"units","unit":"case","window":"calendar_month","limit":30}],"policy_ids":[]},"past_due":{"quotas":[],"policy_ids":["pol_V1StGXR8Z5jdHi6B"]},"ended":{"quotas":[],"policy_ids":["pol_V1StGXR8Z5jdHi6B"]}}}'
+  -d '{"project_id":"proj_V1StGXR8Z5jdHi6B","name":"Clinic","grace_period_seconds":604800,"states":{"active":{"quotas":[{"metric":"units","unit":"case","window":"calendar_month","limit":30}],"policy_ids":[],"features":["case_export"]},"past_due":{"quotas":[],"policy_ids":["pol_V1StGXR8Z5jdHi6B"]},"ended":{"quotas":[],"policy_ids":["pol_V1StGXR8Z5jdHi6B"]}}}'
 ```
 
 </TabItem>

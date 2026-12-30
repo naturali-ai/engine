@@ -7,12 +7,12 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
-import { assertActorGroupMember } from './actorGroupContext';
 import { lockForTransaction } from './advisoryLocks';
-import { type CallSubject, resolveEndUserSubject } from './callSubject';
+import type { CallSubject } from './callSubject';
 import type { Transaction } from './dbTransaction';
 import { idempotencyKeyReused } from './idempotencyClaim';
 import { loggableError } from './loggableError';
+import { resolveNamedSubject } from './namedSubject';
 import { limitBreach, quotaBreachError } from './quotaBreach';
 import { firstBreach } from './quotaEnforcement';
 import { fireQuotaExceeded } from './quotaEvents';
@@ -49,32 +49,6 @@ const assertUnits = (args: { unit: string; quantity: number }): void => {
       `quantity must be an integer from 1 to ${MAX_QUANTITY}.`
     );
   }
-};
-
-/** Whose units they are; a name that resolves to no one is refused, never counted loose. */
-const resolveUnitSubject = async (args: UnitRequest): Promise<CallSubject> => {
-  const { actorId, actorGroupId } = args;
-  const { subject } = await resolveEndUserSubject({
-    projectId: args.projectId,
-    agent: null,
-    endUser: { actorId, actorGroupId: actorGroupId ?? null },
-  });
-  if (actorId !== undefined && !subject.actor) {
-    throw new DomainError('ACTOR_NOT_FOUND', `Actor '${actorId}' not found.`);
-  }
-  if (actorGroupId !== undefined && !subject.actorGroupPublicId) {
-    throw new DomainError(
-      'VALIDATION_FAILED',
-      `actor_group_id '${actorGroupId}' does not reference an actor group in this project.`
-    );
-  }
-  if (subject.actor && subject.actorGroupPublicId) {
-    await assertActorGroupMember({
-      group: subject.actorGroupPublicId,
-      actor: subject.actor.publicId,
-    });
-  }
-  return subject;
 };
 
 type UnitBudget = { quota: HeldQuota; used: number; limit: number };
@@ -207,7 +181,7 @@ export const reportUnits = async (
     );
   }
   assertUnits(args);
-  const subject = await resolveUnitSubject(args);
+  const subject = await resolveNamedSubject(args);
   const values = {
     projectId,
     unit,
@@ -273,7 +247,7 @@ export const readUnitAllowance = async (args: UnitRequest) => {
   assertUnits(args);
   const { unit, quantity } = args;
   log('readUnitAllowance: project=%d unit=%s', args.projectId, unit);
-  const subject = await resolveUnitSubject(args);
+  const subject = await resolveNamedSubject(args);
   const now = new Date();
   const budgets = await unitBudgets({ subject, unit, now });
   return {

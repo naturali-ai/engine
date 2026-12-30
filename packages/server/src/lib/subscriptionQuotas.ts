@@ -16,15 +16,16 @@ export const subscriptionQuotasOf = async (args: {
   transaction?: Transaction;
 }): Promise<SubscriptionQuota[]> => {
   const { subject, now, transaction } = args;
-  const { payer } = subject;
-  if (!payer) return [];
   const terms = await subscriptionTermsOf({
-    subscriber: payer,
+    parties: {
+      actorId: subject.actor?.publicId ?? null,
+      actorGroupId: subject.actorGroupPublicId,
+    },
     now,
     transaction,
   });
   if (!terms) return [];
-  const { id, publicId, planPublicId, projectId } = terms;
+  const { id, publicId, planPublicId, projectId, subscriber } = terms;
   const metrics: readonly string[] = args.metrics;
   return terms.quotas
     .filter((quota) => {
@@ -34,8 +35,8 @@ export const subscriptionQuotasOf = async (args: {
       return {
         projectId,
         organizationId: null,
-        scope: payer.type,
-        scopeRef: payer.publicId,
+        scope: subscriber.type,
+        scopeRef: subscriber.publicId,
         metric: quota.metric,
         unit: quota.unit,
         window: quota.window,

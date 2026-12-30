@@ -2,10 +2,10 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { findActor } from './actorResolution';
-import type { EndUserPayer } from './actorSpendBindings';
 import type { Transaction } from './dbTransaction';
 import { PLAN_STATE_COLUMNS } from './planColumns';
 import type { PlanState } from './planShape';
+import { type CallParties, type Subscriber, subscriberOf } from './subscriber';
 
 const log = createDebug('naturali-engine:subscriptionState');
 
@@ -21,15 +21,17 @@ export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 
 type SubscriptionRow = InstanceType<typeof db.Subscription>;
 
-const pastDueState = (args: {
-  since: Date | null;
-  gracePeriodSeconds: number;
+type StateColumns = Pick<SubscriptionRow, 'status' | 'pastDueSince' | 'plan'>;
+
+/** When the grace period a past due subscription is in ends; else null. */
+const graceEndsAt = (args: {
+  subscription: StateColumns;
   now: Date;
-}): PlanState => {
-  const { since, gracePeriodSeconds, now } = args;
-  if (!since) return 'past_due';
-  const until = since.getTime() + gracePeriodSeconds * 1000;
-  return now.getTime() < until ? 'active' : 'past_due';
+}): Date | null => {
+  const { status, pastDueSince, plan } = args.subscription;
+  if (status !== 'past_due' || !pastDueSince) return null;
+  const until = pastDueSince.getTime() + plan.gracePeriodSeconds * 1000;
+  return args.now.getTime() < until ? new Date(until) : null;
 };
 
 /**
@@ -37,30 +39,28 @@ const pastDueState = (args: {
  * through the plan's grace period, and a paused one is served as an ended one.
  */
 export const planStateOf = (args: {
-  subscription: Pick<SubscriptionRow, 'status' | 'pastDueSince' | 'plan'>;
+  subscription: StateColumns;
   now: Date;
 }): PlanState => {
-  const { subscription, now } = args;
+  const { subscription } = args;
   if (subscription.status === 'active') return 'active';
   if (subscription.status !== 'past_due') return 'ended';
-  return pastDueState({
-    since: subscription.pastDueSince,
-    gracePeriodSeconds: subscription.plan.gracePeriodSeconds,
-    now,
-  });
+  return graceEndsAt(args) ? 'active' : 'past_due';
 };
 
 export type SubscriptionTerms = {
   id: number;
   publicId: string;
   projectId: number;
+  subscriber: Subscriber;
   planPublicId: string;
+  planState: PlanState;
+  /** When time alone next changes what is answered here; null for never. */
+  changesAt: Date | null;
   quotas: InstanceType<typeof db.Plan>['activeQuotas'];
   policyIds: string[];
+  features: string[];
 };
-
-/** Whoever a call is under the subscription of: who pays for it. */
-export type Subscriber = Pick<EndUserPayer, 'type' | 'publicId'>;
 
 /** The rows of a subscriber, `null` for one that does not exist. */
 const subscriberWhere = async (args: {
@@ -82,18 +82,21 @@ const subscriberWhere = async (args: {
 };
 
 /**
- * The one reader of what a subscriber is under
- * (`tests/harness/subscriptionChokepoint.test.mjs`): the state its plan is in
+ * The one reader of what a call is under
+ * (`tests/harness/subscriptionChokepoint.test.mjs`): the group's subscription
+ * when it acts in one, else its actor's, with the state its plan is in
  * now, read live, so an event and a plan's change apply to the next check
  * whole. Of several subscriptions, one not ended governs before an ended one,
  * then the latest.
  */
 export const subscriptionTermsOf = async (args: {
-  subscriber: Subscriber;
+  parties: CallParties;
   now: Date;
   transaction?: Transaction;
 }): Promise<SubscriptionTerms | null> => {
-  const { subscriber, now, transaction } = args;
+  const { now, transaction } = args;
+  const subscriber = subscriberOf(args.parties);
+  if (!subscriber) return null;
   const where = await subscriberWhere({ subscriber, transaction });
   if (!where) return null;
   const row = await db.Subscription.findOne({
@@ -113,8 +116,12 @@ export const subscriptionTermsOf = async (args: {
     id: row.id as number,
     publicId: row.publicId,
     projectId: row.projectId,
+    subscriber,
     planPublicId: row.plan.publicId,
+    planState: state,
+    changesAt: graceEndsAt({ subscription: row, now }),
     quotas: row.plan[columns.quotas],
     policyIds: row.plan[columns.policyIds],
+    features: row.plan[columns.features],
   };
 };

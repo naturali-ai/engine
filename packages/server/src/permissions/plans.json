@@ -19,7 +19,7 @@
     {
       "operationId": "updatePlan",
       "action": "plans:UpdatePlan",
-      "description": "Update a plan's name, grace period, or the quotas and policies its states name"
+      "description": "Update a plan's name, grace period, or the quotas, policies and features its states name"
     },
     {
       "operationId": "deletePlan",

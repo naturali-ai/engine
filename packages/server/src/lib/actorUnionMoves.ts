@@ -9,6 +9,7 @@ import {
 } from './actorUnionRules';
 import { detachAddress } from './channelErasure';
 import type { Transaction } from './dbTransaction';
+import { emitSubscriptionEvent } from './subscriptions';
 
 /**
  * The writes of a union: each moves what `from` still holds to `into`, so it
@@ -195,6 +196,29 @@ const moveActorTokens = async (move: UnionMove): Promise<void> => {
   });
 };
 
+/** Each is announced: what the staying actor has may change with it. */
+const moveSubscriptions = async (move: UnionMove): Promise<void> => {
+  const { from, transaction } = move;
+  const rows = await db.Subscription.findAll({
+    where: { actorId: from.id },
+    order: [['id', 'ASC']],
+    transaction,
+  });
+  await run({
+    move,
+    sql: `UPDATE subscriptions SET actor_id = :into WHERE actor_id = :from`,
+  });
+  const now = new Date();
+  for (const row of rows) {
+    await emitSubscriptionEvent({
+      type: 'subscriptions.updated',
+      row,
+      now,
+      transaction,
+    });
+  }
+};
+
 const STEPS: Record<UnionStep, (move: UnionMove) => Promise<void>> = {
   cases: moveCases,
   addresses: moveAddresses,
@@ -205,6 +229,7 @@ const STEPS: Record<UnionStep, (move: UnionMove) => Promise<void>> = {
   channelLinks: endChannelLinks,
   unlinkQuestions: endUnlinkQuestions,
   actorTokens: moveActorTokens,
+  subscriptions: moveSubscriptions,
 };
 
 type Indirect = typeof INDIRECT_ACTOR_REFERENCES;

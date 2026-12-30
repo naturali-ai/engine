@@ -73,7 +73,7 @@ export const MODULES = [
       );
     },
     create: null,
-    list: ['GET /subscriptions'],
+    list: ['GET /subscriptions', 'GET /subscriptions/entitlements'],
     item: /\bsubscriptionAccess\.authorizeRead\(/,
   },
   {
