@@ -14,6 +14,8 @@ import { Project } from './Project';
 export type PlanQuota = {
   metric: string;
   unit: string | null;
+  /** Stored only when true. */
+  per_key?: boolean;
   window: string;
   limit: number;
   mode: string;

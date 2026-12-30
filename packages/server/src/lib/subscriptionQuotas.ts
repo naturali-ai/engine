@@ -39,6 +39,7 @@ export const subscriptionQuotasOf = async (args: {
         scopeRef: subscriber.publicId,
         metric: quota.metric,
         unit: quota.unit,
+        perKey: quota.per_key === true,
         window: quota.window,
         limit: String(quota.limit),
         mode: quota.mode,
@@ -51,12 +52,31 @@ export const subscriptionQuotasOf = async (args: {
     });
 };
 
-/** Which of a plan's quotas it is, by what no two of one state share. */
-export const subscriptionQuotaKey = (quota: SubscriptionQuota): string => {
+const quotaIdentity = (quota: SubscriptionQuota): string => {
   return planQuotaIdentity({
     metric: quota.metric,
     unit: quota.unit,
+    per_key: quota.perKey,
     window: quota.window,
     meter_type: quota.meterType,
   });
+};
+
+/** What the entries of a `per_key` quota's keys start with, and no other's. */
+export const firedKeysPrefix = (quota: SubscriptionQuota): string => {
+  return `${quotaIdentity(quota).slice(0, -1)},`;
+};
+
+/**
+ * Which of a plan's quotas it is, by what no two of one state share; with
+ * `key`, which of a `per_key` quota's keys.
+ */
+export const subscriptionQuotaKey = (args: {
+  quota: SubscriptionQuota;
+  key?: string;
+}): string => {
+  const { quota, key } = args;
+  return key === undefined
+    ? quotaIdentity(quota)
+    : `${firedKeysPrefix(quota)}${JSON.stringify(key)}]`;
 };

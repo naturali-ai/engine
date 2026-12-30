@@ -1,7 +1,7 @@
 /**
  * What a quota reports as `current_usage`: the count its metric keeps, or the
  * total its check compares (`tokens`, `cost_usd`, `units`, `storage_bytes`);
- * `null` for a budget held per actor, per actor group or per project.
+ * `null` for a budget held per actor, per actor group, per project or per key.
  */
 import { db } from '../db';
 import { findActor } from './actorResolution';
@@ -119,7 +119,7 @@ export const loadCurrentUsage = async (args: {
   now: Date;
 }): Promise<CurrentUsage> => {
   const { metric } = args.quota;
-  if (countsEachProject(args.quota)) return null;
+  if (countsEachProject(args.quota) || args.quota.perKey) return null;
   if (isRecordCountMetric(metric)) {
     return {
       windowKey: STOCK_QUOTA_WINDOW,

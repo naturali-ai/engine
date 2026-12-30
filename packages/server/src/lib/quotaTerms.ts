@@ -11,6 +11,7 @@ export type QuotaTerms = Pick<
   | 'scopeRef'
   | 'metric'
   | 'unit'
+  | 'perKey'
   | 'window'
   | 'limit'
   | 'mode'

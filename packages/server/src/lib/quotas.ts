@@ -86,6 +86,7 @@ export const mapQuota = (quota: QuotaInstance, currentUsage: CurrentUsage) => {
     metric: quota.metric,
     // Null on every metric but `units`.
     unit: quota.unit,
+    per_key: quota.perKey,
     window: quota.window,
     limit: Number(quota.limit),
     mode: quota.mode,
@@ -156,6 +157,7 @@ export const createQuota = async (args: {
   onUnpriced?: string;
   meterType?: string | null;
   unit?: string | null;
+  perKey?: unknown;
   providerSystemTags?: unknown;
   excludeProviderSystemTags?: unknown;
 }): Promise<ReturnType<typeof mapQuota>> => {
@@ -199,6 +201,7 @@ export const createQuota = async (args: {
       scopeRef,
       metric: args.metric,
       unit: args.unit ?? null,
+      perKey: args.perKey === true,
       window: args.window,
       limit: String(Number(args.limit)),
       mode,
@@ -211,7 +214,7 @@ export const createQuota = async (args: {
       excludeProviderSystemTags,
     },
     conflictMessage:
-      'A quota with the same scope, scope_ref, metric, unit, window, meter_type and provider selector already exists in this project.',
+      'A quota with the same scope, scope_ref, metric, unit, per_key, window, meter_type and provider selector already exists in this project.',
   });
 
   log('createQuota: created id=%s', quota.publicId);
@@ -316,6 +319,7 @@ export const updateQuota = async (args: {
   window?: unknown;
   meterType?: unknown;
   unit?: unknown;
+  perKey?: unknown;
   providerSystemTags?: unknown;
   excludeProviderSystemTags?: unknown;
 }): Promise<ReturnType<typeof mapQuota>> => {

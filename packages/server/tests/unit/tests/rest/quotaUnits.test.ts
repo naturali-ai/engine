@@ -124,6 +124,7 @@ describe('units quotas', () => {
         quantity: 3,
         actor_id: null,
         actor_group_id: null,
+        key: null,
         idempotency_key: 'case-1',
         created_at: expect.any(String),
       });
@@ -375,6 +376,7 @@ describe('units quotas', () => {
             subscription_id: null,
             scope: 'actor_group',
             scope_ref: null,
+            per_key: false,
             window: 'calendar_month',
             mode: 'enforce',
             limit: 2,

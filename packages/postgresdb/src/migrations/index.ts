@@ -163,6 +163,7 @@ import { supervisionWatchObserver } from './2026-12-28-supervisionWatchObserver'
 import { supervisionWatchObserverContracted } from './2026-12-28-supervisionWatchObserverContracted';
 import { actorOwner } from './2026-12-29-actorOwner';
 import { orchestrationRunActorIndex } from './2026-12-29-orchestrationRunActorIndex';
+import { quotaUnitReportKey } from './2026-12-30-quotaUnitReportKey';
 import { quotaUnitReportReleasedAt } from './2026-12-30-quotaUnitReportReleasedAt';
 
 /**
@@ -349,4 +350,5 @@ export const MIGRATIONS: Migration[] = [
   orchestrationRunActorIndex,
   actorOwner,
   quotaUnitReportReleasedAt,
+  quotaUnitReportKey,
 ];

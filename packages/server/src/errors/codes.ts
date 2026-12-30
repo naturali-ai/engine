@@ -1635,7 +1635,7 @@ export const ERROR_CODES = {
   QUOTA_EXCEEDED: {
     httpStatus: 429,
     description:
-      'An enforced quota has been exceeded for the request scope. The response carries a `Retry-After` header (seconds until the window resets) and a `meta` block naming the breached quota, metric, limit, window, and reset time; a `runs` breach adds `used`, a `units` breach `used` and `unit`, an organization breach names no quota, and a breach of a quota of a plan names its `subscription_id` and `plan_id` in place of `quota_id`. A `triggers` breach has no window: it carries `used` and no `Retry-After`, and deleting a trigger clears it. A `channels` breach is the same, and disabling a channel clears it; so is a `units` breach of a quota with `window: current`, which releasing a unit clears.',
+      'An enforced quota has been exceeded for the request scope. The response carries a `Retry-After` header (seconds until the window resets) and a `meta` block naming the breached quota, metric, limit, window, and reset time; a `runs` breach adds `used`, a `units` breach `used` and `unit`, with the `key` when the quota is `per_key`, an organization breach names no quota, and a breach of a quota of a plan names its `subscription_id` and `plan_id` in place of `quota_id`. A `triggers` breach has no window: it carries `used` and no `Retry-After`, and deleting a trigger clears it. A `channels` breach is the same, and disabling a channel clears it; so is a `units` breach of a quota with `window: current`, which releasing a unit clears.',
   },
   QUOTA_UNENFORCEABLE: {
     httpStatus: 409,
@@ -1655,7 +1655,7 @@ export const ERROR_CODES = {
   QUOTA_UNIT_WINDOWED: {
     httpStatus: 409,
     description:
-      'A release or holdings of units that a `units` quota with a time window (`calendar_month` or rolling) counts for that actor, group or project. A window counts events, and an event is not given back; only a unit whose every quota has `window: current` is released. Nothing changed. `meta` names the quota, or the `subscription_id` and `plan_id` of the plan that states it, with its `unit` and `window`.',
+      'A release or holdings of units that a `units` quota with a time window (`calendar_month` or rolling) counts for that actor, group or project; of a release by `key`, for any of its holders. A window counts events, and an event is not given back; only a unit whose every quota has `window: current` is released. Nothing changed. `meta` names the quota, or the `subscription_id` and `plan_id` of the plan that states it, with its `unit` and `window`.',
   },
   MODEL_NOT_PRICED: {
     httpStatus: 409,

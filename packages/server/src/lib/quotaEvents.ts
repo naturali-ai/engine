@@ -20,6 +20,8 @@ import {
   isSubscriptionQuota,
   type QuotaRow,
 } from './quotaTerms';
+import { clearKeyNotices } from './quotaWindowCounters';
+import { STOCK_QUOTA_WINDOW } from './quotaWindows';
 import { emitLoadedRecordEvent } from './recordEvents';
 import {
   clearSubscriptionWindowFired,
@@ -108,6 +110,8 @@ type Breach = {
   windowKey: string;
   observedValue: number;
   now: Date;
+  /** The `key` a `per_key` quota's breach is of. */
+  key?: string;
 };
 
 type StoredBreach = Breach & { projectPublicId: string };
@@ -137,6 +141,7 @@ const monitorBreachEntry = (
       scopeRef: quota.scopeRef,
       meterType: quota.meterType,
       unit: quota.unit,
+      ...(args.key === undefined ? {} : { key: args.key }),
       window: quota.window,
       windowKey: args.windowKey,
       limit: Number(quota.limit),
@@ -146,9 +151,14 @@ const monitorBreachEntry = (
 };
 
 /**
- * Marks the window fired, with the event that announces it. A quota counting
- * each project apart keeps that on each project's counter (`notifyOnce`).
+ * Whether one mark says the quota fired. One counting each project or key
+ * apart keeps a mark on each counter (`notifyOnce`).
  */
+const keepsOneMark = (quota: QuotaRow): boolean => {
+  return !countsEachProject(quota) && !quota.perKey;
+};
+
+/** Marks the window fired, with the event that announces it. */
 const markWindowFired = async (
   args: StoredBreach & { quota: QuotaRow }
 ): Promise<void> => {
@@ -158,7 +168,7 @@ const markWindowFired = async (
   await db.sequelize.transaction(async (transaction) => {
     await quota.update(
       {
-        ...(countsEachProject(quota) ? {} : { firedWindowKey: args.windowKey }),
+        ...(keepsOneMark(quota) ? { firedWindowKey: args.windowKey } : {}),
         lastFiredAt: args.now,
       },
       { transaction }
@@ -176,6 +186,7 @@ const markWindowFired = async (
       facts: {
         window_key: args.windowKey,
         observed_value: args.observedValue,
+        ...(args.key === undefined ? {} : { key: args.key }),
       },
       place: () => {
         return {};
@@ -196,15 +207,23 @@ const announceBreach = (
 
 /**
  * Lets the next breach of a quota with no window to turn fire again, once what
- * it counts is back within its limit.
+ * it counts is back within its limit: of `keys` alone when it is `per_key`.
  */
 export const clearQuotaFired = async (args: {
   quota: HeldQuota;
+  keys: string[];
   transaction: Transaction;
 }): Promise<void> => {
-  const { quota, transaction } = args;
+  const { quota, keys, transaction } = args;
   if (isSubscriptionQuota(quota)) {
-    await clearSubscriptionWindowFired({ quota, transaction });
+    await clearSubscriptionWindowFired({ quota, keys, transaction });
+  } else if (quota.perKey) {
+    await clearKeyNotices({
+      quotaId: Number(quota.get('id')),
+      keys,
+      windowKey: STOCK_QUOTA_WINDOW,
+      transaction,
+    });
   } else if (quota.firedWindowKey !== null) {
     await quota.update({ firedWindowKey: null }, { transaction, silent: true });
   }
@@ -213,10 +232,11 @@ export const clearQuotaFired = async (args: {
 const isWindowFired = async (args: {
   quota: HeldQuota;
   windowKey: string;
+  key?: string;
 }): Promise<boolean> => {
-  const { quota, windowKey } = args;
+  const { quota, windowKey, key } = args;
   return isSubscriptionQuota(quota)
-    ? isSubscriptionWindowFired({ quota, windowKey })
+    ? isSubscriptionWindowFired({ quota, windowKey, key })
     : quota.firedWindowKey === windowKey;
 };
 

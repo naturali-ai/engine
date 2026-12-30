@@ -96,6 +96,8 @@ export type WindowedQuotaBreach = BreachedQuota & {
   used?: number;
   /** The unit a `units` cap counts. */
   unit?: string;
+  /** The `key` a `per_key` cap is breached for. */
+  key?: string;
 };
 
 /** Whose quota it is, and what it caps. */
@@ -159,6 +161,7 @@ type HeldUnitsBreach = BreachedQuota & {
   source: BreachSource;
   reason: 'units_held';
   unit: string | null;
+  key?: string;
   used: number;
 };
 
@@ -169,10 +172,16 @@ export const unitBreach = (args: {
   quota: HeldQuota;
   used: number;
   now: Date;
+  /** The `key` of the units refused. */
+  key: string | null;
 }): UnitQuotaBreach => {
   const { quota, used } = args;
-  if (quota.window !== STOCK_QUOTA_WINDOW) return limitBreach(args);
+  const key = quota.perKey && args.key !== null ? { key: args.key } : {};
+  if (quota.window !== STOCK_QUOTA_WINDOW) {
+    return { ...limitBreach(args), ...key };
+  }
   return {
+    ...key,
     ...quotaAttribution(quota),
     reason: 'units_held',
     unit: quota.unit,
@@ -306,15 +315,35 @@ const unpricedError = (breach: WindowedQuotaBreach): DomainError => {
   );
 };
 
+/** The unit a breached quota counts, and the key when it counts one alone. */
+const unitMeta = (breach: {
+  unit?: string | null;
+  key?: string;
+}): Record<string, unknown> => {
+  return {
+    ...(breach.unit === undefined ? {} : { unit: breach.unit }),
+    ...(breach.key === undefined ? {} : { key: breach.key }),
+  };
+};
+
 /** `QUOTA_EXCEEDED` without `resets_at`, so no `Retry-After`. */
 const heldUnitsError = (breach: HeldUnitsBreach): DomainError => {
-  const { metric, unit, limit, window, used } = breach;
+  const { metric, unit, key, limit, window, used } = breach;
   return new DomainError(
     'QUOTA_EXCEEDED',
     `Quota exceeded for ${breach.scope}${
       breach.scopeRef ? ` ${breach.scopeRef}` : ''
-    }: ${used} '${unit}' held, of at most ${limit}.`,
-    { ...sourceMeta(breach.source), metric, limit, window, unit, used }
+    }: ${used} '${unit}' held${
+      key === undefined ? '' : ` of key '${key}'`
+    }, of at most ${limit}.`,
+    {
+      ...sourceMeta(breach.source),
+      metric,
+      limit,
+      window,
+      ...unitMeta(breach),
+      used,
+    }
   );
 };
 
@@ -378,7 +407,7 @@ export const quotaBreachError = (breach: QuotaBreach): DomainError => {
       limit: breach.limit,
       window: breach.window,
       resets_at: breach.resetsAt.toISOString(),
-      ...(breach.unit === undefined ? {} : { unit: breach.unit }),
+      ...unitMeta(breach),
       ...(breach.used === undefined ? {} : { used: breach.used }),
     }
   );

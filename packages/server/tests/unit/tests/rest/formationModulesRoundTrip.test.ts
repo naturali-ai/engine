@@ -477,7 +477,12 @@ const CASES: RoundTripCase[] = [
         past_due: readOnly,
         ended: { ...readOnly, features: ['history'] },
       };
-      const read = { ...cases, on_unpriced: null, meter_type: null };
+      const read = {
+        ...cases,
+        per_key: false,
+        on_unpriced: null,
+        meter_type: null,
+      };
       const readStates = {
         ...states,
         past_due: { ...readOnly, features: [] },

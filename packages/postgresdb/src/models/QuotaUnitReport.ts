@@ -4,6 +4,7 @@ import {
   DataType,
   ForeignKey,
   Model,
+  Op,
   Table,
 } from '@ttoss/postgresdb';
 
@@ -42,6 +43,17 @@ import { Project } from './Project';
       fields: ['project_id', 'unit', 'actor_group_public_id'],
       where: { released_at: null },
     },
+    // What a key holds now, and what each window counts of it.
+    {
+      name: 'quota_unit_reports_project_id_unit_held_key_idx',
+      fields: ['project_id', 'unit', 'key'],
+      where: { released_at: null, key: { [Op.ne]: null } },
+    },
+    {
+      name: 'quota_unit_reports_project_id_unit_key_created_at_idx',
+      fields: ['project_id', 'unit', 'key', 'created_at'],
+      where: { key: { [Op.ne]: null } },
+    },
   ],
 })
 export class QuotaUnitReport extends Model {
@@ -75,6 +87,10 @@ export class QuotaUnitReport extends Model {
 
   @Column({ type: DataType.STRING(32), allowNull: true })
   declare actorGroupPublicId: string | null;
+
+  /** The app's id of what the units are of, which a `per_key` quota counts by. */
+  @Column({ type: DataType.STRING(255), allowNull: true })
+  declare key: string | null;
 
   @Column({ type: DataType.STRING(255), allowNull: false })
   declare idempotencyKey: string;

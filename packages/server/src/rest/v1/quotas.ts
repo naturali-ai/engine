@@ -15,7 +15,8 @@ import {
   updateQuota,
 } from 'src/lib/quotas';
 import { QUOTA_SCOPES } from 'src/lib/quotaShape';
-import { releaseUnits, setUnitHoldings } from 'src/lib/quotaUnitHoldings';
+import { setUnitHoldings } from 'src/lib/quotaUnitHoldings';
+import { releaseUnits } from 'src/lib/quotaUnitRelease';
 import { readUnitAllowance, reportUnits } from 'src/lib/quotaUnits';
 import { projectSrn } from 'src/lib/srnNames';
 import { setAuditResourceHint } from 'src/middleware/audit';
@@ -29,7 +30,7 @@ import {
   resolveWriteProjectId,
   resolveWriteProjectPublicId,
 } from './helpers';
-import { idempotencyKeyOf, idempotencyKeysOf } from './idempotencyKey';
+import { idempotencyKeyOf, statedHoldings, unitKeyOf } from './idempotencyKey';
 import { resolveListScope } from './listScope';
 import { makeItemRouteAuthorizer } from './resourceAccess';
 import { outsideServedActor } from './servedActor';
@@ -122,6 +123,7 @@ quotasRouter.post('/quotas', async (ctx: Context) => {
       limit: body.limit,
       mode: parseStringOrUndefined(body.mode),
       onUnpriced: parseStringOrUndefined(body.on_unpriced),
+      perKey: body.per_key,
       providerSystemTags: body.provider_system_tags,
       excludeProviderSystemTags: body.exclude_provider_system_tags,
     });
@@ -146,6 +148,7 @@ quotasRouter.post('/quotas', async (ctx: Context) => {
     onUnpriced: parseStringOrUndefined(body.on_unpriced),
     meterType: parseStringOrUndefined(body.meter_type),
     unit: parseNullableString(body.unit),
+    perKey: body.per_key,
     providerSystemTags: body.provider_system_tags,
     excludeProviderSystemTags: body.exclude_provider_system_tags,
   });
@@ -221,6 +224,7 @@ quotasRouter.post('/quotas/units', async (ctx: Context) => {
   });
   const { report, created } = await reportUnits({
     ...units,
+    key: unitKeyOf(body.key),
     quantity: body.quantity === undefined ? 1 : (body.quantity as number),
     idempotencyKey: idempotencyKeyOf(ctx),
   });
@@ -244,6 +248,7 @@ quotasRouter.get('/quotas/units', async (ctx: Context) => {
   });
   ctx.body = await readUnitAllowance({
     ...units,
+    key: unitKeyOf(query.key),
     quantity: query.quantity === undefined ? 1 : Number(query.quantity),
   });
 });
@@ -256,14 +261,17 @@ quotasRouter.get('/quotas/units', async (ctx: Context) => {
  */
 quotasRouter.post('/quotas/units/release', async (ctx: Context) => {
   requireAuth(ctx);
+  const body = ctx.request.body as Record<string, unknown>;
   const { projectId, projectPublicId } = await authorizeUnits({
     ctx,
     action: 'quotas:ReleaseQuotaUnits',
-    named: ctx.request.body as Record<string, unknown>,
+    named: body,
   });
   ctx.body = await releaseUnits({
     projectId,
     projectPublicId,
+    unit: body.unit as string | undefined,
+    key: unitKeyOf(body.key),
     idempotencyKey: idempotencyKeyOf(ctx),
   });
 });
@@ -276,15 +284,13 @@ quotasRouter.post('/quotas/units/release', async (ctx: Context) => {
  */
 quotasRouter.put('/quotas/units/holdings', async (ctx: Context) => {
   requireAuth(ctx);
+  const body = ctx.request.body as Record<string, unknown>;
   const units = await authorizeUnits({
     ctx,
     action: 'quotas:SetQuotaUnitHoldings',
-    named: ctx.request.body as Record<string, unknown>,
+    named: body,
   });
-  ctx.body = await setUnitHoldings({
-    ...units,
-    idempotencyKeys: idempotencyKeysOf(ctx),
-  });
+  ctx.body = await setUnitHoldings({ ...units, ...statedHoldings(body) });
 });
 
 /**

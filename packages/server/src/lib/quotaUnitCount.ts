@@ -31,17 +31,19 @@ export const heldByActor = async (args: {
   return { actorPublicId: { [Op.in]: await idsLeadingTo(args) } };
 };
 
-/**
- * Units held now, or counted in the window `now` falls in: an event stays
- * counted there, released or not. `heldBy` is the actor or group whose budget
- * is read, which a `project` quota does not narrow by.
- */
-export const usedUnits = async (args: {
+type UnitCount = {
   quota: HeldQuota;
+  /** The actor or group whose budget is read; a `project` quota ignores it. */
   heldBy: string | null;
   now: Date;
   transaction?: Transaction;
-}): Promise<number> => {
+};
+
+/**
+ * Units held now, or counted in the window `now` falls in: an event stays
+ * counted there, released or not.
+ */
+const countedWhere = async (args: UnitCount) => {
   const { quota, heldBy, now, transaction } = args;
   const held = countsHeldUnits(quota);
   const column = NARROWED_COLUMN[quota.scope];
@@ -50,17 +52,52 @@ export const usedUnits = async (args: {
       ? await heldByActor({ id: heldBy, transaction })
       : column && { [column]: heldBy };
   const window = quota.window as QuotaWindow;
+  return {
+    projectId: quota.projectId,
+    unit: quota.unit,
+    ...(held
+      ? { releasedAt: null }
+      : { createdAt: { [Op.gte]: windowStartsAt({ window, now }) } }),
+    ...holder,
+    ...(countsOutsideGroups(quota) ? { actorGroupPublicId: null } : {}),
+  };
+};
+
+/** What the quota compares to its limit: one key's units when `key` is given. */
+export const usedUnits = async (
+  args: UnitCount & { key?: string }
+): Promise<number> => {
+  const { key, transaction } = args;
   const total = await db.QuotaUnitReport.sum('quantity', {
     where: {
-      projectId: quota.projectId,
-      unit: quota.unit,
-      ...(held
-        ? { releasedAt: null }
-        : { createdAt: { [Op.gte]: windowStartsAt({ window, now }) } }),
-      ...holder,
-      ...(countsOutsideGroups(quota) ? { actorGroupPublicId: null } : {}),
+      ...(await countedWhere(args)),
+      ...(key === undefined ? {} : { key }),
     },
     transaction,
   });
   return Number(total ?? 0);
+};
+
+/** Those of `keys` a `per_key` quota counts no more than its limit of. */
+export const keysWithinLimit = async (
+  args: UnitCount & { keys: string[] }
+): Promise<string[]> => {
+  const { quota, keys, transaction } = args;
+  const { sequelize } = db;
+  const counted = sequelize.fn('sum', sequelize.col('quantity'));
+  const over = await db.QuotaUnitReport.findAll({
+    where: { ...(await countedWhere(args)), key: keys },
+    attributes: ['key'],
+    group: ['key'],
+    having: sequelize.where(counted, Op.gt, Number(quota.limit)),
+    transaction,
+  });
+  const past = new Set(
+    over.map(({ key }) => {
+      return key;
+    })
+  );
+  return keys.filter((key) => {
+    return !past.has(key);
+  });
 };

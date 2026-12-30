@@ -1,10 +1,14 @@
 /**
  * The rows of `quota_window_counters`: one count per quota and window, or per
- * project too where the quota counts each apart, with the notice it fired.
+ * project or `key` too where the quota counts each apart, with the notice it
+ * fired.
  */
+import { createHash } from 'node:crypto';
+
 import createDebug from 'debug';
 
 import { db } from '../db';
+import type { Transaction } from './dbTransaction';
 import { loggableError } from './loggableError';
 import { asSqlRow, readSqlCount } from './sqlRow';
 
@@ -12,13 +16,13 @@ const log = createDebug('naturali-engine:quotas');
 
 export type WindowCounter = {
   quotaId: number;
-  /** Set when the quota counts each project apart: whose count this is. */
-  projectId: number | null;
+  /** Whose count this is, when the quota counts several apart. */
+  owner: string | null;
   windowKey: string;
 };
 
 const ownerPrefix = (counter: WindowCounter): string => {
-  return counter.projectId === null ? '' : `${counter.projectId}:`;
+  return counter.owner === null ? '' : `${counter.owner}:`;
 };
 
 const rowOf = (counter: WindowCounter) => {
@@ -26,6 +30,28 @@ const rowOf = (counter: WindowCounter) => {
     quotaId: counter.quotaId,
     windowKey: `${ownerPrefix(counter)}${counter.windowKey}`,
   };
+};
+
+/** A `per_key` quota's `key` as an owner: one is as long as the column. */
+export const keyOwner = (key: string): string => {
+  return createHash('sha256').update(key).digest('hex');
+};
+
+/** Lets the next breach of each key of a `per_key` quota notify again. */
+export const clearKeyNotices = async (args: {
+  quotaId: number;
+  keys: string[];
+  windowKey: string;
+  transaction: Transaction;
+}): Promise<void> => {
+  const { quotaId, keys, windowKey, transaction } = args;
+  const rows = keys.map((key) => {
+    return rowOf({ quotaId, owner: keyOwner(key), windowKey }).windowKey;
+  });
+  await db.QuotaWindowCounter.update(
+    { firedAt: null },
+    { where: { quotaId, windowKey: rows }, transaction }
+  );
 };
 
 /**

@@ -75,7 +75,7 @@ A subscriber's `ended` subscription governs only while it has no other. Of sever
 
 They hold the subscriber's [turns](./quotas.md) and the [units](./quotas.md#unit-enforcement) your app reports for it, beside any quota of the project. An actor's plan counts only what it uses outside groups. A refusal is `429 QUOTA_EXCEEDED`, with `subscription_id` and `plan_id` in its `meta`.
 
-The first breach of each window emits `subscriptions.quota_exceeded`, which a [webhook](./webhooks.md) delivers, in `monitor` mode too.
+The first breach of each window, or of each `key` in it for a [`per_key`](./quotas.md#units-of-each-key) quota, emits `subscriptions.quota_exceeded`, which a [webhook](./webhooks.md) delivers, in `monitor` mode too.
 
 ### The plan's cap
 

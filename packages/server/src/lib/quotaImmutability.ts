@@ -17,8 +17,8 @@ const isSelector = (value: unknown): value is ProviderTagSelector => {
 
 /**
  * The fields fixed at creation. `limit` and `mode` are the only mutable ones: a
- * quota's identity is `(project, scope, scope_ref, metric, unit, window,
- * meter_type)` plus its provider selector (`SELECTOR_FIELDS`), and its window
+ * quota's identity is `(project, scope, scope_ref, metric, unit, per_key,
+ * window, meter_type)` plus its provider selector (`SELECTOR_FIELDS`), and its window
  * counters are keyed to that identity, so changing any of it in place would
  * silently re-point live counters at what is really a different cap.
  * `PATCH /quotas/{id}` accepts only `limit`/`mode`, so this is also exactly the
@@ -31,6 +31,7 @@ export const QUOTA_IMMUTABLE_FIELDS = [
   'window',
   'meterType',
   'unit',
+  'perKey',
 ] as const;
 
 /** The selector half of a quota's identity, compared by value. */
@@ -68,12 +69,13 @@ const WIRE_NAMES: Record<(typeof QUOTA_IMMUTABLE_FIELDS)[number], string> = {
   window: 'window',
   meterType: 'meter_type',
   unit: 'unit',
+  perKey: 'per_key',
 };
 
 // `null` is a materially different scope_ref than `""` (see the per-actor
 // tests in quotas.test.ts), so it must render as the word "null" rather than
 // collapsing into an empty-quoted string in the error message.
-const display = (value: string | null): string => {
+const display = (value: string | boolean | null): string => {
   return value === null ? 'null' : `"${value}"`;
 };
 
@@ -95,6 +97,7 @@ export const validateQuotaImmutableFields = (args: {
     window?: unknown;
     meterType?: unknown;
     unit?: unknown;
+    perKey?: unknown;
     providerSystemTags?: unknown;
     excludeProviderSystemTags?: unknown;
   };
@@ -105,6 +108,7 @@ export const validateQuotaImmutableFields = (args: {
     window: string;
     meterType: string | null;
     unit: string | null;
+    perKey: boolean;
     providerSystemTags?: ProviderTagSelector | null;
     excludeProviderSystemTags?: ProviderTagSelector | null;
   };
@@ -120,7 +124,7 @@ export const validateQuotaImmutableFields = (args: {
     // the stored value is still a change. Normalized strings keep null-vs-null
     // equal without special-casing each direction.
     const nextValue = next === null ? '' : String(next);
-    const currentValue = args.current[field] ?? '';
+    const currentValue = String(args.current[field] ?? '');
     if (nextValue !== currentValue) {
       const nextDisplay = next === null ? null : String(next);
       const currentDisplay = args.current[field];

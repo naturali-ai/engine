@@ -37,6 +37,7 @@ export const quotasFormationModule = defineFormationModule({
         'on_unpriced',
         'meter_type',
         'unit',
+        'per_key',
         'provider_system_tags',
         'exclude_provider_system_tags',
       ],
@@ -50,6 +51,7 @@ export const quotasFormationModule = defineFormationModule({
           onUnpriced: toOptionalString(properties.on_unpriced),
           meterType: toOptionalString(properties.meter_type),
           unit: toOptionalString(properties.unit),
+          perKey: properties.per_key,
           providerSystemTags: properties.provider_system_tags,
           excludeProviderSystemTags: properties.exclude_provider_system_tags,
         });
@@ -69,6 +71,7 @@ export const quotasFormationModule = defineFormationModule({
       onUnpriced: toOptionalString(properties.on_unpriced) ?? undefined,
       meterType: toOptionalString(properties.meter_type) ?? undefined,
       unit: toOptionalString(properties.unit),
+      perKey: properties.per_key,
       providerSystemTags: properties.provider_system_tags,
       excludeProviderSystemTags: properties.exclude_provider_system_tags,
     });
@@ -91,6 +94,7 @@ export const quotasFormationModule = defineFormationModule({
       window: toOptionalString(properties.window),
       meterType: toOptionalString(properties.meter_type),
       unit: toOptionalString(properties.unit),
+      perKey: properties.per_key,
       providerSystemTags: properties.provider_system_tags,
       excludeProviderSystemTags: properties.exclude_provider_system_tags,
       // Distinguish "omitted" from an explicit null: only a declared value is
