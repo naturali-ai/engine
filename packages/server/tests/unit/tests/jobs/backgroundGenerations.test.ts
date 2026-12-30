@@ -11,6 +11,10 @@ import {
   toolCallCompletion,
 } from '../../fixtures/chatCompletionsStub';
 import { pollUntil } from '../../fixtures/poll';
+import {
+  deleteReplyBeforeStore,
+  repliesOf,
+} from '../../fixtures/replyDeletedMidStore';
 import { secretSentinel } from '../../fixtures/secretSentinel';
 import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 
@@ -478,5 +482,24 @@ describe('a conversation turn accepted with 202', () => {
     await drain();
     expect((await read(accepted.generation_id)).status).toBe('completed');
     expect(await texts(session.conversation_id)).toEqual(['hi', 'Done.']);
+  });
+
+  test('of a conversation: it stores no reply deleted between settling and its store', async () => {
+    const session = await openSession();
+    const accepted = await post(
+      `/conversations/${session.conversation_id}/generate`,
+      { agent_id: agentId },
+      202
+    );
+
+    const drained = await deleteReplyBeforeStore({
+      conversationId: session.conversation_id,
+      generationId: accepted.generation_id,
+      store: drain,
+    });
+
+    expect(drained).toEqual({ status: 'fulfilled', value: 1 });
+    expect(await repliesOf(accepted.generation_id)).toBe(0);
+    expect(await texts(session.conversation_id)).toEqual(['hi']);
   });
 });

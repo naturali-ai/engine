@@ -22,6 +22,7 @@ import { getGenerationPendingState } from './generationPendingState';
 import { readLatestPauseSeqs } from './generationProgress';
 import { isPlainObject } from './plainObject';
 import { isErrorCode } from './storedError';
+import { answerNoLongerStored } from './turnReplyOnce';
 
 const log = createDebug('naturali-engine:replayed-session-turn');
 
@@ -29,19 +30,11 @@ const log = createDebug('naturali-engine:replayed-session-turn');
 const REPLY_STORED_MS = 30_000;
 const REPLY_POLL_MS = 200;
 
-const contentUnavailable = (generationId: string) => {
-  return new DomainError(
-    'GENERATION_CONTENT_UNAVAILABLE',
-    `Generation '${generationId}' answered this request already, and what it answered is no longer stored.`,
-    { generation_id: generationId }
-  );
-};
-
 const loadTurn = (generationId: string) => {
   return db.Generation.findOne({
     where: { publicId: generationId },
     attributes: ['id', 'status', 'error', 'completedAt', 'conversationId'],
-    rejectOnEmpty: contentUnavailable(generationId),
+    rejectOnEmpty: answerNoLongerStored(generationId),
   });
 };
 
@@ -75,12 +68,12 @@ const replayedTurnReply = async (args: { generationId: string }) => {
       });
     if (message) {
       const mapped = await mapMessage(message);
-      if (mapped.content === null) throw contentUnavailable(generationId);
+      if (mapped.content === null) throw answerNoLongerStored(generationId);
       return { message: mapped, content: mapped.content };
     }
     if (Date.now() > deadline) {
       if (recovered || !(await recoverPendingReply(args))) {
-        throw contentUnavailable(generationId);
+        throw answerNoLongerStored(generationId);
       }
       recovered = true;
       continue;
@@ -113,7 +106,7 @@ export const replayedTurnStream = async (args: {
 const pendingToolCalls = async (generationId: string) => {
   const state = await getGenerationPendingState({ publicId: generationId });
   const calls: unknown = state?.pendingToolCalls;
-  if (!Array.isArray(calls)) throw contentUnavailable(generationId);
+  if (!Array.isArray(calls)) throw answerNoLongerStored(generationId);
   return calls.filter(isPlainObject).map((call) => {
     return {
       id: String(call.toolCallId),

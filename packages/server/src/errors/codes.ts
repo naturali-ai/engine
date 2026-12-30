@@ -256,7 +256,7 @@ export const ERROR_CODES = {
   GENERATION_CONTENT_UNAVAILABLE: {
     httpStatus: 409,
     description:
-      "The generation's content was never stored (the agent or project runs with trace_content_mode 'none') or has since been purged, so the turn cannot be replayed or curated.",
+      "The generation's content was never stored (the agent or project runs with trace_content_mode 'none') or has since been purged, so the turn cannot be replayed or curated; or the conversation turn's reply was stored and deleted since, so it is not stored again.",
   },
   GENERATION_INPUT_NOT_REPRODUCIBLE: {
     httpStatus: 409,

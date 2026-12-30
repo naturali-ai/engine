@@ -11,6 +11,10 @@ import {
   toolCallCompletion,
 } from '../../fixtures/chatCompletionsStub';
 import { asWire, captureEvents } from '../../fixtures/eventCapture';
+import {
+  deleteReplyBeforeStore,
+  repliesOf,
+} from '../../fixtures/replyDeletedMidStore';
 import { mockCreateGeneration } from '../../setupTestsAfterEnv';
 import { authenticatedTestClient } from '../../testClient';
 
@@ -285,6 +289,27 @@ describe('Session reply', () => {
         [1, 'It is 18C.'],
         [2, 'Still there?'],
       ]);
+    });
+
+    test('stores no reply deleted between the turn settling and its store', async () => {
+      const session = await pausedSession();
+
+      const stored = await deleteReplyBeforeStore({
+        conversationId: session.conversationId,
+        generationId: session.generationId,
+        store: () => {
+          return complete({
+            sessionId: session.id,
+            generationId: session.generationId,
+          });
+        },
+      });
+
+      expect(stored.status).toBe('fulfilled');
+      const res = stored.status === 'fulfilled' ? stored.value : undefined;
+      expect(res?.status).toBe(409);
+      expect(res?.body.error.code).toBe('GENERATION_CONTENT_UNAVAILABLE');
+      expect(await repliesOf(session.generationId)).toBe(0);
     });
 
     test('the completed reply carries the stored record', async () => {
