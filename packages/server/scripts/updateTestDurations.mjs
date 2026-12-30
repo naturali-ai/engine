@@ -1,6 +1,7 @@
 // Rewrites `tests/unit/testDurations.json`, which `durationSequencer.mjs`
 // balances the CI shards by, from Jest `--json` reports of one or more full runs
-// (three or more even out what a runner stalled on):
+// (three or more even out what a runner stalled on). `test-durations.yml` runs
+// it daily through `.github/scripts/refreshTestDurations.mjs`; by hand:
 //   gh run download <run_id> -p 'coverage-shard-*' -D <dir>/<run_id>
 //   node scripts/updateTestDurations.mjs <dir>/*/*/test-report.json
 import fs from 'node:fs';
@@ -92,6 +93,11 @@ export const durationsFromReports = ({ reports }) => {
   );
 };
 
+/** The file's text: what a refresh compares and writes. */
+export const formatDurations = ({ durations }) => {
+  return `${JSON.stringify(durations, null, 2)}\n`;
+};
+
 const main = () => {
   const files = process.argv.slice(2);
   if (files.length === 0) {
@@ -103,7 +109,7 @@ const main = () => {
       return JSON.parse(fs.readFileSync(file, 'utf8'));
     }),
   });
-  fs.writeFileSync(DURATIONS_FILE, `${JSON.stringify(durations, null, 2)}\n`);
+  fs.writeFileSync(DURATIONS_FILE, formatDurations({ durations }));
   console.log(`${Object.keys(durations).length} files -> ${DURATIONS_FILE}`);
 };
 

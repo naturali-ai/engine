@@ -21,9 +21,10 @@ counters there (`tests/unit/coverageEnvironment.mjs`, `.github/scripts/coverageD
 and Jest reports none; without it, Jest reports coverage itself. Never hand a
 shard's coverage to Jest's parent (`tests/harness/coverageDump.test.mjs`).
 Shards are balanced by `tests/unit/testDurations.json`
-(`tests/unit/durationSequencer.mjs`); when they drift apart, refresh it from the
-`coverage-shard-*` artifacts of three or more green runs with
-`packages/server/scripts/updateTestDurations.mjs`.
+(`tests/unit/durationSequencer.mjs`). `test-durations.yml` refreshes it daily
+from the `coverage-shard-*` artifacts of three or more green merge-queue runs
+(`.github/scripts/refreshTestDurations.mjs`) on a pull request from
+`ci/test-durations`.
 A heavy job of `pr.yml` skips, on a pull request and in the queue, when the
 change touches only what `.github/scripts/jobInputs.mjs` lists as unread by it.
 List a path there only when `tests/harness/jobInputs.test.mjs` still passes; an
