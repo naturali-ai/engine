@@ -5,6 +5,15 @@ import { bedrockModelCaches } from './promptCaching';
 
 type ServedModel = { provider: AiProviderSlug; vendorModel: string };
 
+/** Whether the vendor serves an Anthropic model, under Anthropic's rules. */
+export const servesClaude = (args: ServedModel): boolean => {
+  if (args.provider === 'anthropic') return true;
+  return (
+    args.provider === 'bedrock' &&
+    args.vendorModel.includes('anthropic.claude-')
+  );
+};
+
 /**
  * Whether a finished turn's reasoning may be sent again under the prompt it was
  * issued under. Anthropic only: OpenAI replays a stored item by id, which
@@ -13,8 +22,6 @@ type ServedModel = { provider: AiProviderSlug; vendorModel: string };
 export const replaysReasoning = (args: ServedModel): boolean => {
   if (args.provider === 'anthropic') return true;
   return (
-    args.provider === 'bedrock' &&
-    args.vendorModel.includes('anthropic.claude-') &&
-    bedrockModelCaches({ modelId: args.vendorModel })
+    servesClaude(args) && bedrockModelCaches({ modelId: args.vendorModel })
   );
 };
