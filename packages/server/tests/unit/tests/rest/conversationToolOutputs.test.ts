@@ -6,6 +6,10 @@ import {
   toolCallCompletion,
 } from '../../fixtures/chatCompletionsStub';
 import { asWire, captureEvents } from '../../fixtures/eventCapture';
+import {
+  deleteReplyBeforeStore,
+  repliesOf,
+} from '../../fixtures/replyDeletedMidStore';
 import { authenticatedTestClient } from '../../testClient';
 
 /**
@@ -172,6 +176,23 @@ describe('Conversation turn completed through agent tool-outputs', () => {
         generation_id: turn.generationId,
         trace_id: res?.body.trace_id,
       });
+    });
+
+    test('stores no reply deleted between the turn settling and its store', async () => {
+      const turn = await pausedConversationTurn();
+
+      const stored = await deleteReplyBeforeStore({
+        ...turn,
+        store: () => {
+          return complete({ generationId: turn.generationId });
+        },
+      });
+
+      expect(stored.status).toBe('fulfilled');
+      const res = stored.status === 'fulfilled' ? stored.value : undefined;
+      expect(res?.status).toBe(409);
+      expect(res?.body.error.code).toBe('GENERATION_CONTENT_UNAVAILABLE');
+      expect(await repliesOf(turn.generationId)).toBe(0);
     });
 
     test('a further pause stores nothing', async () => {

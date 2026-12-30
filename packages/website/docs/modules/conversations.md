@@ -238,7 +238,7 @@ Flow (with `?wait=true`):
    </TabItem>
    </Tabs>
 
-6. On `requires_action` (client tools), no message is persisted yet. Submit outputs via [`POST /agents/:id/generate/:generation_id/tool-outputs`](/docs/api/agents/submit-agent-tool-outputs). When the turn completes, its reply is stored right after the last message the turn read and emits `conversation_messages.generated`, as in step 5; that route answers the generation, not the stored message.
+6. On `requires_action` (client tools), no message is persisted yet. Submit outputs via [`POST /agents/:id/generate/:generation_id/tool-outputs`](/docs/api/agents/submit-agent-tool-outputs). When the turn completes, its reply is stored right after the last message the turn read and emits `conversation_messages.generated`, as in step 5; that route answers the generation, not the stored message. A reply stored and deleted before that route stores it is not stored again, and the route answers `409 GENERATION_CONTENT_UNAVAILABLE`.
 
 The turn's `builtin` calls run as the caller of `generate`, capped by the agent's [`policy_ids`](./agents.md#execution-identity), and the generation records that caller as its [`acted_as`](./generations.md#acting-principal).
 
