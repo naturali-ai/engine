@@ -97,6 +97,18 @@ describe('an unanswered /api request answers the JSON error envelope', () => {
     expect(res.body.error.code).toBe('REQUEST_REJECTED');
   });
 
+  test('the 404 names the path under the deployment prefix', async () => {
+    process.env.NATURALI_ENGINE_ROUTE_PREFIX = '/x';
+    try {
+      const res = await testClient.get('/api/v1/no-such-module');
+      expect(res.body.error.message).toBe(
+        'No route matches GET /x/no-such-module'
+      );
+    } finally {
+      delete process.env.NATURALI_ENGINE_ROUTE_PREFIX;
+    }
+  });
+
   test('a method the route does not serve is a 405 naming the allowed ones', async () => {
     const res = await testClient.patch('/api/v1/projects');
     expect(res.status).toBe(405);

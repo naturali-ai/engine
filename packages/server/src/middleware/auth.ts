@@ -4,6 +4,7 @@ import { API_KEY_RAW_PREFIX } from '@naturali/engine-postgresdb';
 import bcrypt from 'bcryptjs';
 
 import type { AuthUser, Context } from '../Context';
+import { renderServedRoute } from '../errors';
 import { onCurrentActors } from '../lib/actorAuthority';
 import { currentActorId } from '../lib/actorResolution';
 import { AUTH_USER_ATTRIBUTES, verifyApiKey } from '../lib/apiKeyVerifier';
@@ -436,7 +437,7 @@ const authenticate = async (ctx: Context, next: Next) => {
     const authUser = await workCaller({
       db: ctx.db,
       authority: work.authority,
-      work: `The call to ${ctx.method} ${ctx.path}`,
+      work: `The call to ${renderServedRoute({ method: ctx.method, path: ctx.path })}`,
     });
     ctx.authUser = {
       ...authUser,

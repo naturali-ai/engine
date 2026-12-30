@@ -7,12 +7,30 @@
 
 export const ROUTE_PREFIX_ENV = 'NATURALI_ENGINE_ROUTE_PREFIX';
 
-const DEFAULT_ROUTE_PREFIX = '/api/v1';
+/** The prefix this server serves its routes under. */
+const SERVED_ROUTE_PREFIX = '/api/v1';
 
 /** Read per call, like `docsBaseUrl()`. */
 export const routePrefix = (): string => {
   const value = process.env[ROUTE_PREFIX_ENV]?.trim();
-  return value ? value.replace(/\/+$/, '') : DEFAULT_ROUTE_PREFIX;
+  return value ? value.replace(/\/+$/, '') : SERVED_ROUTE_PREFIX;
+};
+
+/**
+ * `METHOD path` for a message naming a route this server serves, its path
+ * re-rooted under `routePrefix()`; a path outside the served prefix is kept.
+ */
+export const renderServedRoute = (args: {
+  method: string;
+  path: string;
+}): string => {
+  const { path } = args;
+  const served =
+    path === SERVED_ROUTE_PREFIX || path.startsWith(`${SERVED_ROUTE_PREFIX}/`);
+  const rendered = served
+    ? `${routePrefix()}${path.slice(SERVED_ROUTE_PREFIX.length)}`
+    : path;
+  return `${args.method} ${rendered}`;
 };
 
 export const OPENAPI_DOCUMENT_ENV = 'NATURALI_ENGINE_OPENAPI_DOCUMENT_PATH';

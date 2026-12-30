@@ -13,7 +13,12 @@ export {
   errorHintsOmitted,
 } from './errorBody';
 export { initErrorHintOverrides } from './hintOverrides';
-export { hintRoutes, renderHint, routePrefix } from './hintRoutes';
+export {
+  hintRoutes,
+  renderHint,
+  renderServedRoute,
+  routePrefix,
+} from './hintRoutes';
 export { notFound, type NotFoundCode } from './notFound';
 export {
   declareOrganizationQuotaRefusals,
