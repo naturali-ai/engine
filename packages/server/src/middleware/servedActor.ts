@@ -1,5 +1,5 @@
 import type { Context } from '../Context';
-import { DomainError } from '../errors';
+import { DomainError, renderServedRoute } from '../errors';
 import {
   getOperationIam,
   getServedActorConfinement,
@@ -35,7 +35,7 @@ export const servedActorMiddleware = async (ctx: Context, next: Next) => {
   }
   throw new DomainError(
     'SERVED_ACTOR_REFUSED',
-    `${ctx.method} ${path ?? ctx.path} is closed to a request serving an actor, and this one serves ${actor}.`,
+    `${renderServedRoute({ method: ctx.method, path: path ?? ctx.path })} is closed to a request serving an actor, and this one serves ${actor}.`,
     { actor_id: actor }
   );
 };

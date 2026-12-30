@@ -83,6 +83,19 @@ describe('Operations closed to a request serving an actor', () => {
     expect(res.body.error.meta).toEqual({ actor_id: actorId });
   });
 
+  test('the refusal names the route under the deployment prefix', async () => {
+    process.env.NATURALI_ENGINE_ROUTE_PREFIX = '/x';
+    try {
+      const res = await authenticatedTestClient(actorToken).get(
+        '/api/v1/trigger-firings'
+      );
+      expect(res.body.error.code).toBe('SERVED_ACTOR_REFUSED');
+      expect(res.body.error.message).toMatch(/^GET \/x\/trigger-firings /);
+    } finally {
+      delete process.env.NATURALI_ENGINE_ROUTE_PREFIX;
+    }
+  });
+
   test('a HEAD is refused as its GET', async () => {
     const res = await request(app.callback())
       .head('/api/v1/activity')
