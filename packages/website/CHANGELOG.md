@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.230.1](https://github.com/naturali-ai/engine/compare/v0.230.0...v0.230.1) (2026-12-30)
+
+### Bug Fixes
+
+* **server:** a generation joins or nests under a trace of its own project only ([#3061](https://github.com/naturali-ai/engine/issues/3061)) ([15ead12](https://github.com/naturali-ai/engine/commit/15ead1240f59e2873fa56531db5a4fbad35a6ee9))
+* **server:** a turn's reply deleted since it was stored is never stored again ([#3060](https://github.com/naturali-ai/engine/issues/3060)) ([39f05a7](https://github.com/naturali-ai/engine/commit/39f05a7054a2413245efed44a059b50148450576))
+
 ## [0.230.0](https://github.com/naturali-ai/engine/compare/v0.229.1...v0.230.0) (2026-12-30)
 
 ### ⚠ BREAKING CHANGES
