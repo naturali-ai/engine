@@ -203,9 +203,10 @@
         "properties": {
           "text": {
             "type": "string",
-            "maxLength": 4096
+            "maxLength": 2048
           }
-        }
+        },
+        "additionalProperties": false
       }
     },
     {
@@ -226,9 +227,10 @@
         "properties": {
           "text": {
             "type": "string",
-            "maxLength": 4096
+            "maxLength": 2048
           }
-        }
+        },
+        "additionalProperties": false
       }
     }
   ],
@@ -240,11 +242,11 @@
       "properties": {
         "candidate": {
           "type": "string",
-          "maxLength": 4096
+          "maxLength": 2048
         },
         "published": {
           "type": "string",
-          "maxLength": 4096
+          "maxLength": 2048
         },
         "attempts": {
           "type": "integer",

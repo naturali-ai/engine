@@ -53,7 +53,37 @@ describe('the value of an input', () => {
     expect(problems).toMatchObject([{ code: 'bad_path' }]);
   });
 
+  const valueOf = (name: string, input: string) => {
+    const found = inputs.find((other) => {
+      return other[0] === name && other[1] === input;
+    });
+    return compileSchema(found?.[2] ?? {});
+  };
+
+  test.each<[string, string, JsonValue]>([
+    ['quorum-publication', 'sources', { text: 'a', pad: 'x' }],
+    ['quorum-publication', 'sources', { text: 'a'.repeat(2049) }],
+    ['evolution-line', 'report', { passed: [], failed: [] }],
+    ['change-gate', 'base', { score: 1, violations: Array(257).fill('v') }],
+    ['evolution-line', 'report', { passed: Array(257), failed: [] }],
+  ])('of %s, %s, admits nothing a rule cannot take', (name, input, value) => {
+    expect(valueOf(name, input)(value).mismatches).not.toEqual([]);
+  });
+
   const { kind } = validateKind(kindJson('level'));
+
+  test('that is invalid wakes the supervision when it expires', () => {
+    if (!kind) throw new Error('the kind was refused');
+    const config = { ...LEVEL_CONFIG, fresh_for: 100 };
+    const { record } = run({
+      kind,
+      supervision: inState(start({ kind, config }), 'blind'),
+      readings: [{ ...level(10, 2), value: null }],
+      now: at(11),
+    });
+    expect(record.inputs[0]).toMatchObject({ status: 'invalid' });
+    expect(record.decision.wake_at).toBe(record.inputs[0].deadline);
+  });
 
   test.each<[string, JsonValue]>([
     ['null', null],

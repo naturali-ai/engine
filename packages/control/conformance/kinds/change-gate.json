@@ -211,19 +211,22 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "maxItems": 256
           },
           "violations": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "maxItems": 256
           },
           "worse": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "maxItems": 256
           },
           "score": {
             "type": "integer",
@@ -272,7 +275,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "maxItems": 256
           },
           "score": {
             "type": "integer",

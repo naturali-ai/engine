@@ -354,7 +354,7 @@ changed in place is not noticed.
 
 **Waking.** `wake_at` is when time alone may change the decision: a second after the
 state or the memory changes, or else the first of the deadline of the state, the
-deadlines of the inputs that are `ok`, the arrival of a reading of the future, and
+deadlines of the inputs that are `ok` or `invalid`, the arrival of a reading of the future, and
 the times a clock compares with `now`. It is never under a second away, and `null`
 when there is none.
 

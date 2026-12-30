@@ -234,20 +234,23 @@
           "type": "object",
           "required": [
             "passed",
-            "failed"
+            "failed",
+            "promote"
           ],
           "properties": {
             "passed": {
               "type": "array",
               "items": {
                 "type": "string"
-              }
+              },
+              "maxItems": 256
             },
             "failed": {
               "type": "array",
               "items": {
                 "type": "string"
-              }
+              },
+              "maxItems": 256
             },
             "promote": {
               "type": "array",
@@ -463,17 +466,6 @@
                             "var": "inputs.report.status"
                           },
                           "ok"
-                        ]
-                      },
-                      {
-                        "!": [
-                          {
-                            "is_null": [
-                              {
-                                "var": "inputs.report.value.promote"
-                              }
-                            ]
-                          }
                         ]
                       },
                       {
