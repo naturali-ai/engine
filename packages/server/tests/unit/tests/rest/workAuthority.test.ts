@@ -342,6 +342,25 @@ describe('stored work authority', () => {
       ).rejects.toMatchObject({ code: 'WORK_AUTHORITY_MISSING' });
     });
 
+    test('an in-process call with no authority names its route under the deployment prefix', async () => {
+      process.env.NATURALI_ENGINE_ROUTE_PREFIX = '/x';
+      try {
+        await expect(
+          dispatchApiRequest({
+            method: 'get',
+            path: '/api/v1/tools',
+            as: { authority: null, actor: null, generation: null },
+          })
+        ).rejects.toMatchObject({
+          code: 'WORK_AUTHORITY_MISSING',
+          message:
+            'The call to GET /x/tools has no stored authority to run under.',
+        });
+      } finally {
+        delete process.env.NATURALI_ENGINE_ROUTE_PREFIX;
+      }
+    });
+
     test('a dispatched call under an authority that no longer resolves names its route under the deployment prefix', async () => {
       process.env.NATURALI_ENGINE_ROUTE_PREFIX = '/x';
       try {

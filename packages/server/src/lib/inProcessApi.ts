@@ -4,7 +4,7 @@ import { Socket } from 'node:net';
 import createDebug from 'debug';
 
 import type { Context } from '../Context';
-import { DomainError } from '../errors';
+import { DomainError, renderServedRoute } from '../errors';
 import { runWithCallerSignal } from './callerSignal';
 import type { ParentToolCall } from './generationProgress';
 import { attachWork } from './inProcessAuthority';
@@ -195,7 +195,7 @@ export const dispatchApiRequest = async (args: {
   if ('authority' in as) {
     if (!as.authority) {
       throw workAuthorityMissing({
-        work: `The call to ${method} ${args.path}`,
+        work: `The call to ${renderServedRoute({ method, path: args.path })}`,
       });
     }
     attachWork({
