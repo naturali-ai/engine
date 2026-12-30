@@ -427,8 +427,8 @@ The core cannot see what a host does around it. A host:
 - gives an action to who does it once, by its generation, until its `action_until` and not under a stop;
 - decides nothing for a kind whose `evaluator` it does not know, and leaves it due;
 - keeps the head of the chain where who writes the records cannot;
-- has its meters record a value again only when they measured it again: otherwise nothing, or
-  a `valid_until` on each reading;
+- has its meters record a value again only when they measured it again, and otherwise
+  nothing; a `valid_until` on each reading keeps the last one from standing;
 - has something outside it watch that its clock runs: a host that is down calls nobody.
 
 ## Audit

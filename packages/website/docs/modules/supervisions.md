@@ -220,7 +220,7 @@ The config names the `subject` and binds each role of the kind to who has it, by
 
 Only a `provisioner` of the config creates it (`403 SUPERVISION_ROLE_FORBIDDEN`). One supervision of a kind is open per subject (`409 SUPERVISION_SUBJECT_TAKEN`).
 
-It reads only what is recorded from its creation on. A reading its kind needs is recorded again after you create it: one from before is `missing`, with no error.
+It reads only what is recorded from its creation on. A reading its kind needs is measured and recorded again after you create it: one from before is `missing`, with no error.
 
 ### Declaring them in a formation
 
