@@ -176,6 +176,7 @@ export const buildScorerRunners = (args: {
     runEmbeddings: (embed: Parameters<EmbeddingScorerRunner>[0]) => {
       return embedForProject({
         projectId: args.projectId,
+        caller: undefined,
         texts: embed.texts,
         pinned: embeddingChoiceOf(pinOf(embed.scorer)),
         embedAs: principalOfAuthority(args.authority),

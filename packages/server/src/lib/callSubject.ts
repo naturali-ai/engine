@@ -1,7 +1,8 @@
 import createDebug from 'debug';
 
+import type { AuthUser } from '../Context';
 import { db } from '../db';
-import { actorGroupOfWork } from './actorGroupCaps';
+import { actorGroupOf, actorGroupOfWork } from './actorGroupCaps';
 import { type EndUserPayer, endUserPayer } from './actorSpendBindings';
 import { type CallEndUser, resolveCallEndUser } from './generationAttribution';
 import { projectScopeWhere } from './projectScope';
@@ -163,6 +164,30 @@ export const resolveEndUserSubject = async (args: {
     }),
     sessionId: session?.id ?? null,
   };
+};
+
+/**
+ * The subject of spend a request makes in `projectId` with no turn of its own,
+ * such as a chat completion or an embedding: the actor the request serves, in
+ * the group it acts in, else the project alone.
+ */
+export const requestSubject = async (args: {
+  projectId: number;
+  caller: Pick<AuthUser, 'actor' | 'terms'> | undefined;
+}): Promise<CallSubject> => {
+  const actorId = args.caller?.actor;
+  if (!actorId) {
+    return projectSubject({ projectId: args.projectId, apiKeyPublicId: null });
+  }
+  const { subject } = await resolveEndUserSubject({
+    projectId: args.projectId,
+    agent: null,
+    endUser: {
+      actorId,
+      actorGroupId: actorGroupOf(args.caller?.terms.caps)?.group ?? null,
+    },
+  });
+  return subject;
 };
 
 export type GenerationSpendRequest = {

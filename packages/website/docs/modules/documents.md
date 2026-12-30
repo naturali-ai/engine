@@ -159,7 +159,7 @@ The source `file_id` must be a file of the project the document is filed into; a
 | both         | the session and its actor; `actor_id` must be that session's actor, else `400 VALIDATION_FAILED` |
 | neither      | no end user                                                                                      |
 
-An id not in the document's project is `400 SESSION_NOT_FOUND` or `400 ACTOR_NOT_FOUND`. The end user is kept across an async converter's callback.
+An id not in the document's project is `400 SESSION_NOT_FOUND` or `400 ACTOR_NOT_FOUND`. The end user is kept across an async converter's callback. A `tool` converter is told the end user it serves as a server-pinned `session_id` and `actor_id` [`tool_context`](./tools.md), and a [guardrail context tool](./guardrails.md#guards-and-guardrail-context) gating it spends as that end user too.
 
 An ingest by a request that [serves an actor](./actors.md#work-an-actors-turn-starts) runs for that actor, named or not: an `actor_id` naming another is `400 ACTOR_MISMATCH`, and a session of another actor, or of none, is `400 SESSION_NOT_FOUND`.
 

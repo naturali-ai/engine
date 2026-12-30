@@ -158,6 +158,7 @@ describe('token and cost quotas on embedding spend', () => {
           inputs: ['hello world'],
           projectPublicId: null,
           embedAs: null,
+          caller: undefined,
         })
       ).resolves.toHaveLength(1);
       await expect(
@@ -165,6 +166,7 @@ describe('token and cost quotas on embedding spend', () => {
           inputs: ['hello world'],
           projectPublicId: 'proj_unknown',
           embedAs: null,
+          caller: undefined,
         })
       ).resolves.toHaveLength(1);
     });
@@ -336,6 +338,7 @@ describe('token and cost quotas on embedding spend', () => {
       await expect(
         embedForProject({
           projectId: ctx.projectInternalId,
+          caller: undefined,
           texts: ['output', 'expected'],
           embedAs: null,
         })
