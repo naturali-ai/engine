@@ -334,6 +334,19 @@ describe('a line of changes evolves', () => {
     });
   });
 
+  test('a person retires, between changes, only the checks they name', () => {
+    const { kind, config } = evolutionLine([]);
+    const supervision = inState(start({ kind, config }), 'idle', {
+      obligations: ['owed', 'other'],
+    });
+    const event = sent('retire', { checks: ['owed'], note: 'n' }, 'r');
+    const result = run({ kind, supervision, event, now: at(0) });
+    expect(result.supervision.memory).toMatchObject({
+      state: 'idle',
+      obligations: ['other'],
+    });
+  });
+
   test('a report seen too late teaches, and the person reads why they are called', () => {
     const { kind, config } = evolutionLine([]);
     const supervision = inState(start({ kind, config }), 'late', {

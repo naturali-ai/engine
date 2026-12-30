@@ -10,6 +10,7 @@ import {
   run,
   sent,
   start,
+  tick,
 } from '../fixtures/supervision';
 
 const world = () => {
@@ -94,5 +95,36 @@ describe('a change that two approve', () => {
     expect(decided(result)).toMatchObject({ reason });
     const isOpen = reason === 'awaiting_effect';
     expect(result.supervision.memory.open_action).toBe(isOpen ? 2 : 0);
+  });
+
+  test.each([
+    [true, 'executed'],
+    [false, 'not_applied'],
+  ])('ends a review by a reading seen late, applied %s', (applied, reason) => {
+    const { kind, config } = fourEyes();
+    let supervision = start({ kind, config: { ...config, n: 1 } });
+    for (const [seconds, event] of [
+      [0, sent('propose', { change: 'a' }, 'ana')],
+      [1, sent('approve', { proposal: 1 }, 'bia')],
+      [10, tick],
+    ] as const) {
+      const now = at(seconds);
+      supervision = run({ kind, supervision, event, now }).supervision;
+    }
+    expect(supervision.memory.state).toBe('review');
+    const effect = reading({
+      recorded_at: at(11),
+      name: 'change.applied',
+      subject: 'repo:1',
+      causation: 'supervision:sup_1:2',
+      value: { applied },
+    });
+    const result = run({
+      kind,
+      supervision,
+      readings: [effect],
+      now: at(11),
+    });
+    expect(decided(result)).toMatchObject({ reason, state_to: 'idle' });
   });
 });
