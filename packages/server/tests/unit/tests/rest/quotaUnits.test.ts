@@ -451,7 +451,7 @@ describe('units quotas', () => {
       ['a unit on another metric', { metric: 'tokens' }],
       ['a fractional limit', { limit: 1.5 }],
       ['a scope units are not counted for', { scope: 'agent' }],
-      ['window current', { window: 'current' }],
+      ['an unknown window', { window: 'forever' }],
     ])('refuses %s', async (_name, body) => {
       const res = await api()
         .post('/api/v1/quotas')

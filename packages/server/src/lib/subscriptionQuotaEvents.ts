@@ -1,4 +1,5 @@
 import { db } from '../db';
+import type { Transaction } from './dbTransaction';
 import type { SubscriptionQuota } from './quotaTerms';
 import { emitLoadedRecordEvent } from './recordEvents';
 import { subscriptionQuotaKey } from './subscriptionQuotas';
@@ -19,6 +20,22 @@ export const isSubscriptionWindowFired = async (
   });
   const key = subscriptionQuotaKey(args.quota);
   return row?.firedQuotaWindows[key] === firedValue(args);
+};
+
+/** Forgets what the quota fired, so its next breach fires again. */
+export const clearSubscriptionWindowFired = async (args: {
+  quota: SubscriptionQuota;
+  transaction: Transaction;
+}): Promise<void> => {
+  const { quota, transaction } = args;
+  const row = await db.Subscription.findByPk(quota.subscription.id, {
+    transaction,
+    lock: transaction.LOCK.UPDATE,
+  });
+  const key = subscriptionQuotaKey(quota);
+  if (!row || !(key in row.firedQuotaWindows)) return;
+  const { [key]: _fired, ...firedQuotaWindows } = row.firedQuotaWindows;
+  await row.update({ firedQuotaWindows }, { transaction, silent: true });
 };
 
 /** Marks the window fired on the subscription, with the event announcing it. */

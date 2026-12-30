@@ -37,6 +37,20 @@ const parseKey = (args: { raw: unknown; source: string }) => {
   return args.raw;
 };
 
+/** The keys a body names in `idempotency_keys`, each held to the one rule. */
+export const idempotencyKeysOf = (ctx: Context): string[] => {
+  const { idempotency_keys: raw } = ctx.request.body as Record<string, unknown>;
+  if (!Array.isArray(raw)) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      'idempotency_keys must be a list of strings.'
+    );
+  }
+  return raw.map((key: unknown) => {
+    return parseKey({ raw: key, source: 'Each of idempotency_keys' });
+  });
+};
+
 const headerKey = (ctx: Context): string | undefined => {
   const raw = ctx.headers[IDEMPOTENCY_HEADER];
   if (raw === undefined) return undefined;

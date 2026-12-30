@@ -10,9 +10,10 @@ import {
 import { Project } from './Project';
 
 /**
- * Units of a project's own events it reported (`POST /quotas/units`), one row
- * per idempotency key: what a `units` quota sums over its window. Internal
- * table: a report is answered by its key, so it has no `publicId`.
+ * Units of a project's own events it reported (`POST /quotas/units`), one
+ * unreleased row per idempotency key: what a `units` quota sums over its
+ * window, or, for `current`, the unreleased ones. Internal table: a report is
+ * answered by its key, so it has no `publicId`.
  */
 @Table({
   tableName: 'quota_unit_reports',
@@ -20,14 +21,26 @@ import { Project } from './Project';
   updatedAt: false,
   indexes: [
     {
-      name: 'quota_unit_reports_project_id_idempotency_key_unique',
+      name: 'quota_unit_reports_project_id_held_idempotency_key_unique',
       unique: true,
       fields: ['project_id', 'idempotency_key'],
+      where: { released_at: null },
     },
     // The window read of every quota on the unit.
     {
       name: 'quota_unit_reports_project_id_unit_created_at_idx',
       fields: ['project_id', 'unit', 'created_at'],
+    },
+    // What an actor, a group or the project holds now.
+    {
+      name: 'quota_unit_reports_project_id_unit_held_actor_public_id_idx',
+      fields: ['project_id', 'unit', 'actor_public_id'],
+      where: { released_at: null },
+    },
+    {
+      name: 'quota_unit_reports_project_id_unit_held_actor_group_id_idx',
+      fields: ['project_id', 'unit', 'actor_group_public_id'],
+      where: { released_at: null },
     },
   ],
 })
@@ -68,4 +81,8 @@ export class QuotaUnitReport extends Model {
 
   @Column({ type: DataType.DATE })
   declare createdAt: Date;
+
+  /** Null while the unit is held. Released, it frees its key. */
+  @Column({ type: DataType.DATE, allowNull: true })
+  declare releasedAt: Date | null;
 }

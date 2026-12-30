@@ -100,7 +100,7 @@ export const ACTOR_UNION_RULES: Record<
   }),
   'QuotaUnitReport.actorPublicId': both({
     does: 'kept',
-    why: "what was reported stays on who it was reported for, so no past unit counts against the staying actor's quota",
+    why: "what was reported stays on who it was reported for, so no past unit counts against the staying actor's quota; what is held now is counted on both ids (`lib/quotaUnitCount.ts`)",
   }),
   'ExceptionItem.actorId': both({
     does: 'kept',

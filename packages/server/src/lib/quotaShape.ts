@@ -38,6 +38,7 @@ export const QUOTA_MODES = ['enforce', 'monitor'] as const;
  * The metrics that measure a **stock** rather than a flow. A flow accumulates
  * inside a window and empties when it rolls; a stock is what the project holds
  * right now, so it carries `window: 'current'` and none of the window math.
+ * `units` is either: its quota's window says which.
  */
 export const QUOTA_STOCK_METRICS = [
   'storage_bytes',
@@ -188,7 +189,8 @@ export const validateQuotaMode = (args: {
  * footprint), and `current` on a flow metric names no window to aggregate over
  * — either one stored is a cap that reads healthy through the API while
  * enforcing nothing, which is exactly what `SCOPES_BY_METRIC` above exists to
- * make unrepresentable.
+ * make unrepresentable. `units` takes both: a report is released, so the units
+ * held now can be counted as well as those of a window.
  */
 const validateQuotaWindow = (args: {
   metric: QuotaMetric;
@@ -199,9 +201,13 @@ const validateQuotaWindow = (args: {
       ? null
       : `window must be "${STOCK_QUOTA_WINDOW}" for metric "${args.metric}", which caps a stored total rather than a windowed one.`;
   }
-  return isOneOf(QUOTA_WINDOWS, args.window)
+  const windows: readonly string[] =
+    args.metric === 'units'
+      ? [...QUOTA_WINDOWS, STOCK_QUOTA_WINDOW]
+      : QUOTA_WINDOWS;
+  return isOneOf(windows, args.window)
     ? null
-    : `window must be one of ${QUOTA_WINDOWS.join(' / ')}.`;
+    : `window must be one of ${windows.join(' / ')} for metric "${args.metric}".`;
 };
 
 /** The fields only one metric takes. */

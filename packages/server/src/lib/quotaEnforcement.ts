@@ -120,9 +120,9 @@ const evaluateRequestQuota = async (args: {
  * The most specific breach answers: a project's before its organization's,
  * and among a project's, the narrowest scope.
  */
-export const firstBreach = (
-  breaches: WindowedQuotaBreach[]
-): WindowedQuotaBreach | null => {
+export const firstBreach = <Breach extends { scope: string }>(
+  breaches: Breach[]
+): Breach | null => {
   if (breaches.length === 0) return null;
   return [...breaches].sort((a, b) => {
     return scopeRank(b.scope) - scopeRank(a.scope);

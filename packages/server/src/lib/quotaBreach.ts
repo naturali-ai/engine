@@ -23,6 +23,7 @@ import {
 import {
   type QuotaWindow,
   retryAfterSeconds,
+  STOCK_QUOTA_WINDOW,
   windowResetsAt,
 } from './quotaWindows';
 
@@ -46,6 +47,12 @@ export type QuotaBreachReason =
 /** What states the breached quota: its own record, or a plan. */
 type BreachSource =
   { quotaId: string } | { subscription: SubscriptionQuota['subscription'] };
+
+const quotaSource = (quota: HeldQuota): BreachSource => {
+  return isSubscriptionQuota(quota)
+    ? { subscription: quota.subscription }
+    : { quotaId: quota.publicId };
+};
 
 /** The quota's own id, or the subscription and plan that state it. */
 const sourceMeta = (source: BreachSource): Record<string, string> => {
@@ -91,6 +98,18 @@ export type WindowedQuotaBreach = BreachedQuota & {
   unit?: string;
 };
 
+/** Whose quota it is, and what it caps. */
+const quotaAttribution = (quota: HeldQuota) => {
+  return {
+    source: quotaSource(quota),
+    scope: quota.scope,
+    scopeRef: quota.scopeRef,
+    metric: quota.metric,
+    window: quota.window,
+    limit: Number(quota.limit),
+  };
+};
+
 /** The breach of a windowed quota, its reset read from the quota's window. */
 export const windowedBreach = (args: {
   quota: HeldQuota;
@@ -100,15 +119,8 @@ export const windowedBreach = (args: {
   const { quota, now } = args;
   const resetsAt = windowResetsAt({ window: quota.window as QuotaWindow, now });
   return {
-    source: isSubscriptionQuota(quota)
-      ? { subscription: quota.subscription }
-      : { quotaId: quota.publicId },
-    scope: quota.scope,
-    scopeRef: quota.scopeRef,
-    metric: quota.metric,
+    ...quotaAttribution(quota),
     ...(quota.unit === null ? {} : { unit: quota.unit }),
-    window: quota.window,
-    limit: Number(quota.limit),
     resetsAt,
     retryAfter: retryAfterSeconds({ resetsAt, now }),
     reason: args.reason,
@@ -142,8 +154,34 @@ export type CountQuotaBreach = BreachedQuota & {
   used: number;
 };
 
+/** A breach of what a subscriber holds: a release clears it, never a window. */
+type HeldUnitsBreach = BreachedQuota & {
+  source: BreachSource;
+  reason: 'units_held';
+  unit: string | null;
+  used: number;
+};
+
+export type UnitQuotaBreach = WindowedQuotaBreach | HeldUnitsBreach;
+
+/** The breach of a `units` quota, of what is held or of what a window counts. */
+export const unitBreach = (args: {
+  quota: HeldQuota;
+  used: number;
+  now: Date;
+}): UnitQuotaBreach => {
+  const { quota, used } = args;
+  if (quota.window !== STOCK_QUOTA_WINDOW) return limitBreach(args);
+  return {
+    ...quotaAttribution(quota),
+    reason: 'units_held',
+    unit: quota.unit,
+    used,
+  };
+};
+
 export type QuotaBreach =
-  WindowedQuotaBreach | StorageQuotaBreach | CountQuotaBreach;
+  UnitQuotaBreach | StorageQuotaBreach | CountQuotaBreach;
 
 /**
  * An organization's storage breach: the deployment's registered refusal when
@@ -268,6 +306,28 @@ const unpricedError = (breach: WindowedQuotaBreach): DomainError => {
   );
 };
 
+/** `QUOTA_EXCEEDED` without `resets_at`, so no `Retry-After`. */
+const heldUnitsError = (breach: HeldUnitsBreach): DomainError => {
+  const { metric, unit, limit, window, used } = breach;
+  return new DomainError(
+    'QUOTA_EXCEEDED',
+    `Quota exceeded for ${breach.scope}${
+      breach.scopeRef ? ` ${breach.scopeRef}` : ''
+    }: ${used} '${unit}' held, of at most ${limit}.`,
+    { ...sourceMeta(breach.source), metric, limit, window, unit, used }
+  );
+};
+
+/** A release or holdings that would take back an event a window counts. */
+export const windowedUnitError = (quota: HeldQuota): DomainError => {
+  const source = quotaSource(quota);
+  return new DomainError(
+    'QUOTA_UNIT_WINDOWED',
+    `The unit '${quota.unit}' is counted over '${quota.window}' by ${sourceLabel(source)}: what a window counted is not given back.`,
+    { ...sourceMeta(source), unit: quota.unit, window: quota.window }
+  );
+};
+
 /**
  * The DomainError for a breach — the shared source of the response body across
  * every enforcement point (the request middleware and the token/cost generation
@@ -281,6 +341,7 @@ const unpricedError = (breach: WindowedQuotaBreach): DomainError => {
  */
 export const quotaBreachError = (breach: QuotaBreach): DomainError => {
   if (breach.reason === 'count_exceeded') return countError(breach);
+  if (breach.reason === 'units_held') return heldUnitsError(breach);
 
   if (breach.reason === 'storage_exceeded') {
     if (breach.scope === 'organization') {

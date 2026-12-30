@@ -44,6 +44,7 @@ const RUNS_NOTHING = [
   'POST /oauth-connections',
   'POST /playbooks/:playbook_id/cases',
   'POST /quotas/units',
+  'PUT /quotas/units/holdings',
   'POST /sessions',
   'POST /subscriptions/events',
 ];

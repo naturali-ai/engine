@@ -292,6 +292,26 @@ describe('MCP tools - happy path', () => {
     expect(result.filename).toBe('mcp-token-upload.txt');
   });
 
+  // ── Quotas ───────────────────────────────────────────────────────────────
+
+  describe('Quota unit tools', () => {
+    test('set what is held, and release one of it', async () => {
+      const unit = 'mcp_portfolio';
+      const held = await mcpCall('set-quota-unit-holdings', {
+        project_id: projectId,
+        unit,
+        idempotency_keys: ['mcp-portfolio-1', 'mcp-portfolio-2'],
+      });
+      expect(parseResult(held)).toMatchObject({ added: 2, used: 2 });
+
+      const released = await mcpCall('release-quota-units', {
+        project_id: projectId,
+        idempotency_key: 'mcp-portfolio-1',
+      });
+      expect(parseResult(released)).toMatchObject({ released: true, unit });
+    });
+  });
+
   // ── Audit Log ──────────────────────────────────────────────────────────────
 
   test('list-audit-entries and get-audit-entry expose the audit trail', async () => {

@@ -103,6 +103,32 @@ export const signpostsAmong = async (
   );
 };
 
+/** Every id that names the actor `id` is of: its own, and those joined into it. */
+export const idsLeadingTo = async (args: {
+  id: string;
+  transaction?: Transaction;
+}): Promise<string[]> => {
+  const joined = await db.Actor.findAll({
+    attributes: ['publicId'],
+    include: [
+      {
+        model: db.Actor,
+        as: 'mergedInto',
+        attributes: [],
+        where: { publicId: args.id },
+        required: true,
+      },
+    ],
+    transaction: args.transaction,
+  });
+  return [
+    args.id,
+    ...joined.map(({ publicId }) => {
+      return publicId;
+    }),
+  ];
+};
+
 /** The id of the actor `id` names: its own, or where its signpost leads. */
 export const currentActorId = async (id: string): Promise<string> => {
   return (await signpostsAmong([id])).get(id)?.id ?? id;
