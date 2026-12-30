@@ -38,7 +38,7 @@ type Reading = {
 export type ResolvedInput = {
   name: string;
   status: InputStatus;
-  /** The first time at which a reading it holds stops being `ok`. */
+  /** The first time at which an `ok` or `invalid` reading it holds expires. */
   deadline: string | null;
   chosen: string[];
   /** When the first reading of the future comes to pass. */

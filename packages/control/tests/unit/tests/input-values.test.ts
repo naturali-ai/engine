@@ -103,7 +103,7 @@ describe('the value of an input', () => {
       roles: {
         author: bind('a'),
         reviewer: bind('r'),
-        source: bind('s1', 'service'),
+        source: [...bind('s1', 'service'), ...bind('s2', 'service')],
         reader: bind('m', 'service'),
         publisher: bind('x', 'agent'),
         provisioner: bind('p'),
@@ -119,6 +119,7 @@ describe('the value of an input', () => {
           name: 'fact.value',
           value: { nope: 1 },
           valid_until: at(100),
+          observation_id: 'obs_2',
           observer: {
             type: 'service',
             id: 's1',
@@ -126,10 +127,26 @@ describe('the value of an input', () => {
             identity: 'svc:s1',
           },
         }),
+        // Read first, so the input is `expired` while an invalid one lasts.
+        reading({
+          recorded_at: at(1),
+          subject: config.subject,
+          name: 'fact.value',
+          value: { text: 'a' },
+          valid_until: at(2),
+          observation_id: 'obs_1',
+          stream_id: 'stream_2',
+          observer: {
+            type: 'service',
+            id: 's2',
+            kind: 'service',
+            identity: 'svc:s2',
+          },
+        }),
       ],
       now: at(2),
     });
-    expect(record.inputs[0]).toMatchObject({ status: 'invalid' });
+    expect(record.inputs[0]).toMatchObject({ status: 'expired' });
     expect(record.decision.wake_at).toBe(at(100));
   });
 
