@@ -375,6 +375,33 @@ describe('an answer Meta takes and then fails', () => {
     });
   });
 
+  test('is failed and announced once when it arrives before its message id is recorded', async () => {
+    const { account, channelId } = await flow.connect({ driver });
+    const { delivery, sentId } = await answered({ account, channelId });
+    // As between Meta's acceptance of the post and the record of its id.
+    await delivery.update({ status: 'pending', providerMessageIds: [] });
+
+    const failed = statusDelivery({
+      account,
+      id: sentId,
+      status: 'failed',
+      errors: [UNDELIVERABLE],
+    });
+    expect((await deliver({ payload: failed })).status).toBe(200);
+    await delivery.update({ providerMessageIds: [sentId] });
+    await delivery.update({ status: 'sent' });
+
+    await flow.eventOf('channels.delivery_failed');
+    await delivery.reload();
+    expect(delivery.status).toBe('failed');
+    await holdsThroughout({
+      read: failures,
+      check: (heard) => {
+        expect(heard).toHaveLength(1);
+      },
+    });
+  });
+
   test('changes nothing where the status names no message of the channel', async () => {
     const { account, channelId } = await flow.connect({ driver });
     const other = await flow.connect({ driver });

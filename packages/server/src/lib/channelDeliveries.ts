@@ -18,6 +18,7 @@ import {
   postRefused,
   resendDelayMs,
 } from './channelPost';
+import { undeliveredQueue } from './channelQueueNames';
 import {
   channelIncludes,
   type ChannelRow,
@@ -28,8 +29,9 @@ import { sessionIdOf } from './channelTurnEvents';
 import { surfaceNamed } from './channelTurnRecord';
 import type { Citation } from './citationVerification';
 import type { Transaction } from './dbTransaction';
+import { isPlainObject } from './plainObject';
 import type { ProviderWords } from './providerRefusal';
-import type { QueueItem } from './queue';
+import { enqueue, kickQueue, type QueueItem } from './queue';
 import { stableDigest } from './stableDigest';
 import {
   INTERNAL_FAILURE,
@@ -310,30 +312,76 @@ export const handleDeliveryFailed = async (args: {
 };
 
 /**
- * Fails the answer that posted a message the provider reports undelivered;
- * one naming no message of the channel changes nothing.
+ * Records a provider's report that a message it took was not delivered, for
+ * {@link handleUndelivered} to fail the answer that posted it.
  */
-export const failPosted = async (args: {
+export const reportUndelivered = async (args: {
   channel: Pick<ChannelRow, 'id'>;
   messageId: string;
   said: ProviderWords;
 }): Promise<void> => {
   const { channel, messageId, said } = args;
+  await enqueue({
+    queue: undeliveredQueue,
+    payload: { channel_id: channel.id as number, message_id: messageId, said },
+    dedupeKey: `${channel.id}:${messageId}`,
+  });
+  kickQueue({ queue: undeliveredQueue });
+};
+
+const undeliveredOf = (item: QueueItem) => {
+  const { channel_id, message_id, said } = item.payload;
+  if (typeof channel_id !== 'number' || typeof message_id !== 'string') {
+    throw new Error('an undelivered report names no channel and message');
+  }
+  const words = isPlainObject(said) ? said : {};
+  const text = (value: unknown) => {
+    return typeof value === 'string' ? value : null;
+  };
+  return {
+    channelId: channel_id,
+    messageId: message_id,
+    said: { code: text(words.code), message: text(words.message) },
+  };
+};
+
+/**
+ * Fails the answer that posted the reported message. One naming no message of
+ * the channel changes nothing once no answer of the channel is posting: an
+ * answer records each message id before it leaves `pending`.
+ */
+export const handleUndelivered = async (args: {
+  item: QueueItem;
+}): Promise<void> => {
+  const { channelId, messageId, said } = undeliveredOf(args.item);
+  const posting = await db.ChannelDelivery.count({
+    where: { channelId, status: 'pending' },
+  });
   const row = (await db.ChannelDelivery.findOne({
     where: {
-      channelId: channel.id as number,
+      channelId,
       providerMessageIds: { [Op.contains]: [messageId] },
       status: ['pending', 'sent'],
     },
     include: deliveryIncludes(),
   })) as DeliveryRow | null;
-  if (!row) return;
+  if (!row) {
+    if (posting > 0)
+      throw new Error('the reported message is not recorded yet');
+    return;
+  }
   await failDelivery({
     row,
     from: ['pending', 'sent'],
     attempts: null,
     error: storedPostError(postRefused({ status: null, said, final: true })),
   });
+};
+
+export const handleUndeliveredFailed = async (args: {
+  item: QueueItem;
+}): Promise<void> => {
+  log('handleUndelivered: no answer posted item=%s', args.item.publicId);
 };
 
 export const deliveryRetryDelayMs = resendDelayMs;

@@ -213,6 +213,7 @@ export const QUEUED_ACTOR_REFERENCES = {
   channel_inbound: { does: 'none', holds: 'the event' },
   channel_link_notices: { does: 'resolved', by: 'findActor' },
   channel_turns: { does: 'none', holds: 'the event' },
+  channel_undelivered: { does: 'none', holds: 'the provider message' },
   decision_evaluations: { does: 'resolved', by: 'openEvaluation' },
   decision_expiries: { does: 'none', holds: 'the decision' },
   document_ingestion: { does: 'resolved', by: 'toIngestionTask' },
