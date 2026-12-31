@@ -24,6 +24,7 @@ const PERMISSIONLESS_OPERATIONS = new Map([
     'checks policies:GetPolicy on each policy its body names',
   ],
   ['attach-iam-policies', 'checks the registered action its body names'],
+  ['transact-collection-items', "checks each operation's own item action"],
   [
     'upload-file-with-token',
     'the upload token is the credential, not a policy',

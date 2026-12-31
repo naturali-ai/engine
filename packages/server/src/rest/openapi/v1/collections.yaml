@@ -146,6 +146,99 @@ paths:
           $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
         '503':
           $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/collections/transact:
+    post:
+      tags:
+        - Collections
+      summary: Write several items in one transaction
+      description: >-
+        Applies up to 25 operations on items of one project's collections, all
+        or none: an operation that is refused leaves every item as it was, and
+        `meta.operation_index` names it. An item may appear once. Each
+        operation is authorized as its own request is: `create` and `put` need
+        `collections:PutCollectionItem`, `patch`
+        `collections:UpdateCollectionItem`, `delete`
+        `collections:DeleteCollectionItem` and `check`
+        `collections:GetCollectionItem`.
+      operationId: transactCollectionItems
+      x-raises:
+        - ADMISSION_REFUSED
+        - ADMISSION_UNAVAILABLE
+        - AUDIT_UNAVAILABLE
+        - FORBIDDEN
+        - INTERNAL_ERROR
+        - QUOTA_EXCEEDED
+        - QUOTA_STORAGE_EXCEEDED
+        - QUOTA_UNENFORCEABLE
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+        - VERSION_CONFLICT
+      x-naturali-engine-served-actor: shared
+      x-naturali-engine-agent-exclude: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - operations
+              properties:
+                operations:
+                  type: array
+                  minItems: 1
+                  maxItems: 25
+                  description: What to write, applied together.
+                  items:
+                    $ref: '#/components/schemas/CollectionTransactOperation'
+      responses:
+        '200':
+          description: Every operation was applied
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - results
+                properties:
+                  results:
+                    type: array
+                    description: One per operation, in the order sent.
+                    items:
+                      $ref: '#/components/schemas/CollectionTransactResult'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './errors.yaml#/components/responses/NotFound'
+        '409':
+          description: >-
+            An item is not at the version its operation expects, or a `create`
+            names an existing key (`VERSION_CONFLICT`, with
+            `meta.operation_index` and `meta.current_version`), or the batch
+            would exceed the project's `storage_bytes` quota
+            (`QUOTA_STORAGE_EXCEEDED`). Nothing is written.
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
   /api/v1/collections/{collection_id}:
     get:
       tags:
@@ -1058,3 +1151,62 @@ components:
           type: string
           format: date-time
           example: '2024-01-01T00:00:00.000Z'
+    CollectionTransactOperationType:
+      type: string
+      enum: [create, put, patch, delete, check]
+      description: >-
+        `create` stores an item at a free key and is refused when the key holds
+        one; `put` creates or replaces; `patch` merges into `data`; `delete`
+        removes; `check` writes nothing and requires the item to be at
+        `expected_version`.
+      example: put
+    CollectionTransactOperation:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - collection_id
+        - key
+      properties:
+        type:
+          $ref: '#/components/schemas/CollectionTransactOperationType'
+        collection_id:
+          x-naturali-engine-ref: collections
+          type: string
+          description: The collection holding the item.
+          example: coll_V1StGXR8Z5jdHi6B
+        key:
+          type: string
+          description: The item's key.
+          example: ticket-1042
+        data:
+          description: >-
+            Required by `create` and `put`, which store it; merged into the
+            item's (RFC 7386) by `patch`; refused on `delete` and `check`.
+          allOf:
+            - $ref: '#/components/schemas/ItemData'
+        tags:
+          description: >-
+            Replaces the item's tags; `null` clears them. Refused on `delete`
+            and `check`.
+          allOf:
+            - $ref: './tags.yaml#/components/schemas/NullableTagBag'
+        expected_version:
+          description: >-
+            Refuses the batch unless the item is at this version. Required by
+            `check`, refused on `create`.
+          allOf:
+            - $ref: './concurrency.yaml#/components/schemas/ExpectedVersion'
+    CollectionTransactResult:
+      type: object
+      required:
+        - type
+        - item
+      properties:
+        type:
+          $ref: '#/components/schemas/CollectionTransactOperationType'
+        item:
+          nullable: true
+          description: The item after the batch; `null` for a `delete`.
+          allOf:
+            - $ref: '#/components/schemas/CollectionItem'

@@ -7,7 +7,7 @@ import {
 import { type CollectionRow, collections } from 'src/lib/collections';
 import { readsShowing } from 'src/lib/permissionCatalog';
 import { projectSrn } from 'src/lib/srnNames';
-import { resourceTagCheck } from 'src/lib/tags';
+import { buildRequestTagContext, resourceTagCheck } from 'src/lib/tags';
 
 import { requireAuth } from './helpers';
 import { compileReadPolicy } from './readPolicy';
@@ -35,6 +35,19 @@ export const collectionAccess = makeItemRouteAuthorizer({
   shownBy: readsShowing({ module: 'collections', noun: 'Collection' }),
 });
 
+export const itemSrn = (args: {
+  projectPublicId: string;
+  collectionPublicId: string;
+  key: string;
+}): string => {
+  return projectSrn({
+    projectId: args.projectPublicId,
+    parent: { type: 'collection', id: args.collectionPublicId },
+    type: 'collection_item',
+    id: args.key,
+  });
+};
+
 /**
  * The item gate: `action` against
  * `srn:project/<project>/collection/<collection>/collection_item/<key>`, once
@@ -53,22 +66,26 @@ export const assertItemAllowed = async (args: {
   tagBags: TagBag[];
   /** The stored item's system tags; no write changes them. */
   systemTags: TagBag;
+  /**
+   * The tags this one write carries, where a request makes several: they are
+   * read as `iam:RequestTag/<key>` by its check alone.
+   */
+  requestTags?: TagBag;
 }): Promise<void> => {
   requireAuth(args.ctx);
   const itemNotFound = notFound({ noun: 'Item', id: args.key });
   const bags = args.tagBags.length > 0 ? args.tagBags : [null];
-  const resource = projectSrn({
-    projectId: args.projectPublicId,
-    parent: { type: 'collection', id: args.collectionPublicId },
-    type: 'collection_item',
-    id: args.key,
-  });
+  const resource = itemSrn(args);
   for (const tags of bags) {
-    const { context, systemTagBags } = resourceTagCheck({
+    const { context: tagContext, systemTagBags } = resourceTagCheck({
       resourceType: 'collection_item',
       tags,
       systemTags: args.systemTags,
     });
+    const context = {
+      ...buildRequestTagContext(args.requestTags ?? {}),
+      ...tagContext,
+    };
     const allowed = await args.ctx.authUser.isAllowed({
       projectPublicId: args.projectPublicId,
       action: args.action,
@@ -99,11 +116,10 @@ export const assertItemAllowed = async (args: {
   }
 };
 
-/** The collection a route names, read before any check: its row and project. */
-const findItemCollection = async (args: {
-  ctx: Context;
-}): Promise<{ collection: CollectionRow; projectPublicId: string }> => {
-  const id: string = args.ctx.params.collection_id;
+/** A collection by its public id, read before any check: its row and project. */
+export const findCollectionById = async (
+  id: string
+): Promise<{ collection: CollectionRow; projectPublicId: string }> => {
   const scope = await collections.findScope({ id });
   if (!scope) throw notFound({ noun: 'Collection', id });
   const collection = await collections.getByPublicId({
@@ -127,7 +143,9 @@ export const requireItemAccess = async (args: {
   projectPublicId: string;
   item: MappedCollectionItem | null;
 }> => {
-  const { collection, projectPublicId } = await findItemCollection(args);
+  const { collection, projectPublicId } = await findCollectionById(
+    args.ctx.params.collection_id
+  );
   const key: string = args.ctx.params.key;
   const item = await findCollectionItem({ collection, key });
   await assertItemAllowed({
@@ -181,7 +199,9 @@ export const requireItemListing = async (args: {
   collection: CollectionRow;
   policyWhere: Record<string, unknown> | null;
 }> => {
-  const { collection, projectPublicId } = await findItemCollection(args);
+  const { collection, projectPublicId } = await findCollectionById(
+    args.ctx.params.collection_id
+  );
   requireAuth(args.ctx);
   const { where, hasAccess } = await compileReadPolicy({
     ctx: args.ctx,

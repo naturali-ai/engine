@@ -53,6 +53,23 @@ An item has no `actor_id`: link one as `data.actor_id`, or as a tag when a polic
 
 A write states the version it read as `If-Match` or `expected_version`; an item at another version refuses it with `409 VERSION_CONFLICT` and `meta.current_version`. Without one, concurrent writes to one item still serialize, and the loser is refused the same way. A precondition on a free key is `404`: it names a version of an item that does not exist. This is the one-item form of a playbook case's [acting only on what was read](./playbooks.md#acting-only-on-what-was-read). See [Concurrent Writes](../advanced/concurrent-writes.md).
 
+### Several items in one transaction
+
+[`POST /api/v1/collections/transact`](/docs/api/collections/transact-collection-items) applies up to 25 operations on items of one project's collections, all or none. An operation that is refused leaves every item as it was, and the error names it in `meta.operation_index`.
+
+| `type` | Writes | `expected_version` |
+| --- | --- | --- |
+| `create` | A new item; a key that holds one is `409 VERSION_CONFLICT` | Refused |
+| `put` | Creates the item or replaces its `data` | Optional |
+| `patch` | Merges into its `data` | Optional |
+| `delete` | Removes it | Optional |
+| `check` | Nothing: the item must be at the version | Required |
+
+- An item appears once in a batch.
+- An item that changes while the batch is being applied refuses it with `409 VERSION_CONFLICT`, even with no `expected_version`: read again and resend.
+- To make a resend safe, include a `create` under a key naming the change: once the batch is stored, the same batch is refused.
+- `results` answers one entry per operation, in the order sent, with the item as the batch left it (`null` for a `delete`).
+
 ### Schema
 
 A collection's `schema` is compiled when it is written, so one that cannot compile is `400` rather than stored. Every put and merge is judged against it (`400 VALIDATION_FAILED`, naming the failing field). Changing the schema governs the next write of each item; stored items are not re-judged.
@@ -72,13 +89,14 @@ Items carry `tags`, read and written through [`GET /api/v1/collections/{collecti
 
 ### Storage
 
-Item bytes (`data`, `key`, `tags`) count toward the project's [`gb_day`](./usage.md#storage-metering) sample, and a `storage_bytes` [quota](./quotas.md#storage-enforcement) refuses a put or merge over the cap with `409 QUOTA_STORAGE_EXCEEDED`. Reads are not billed; a project `requests` [quota](./quotas.md) bounds their rate with `429 QUOTA_EXCEEDED`.
+Item bytes (`data`, `key`, `tags`) count toward the project's [`gb_day`](./usage.md#storage-metering) sample, and a `storage_bytes` [quota](./quotas.md#storage-enforcement) refuses a put or merge over the cap with `409 QUOTA_STORAGE_EXCEEDED`; a batch is judged on the sum of its items. Reads are not billed; a project `requests` [quota](./quotas.md) bounds their rate with `429 QUOTA_EXCEEDED`.
 
 ## Access Rules
 
 - Collection routes authorize against `srn:project/<project>/collection/<id>`.
 - An item is named under its collection, `srn:project/<project>/collection/<id>/collection_item/<key>`, so a grant or `Deny` on the collection reaches its items and never the same key in another collection. An item route checks the action on the item's name, with its tags as `iam:ResourceTag/<key>`; a listing compiles that check into the query, so it returns exactly the items the caller may read by key. A listing reaching no item answers as a read of the collection: `404` or `403`, or an empty page to a caller who may read the collection.
 - A write is judged against the tags the item holds and the tags it will hold, so a principal scoped by tag cannot move an item into or out of its scope.
+- A batch has no action of its own: each operation is authorized as its single-item route is (`create` and `put` as `collections:PutCollectionItem`, `patch` as `collections:UpdateCollectionItem`, `delete` as `collections:DeleteCollectionItem`, `check` as `collections:GetCollectionItem`), and one refused operation refuses the batch. An agent's [`builtin` tool](./tools.md#actions-an-agent-may-not-be-given) may not be bound to it.
 - A read the caller may not make answers `404`, unless another read they hold already shows them the resource: a caller who may list a collection's items but not get one is refused `403 FORBIDDEN`, naming the action and `denied_by`.
 
 To confine a principal to one actor's items, grant the collections and deny the items tagged for anyone else (a grant on a collection reaches its items):
@@ -174,6 +192,56 @@ curl -X PUT "$NATURALI_ENGINE_BASE_URL/api/v1/collections/coll_V1StGXR8Z5jdHi6B/
   -H "Authorization: Bearer $NATURALI_ENGINE_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"data":{"status":"open","priority":2},"tags":{"actor_id":"actor_V1StGXR8Z5jdHi6B"}}'
+```
+
+</TabItem>
+</Tabs>
+
+### Write several items in one transaction
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine transact-collection-items --operations '[
+  {"type":"put","collection_id":"coll_V1StGXR8Z5jdHi6B","key":"ticket-1042","data":{"status":"closed"},"expected_version":1},
+  {"type":"create","collection_id":"coll_V1StGXR8Z5jdHi6B","key":"ticket-1042.closed","data":{"by":"ana"}}
+]'
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data } = await naturaliEngine.collections.transactCollectionItems({
+  body: {
+    operations: [
+      {
+        type: 'put',
+        collection_id: 'coll_V1StGXR8Z5jdHi6B',
+        key: 'ticket-1042',
+        data: { status: 'closed' },
+        expected_version: 1,
+      },
+      {
+        type: 'create',
+        collection_id: 'coll_V1StGXR8Z5jdHi6B',
+        key: 'ticket-1042.closed',
+        data: { by: 'ana' },
+      },
+    ],
+  },
+});
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/collections/transact" \
+  -H "Authorization: Bearer $NATURALI_ENGINE_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"operations":[{"type":"put","collection_id":"coll_V1StGXR8Z5jdHi6B","key":"ticket-1042","data":{"status":"closed"},"expected_version":1},{"type":"create","collection_id":"coll_V1StGXR8Z5jdHi6B","key":"ticket-1042.closed","data":{"by":"ana"}}]}'
 ```
 
 </TabItem>

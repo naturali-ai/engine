@@ -32,6 +32,7 @@ const PERMISSIONLESS_OPERATIONS = new Map([
     'checks policies:GetPolicy on each policy its body names',
   ],
   ['attachIamPolicies', 'checks the registered action its body names'],
+  ['transactCollectionItems', "checks each operation's own item action"],
   ['uploadFileWithToken', 'the upload token is the credential'],
   ['putFileWithToken', 'the upload token is the credential'],
   ['completeIngestionCallback', 'internal ingestion callback'],

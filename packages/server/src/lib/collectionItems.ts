@@ -7,6 +7,7 @@ import { notFound } from '../errors';
 import { projectSubject } from './callSubject';
 import { assertItemData, mergePatch, readItemKey } from './collectionItemData';
 import type { CollectionRow } from './collections';
+import type { Transaction } from './dbTransaction';
 import { paginatedList } from './pagination';
 import { registerResourceFieldMap } from './policyCompiler';
 import { assertStorageQuota, jsonBytes } from './quotaStorage';
@@ -31,14 +32,14 @@ registerResourceFieldMap({
   tagsColumn: { column: 'tags' },
 });
 
-type ItemRow = InstanceType<typeof db.CollectionItem>;
+export type ItemRow = InstanceType<typeof db.CollectionItem>;
 
 /** Statement timeout for an item listing, which may range over any field. */
 const queryTimeoutMs = (): number => {
   return timeoutFromEnv({ env: 'COLLECTION_QUERY_TIMEOUT_MS', fallback: 5000 });
 };
 
-const mapItem = (args: { row: ItemRow; collection: CollectionRow }) => {
+export const mapItem = (args: { row: ItemRow; collection: CollectionRow }) => {
   return {
     srn: projectResourceSrn({
       type: 'collection_item',
@@ -59,7 +60,7 @@ const mapItem = (args: { row: ItemRow; collection: CollectionRow }) => {
 
 export type MappedCollectionItem = ReturnType<typeof mapItem>;
 
-const itemNotFound = (key: string): DomainError => {
+export const itemNotFound = (key: string): DomainError => {
   return notFound({ noun: 'Item', id: key });
 };
 
@@ -79,10 +80,40 @@ export const findCollectionItem = async (args: {
   return mapItem({ row, collection: args.collection });
 };
 
-type ItemFields = {
+export type ItemFields = {
   data?: Record<string, unknown>;
   tags?: Record<string, string> | null;
   systemTags?: SystemTags;
+};
+
+/** What a put writes: `data` replaced, `tags` when given. */
+export const putItemFields = (args: {
+  collection: CollectionRow;
+  data: unknown;
+  tags?: Record<string, string> | null;
+}): ItemFields & { data: Record<string, unknown> } => {
+  return {
+    data: assertItemData({ data: args.data, schema: args.collection.schema }),
+    ...(args.tags !== undefined && { tags: args.tags }),
+  };
+};
+
+/** What a merge writes: `data` merged into the stored one, `tags` as in a put. */
+export const mergeItemFields = (args: {
+  collection: CollectionRow;
+  stored: Record<string, unknown>;
+  data?: unknown;
+  tags?: Record<string, string> | null;
+}): ItemFields => {
+  return {
+    ...(args.data !== undefined && {
+      data: assertItemData({
+        data: mergePatch({ target: args.stored, patch: args.data }),
+        schema: args.collection.schema,
+      }),
+    }),
+    ...(args.tags !== undefined && { tags: args.tags }),
+  };
 };
 
 /**
@@ -90,12 +121,14 @@ type ItemFields = {
  * version just read. One conditional `UPDATE` refuses a stale claim and a lost
  * race alike.
  */
-const writeVersioned = async (args: {
+export const writeVersioned = async (args: {
   collection: CollectionRow;
   row: ItemRow;
   fields: ItemFields;
   expectedVersion: number | null;
+  transaction: Transaction | null;
 }): Promise<MappedCollectionItem> => {
+  const { transaction } = args;
   const [claimed] = await db.CollectionItem.update(
     { ...args.fields, version: args.row.version + 1 },
     {
@@ -103,9 +136,10 @@ const writeVersioned = async (args: {
         id: args.row.id,
         version: args.expectedVersion ?? args.row.version,
       },
+      transaction,
     }
   );
-  await args.row.reload();
+  await args.row.reload({ transaction });
   if (claimed === 0) {
     throw versionConflict({
       currentVersion: args.row.version,
@@ -117,9 +151,29 @@ const writeVersioned = async (args: {
   return mapItem({ row: args.row, collection: args.collection });
 };
 
-const assertDataStorage = async (args: {
+/** Stores a new item; a taken key is the database's unique violation. */
+export const insertItem = async (args: {
   collection: CollectionRow;
-  data: Record<string, unknown>;
+  key: string;
+  fields: ItemFields;
+  transaction: Transaction | null;
+}): Promise<MappedCollectionItem> => {
+  const row = await db.CollectionItem.create(
+    {
+      collectionId: args.collection.id,
+      key: args.key,
+      tags: null,
+      ...args.fields,
+    },
+    { transaction: args.transaction }
+  );
+  return mapItem({ row, collection: args.collection });
+};
+
+/** Refuses a write whose `data` together would cross a storage cap. */
+export const assertDataStorage = async (args: {
+  collection: CollectionRow;
+  data: Record<string, unknown>[];
 }): Promise<void> => {
   await assertStorageQuota({
     subject: projectSubject({
@@ -127,7 +181,9 @@ const assertDataStorage = async (args: {
       apiKeyPublicId: null,
     }),
     organizationCap: 'refuses',
-    addedBytes: jsonBytes(args.data),
+    addedBytes: args.data.reduce((total, data) => {
+      return total + jsonBytes(data);
+    }, 0),
   });
 };
 
@@ -149,11 +205,11 @@ export const putCollectionItem = async (args: {
     args.key
   );
   const key = readItemKey(args.key);
-  const data = assertItemData({
-    data: args.data,
-    schema: args.collection.schema,
+  const fields = putItemFields(args);
+  await assertDataStorage({
+    collection: args.collection,
+    data: [fields.data],
   });
-  await assertDataStorage({ collection: args.collection, data });
 
   const existing = await findRow({ collection: args.collection, key });
   if (existing) {
@@ -162,14 +218,14 @@ export const putCollectionItem = async (args: {
         collection: args.collection,
         row: existing,
         fields: {
-          data,
-          ...(args.tags !== undefined && { tags: args.tags }),
+          ...fields,
           ...systemTagsUpdate({
             current: existing.systemTags,
             incoming: args.systemTags,
           }),
         },
         expectedVersion: args.expectedVersion,
+        transaction: null,
       }),
       created: false,
     };
@@ -179,17 +235,16 @@ export const putCollectionItem = async (args: {
   if (args.expectedVersion !== null) throw itemNotFound(key);
 
   try {
-    const row = await db.CollectionItem.create({
-      collectionId: args.collection.id,
+    const item = await insertItem({
+      collection: args.collection,
       key,
-      data,
-      tags: args.tags ?? null,
-      ...(args.systemTags && { systemTags: args.systemTags }),
+      fields: {
+        ...fields,
+        ...(args.systemTags && { systemTags: args.systemTags }),
+      },
+      transaction: null,
     });
-    return {
-      item: mapItem({ row, collection: args.collection }),
-      created: true,
-    };
+    return { item, created: true };
   } catch (error) {
     // A concurrent writer created the key first; this write lost the race.
     if (!isUniqueViolation(error)) throw error;
@@ -220,15 +275,18 @@ export const patchCollectionItem = async (args: {
   const row = await findRow(args);
   if (!row) throw itemNotFound(args.key);
 
-  const fields: ItemFields = {};
-  if (args.data !== undefined) {
-    fields.data = assertItemData({
-      data: mergePatch({ target: row.data, patch: args.data }),
-      schema: args.collection.schema,
+  const fields = mergeItemFields({
+    collection: args.collection,
+    stored: row.data,
+    data: args.data,
+    tags: args.tags,
+  });
+  if (fields.data) {
+    await assertDataStorage({
+      collection: args.collection,
+      data: [fields.data],
     });
-    await assertDataStorage({ collection: args.collection, data: fields.data });
   }
-  if (args.tags !== undefined) fields.tags = args.tags;
   Object.assign(
     fields,
     systemTagsUpdate({ current: row.systemTags, incoming: args.systemTags })
@@ -239,6 +297,7 @@ export const patchCollectionItem = async (args: {
     row,
     fields,
     expectedVersion: args.expectedVersion,
+    transaction: null,
   });
 };
 
@@ -275,6 +334,7 @@ export const updateCollectionItemTags = async (args: {
     row,
     fields: { tags },
     expectedVersion: null,
+    transaction: null,
   });
   return item.tags ?? {};
 };

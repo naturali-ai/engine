@@ -335,6 +335,40 @@ describe('admission — a declared write is asked about before it executes', () 
     });
   });
 
+  describe('POST /api/v1/collections/transact', () => {
+    test('asks about each write under its own action, and a refusal stops all', async () => {
+      const collection = await turn
+        .api()
+        .post('/api/v1/collections')
+        .send({ project_id: turn.projectId, name: 'admitted-batch' });
+      expect(collection.status).toBe(201);
+      service.declare({ actions: ['collections:PutCollectionItem'] });
+      service.reply = REFUSAL;
+
+      const operation = { collection_id: collection.body.id, data: {} };
+      const res = await turn
+        .api()
+        .post('/api/v1/collections/transact')
+        .send({
+          operations: [
+            { ...operation, type: 'put', key: 'b1' },
+            { ...operation, type: 'put', key: 'b2' },
+          ],
+        });
+
+      expect(res.body.error.code).toBe('PLAN_LIMIT_REACHED');
+      expect(service.asked).toHaveLength(1);
+      expect(service.asked[0].body).toMatchObject({
+        action: 'collections:PutCollectionItem',
+        resource_id: 'b1',
+      });
+      const stored = await turn
+        .api()
+        .get(`/api/v1/collections/${collection.body.id}/items/b1`);
+      expect(stored.status).toBe(404);
+    });
+  });
+
   describe('POST /api/v1/projects — authorized by the admin gate', () => {
     test('is asked too', async () => {
       service.declare({ actions: ['projects:CreateProject'] });
