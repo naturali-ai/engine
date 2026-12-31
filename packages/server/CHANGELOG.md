@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.236.0](https://github.com/naturali-ai/engine/compare/v0.235.0...v0.236.0) (2026-12-31)
+
+### Features
+
+* **server:** cap the units of each key a report names ([#3095](https://github.com/naturali-ai/engine/issues/3095)) ([23ae5b6](https://github.com/naturali-ai/engine/commit/23ae5b684e647bbd81cc0f2c89c8f0663a3e0fd5))
+
+### Bug Fixes
+
+* **guardrails:** a replace guardrail never evaluates the caller's context when its context tool fails ([#3097](https://github.com/naturali-ai/engine/issues/3097)) ([7705f39](https://github.com/naturali-ai/engine/commit/7705f391cda3522dbc9e9dd146d4daca86c54389))
+* **server:** a refused channel post keeps the provider's code and words, and WhatsApp resends by Meta's code ([#3093](https://github.com/naturali-ai/engine/issues/3093)) ([9a7c3d9](https://github.com/naturali-ai/engine/commit/9a7c3d9a742d06fef6cf180bb45af207ead6615b))
+
 ## [0.235.0](https://github.com/naturali-ai/engine/compare/v0.234.0...v0.235.0) (2026-12-30)
 
 ### Features
