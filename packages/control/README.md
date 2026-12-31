@@ -18,7 +18,7 @@ of a kind: without the two it refuses only the malformed parts it reaches.
   `in`, on either side) is an error; test it with `is_null`.
 - The set operators and `distinct_by` compare items by the canonical JSON of the
   item, or of the keys they name, so there two `null` are the same. The keys are a
-  list of one or more names written in the expression: any other form is refused,
+  list of 1 to 256 names written in the expression: any other form is refused,
   by publication too. An item without a named key is an error.
 - Order compares two numbers or two times written `YYYY-MM-DDTHH:MM:SS.sssZ`.
 - Whoever parses the JSON rounds an integer over 2^53 before the core reads it, so
