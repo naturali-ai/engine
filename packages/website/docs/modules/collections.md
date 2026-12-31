@@ -72,7 +72,7 @@ A write states the version it read as `If-Match` or `expected_version`; an item 
 
 ### Schema
 
-A collection's `schema` is compiled when it is written, so one that cannot compile is `400` rather than stored. Every put and merge is judged against it (`400 VALIDATION_FAILED`, naming the failing field). Changing the schema governs the next write of each item; stored items are not re-judged.
+A collection's `schema` is compiled when it is written, so one that cannot compile is `400` rather than stored. An `$id` names one subschema only: two different ones under the same `$id` do not compile, wherever they are. Every put and merge is judged against it (`400 VALIDATION_FAILED`, naming the failing field). Changing the schema governs the next write of each item; stored items are not re-judged.
 
 ### Filtering
 
