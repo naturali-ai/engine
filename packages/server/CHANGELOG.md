@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.239.1](https://github.com/naturali-ai/engine/compare/v0.239.0...v0.239.1) (2026-12-31)
+
+### Bug Fixes
+
+* **server:** state a held call's decision from its row, and its outcome as the call's result ([#3115](https://github.com/naturali-ai/engine/issues/3115)) ([d24ff0c](https://github.com/naturali-ai/engine/commit/d24ff0cd7e29f46be9a176fff24dd4a6eb05b138))
+
 ## [0.239.0](https://github.com/naturali-ai/engine/compare/v0.238.0...v0.239.0) (2026-12-31)
 
 ### ⚠ BREAKING CHANGES
