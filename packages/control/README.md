@@ -193,8 +193,8 @@ when it lets in nothing else. So does the schema of the memory.
 The schema of the memory bounds every value: each text has a `maxLength`, each list
 a `maxItems` and each object `additionalProperties: false`, and the longest canonical
 JSON it lets in has at most 256 KiB, at 6 bytes a code point. A value past a bound
-fails the decision that brings it, with `memory_invalid`. Keep a `maxItems` at 256
-or under: an operator refuses to read a longer list.
+fails the decision that brings it, with `memory_invalid`. A `maxItems` over 256 is
+refused with `too_large` at that `maxItems`: an operator refuses to read a longer list.
 
 `validateConfig({ kind, config })` runs when a supervision is created. It answers the
 declared memory the supervision starts with, or the problems. A config has at most 64

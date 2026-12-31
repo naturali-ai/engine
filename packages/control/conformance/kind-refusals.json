@@ -8623,6 +8623,18 @@
     "problem": { "code": "too_large", "at": "/memory/schema" }
   },
   {
+    "name": "a memory list longer than an operator reads",
+    "kind": "four-eyes",
+    "set": {
+      "/memory/schema/properties/approvers/maxItems": 257,
+      "/memory/schema/properties/approvers/items/maxLength": 8
+    },
+    "problem": {
+      "code": "too_large",
+      "at": "/memory/schema/properties/approvers/maxItems"
+    }
+  },
+  {
     "name": "a memory over its limit",
     "kind": "four-eyes",
     "set": { "/memory/schema/properties/approvers/maxItems": 200 },
