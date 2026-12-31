@@ -3,6 +3,20 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.237.0](https://github.com/naturali-ai/engine/compare/v0.236.0...v0.237.0) (2026-12-31)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** `POST /documents/ingest` needs `files:DownloadFile` on the source file, and `GET /documents?related_to=` needs `documents:GetDocument` on the document it names.
+
+### Features
+
+* **server:** write several collection items in one transaction ([#3101](https://github.com/naturali-ai/engine/issues/3101)) ([b400745](https://github.com/naturali-ai/engine/commit/b40074554d43a1573a4dcd319c27a025ee813361))
+
+### Bug Fixes
+
+* **server:** ingest and related_to require reading the item they name ([#3102](https://github.com/naturali-ai/engine/issues/3102)) ([d55ade2](https://github.com/naturali-ai/engine/commit/d55ade20d2c50535c28ee5ef74eb166448a902de))
+
 ## [0.236.0](https://github.com/naturali-ai/engine/compare/v0.235.0...v0.236.0) (2026-12-31)
 
 ### Features
