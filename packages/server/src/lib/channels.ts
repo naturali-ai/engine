@@ -17,6 +17,7 @@ import type {
   ChannelDefinition,
 } from './channelDefinition';
 import { detachChannel } from './channelErasure';
+import { emitChannelCreated } from './channelEvents';
 import { parseRefusalTexts, type RefusalTexts } from './channelFailure';
 import {
   channelIncludes,
@@ -256,6 +257,8 @@ export const createChannel = async (
         await channel.update({ config });
       },
     });
+    // Inside the try: a channel whose announcement cannot be stored is undone.
+    await emitChannelCreated({ channel });
   } catch (error) {
     await teardownQuietly(channel);
     await row.destroy();

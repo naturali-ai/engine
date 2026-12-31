@@ -40,6 +40,8 @@ export const NATURALI_ENGINE_EVENTS = {
     'audit_entries.created': 'An audit entry was recorded.',
   },
   channel: {
+    'channels.created':
+      'A channel was connected, through its create route or a formation, once its provider is set up. The payload carries the channel and never what it was connected with.',
     'channels.message_received':
       'A channel accepted a message, before anything answers it; the payload carries the channel plus `surface`, `address_id` (null when no address is kept), `session_id` (null when no dialogue is kept) and `message_id`, the provider id. The text is read from the session.',
     'channels.turn_refused':
