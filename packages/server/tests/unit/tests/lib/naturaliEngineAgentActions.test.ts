@@ -58,6 +58,8 @@ describe('actions withheld from the agent tool surface', () => {
     // Rewriting the meter its own spend is priced against.
     ['update-ai-provider-prices'],
     ['update-project-prices'],
+    // Several writes in one call, out of a single write's guardrail.
+    ['transact-collection-items'],
   ])('%s is excluded', (action) => {
     expect(isAgentExcludedAction(action)).toBe(true);
   });

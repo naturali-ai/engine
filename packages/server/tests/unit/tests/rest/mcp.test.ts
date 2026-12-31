@@ -1929,6 +1929,29 @@ describe('MCP tools - happy path', () => {
       );
       expect(fetched.version).toBe(2);
 
+      const batch = parseResult(
+        await mcpCall('transact-collection-items', {
+          operations: [
+            {
+              type: 'check',
+              collection_id: collection.id,
+              key: 'ticket-1',
+              expected_version: 2,
+            },
+            {
+              type: 'create',
+              collection_id: collection.id,
+              key: 'ticket-2',
+              data: { status: 'open' },
+            },
+          ],
+        })
+      );
+      expect(batch.results).toMatchObject([
+        { type: 'check', item: { key: 'ticket-1', version: 2 } },
+        { type: 'create', item: { key: 'ticket-2', version: 1 } },
+      ]);
+
       const deleted = await mcpCall('delete-collection-item', {
         collection_id: collection.id,
         key: 'ticket-1',

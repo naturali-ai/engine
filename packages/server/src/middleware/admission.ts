@@ -115,3 +115,27 @@ export const admitAuthorized = async (
 ): Promise<void> => {
   await gates.get(ctx)?.({ action });
 };
+
+/**
+ * For a request making several writes, each under an action other than the
+ * route's: asks about one of them, once its authorization allowed it.
+ */
+export const admitWrite = async (args: {
+  ctx: Context;
+  action: string;
+  projectPublicId: string;
+  resourceType: string;
+  resource: string;
+  body: unknown;
+}): Promise<void> => {
+  const { authUser } = args.ctx;
+  if (!authUser) return;
+  await assertAdmitted({
+    action: args.action,
+    projectPublicId: args.projectPublicId,
+    resourceType: args.resourceType,
+    chain: srnChain(args.resource),
+    body: args.body,
+    principal: principalFromAuthUser(authUser),
+  });
+};

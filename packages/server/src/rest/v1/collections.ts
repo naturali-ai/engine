@@ -14,6 +14,10 @@ import {
   listCollections,
   updateCollection,
 } from 'src/lib/collections';
+import {
+  readTransactOperations,
+  transactCollectionItems,
+} from 'src/lib/collectionTransact';
 import { emptyPage } from 'src/lib/pagination';
 import { projectSrn } from 'src/lib/srnNames';
 import { readStructuredQuery } from 'src/lib/structuredFilter';
@@ -28,6 +32,7 @@ import {
   requireItemAccess,
   requireItemListing,
 } from './collectionItemAccess';
+import { requireTransactAccess } from './collectionTransactAccess';
 import {
   type AuthenticatedContext,
   parsePagination,
@@ -73,6 +78,15 @@ collectionsRouter.post('/collections', async (ctx: Context) => {
     projectId: Number(projectId),
     name: body.name,
     schema: body.schema,
+  });
+});
+
+collectionsRouter.post('/collections/transact', async (ctx: Context) => {
+  requireAuth(ctx);
+  const body = ctx.request.body as { operations?: unknown };
+  const operations = await readTransactOperations(body.operations);
+  ctx.body = await transactCollectionItems({
+    operations: await requireTransactAccess({ ctx, operations }),
   });
 });
 
