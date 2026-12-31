@@ -88,6 +88,31 @@ describe('the tool_context a generation starts with', () => {
     assert.deepEqual(offenders, []);
   });
 
+  test('a nested run serves the actor of the pinned bag it starts with', () => {
+    const source = code('lib/orchestrationNestedRun.ts');
+    const starterType = source.slice(
+      source.indexOf('export type NestedRunStarter = '),
+      source.indexOf('\n}) => ')
+    );
+    assert.match(
+      starterType,
+      /^ {2}toolContext: PinnedToolContext \| undefined;$/m
+    );
+    assert.doesNotMatch(starterType, /^ {2}actorId\b/m);
+    assert.match(
+      source.slice(source.indexOf('export const startNestedRun: ')),
+      /\bactorId: pinnedActorId\(toolContext\)/
+    );
+  });
+
+  test('no nested-run site passes an actor by hand', () => {
+    assert.deepEqual(filesWith(/\bstartNestedRun\(\{[^;]*\bactorId\b/), []);
+    assert.doesNotMatch(
+      code('lib/orchestrationNestedNodes.ts'),
+      /\bservedActorId\(/
+    );
+  });
+
   test('only a declared caller ingress mints a caller bag', () => {
     const minters = filesWith(/\bcallerToolContext\(/).filter((file) => {
       return file !== 'lib/toolContext.ts';
