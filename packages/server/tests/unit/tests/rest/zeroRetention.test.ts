@@ -1,5 +1,6 @@
 import { Op } from '@ttoss/postgresdb';
 import { db } from 'src/db';
+import { sweepPendingReplies } from 'src/lib/conversationTurnRecovery';
 import { pathPrefixPattern, systemPath } from 'src/lib/filePaths';
 
 import {
@@ -8,6 +9,10 @@ import {
   startChatCompletionsStub,
   textCompletion,
 } from '../../fixtures/chatCompletionsStub';
+import {
+  repliesOf,
+  stallStoreAfterSettle,
+} from '../../fixtures/replyDeletedMidStore';
 import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 
 /**
@@ -248,5 +253,39 @@ describe('POST /api/v1/agents/:agent_id/generate under trace_content_mode', () =
     // The update invalidates the mode cache, so no TTL has to pass first.
     const after = await generate(agentId);
     expect(await stepObjectCount(after.body.trace_id)).toBe(0);
+  });
+
+  describe('POST /api/v1/conversations/{conversation_id}/generate', () => {
+    test('stores the reply its own process stores after the sweep could not', async () => {
+      const conversation = await asAdmin()
+        .post('/api/v1/conversations')
+        .send({ project_id: storingProjectId });
+      expect(conversation.status).toBe(201);
+      const conversationId = conversation.body.id as string;
+      const said = await asAdmin()
+        .post(`/api/v1/conversations/${conversationId}/messages`)
+        .send({ message: 'confidential case content', role: 'user' });
+      expect(said.status).toBe(201);
+
+      const generated = await stallStoreAfterSettle({
+        conversationId,
+        store: () => {
+          return asAdmin()
+            .post(`/api/v1/conversations/${conversationId}/generate?wait=true`)
+            .send({ agent_id: tightenedAgentId });
+        },
+        // Past the turn's grace, its content not kept: the sweep gives up.
+        meanwhile: () => {
+          return sweepPendingReplies({
+            now: new Date(Date.now() + 24 * 3600 * 1000),
+          });
+        },
+      });
+
+      expect(generated.status).toBe('fulfilled');
+      const res = generated.status === 'fulfilled' ? generated.value : null;
+      expect(res?.status).toBe(200);
+      expect(await repliesOf(res?.body.generation_id)).toBe(1);
+    });
   });
 });

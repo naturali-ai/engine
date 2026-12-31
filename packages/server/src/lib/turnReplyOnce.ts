@@ -40,9 +40,9 @@ const findStoredReply = async (args: TurnReply) => {
 
 /**
  * Runs in the transaction that writes the reply, under the conversation's write
- * lock, so of two writers of one turn's reply the second rolls back. Clears
- * the turn's pending reply with the write; a recorded turn whose reply is no
- * longer pending stored it and saw it deleted since, and is refused.
+ * lock, so of two writers of one turn's reply the second rolls back. Marks the
+ * turn's reply stored with the write; a turn that stored one and saw it
+ * deleted since is refused.
  */
 const claimTurnReply = async (
   args: TurnReply & { transaction: Transaction }
@@ -55,17 +55,17 @@ const claimTurnReply = async (
     transaction: args.transaction,
   });
   if (written > 1) throw new ReplyAlreadyStored();
-  // Silent: the flag is not on the wire, so clearing it leaves `updated_at` as
+  // Silent: neither flag is on the wire, so setting them leaves `updated_at` as
   // the completed generation's events carry it.
-  const [cleared] = await db.Generation.update(
-    { replyPending: false },
+  const [marked] = await db.Generation.update(
+    { replyPending: false, replyStored: true },
     {
-      where: { publicId: args.generationId, replyPending: true },
+      where: { publicId: args.generationId, replyStored: false },
       transaction: args.transaction,
       silent: true,
     }
   );
-  if (cleared > 0) return;
+  if (marked > 0) return;
   const recorded = await db.Generation.count({
     where: { publicId: args.generationId },
     transaction: args.transaction,

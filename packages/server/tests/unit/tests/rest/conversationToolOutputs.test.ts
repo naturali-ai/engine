@@ -1,3 +1,5 @@
+import { db } from 'src/db';
+
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import {
   type ChatCompletionsStub,
@@ -193,6 +195,21 @@ describe('Conversation turn completed through agent tool-outputs', () => {
       expect(res?.status).toBe(409);
       expect(res?.body.error.code).toBe('GENERATION_CONTENT_UNAVAILABLE');
       expect(await repliesOf(turn.generationId)).toBe(0);
+    });
+
+    test('stores the reply of a turn recorded with no pending reply', async () => {
+      const turn = await pausedConversationTurn();
+      // What a turn paused before its record carried a pending reply holds.
+      await db.Generation.update(
+        { replyPending: false },
+        { where: { publicId: turn.generationId } }
+      );
+
+      const res = await complete({ generationId: turn.generationId });
+
+      expect(res.status).toBe(200);
+      expect(res.body.status).toBe('completed');
+      expect(await repliesOf(turn.generationId)).toBe(1);
     });
 
     test('a further pause stores nothing', async () => {
