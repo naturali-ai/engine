@@ -1,6 +1,7 @@
 import type { db } from '../db';
 import { notFound } from '../errors';
 import type { CreateGenerationArgs } from './agentGeneration';
+import type { AgentNotice } from './agentNotice';
 import { addConversationNotice } from './conversationMessages';
 import {
   findSessionAcceptingMessages,
@@ -17,7 +18,7 @@ import type { WorkAuthority } from './workAuthority';
 export const sendSessionNotice = async (args: {
   agentId: number;
   sessionId: string;
-  message: string;
+  notice: AgentNotice;
   toolContext?: Record<string, string>;
   // See `generateSessionResponse`.
   authority: WorkAuthority | null;
@@ -35,18 +36,21 @@ export const sendSessionNotice = async (args: {
   const conversation = session.conversation as InstanceType<
     (typeof db)['Conversation']
   >;
-  const notice = await addConversationNotice({
+  const written = await addConversationNotice({
     conversationId: conversation.publicId,
-    message: args.message,
+    notice: args.notice,
     idempotencyKey: args.idempotencyKey,
     idempotencyDigest: args.idempotencyKey
-      ? stableDigest({ message: args.message, toolContext: args.toolContext })
+      ? stableDigest({
+          message: args.notice.text,
+          toolContext: args.toolContext,
+        })
       : undefined,
   });
-  if (!notice) {
+  if (!written) {
     throw notFound({ noun: 'Conversation', id: conversation.publicId });
   }
-  if (!('idempotent' in notice)) {
+  if (!('idempotent' in written)) {
     await session.update({ lastActivityAt: new Date() });
   }
 

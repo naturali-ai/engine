@@ -6,7 +6,7 @@ import { db } from 'src/db';
 import { openApprovalDecision } from 'src/lib/decisionApprovals';
 import { drainQueueOnce } from 'src/lib/orchestrationWorker';
 
-import { approveDecision } from '../../fixtures/approvalDecisions';
+import { approveDecision, isOutcome } from '../../fixtures/approvalDecisions';
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { pollFor } from '../../fixtures/poll';
 import { flushTaskAutomations } from '../../fixtures/taskAutomations';
@@ -50,7 +50,7 @@ const toolResultFromFollowUp = (
     const messages = body.messages as
       { role: string; content?: unknown }[] | undefined;
     const toolMessage = messages?.find((m) => {
-      return m.role === 'tool';
+      return m.role === 'tool' && !isOutcome(m);
     });
     if (toolMessage) return toolMessage.content;
   }
@@ -998,7 +998,7 @@ describe('naturali engine self-call', () => {
 
     const stubBody = (body: Record<string, unknown>) => {
       const alreadyCalled = (body.messages as { role: string }[]).some((m) => {
-        return m.role === 'tool';
+        return m.role === 'tool' && !isOutcome(m);
       });
       const message = alreadyCalled
         ? { role: 'assistant', content: 'done' }

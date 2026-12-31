@@ -1,6 +1,7 @@
 import createDebug from 'debug';
 
 import { createGeneration, type CreateGenerationArgs } from './agentGeneration';
+import type { AgentNotice } from './agentNotice';
 import { agentReferences } from './resourceReferences';
 import { sendSessionNotice } from './sessionNotice';
 import type { PinnedToolContext } from './toolContext';
@@ -13,7 +14,7 @@ type AgentContinuation = {
   projectInternalId: number;
   sessionPublicId: string | null;
   initiatorGenerationId: string | null;
-  message: string;
+  notice: AgentNotice;
   authority: WorkAuthority | null;
   toolContext?: PinnedToolContext;
   /** Appends the message once, when the continuation may be repeated. */
@@ -45,14 +46,15 @@ const isTaken = async (
 };
 
 /**
- * Feeds `message` back to an agent whose generation left work pending (an
+ * Feeds `notice` back to an agent whose generation left work pending (an
  * approval, a sub-agent it stopped waiting for), as a turn that continues it:
  *
  * - **Session-backed**: the message is appended to the session's thread as
  *   the engine's notice (`sendSessionNotice`), never a participant's words, so
  *   the turn sees the whole conversation; one a module takes over runs in that
  *   module's order.
- * - **Standalone**: a new generation over the message alone.
+ * - **Standalone**: a new generation over the notice's text alone, which
+ *   holds no earlier call for an outcome to answer.
  *
  * Either way `initiatorGenerationId` declares the chain, so the turn joins the
  * same bounded chain as the generation it continues.
@@ -77,7 +79,7 @@ export const fireAgentContinuation = async (
     await sendSessionNotice({
       agentId: agent.id as number,
       sessionId: sessionPublicId,
-      message: args.message,
+      notice: args.notice,
       authority: args.authority,
       toolContext: args.toolContext,
       initiatorGenerationId: args.initiatorGenerationId,
@@ -96,7 +98,7 @@ export const fireAgentContinuation = async (
     agentId: args.agentPublicId,
     projectIds: [args.projectInternalId],
     initiatorGenerationId: args.initiatorGenerationId,
-    messages: [{ role: 'user', content: args.message }],
+    messages: [{ role: 'user', content: args.notice.text }],
     // The chain's authority, which the continuation's generation stores, so a
     // further continuation in the same chain runs under it in turn.
     authority: args.authority,

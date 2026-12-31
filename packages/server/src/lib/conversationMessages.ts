@@ -1,6 +1,7 @@
 import type { AuthUser } from '../Context';
 import { db } from '../db';
 import { findActor } from './actorResolution';
+import type { AgentNotice } from './agentNotice';
 import type { Citation } from './citationVerification';
 import {
   readMessageDocument,
@@ -24,6 +25,7 @@ import type { RequestPrincipal } from './principals';
 import { makeResourceAccessor } from './resourceAccessor';
 import { agentReferences } from './resourceReferences';
 import type { PublicMessages, VendorOptions } from './vendorOptions';
+import { outcomeMessages } from './waitingCalls';
 import type { WorkAuthority } from './workAuthority';
 
 export const MESSAGE_ROLES = ['user', 'assistant'] as const;
@@ -345,16 +347,20 @@ export const addConversationMessage = async (
 
 /**
  * Writes a notice of the engine's own, such as a settled decision, into a
- * conversation. No participant wrote it, so it carries no actor.
+ * conversation. No participant wrote it, so it carries no actor. The model reads
+ * the outcome it gives back to a call as that call's result.
  */
-export const addConversationNotice = (args: {
+export const addConversationNotice = async (args: {
   conversationId: string;
-  message: string;
+  notice: AgentNotice;
   idempotencyKey?: string;
   idempotencyDigest?: string;
 }) => {
+  const { notice, ...message } = args;
   return writeTextMessage({
-    ...args,
+    ...message,
+    message: notice.text,
+    responseMessages: await outcomeMessages(notice),
     role: NOTICE_ROLE,
     actorId: null,
     provenance: NO_PROVENANCE,

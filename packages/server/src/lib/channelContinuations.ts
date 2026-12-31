@@ -1,6 +1,7 @@
 import createDebug from 'debug';
 
 import { db } from '../db';
+import { type AgentNotice, sealNotice } from './agentNotice';
 import { actionOf } from './channelActions';
 import type { ContinuedTurn } from './channelTurnRecord';
 import { enqueueTurn } from './channelTurns';
@@ -14,7 +15,7 @@ const log = createDebug('naturali-engine:channel-flow');
 type Continuation = {
   sessionPublicId: string;
   initiatorGenerationId: string | null;
-  message: string;
+  notice: AgentNotice;
   authority: WorkAuthority | null;
   toolContext?: Record<string, string>;
   /** Names the continuation, so one handed over twice is stored once. */
@@ -65,7 +66,7 @@ const authorOf = async (
 /** The same for one continuation however often it is handed over. */
 const keyOf = (args: Continuation): string => {
   if (args.messageKey) return args.messageKey;
-  const digest = stableDigest(args.message).slice(0, 32);
+  const digest = stableDigest(args.notice.text).slice(0, 32);
   return `continuation:${args.initiatorGenerationId}:${digest}`;
 };
 
@@ -91,7 +92,7 @@ export const takeContinuation = async (
     holdsCredential:
       toolContext !== null || args.authority.toolContext !== null,
     sealed: {
-      message: sealValue(args.message),
+      ...sealNotice(args.notice),
       authority: sealValue(
         await storedAuthority({
           authority: args.authority,

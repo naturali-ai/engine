@@ -6,6 +6,7 @@ import { notFound } from '../errors';
 import { createGeneration, type CreateGenerationArgs } from './agentGeneration';
 import type { GenerationResult } from './agentGenerationTypes';
 import type { TextDeltaSink } from './answerTextDeltas';
+import { conversationDecisionsNote } from './conversationDecisions';
 import {
   buildConversationHistory,
   type ConversationMessage,
@@ -60,6 +61,7 @@ const generationRequestOf = (args: {
   snapshotPosition: number;
   // The messages the turn is sent, whose stamped counts it starts from.
   replayed: Array<ConversationMessage>;
+  decisionsNote: string | null;
   // The conversation's project, where the turn runs and is recorded.
   runProjectId: number;
   messagesForModel: Array<{ role: string; content: unknown }>;
@@ -96,6 +98,7 @@ const generationRequestOf = (args: {
       firstPosition: args.replayed[0]?.position ?? args.snapshotPosition,
       snapshotPosition: args.snapshotPosition,
       window: windowOf(args.replayed),
+      decisionsNote: args.decisionsNote,
       replayed: sumProvenance(...args.replayed.map(storedProvenance)),
     },
     authority: args.authority,
@@ -440,6 +443,11 @@ export const conversationTurnOf = async (
     conversationId: args.conversationId,
     snapshotPosition,
     replayed: messages,
+    decisionsNote: await conversationDecisionsNote({
+      projectId: conversation.projectId,
+      sessionId: args.sessionId,
+      messages,
+    }),
     runProjectId: conversation.projectId,
     messagesForModel,
     model: args.model,

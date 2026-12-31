@@ -16,7 +16,8 @@ import {
   reportsExpiryToAgent,
   resolveContinuationAuthority,
 } from './agentDecisionContinuation';
-import { settledQuestionMessage } from './agentQuestionContinuation';
+import { type AgentNotice, decisionNoticeKey, openNotice } from './agentNotice';
+import { settledQuestionNotice } from './agentQuestionContinuation';
 import { resumeHeldCall } from './agentToolApprovalContinuation';
 import { decisionOutputOf, heldApprovalOf } from './decisionApprovals';
 import { chainSettlementOf } from './decisionChain';
@@ -120,13 +121,13 @@ const workOf = (row: DecisionRow): ContinuedWork => {
 };
 
 /** What the agent is told, after an approved call has run; null for nothing. */
-const messageOf = async (args: {
+const noticeOf = async (args: {
   row: DecisionRow;
   item: QueueItem;
-}): Promise<string | null> => {
+}): Promise<AgentNotice | null> => {
   const { row, item } = args;
   const held = heldApprovalOf(row);
-  if (!held) return settledQuestionMessage(row);
+  if (!held) return settledQuestionNotice(row);
   return resumeHeldCall({
     item: held,
     decision: decisionOutputOf(row),
@@ -163,9 +164,9 @@ const runSettledDecision = async (item: QueueItem): Promise<void> => {
     await recordChainExpiry(workOf(row));
     return;
   }
-  const message = await messageOf({ row, item });
-  if (message !== null && row.sourceAgentId) {
-    await leaveContinuationTurn({ item, message });
+  const notice = await noticeOf({ row, item });
+  if (notice !== null && row.sourceAgentId) {
+    await leaveContinuationTurn({ item, notice });
   }
 };
 
@@ -181,8 +182,8 @@ const runContinuationTurn = async (item: QueueItem): Promise<void> => {
         projectInternalId: row.projectId,
         sessionPublicId: row.sourceSessionId,
         initiatorGenerationId: row.sourceId,
-        message: String(openValue(item.payload.message)),
-        messageKey: `continuation:${row.publicId}`,
+        notice: openNotice(item.payload),
+        messageKey: decisionNoticeKey(row.publicId),
         authority: await resolveContinuationAuthority({ item: workOf(row) }),
         toolContext: await openToolContext(item.payload),
         onRecorded,
@@ -214,16 +215,27 @@ const run = async ({ item }: { item: QueueItem }): Promise<void> => {
 };
 
 /** Tells the agent the work its decision held ended without a result. */
-const interruptedMessage = (args: {
+const interruptedNotice = (args: {
   row: DecisionRow;
   item: QueueItem;
   error: StoredError;
-}): string => {
+}): AgentNotice => {
   const { row, item, error } = args;
   const outcome = item.effectStarted
     ? 'The work it allowed was started and then interrupted before its result was recorded: it may or may not have taken effect, and it was not run again. Do not silently retry; report it.'
     : `The work it allowed could not be started, so nothing was executed. Error: ${JSON.stringify({ code: error.code, message: error.message })}.`;
-  return `Decision ${row.publicId} settled. ${outcome}`;
+  return {
+    text: `Decision ${row.publicId} settled. ${outcome}`,
+    outcome: {
+      decisionId: row.publicId,
+      editedArguments: null,
+      result: {
+        status: item.effectStarted ? 'interrupted' : 'not_started',
+        decision_id: row.publicId,
+        message: outcome,
+      },
+    },
+  };
 };
 
 /** A turn past its start is stated by its generation; one before it, here. */
@@ -239,7 +251,7 @@ const giveUp = async (args: {
   if (chainSettlementOf(row) === 'advance' && (await wasHandedOn(row))) return;
   await leaveContinuationTurn({
     item,
-    message: interruptedMessage({ row, item, error }),
+    notice: interruptedNotice({ row, item, error }),
   });
 };
 

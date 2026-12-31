@@ -285,7 +285,7 @@ test('runs once a continuation handed over twice', async () => {
       projectInternalId: session.projectId,
       sessionPublicId: session.publicId,
       initiatorGenerationId: first.publicId,
-      message: 'It was approved',
+      notice: { text: 'It was approved', outcome: null },
       messageKey: 'continuation:twice',
       authority: parseWorkAuthority(first.authority),
       toolContext: readStoredToolContext({ approver: 'token' }),

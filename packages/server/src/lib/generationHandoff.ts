@@ -99,7 +99,10 @@ const reportIfSettled = async (args: {
     projectInternalId: parent.projectId,
     sessionPublicId: session?.publicId ?? null,
     initiatorGenerationId: parent.publicId,
-    message: `Generation ${child.publicId} that your call ${child.reportsToToolCallId} started ${await outcomeText({ child, assistantContent: args.assistantContent })}`,
+    notice: {
+      text: `Generation ${child.publicId} that your call ${child.reportsToToolCallId} started ${await outcomeText({ child, assistantContent: args.assistantContent })}`,
+      outcome: null,
+    },
     authority: authority ? forWork({ authority, work: child.publicId }) : null,
   });
 };

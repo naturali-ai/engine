@@ -1,6 +1,6 @@
 import { db } from 'src/db';
 
-import { approvalAnswer } from '../../fixtures/approvalDecisions';
+import { approvalAnswer, tellsOutcome } from '../../fixtures/approvalDecisions';
 import {
   repliedEvents,
   sendHook,
@@ -515,8 +515,8 @@ describe('a turn that waits on someone', () => {
       execute: { url: 'https://example.com/refunds', method: 'POST' },
       guardrail_ids: [guardrailId],
     });
-    flow.answerWith(({ request, text }) => {
-      if (text.startsWith('Approval decision')) {
+    flow.answerWith(({ request }) => {
+      if (tellsOutcome(request)) {
         return stubCompletion({ content: 'The refund was declined.' });
       }
       return toolResultIn(request)
@@ -580,8 +580,8 @@ describe('a turn that waits on someone', () => {
       });
       await write({ text: 'Refund it' });
       await settledOutcomes({ channelId, events: 1 });
-      flow.answerWith(({ text }) => {
-        if (!text.startsWith('Approval decision')) {
+      flow.answerWith(({ request }) => {
+        if (!tellsOutcome(request)) {
           return stubCompletion({ content: 'Hello again.' });
         }
         return continued === null
@@ -651,9 +651,9 @@ describe('a turn that waits on someone', () => {
     await settledOutcomes({ channelId, events: 1 });
     const first = await sessionOf({ channelId });
     await first.update({ lastActivityAt: new Date(Date.now() - 120_000) });
-    flow.answerWith(({ text }) => {
+    flow.answerWith(({ request }) => {
       return stubCompletion({
-        content: text.startsWith('Approval decision')
+        content: tellsOutcome(request)
           ? 'The refund was declined.'
           : 'Hello again.',
       });

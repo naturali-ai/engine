@@ -430,6 +430,8 @@ export type GenerationConversation = {
   snapshotPosition: number;
   /** The messages the turn read, stored instead of a copy of them. */
   window: ConversationWindow;
+  /** What the turn is told of the decisions the conversation waits on. */
+  decisionsNote: string | null;
   replayed: ProvenanceCounts;
 };
 
