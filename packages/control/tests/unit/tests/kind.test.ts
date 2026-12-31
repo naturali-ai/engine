@@ -908,11 +908,15 @@ describe('validateConfig', () => {
     const names = Array.from({ length: 256 }, (_, index) => {
       return `n${index}`;
     });
-    const items = { type: 'array', items: { required: names } };
+    const items = {
+      type: 'array',
+      maxItems: 256,
+      items: { required: names },
+    };
     const kind = accepted(
       change({ kind: 'level', set: { '/config/properties/x': items } })
     );
-    const x = Array.from({ length: 20_000 }, () => {
+    const x = Array.from({ length: 256 }, () => {
       return {};
     });
     const config = { ...LEVEL_CONFIG, x };

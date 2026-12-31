@@ -8635,6 +8635,26 @@
     }
   },
   {
+    "name": "a config list with no maxItems",
+    "kind": "level",
+    "set": { "/config/properties/tags": { "type": "array" } },
+    "problem": { "code": "too_large", "at": "/config/properties/tags/maxItems" }
+  },
+  {
+    "name": "a list, or nothing, inside the config with no maxItems",
+    "kind": "level",
+    "set": {
+      "/config/properties/tags": {
+        "type": "object",
+        "properties": { "all": { "type": ["array", "null"] } }
+      }
+    },
+    "problem": {
+      "code": "too_large",
+      "at": "/config/properties/tags/properties/all/maxItems"
+    }
+  },
+  {
     "name": "a memory over its limit",
     "kind": "four-eyes",
     "set": { "/memory/schema/properties/approvers/maxItems": 200 },

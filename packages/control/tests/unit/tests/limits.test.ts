@@ -209,6 +209,22 @@ describe('the limits of the version', () => {
     }
   );
 
+  test.each<[string, JsonValue, boolean]>([
+    ['a list of 256', { type: 'array', maxItems: 256 }, true],
+    ['a list of 257', { type: 'array', maxItems: 257 }, false],
+    [
+      'a list of unbounded lists',
+      { type: 'array', maxItems: 1, items: { type: 'array' } },
+      false,
+    ],
+    ['no list, with maxItems 257', { type: 'string', maxItems: 257 }, true],
+    ['untyped, with maxItems 257', { maxItems: 257 }, true],
+  ])('the config schema: %s', (_, schema, isTaken) => {
+    const set = { '/config/properties/tags': schema };
+    const { problems } = validateKind(change({ kind: 'level', set }));
+    expect(problems.length === 0).toBe(isTaken);
+  });
+
   const TIME = '2026-01-01T00:00:00.000Z';
   const HALF = 'a'.repeat(524_286);
 

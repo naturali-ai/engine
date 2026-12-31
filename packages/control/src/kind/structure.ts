@@ -154,8 +154,9 @@ const MAX_MEMORY_BYTES = 256 * 1024;
 /** The places of the lists a schema lets in longer than an operator reads. */
 const overlongLists = (schema: JsonValue | undefined, at: string): string[] => {
   if (!isJsonObject(schema)) return [];
-  const { maxItems, items } = schema;
-  const isOverlong = typeof maxItems === 'number' && maxItems > MAX_LIST_ITEMS;
+  const { type, maxItems, items } = schema;
+  const isList = [type].flat().includes('array');
+  const isOverlong = isList && Number(maxItems ?? Infinity) > MAX_LIST_ITEMS;
   return [
     ...(isOverlong ? [`${at}/maxItems`] : []),
     ...overlongLists(items, `${at}/items`),
@@ -167,13 +168,16 @@ const overlongLists = (schema: JsonValue | undefined, at: string): string[] => {
   ];
 };
 
-/** So that no value the schema lets in ever makes a memory too large to keep. */
-const memoryProblems = ({ memory }: Kind): KindProblem[] => {
-  const problems: KindProblem[] = overlongLists(
-    memory.schema,
-    '/memory/schema'
-  ).map((at) => {
-    const message = `an operator reads a list of at most ${MAX_LIST_ITEMS} items`;
+/**
+ * A list an operator reads says how long it may be, and no value of the memory
+ * is ever too large to keep.
+ */
+const sizeProblems = ({ config, memory }: Kind): KindProblem[] => {
+  const problems: KindProblem[] = [
+    ...overlongLists(config, '/config'),
+    ...overlongLists(memory.schema, '/memory/schema'),
+  ].map((at) => {
+    const message = `a list takes a maxItems of at most ${MAX_LIST_ITEMS}: an operator reads no longer one`;
     return { code: 'too_large', at, message };
   });
   if (bytesOfSchema(memory.schema) <= MAX_MEMORY_BYTES) return problems;
@@ -216,7 +220,7 @@ const schemaProblems = (kind: Kind): KindProblem[] => {
 export const structureProblems = (kind: Kind): KindProblem[] => {
   return [
     ...schemaProblems(kind),
-    ...memoryProblems(kind),
+    ...sizeProblems(kind),
     ...roleProblems(kind),
     ...conditionProblems(kind),
     ...needsProblems(kind),
