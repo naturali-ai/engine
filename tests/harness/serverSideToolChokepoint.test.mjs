@@ -59,6 +59,7 @@ describe('server-side tool chokepoint', () => {
       'lib/priceBookResource.ts': 'prices a tool',
       'lib/tools.ts': 'the call itself; the dispatcher refuses at run',
       'lib/usageResourcePricing.ts': 'prices a tool',
+      'lib/waitingCalls.ts': 'names the tool a settled call used',
       'rest/v1/decisionApprovalAccess.ts':
         'names the IAM action a proposal needs',
     };
