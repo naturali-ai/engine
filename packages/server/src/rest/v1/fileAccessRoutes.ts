@@ -87,16 +87,18 @@ const ensureAllowed = async (args: {
     },
   });
   if (await args.ctx.authUser.isAllowed(check)) return;
+  const [resource, ...aliases] = check.resources;
   const refusal = {
     ctx: args.ctx,
     projectPublicId: check.projectPublicId,
     notFound: fileNotFound(args.ctx),
     action: check.action,
-    resource: check.resources[0],
+    resource,
   };
   if (FILE_REFUSALS[args.action] === 'read') {
     throw await readRefusal({
       ...refusal,
+      aliases,
       context: check.context,
       systemTagBags: check.systemTagBags,
       shownBy: FILE_READS,
