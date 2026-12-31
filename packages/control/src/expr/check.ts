@@ -3,8 +3,18 @@ import type { SyntaxRefusal } from './error';
 import { MAX_LIST_ITEMS } from './operators';
 import { isIterator, KEYS_AT, readNode } from './syntax';
 
-/** `leaf` ends a path; `any` is a value nobody declared the inside of. */
-export type PathShape = 'any' | 'leaf' | { [key: string]: PathShape };
+/**
+ * `leaf` ends a path; `any` is a value nobody declared the inside of; a list
+ * ends a path, and holds the shape an iterator gives its `item`.
+ */
+export type PathShape =
+  'any' | 'leaf' | readonly [PathShape] | { [key: string]: PathShape };
+
+export const isListShape = (
+  shape: PathShape
+): shape is readonly [PathShape] => {
+  return Array.isArray(shape);
+};
 
 export type ExpressionProblem = {
   code: SyntaxRefusal['code'] | 'bad_path' | 'nested_iterator' | 'too_deep';
@@ -21,16 +31,27 @@ const SEGMENT = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 
 type Roots = Record<string, PathShape>;
 
-const isAllowedPath = (args: { path: JsonValue; roots: Roots }): boolean => {
-  if (typeof args.path !== 'string') return false;
-  if (args.path.length > MAX_PATH_LENGTH) return false;
+/** What a path names, or `undefined` when it names nothing declared. */
+const shapeAt = (args: {
+  path: JsonValue;
+  roots: Roots;
+}): PathShape | undefined => {
+  if (typeof args.path !== 'string') return undefined;
+  if (args.path.length > MAX_PATH_LENGTH) return undefined;
   let shape: PathShape = args.roots;
   for (const segment of args.path.split('.')) {
-    if (!SEGMENT.test(segment) || shape === 'leaf') return false;
+    if (!SEGMENT.test(segment)) return undefined;
+    if (shape === 'leaf' || isListShape(shape)) return undefined;
     if (shape === 'any') continue;
-    if (!Object.hasOwn(shape, segment)) return false;
+    if (!Object.hasOwn(shape, segment)) return undefined;
     shape = shape[segment];
   }
+  return shape;
+};
+
+const isAllowedPath = (args: { path: JsonValue; roots: Roots }): boolean => {
+  const shape = shapeAt(args);
+  if (shape === undefined || typeof args.path !== 'string') return false;
   return typeof shape === 'string' || args.path.includes('.');
 };
 
@@ -60,6 +81,14 @@ const childOf = (args: {
   };
 };
 
+/** What an iterator's `item` is: declared only of a list read by its path. */
+const itemOf = (list: Visit): PathShape => {
+  const node = readNode(list.expression);
+  if (node.type !== 'var') return 'any';
+  const shape = shapeAt({ path: node.path, roots: list.roots });
+  return shape !== undefined && isListShape(shape) ? shape[0] : 'any';
+};
+
 const childrenOfCall = (args: {
   visit: Visit;
   operator: string;
@@ -78,7 +107,7 @@ const childrenOfCall = (args: {
     { ...list, inIterator: true },
     {
       ...body,
-      roots: { ...body.roots, item: 'any' },
+      roots: { ...body.roots, item: itemOf(list) },
       inIterator: true,
       times: body.times * MAX_LIST_ITEMS,
     },
