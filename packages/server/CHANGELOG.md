@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.239.0](https://github.com/naturali-ai/engine/compare/v0.238.0...v0.239.0) (2026-12-31)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** channels.delivery_failed carries attempts null for a failure the provider reports after taking the answer.
+
+### Bug Fixes
+
+* **server:** a WhatsApp answer Meta reports failed is recorded failed ([#3116](https://github.com/naturali-ai/engine/issues/3116)) ([5c35d93](https://github.com/naturali-ai/engine/commit/5c35d93f50460cfc3ebd5d83a818633cfc4183ce))
+
 ## [0.238.0](https://github.com/naturali-ai/engine/compare/v0.237.0...v0.238.0) (2026-12-31)
 
 ### Features
