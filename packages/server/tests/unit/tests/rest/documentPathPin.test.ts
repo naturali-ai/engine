@@ -56,6 +56,7 @@ describe('Documents pinned to a path_prefix', () => {
         'documents:IngestDocument',
         'files:UploadFile',
         'files:GetFile',
+        'files:DownloadFile',
       ],
     });
     userToken = setup.userToken;

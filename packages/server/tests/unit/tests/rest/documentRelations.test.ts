@@ -1,8 +1,11 @@
 import fs from 'node:fs';
 
-import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import {
+  createScopedPrincipal,
+  setupProjectWithUsers,
+} from '../../fixtures/bootstrap';
 import { storageDir } from '../../setupTests';
-import { authenticatedTestClient, testClient } from '../../testClient';
+import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 
 /**
  * A relation is an assertion one document makes about another: this report is
@@ -16,6 +19,7 @@ import { authenticatedTestClient, testClient } from '../../testClient';
  * document's neighbours on either side.
  */
 describe('Document relations', () => {
+  let adminToken: string;
   let userToken: string;
   let noPermToken: string;
   let projectId: string;
@@ -57,6 +61,7 @@ describe('Document relations', () => {
       ],
       createOtherProject: true,
     });
+    adminToken = setup.adminToken;
     userToken = setup.userToken;
     noPermToken = setup.noPermToken as string;
     projectId = setup.projectId;
@@ -347,6 +352,80 @@ describe('Document relations', () => {
 
       expect(response.status).toBe(200);
       expect(response.body.data).toEqual([]);
+    });
+    describe('a named document the caller may not read', () => {
+      const listRelated = (token: string, documentId: string) => {
+        return authenticatedTestClient(token)
+          .get('/api/v1/documents')
+          .query({ project_id: projectId, related_to: documentId });
+      };
+
+      /** A user reading the project's documents except `documentId`. */
+      const outsiderOf = async (username: string, documentId: string) => {
+        const password = `${username}pass`;
+        const user = await authenticatedTestClient(adminToken)
+          .post('/api/v1/users')
+          .send({ username, password });
+        const policy = await authenticatedTestClient(adminToken)
+          .post('/api/v1/policies')
+          .send({
+            document: {
+              statement: [
+                {
+                  effect: 'Allow',
+                  action: ['documents:ListDocuments', 'documents:GetDocument'],
+                  resource: [`srn:project/${projectId}`],
+                },
+                {
+                  effect: 'Deny',
+                  action: ['documents:ListDocuments', 'documents:GetDocument'],
+                  resource: [`srn:project/${projectId}/document/${documentId}`],
+                },
+              ],
+            },
+          });
+        await authenticatedTestClient(adminToken)
+          .put(`/api/v1/users/${user.body.id}/policies`)
+          .send({ policy_ids: [policy.body.id] });
+        return loginAs(username, password);
+      };
+
+      test('is 403 when the caller lists it but may not get it', async () => {
+        const named = await createDocument({ filename: 'unread-named.txt' });
+        const neighbour = await createDocument({
+          filename: 'unread-neighbour.txt',
+        });
+        await relate({ from: neighbour, type: 'cites', to: named });
+        const lister = await createScopedPrincipal({
+          adminToken,
+          projectId,
+          username: 'docrellistonly',
+          actions: ['documents:ListDocuments'],
+        });
+
+        const response = await listRelated(lister, named);
+
+        expect(response.status).toBe(403);
+      });
+
+      test('answers as an unknown document when the caller cannot see it', async () => {
+        const named = await createDocument({ filename: 'unseen-named.txt' });
+        const neighbour = await createDocument({
+          filename: 'unseen-neighbour.txt',
+        });
+        await relate({ from: neighbour, type: 'cites', to: named });
+        const reader = await outsiderOf('docrelunseen', named);
+        const unknownId = 'doc_doesnotexist000';
+
+        const refused = await listRelated(reader, named);
+        const unknown = await listRelated(reader, unknownId);
+
+        expect(refused.status).toBe(404);
+        expect(refused.body.error.code).toBe(unknown.body.error.code);
+        expect(refused.body.error.message).toBe(
+          unknown.body.error.message.replace(unknownId, named)
+        );
+      });
     });
   });
 

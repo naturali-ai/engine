@@ -1,21 +1,56 @@
 import type { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
+import { type DomainError, notFound } from 'src/errors';
 import {
-  findIngestSourceFilename,
+  findIngestSource,
   ingestedDocumentPath,
+  type IngestSource,
 } from 'src/lib/documentIngestPath';
 import { enqueueDocumentIngestion } from 'src/lib/documents';
+import { fileAccessCheck } from 'src/lib/fileAuthorization';
+import { readsShowing } from 'src/lib/permissionCatalog';
 import { readTagBag } from 'src/lib/tags';
 import { captureAuthority } from 'src/lib/workAuthority';
 
-import { requireAuth, resolveWriteProjectPublicId } from './helpers';
+import {
+  type AuthenticatedContext,
+  requireAuth,
+  resolveWriteProjectPublicId,
+} from './helpers';
 import { resolvePathWriteProjectId } from './pathWriteAccess';
+import { readRefusal } from './resourceAccess';
 import { servedReader } from './servedContent';
 import { declareBodyTags } from './tagRoutes';
 
+const FILE_READS = readsShowing({ module: 'files', noun: 'File' });
+
 /**
- * `POST /documents/ingest`: files a document converted from a stored file,
- * authorized on the path it files it at.
+ * The refusal of reading the source's bytes, as `files:DownloadFile` judges
+ * it, or `null` when the caller may. A file the caller sees nowhere answers as
+ * an unknown one.
+ */
+const sourceReadRefusal = async (args: {
+  ctx: AuthenticatedContext;
+  source: IngestSource;
+}): Promise<DomainError | null> => {
+  const file = args.source;
+  const check = fileAccessCheck({ action: 'files:DownloadFile', file });
+  if (await args.ctx.authUser.isAllowed(check)) return null;
+  return readRefusal({
+    ctx: args.ctx,
+    projectPublicId: check.projectPublicId,
+    notFound: notFound({ noun: 'File', id: file.id, code: 'FILE_NOT_FOUND' }),
+    action: check.action,
+    resource: check.resources[0],
+    context: check.context,
+    systemTagBags: check.systemTagBags,
+    shownBy: FILE_READS,
+  });
+};
+
+/**
+ * `POST /documents/ingest`: files a document converted from a stored file the
+ * caller may download, authorized on the path it files it at.
  */
 export const registerDocumentIngestRoute = (args: {
   documentsRouter: Router<Context>;
@@ -39,8 +74,9 @@ export const registerDocumentIngestRoute = (args: {
     const wait = ctx.query['wait'] === 'true';
 
     // The source is looked up only in the target project, so a file elsewhere
-    // is judged as no file at all.
-    const sourceFilename = await findIngestSourceFilename({
+    // is judged as no file at all; one the caller may not read goes the same
+    // way, so the answer cannot tell the two apart.
+    const source = await findIngestSource({
       fileId: body.file_id,
       projectPublicId: resolveWriteProjectPublicId({
         ctx,
@@ -48,20 +84,23 @@ export const registerDocumentIngestRoute = (args: {
       }),
       reader: servedReader(ctx),
     });
+    const refusal = source && (await sourceReadRefusal({ ctx, source }));
+    const readable = refusal ? null : source;
     const targetProjectId = await resolvePathWriteProjectId({
       ctx,
       projectPublicId: body.project_id,
       action: 'documents:IngestDocument',
       resourceType: 'document',
       key: () => {
-        return sourceFilename === null
+        return readable === null
           ? null
           : ingestedDocumentPath({
               pathPrefix: body.path_prefix,
-              filename: sourceFilename,
+              filename: readable.filename,
             });
       },
     });
+    if (refusal) throw refusal;
     const result = await enqueueDocumentIngestion({
       authority: captureAuthority({ authUser: ctx.authUser }),
       fileId: body.file_id,

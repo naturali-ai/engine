@@ -52,6 +52,7 @@ describe('Document storage layout', () => {
         'documents:UpdateDocument',
         'documents:IngestDocument',
         'files:UploadFile',
+        'files:DownloadFile',
       ],
     });
     userToken = setup.userToken;

@@ -20,17 +20,20 @@ import { getDocumentTags, updateDocumentTags } from 'src/lib/documentTags';
 import { parseMetadataBag, readNullableMetadataBag } from 'src/lib/metadataBag';
 import { emptyPage } from 'src/lib/pagination';
 import { contentBytes } from 'src/lib/quotaStorage';
-import { pathResourceSrns } from 'src/lib/srnNames';
 import { readStructuredQuery } from 'src/lib/structuredFilter';
 import { contentReader } from 'src/lib/systemPathOwner';
-import { readTagBag, readTagQuery, resourceTagCheck } from 'src/lib/tags';
+import { readTagBag, readTagQuery } from 'src/lib/tags';
 import { captureAuthority } from 'src/lib/workAuthority';
 
+import {
+  assertDocumentPermission,
+  assertNamedDocumentReadable,
+} from './documentAccess';
 import { registerDocumentIngestRoute } from './documentIngestRoute';
-import { assertDocumentFiling, assertDocumentReachable } from './documentPins';
+import { assertDocumentFiling } from './documentPins';
 import { registerDocumentRelationRoutes } from './documentRelationRoutes';
 import { registerDocumentVersionRoutes } from './documentVersionRoutes';
-import type { AuthenticatedContext, ProjectOwned } from './helpers';
+import type { AuthenticatedContext } from './helpers';
 import {
   parsePagination,
   requestPrincipalFromCtx,
@@ -43,9 +46,7 @@ import { sendNdjson } from './ndjsonResponse';
 import { requestPathWrite, resolvePathWriteProjectId } from './pathWriteAccess';
 import { parseStringQuery } from './queryParams';
 import { compileReadPolicy } from './readPolicy';
-import { resourceRefusal } from './resourceAccess';
 import { servedListOwner } from './servedActor';
-import { assertServedContent } from './servedContent';
 import {
   declareBodyTags,
   readBodySystemTags,
@@ -54,56 +55,6 @@ import {
 } from './tagRoutes';
 
 const documentsRouter = new Router<Context>();
-
-/**
- * Build context object from document tags for permission evaluation
- */
-export const assertDocumentPermission = async (
-  ctx: Context,
-  doc: {
-    id: string;
-    path?: string;
-    tags?: Record<string, string>;
-    system_tags: Record<string, string> | undefined;
-  } & ProjectOwned,
-  action: string
-): Promise<void> => {
-  // Every by-id route passes here, so none can act outside the pin or the
-  // actor the request serves.
-  assertDocumentReachable(ctx)(doc);
-  await assertServedContent({
-    ctx,
-    path: doc.path,
-    notFound: () => {
-      return notFound({ noun: 'Document', id: doc.id });
-    },
-  });
-  const resources = pathResourceSrns({
-    projectId: doc.project_id!,
-    type: 'document',
-    id: doc.id,
-    path: doc.path,
-  });
-  const allowed = await ctx.authUser!.isAllowed({
-    projectPublicId: doc.project_id!,
-    action,
-    resources,
-    ...resourceTagCheck({
-      resourceType: 'document',
-      tags: doc.tags,
-      systemTags: doc.system_tags,
-    }),
-  });
-  if (!allowed) {
-    throw await resourceRefusal({
-      ctx,
-      projectPublicId: doc.project_id!,
-      notFound: notFound({ noun: 'Document', id: doc.id }),
-      action,
-      resource: resources[0],
-    });
-  }
-};
 
 documentsRouter.get('/documents', async (ctx: Context) => {
   requireAuth(ctx);
@@ -128,6 +79,9 @@ documentsRouter.get('/documents', async (ctx: Context) => {
   // A neighbour filter resolves to row ids once, here, so the listing stays
   // one query: an empty list is a document with no neighbours, which narrows
   // to nothing rather than to everything.
+  if (relatedTo) {
+    await assertNamedDocumentReadable({ ctx, documentId: relatedTo });
+  }
   const relatedRowIds = relatedTo
     ? await relatedDocumentRowIds({
         documentId: relatedTo,

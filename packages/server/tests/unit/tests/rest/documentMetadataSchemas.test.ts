@@ -9,6 +9,7 @@ const ACTIONS = [
   'documents:RestoreDocumentVersion',
   'documents:IngestDocument',
   'files:UploadFile',
+  'files:DownloadFile',
   'metadata-schemas:ListMetadataSchemas',
   'metadata-schemas:CreateMetadataSchema',
   'metadata-schemas:DeleteMetadataSchema',

@@ -97,7 +97,11 @@ describe('Document ingestion — end-user attribution', () => {
   beforeAll(async () => {
     const setup = await setupProjectWithUsers({
       prefix: 'ingestenduser',
-      policyActions: ['documents:IngestDocument', 'files:UploadFile'],
+      policyActions: [
+        'documents:IngestDocument',
+        'files:UploadFile',
+        'files:DownloadFile',
+      ],
       createOtherProject: true,
     });
     adminToken = setup.adminToken;

@@ -142,7 +142,7 @@ The prefix is a **path boundary, not a substring**: `/reports` matches `/reports
 
 ### Async File Ingestion
 
-The source `file_id` must be a file of the project the document is filed into; a file of another project answers `400 FILE_NOT_FOUND`, the same body as an id that names no file.
+The source `file_id` must be a file of the project the document is filed into, and the caller needs `files:DownloadFile` on it. A file of another project, or one the caller may not download, answers `400 FILE_NOT_FOUND`, the same body as an id that names no file; a caller who already reads the file ([`GET /api/v1/files/{file_id}`](/docs/api/files/get-file) or the listing) is told `403` instead.
 
 [`POST /api/v1/documents/ingest`](/docs/api/documents/ingest-document) returns `202 Accepted` by default; the document is created with `status: pending` and extraction + embedding run in the background. Poll [`GET /api/v1/documents/:id`](/docs/api/documents/get-document) until `status` is `ready` or `failed`.
 
@@ -371,7 +371,7 @@ The kinds are a declared set, not free text: a corpus many agents write into is 
 - **An edge is owned by the document it leaves.** Asserting one is a write of that document (`documents:UpdateDocument`) and leaves the other untouched, so an agent can record what its own report derives from without making another report claim anything.
 - **Both documents live in one project.** An edge that left the project would be visible from one end and invisible from the other, since every surface that reads it is project-scoped.
 - **Asserting the same edge twice is `409`.** An edge is a fact; the second assertion is the same fact.
-- **`?related_to=doc_…` finds neighbours on either side** — what a document points at, and what points at it. A document with no relations narrows the listing to nothing.
+- **`?related_to=doc_…` finds neighbours on either side** — what a document points at, and what points at it. A document with no relations narrows the listing to nothing. Naming a document reads it: the caller needs `documents:GetDocument` on it, and one they may not read answers `404`, as an id that names no document, unless a read they hold already shows it to them (then `403`).
 - [`GET /api/v1/documents/{document_id}/relations`](/docs/api/documents/list-document-relations) lists the edges a document asserts, oldest first, in the [list envelope](../api/index.md#pagination) (`limit` default 50, max 100). A single-document read carries no edges.
 - [`DELETE /api/v1/documents/{document_id}/relations/{relation_id}`](/docs/api/documents/delete-document-relation) retracts an edge; both documents stay as they are.
 

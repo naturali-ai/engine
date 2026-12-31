@@ -42,6 +42,7 @@ const NEEDS_NO_READER = {
     'lib/fileRemoval.ts',
     'lib/fileTags.ts',
     'rest/v1/documentVersionRoutes.ts',
+    'rest/v1/documents.ts',
   ],
   "reads a conversation's, generation's or case's own, gated with it": [
     'lib/conversationHistory.ts',
@@ -134,7 +135,7 @@ describe('system path owner', () => {
 
   test('the gate of each item refuses what its reader does not reach', () => {
     for (const [file, name] of [
-      ['rest/v1/documents.ts', 'assertDocumentPermission'],
+      ['rest/v1/documentAccess.ts', 'gateDocument'],
       ['rest/v1/fileAccessRoutes.ts', 'ensureAllowed'],
     ]) {
       const source = code(file);

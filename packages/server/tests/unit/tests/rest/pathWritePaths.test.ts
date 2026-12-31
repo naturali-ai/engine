@@ -35,6 +35,11 @@ describe('Path-addressed writes - path-scoped grants', () => {
         document: {
           statement: [
             { effect: 'Allow', action: ACTIONS, resource: args.resources },
+            {
+              effect: 'Allow',
+              action: ['files:DownloadFile'],
+              resource: [`srn:project/${projectId}/file`],
+            },
           ],
         },
       });

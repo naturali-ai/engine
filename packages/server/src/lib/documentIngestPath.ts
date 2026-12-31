@@ -23,18 +23,28 @@ export const ingestedDocumentPath = (args: {
   );
 };
 
+/** A file an ingest names, with what its read is authorized on. */
+export type IngestSource = {
+  id: string;
+  projectId: string;
+  path: string | null;
+  tags: Record<string, string> | null;
+  systemTags: Record<string, string> | null;
+  filename: string;
+};
+
 /**
- * The filename an ingest of `fileId` files its document under, or `null` when
- * the target project holds no such file the reader reaches.
+ * The file an ingest of `fileId` reads, or `null` when the target project
+ * holds no such file the reader reaches.
  */
-export const findIngestSourceFilename = async (args: {
+export const findIngestSource = async (args: {
   fileId: string;
   projectPublicId: string;
   /** Whom the ingest serves (`systemPathOwner.ts`). */
   reader: ContentReader;
-}): Promise<string | null> => {
+}): Promise<IngestSource | null> => {
   log(
-    'findIngestSourceFilename: fileId=%s project=%s',
+    'findIngestSource: fileId=%s project=%s',
     args.fileId,
     args.projectPublicId
   );
@@ -43,7 +53,7 @@ export const findIngestSourceFilename = async (args: {
       publicId: args.fileId,
       [Op.and]: await readerPathConditions(args.reader),
     },
-    attributes: ['filename'],
+    attributes: ['publicId', 'filename', 'path', 'tags', 'systemTags'],
     include: [
       {
         model: db.Project,
@@ -53,5 +63,13 @@ export const findIngestSourceFilename = async (args: {
       },
     ],
   });
-  return file ? sourceFilename(file) : null;
+  if (!file) return null;
+  return {
+    id: file.publicId,
+    projectId: args.projectPublicId,
+    path: file.path,
+    tags: file.tags,
+    systemTags: file.systemTags,
+    filename: sourceFilename(file),
+  };
 };
