@@ -104,6 +104,10 @@ export class Channel extends Model {
   @Column({ type: DataType.TEXT, allowNull: true })
   declare onErrorText: string | null;
 
+  /** The owner's words for a refused turn, keyed by reason. */
+  @Column({ type: DataType.JSON, allowNull: true })
+  declare refusalTexts: { unpayable?: string; unlinked?: string } | null;
+
   /** The kind's own fields, none of them secret. */
   @Column({ type: DataType.JSON, allowNull: false, defaultValue: {} })
   declare config: Record<string, unknown>;

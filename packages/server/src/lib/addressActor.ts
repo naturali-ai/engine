@@ -10,6 +10,27 @@ import type { Transaction } from './dbTransaction';
  * it, which goes with its conversations when the address changes hands.
  */
 
+/** Whether an address minted the actor: it speaks for a chat, not an account. */
+export const isMintedForAddress = async (args: {
+  actorDbId: number;
+  /** An address left out, whose own minted actor does not count. */
+  exceptAddressDbId?: number;
+  transaction?: Transaction;
+}): Promise<boolean> => {
+  const { actorDbId, exceptAddressDbId, transaction } = args;
+  const addresses = await db.Address.count({
+    where: {
+      actorId: actorDbId,
+      actorBound: false,
+      ...(exceptAddressDbId !== undefined && {
+        id: { [Op.ne]: exceptAddressDbId },
+      }),
+    },
+    transaction,
+  });
+  return addresses > 0;
+};
+
 /** Refuses an actor an address or a conversation minted, which deletes it. */
 export const assertNotMinted = async (args: {
   actorDbId: number;
@@ -20,19 +41,16 @@ export const assertNotMinted = async (args: {
 }): Promise<void> => {
   const { actorDbId, addressDbId, transaction } = args;
   const minted =
-    (await db.Address.count({
-      where: {
-        actorId: actorDbId,
-        actorBound: false,
-        ...(addressDbId !== undefined && { id: { [Op.ne]: addressDbId } }),
-      },
+    (await isMintedForAddress({
+      actorDbId,
+      exceptAddressDbId: addressDbId,
       transaction,
-    })) +
+    })) ||
     (await db.ChannelConversation.count({
       where: { actorId: actorDbId },
       transaction,
-    }));
-  if (minted > 0) {
+    })) > 0;
+  if (minted) {
     throw new DomainError(
       'ACTOR_MINTED_FOR_ADDRESS',
       `Actor '${args.actorId}' was created for another address, which deletes it with its conversations.`

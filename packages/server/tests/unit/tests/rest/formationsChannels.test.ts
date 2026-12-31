@@ -98,7 +98,15 @@ describe('The channel formation type', () => {
       max_context_messages: 12,
       session_inactivity_ttl_seconds: 600,
       config: { username: 'declared' },
-      default: { action: 'message', text: 'Closed.', on_error_text: 'Sorry.' },
+      default: {
+        action: 'message',
+        text: 'Closed.',
+        on_error_text: 'Sorry.',
+        refusal_texts: {
+          unpayable: 'Add credit.',
+          unlinked: 'Link this chat.',
+        },
+      },
     });
     const { formationId, channelId } = await deploy(declared);
 
@@ -109,7 +117,15 @@ describe('The channel formation type', () => {
       has_credential: true,
       max_context_messages: 12,
       session_inactivity_ttl_seconds: 600,
-      default: { action: 'message', text: 'Closed.', on_error_text: 'Sorry.' },
+      default: {
+        action: 'message',
+        text: 'Closed.',
+        on_error_text: 'Sorry.',
+        refusal_texts: {
+          unpayable: 'Add credit.',
+          unlinked: 'Link this chat.',
+        },
+      },
     });
 
     const settled = await plan(formationId, declared);
@@ -194,6 +210,17 @@ describe('The channel formation type', () => {
     ['an unknown field', { status: 'active' }, 'status'],
     ['an action without its text', { default: { action: 'message' } }, 'text'],
     ['an unknown action', { default: { action: 'wave' } }, 'default.action'],
+    [
+      'an empty refusal text',
+      {
+        default: {
+          action: 'message',
+          text: 'Closed.',
+          refusal_texts: { unlinked: '' },
+        },
+      },
+      'refusal_texts.unlinked',
+    ],
   ])('validation refuses %s', async (_name, over, field) => {
     const errors = await validate(line(over));
     expect(errors).toHaveLength(1);

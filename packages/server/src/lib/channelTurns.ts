@@ -3,9 +3,10 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { DomainError } from '../errors';
 import { settleInbound } from './channelAnswers';
+import { failureOf, type TurnFailure } from './channelFailure';
 import { runOneshot, settleOneshot } from './channelOneshot';
 import { turnQueue } from './channelQueueNames';
-import { failTurn, failureOf, type TurnFailure } from './channelTurnAnswer';
+import { failTurn } from './channelTurnAnswer';
 import {
   findPendingInbound,
   type InboundRow,
@@ -94,7 +95,7 @@ const SPENT: TurnFailure = {
     message:
       'The turn was interrupted, and the credential it ran with is not kept.',
   },
-  limited: false,
+  reason: 'failed',
 };
 
 /**
@@ -115,7 +116,7 @@ const resumeRecorded = async (row: InboundRow): Promise<TurnRun | null> => {
     case 'failed':
       await failTurn({
         row,
-        failure: { error: recorded.error, limited: false },
+        failure: { error: recorded.error, reason: 'failed' },
       });
       return 'settled';
     case 'completed': {
@@ -166,7 +167,7 @@ const finalFailure = async (args: {
     // It ran, so what it did is not done twice: its own failure ends it.
     const recorded = await readRecordedTurn(generationId);
     return recorded.state === 'failed'
-      ? { error: recorded.error, limited: false }
+      ? { error: recorded.error, reason: 'failed' }
       : null;
   }
   const decided =
@@ -215,7 +216,7 @@ export const handleTurn = async (args: { item: QueueItem }): Promise<void> => {
           code: 'CHANNEL_TURN_UNANSWERED',
           message: 'The turn waited on tool outputs no client submitted.',
         },
-        limited: false,
+        reason: 'failed',
       },
     });
   }
@@ -234,7 +235,7 @@ export const handleTurnFailed = async (args: {
   if (!row) return;
   await failTurn({
     row,
-    failure: { error: args.error ?? INTERNAL_FAILURE, limited: false },
+    failure: { error: args.error ?? INTERNAL_FAILURE, reason: 'failed' },
   });
 };
 

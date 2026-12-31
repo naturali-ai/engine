@@ -1,4 +1,5 @@
 import { type ActionBody, parseAction } from '../channelActions';
+import { parseRefusalTexts } from '../channelFailure';
 import { channelDefinition } from '../channelRegistry';
 import {
   type ChannelDefaultBody,
@@ -61,6 +62,7 @@ export const channelsFormationModule = defineFormationModule({
           definition: channelDefinition(kind),
           body: action as ActionBody,
         });
+        parseRefusalTexts(action.refusal_texts);
       },
     });
   },

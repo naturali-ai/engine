@@ -15,6 +15,7 @@ import type {
   MessageHandling,
   PlaceMoved,
 } from './channelDefinition';
+import { failureOf } from './channelFailure';
 import { answerWithText, routeFixedText } from './channelFixedText';
 import { takeLinkMessage } from './channelLinking';
 import { isAnsweredNo } from './channelPost';
@@ -27,7 +28,7 @@ import {
   openThread,
   type Routing,
 } from './channelRoutingSteps';
-import { failTurn, failureOf } from './channelTurnAnswer';
+import { failTurn } from './channelTurnAnswer';
 import {
   findPendingInbound,
   identifierOf,
@@ -283,7 +284,7 @@ const failRefused = async (args: {
   if (!(error instanceof DomainError)) throw error;
   if (error.httpStatus >= 500 && !isAnsweredNo(error)) throw error;
   const row = await findPendingInbound({ id: args.id });
-  if (row) await failTurn({ row, failure: failureOf(error) });
+  if (row) await failTurn({ row, failure: await failureOf(error) });
 };
 
 /** Reads one stored event and gives it to what answers it. */
@@ -329,7 +330,7 @@ export const handleInboundFailed = async (args: {
   const id = Number(args.item.payload.inbound_id);
   const row = await findPendingInbound({ id });
   if (!row || row.messageKey !== null) return;
-  await failTurn({ row, failure: { error: args.error, limited: false } });
+  await failTurn({ row, failure: { error: args.error, reason: 'failed' } });
 };
 
 export const inboundRetryDelayMs = (args: { failures: number }): number => {

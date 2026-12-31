@@ -12,13 +12,12 @@ import {
   type NoAction,
   parseAction,
 } from './channelActions';
-import { describeConfigKeys } from './channelConfigKeys';
 import type {
   ChannelConnectionFields,
   ChannelDefinition,
 } from './channelDefinition';
 import { detachChannel } from './channelErasure';
-import { predicatesOf } from './channelPredicates';
+import { parseRefusalTexts, type RefusalTexts } from './channelFailure';
 import {
   channelIncludes,
   channelRecords,
@@ -28,10 +27,10 @@ import {
   routingWarnings,
   writeRouting,
 } from './channelRecords';
-import { channelDefinition, listChannelDefinitions } from './channelRegistry';
+import { channelDefinition } from './channelRegistry';
 import type { Transaction } from './dbTransaction';
 import { loggableError } from './loggableError';
-import { type Page, pageOf, paginatedList } from './pagination';
+import { type Page, paginatedList } from './pagination';
 import { registerResourceFieldMap } from './policyCompiler';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
 import { writeWithinRecordQuotas } from './quotaRecordCount';
@@ -50,7 +49,10 @@ registerResourceFieldMap({
 });
 
 /** What a channel answers when nothing more specific decides. */
-export type ChannelDefaultBody = ActionBody & { on_error_text?: string | null };
+export type ChannelDefaultBody = ActionBody & {
+  on_error_text?: string | null;
+  refusal_texts?: RefusalTexts | null;
+};
 
 type ChannelSettings = {
   maxContextMessages?: number | null;
@@ -68,7 +70,10 @@ export type MappedChannel = {
   has_credential: boolean;
   credentials_expire_at: Date | null;
   connection_error: StoredError | null;
-  default: (ActionFields | NoAction) & { on_error_text: string | null };
+  default: (ActionFields | NoAction) & {
+    on_error_text: string | null;
+    refusal_texts: RefusalTexts | null;
+  };
   max_context_messages: number | null;
   session_inactivity_ttl_seconds: number | null;
   system_tags: SystemTags;
@@ -88,7 +93,11 @@ const mapChannel = (row: ChannelRow): MappedChannel => {
     has_credential: row.encryptedCredentials !== null,
     credentials_expire_at: row.credentialsExpireAt,
     connection_error: row.connection?.rejection ?? null,
-    default: { ...actionOf(row), on_error_text: row.onErrorText },
+    default: {
+      ...actionOf(row),
+      on_error_text: row.onErrorText,
+      refusal_texts: row.refusalTexts,
+    },
     max_context_messages: row.maxContextMessages,
     session_inactivity_ttl_seconds: row.sessionInactivityTtlSeconds,
     system_tags: row.systemTags,
@@ -121,7 +130,12 @@ const defaultColumns = async (args: {
   body: ChannelDefaultBody;
   writer: Writer;
 }) => {
-  const { on_error_text: onErrorText = null, ...body } = args.body;
+  const {
+    on_error_text: onErrorText = null,
+    refusal_texts: texts,
+    ...body
+  } = args.body;
+  const refusalTexts = parseRefusalTexts(texts);
   const columns = await actionColumns({
     projectId: args.projectId,
     action: parseAction({ definition: args.definition, body }),
@@ -132,7 +146,7 @@ const defaultColumns = async (args: {
     projectId: args.projectId,
     carried: { actions: await startsOfRow(columns) },
   });
-  return { ...columns, onErrorText };
+  return { ...columns, onErrorText, refusalTexts };
 };
 
 const alreadyConnected = (kind: string): DomainError => {
@@ -410,22 +424,4 @@ export const deleteChannel = async (args: {
     await detachChannel({ channel: row, transaction });
     await row.destroy({ transaction });
   });
-};
-
-/** Every kind this deployment connects, and what its routes and actions take. */
-export const listChannelKinds = (args: { limit?: number; cursor?: string }) => {
-  const items = listChannelDefinitions().map((definition) => {
-    return {
-      kind: definition.kind,
-      title: definition.title,
-      surfaces: definition.surfaces.map(({ name, title, audience, place }) => {
-        return { name, title, audience, place_prefix: place.prefix };
-      }),
-      predicates: predicatesOf(definition).map(({ name, type, reads }) => {
-        return { name, type, reads };
-      }),
-      config_keys: describeConfigKeys(definition),
-    };
-  });
-  return pageOf({ ...args, items, filters: {} });
 };

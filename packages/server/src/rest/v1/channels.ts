@@ -1,12 +1,12 @@
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
+import { listChannelKinds } from 'src/lib/channelKinds';
 import { channelRecords } from 'src/lib/channelRecords';
 import {
   type ChannelDefaultBody,
   createChannel,
   deleteChannel,
   getChannel,
-  listChannelKinds,
   listChannels,
   updateChannel,
 } from 'src/lib/channels';

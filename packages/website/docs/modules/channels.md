@@ -34,6 +34,7 @@ Each message is answered by one action: the [address](./addresses.md)'s own, els
 | `connection_error` | object \| null | Why the provider refuses the connection the channel receives messages on: `CHANNEL_CONNECTION_REFUSED`, with `meta.reason`, `meta.provider_code` and `meta.refused_at`. The connection stays closed until the channel is updated |
 | `default` | object | The [action](#actions) of a message no address and no route decides. An update replaces it whole |
 | `default.on_error_text` | string \| null | Sent when a turn fails, in place of the neutral line |
+| `default.refusal_texts` | object \| null | What a contact reads when they cannot pay for their turn, keyed by reason; see [When no answer comes](#when-no-answer-comes) |
 | `max_context_messages` | integer \| null | Messages of history each turn reads; the session default when null |
 | `session_inactivity_ttl_seconds` | integer \| null | How long a conversation's session stays open without a message; null keeps it open |
 | `system_tags` | object | Pairs only the platform writes; see [System tags](./iam.md#system-tags) |
@@ -101,7 +102,7 @@ A [link code](./actor-auth.md#linking-a-channel-address), the word that [unlinks
 
 ### Formatting
 
-An answer is read as markdown, whether an agent wrote it or it is a fixed text such as `message` or `on_error_text`. Each kind sends it in what its provider shows:
+An answer is read as markdown, whether an agent wrote it or it is a fixed text such as `message`, `on_error_text` or one of `refusal_texts`. Each kind sends it in what its provider shows:
 
 | In the answer | Discord | WhatsApp | X |
 | --- | --- | --- | --- |
@@ -122,11 +123,34 @@ An answer is read as markdown, whether an agent wrote it or it is a fixed text s
 
 | Reason | What the contact reads | Event |
 | --- | --- | --- |
-| A quota, an unpayable spend, a pause or an admission refusal | The neutral line, in the action's `language` (English, Portuguese or Spanish) | `channels.turn_refused` |
+| The person [cannot pay](./actor-spend-bindings.md#refusing-spend): `402 ACTOR_SPEND_UNPAYABLE` | The channel's `refusal_texts`, else the neutral line | `channels.turn_refused` |
+| A quota, the project's own spend, a pause or an admission refusal | The neutral line | `channels.turn_refused` |
 | The turn cannot start for another reason, such as a deleted agent | `on_error_text`, else the neutral line | `channels.turn_refused` |
 | The turn fails, or its attempts end | `on_error_text`, else the neutral line | `generations.failed` |
 | The turn waits on a client's tool outputs past `CHANNEL_PAUSED_TURN_TIMEOUT_MS` | `on_error_text`, else the neutral line; the answer still follows if the outputs come later | `generations.requires_action` |
 | The provider refuses the answer | Nothing | `channels.delivery_failed` |
+
+The neutral line says that the assistant cannot reply and nothing of why, in the action's `language` (English, Portuguese or Spanish). `on_error_text` is for a turn that breaks, and `refusal_texts` for one the person cannot pay, so no turn reads both. Each is sent as you wrote it, whatever the action's `language`. An update of `default` replaces them with it.
+
+`refusal_texts` is keyed by reason:
+
+| Reason | Who reads it |
+| --- | --- |
+| `unpayable` | A person whose account is missing, frozen or at its floor |
+| `unlinked` | The same, where the person's chat is [linked](./actor-auth.md#linking-a-channel-address) to no actor of yours; `unpayable` when left out |
+
+```json
+{
+  "action": "agent",
+  "agent_id": "agent_V1StGXR8Z5jdHi6B",
+  "refusal_texts": {
+    "unpayable": "You are out of credit. Add more at https://example.com/credit.",
+    "unlinked": "Link this chat to your account at https://example.com/chats."
+  }
+}
+```
+
+A linked person whose account was never opened reads `unpayable`, never `unlinked`. In a place several people share, the person is the message's author, and everyone there reads the text. Any other reason, or an empty text, is `400 VALIDATION_FAILED`.
 
 ### Sessions of a channel
 
