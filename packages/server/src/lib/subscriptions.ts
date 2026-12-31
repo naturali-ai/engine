@@ -52,6 +52,7 @@ const mapSubscription = (args: { row: SubscriptionRow; now: Date }) => {
     past_due_since: row.pastDueSince,
     current_period_start: row.currentPeriodStart,
     current_period_end: row.currentPeriodEnd,
+    ends_at: row.endsAt,
     last_event_at: row.lastEventAt,
     created_at: row.createdAt,
     updated_at: row.updatedAt,

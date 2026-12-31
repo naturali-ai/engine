@@ -206,6 +206,7 @@ describe('Subscriptions', () => {
         past_due_since: null,
         current_period_start: start,
         current_period_end: end,
+        ends_at: null,
       });
       expect(await read(subscription.id)).toEqual(subscription);
     });
@@ -308,6 +309,126 @@ describe('Subscriptions', () => {
     });
   });
 
+  describe('a scheduled end', () => {
+    const END = new Date(Date.now() + 10 * DAY * 1000).toISOString();
+
+    test('is answered by the event, each read and the emitted event', async () => {
+      const base = await subscriber();
+      const before = await applied({ ...base, occurred_at: ago(90) });
+      const emitted: NaturaliEngineEvent[] = [];
+      const handler = (event: NaturaliEngineEvent) => {
+        if (event.resourceId === before.id) emitted.push(event);
+      };
+      eventBus.on('naturali-engine:event', handler);
+      let after;
+      try {
+        after = await applied({ ...base, ends_at: END });
+      } finally {
+        eventBus.off('naturali-engine:event', handler);
+      }
+
+      expect(after.ends_at).toBe(END);
+      expect(await read(before.id)).toEqual(after);
+      const list = await admin()
+        .get('/api/v1/subscriptions')
+        .query({ project_id: setup.projectId, actor_id: base.actor_id });
+      expect(list.body.data).toEqual([after]);
+      expect(emitted).toHaveLength(1);
+      expect(JSON.parse(JSON.stringify(emitted[0]))).toMatchObject({
+        type: 'subscriptions.updated',
+        data: { id: before.id, ends_at: END },
+      });
+    });
+
+    test('is carried by the event that creates the subscription', async () => {
+      const base = await subscriber();
+      expect((await applied({ ...base, ends_at: END })).ends_at).toBe(END);
+    });
+
+    test.each<[string, Body]>([
+      ['leaving it out', {}],
+      ['stating null', { ends_at: null }],
+    ])('is cleared by an event %s', async (_name, body) => {
+      const base = await subscriber();
+      await applied({ ...base, occurred_at: ago(90), ends_at: END });
+      expect((await applied({ ...base, ...body })).ends_at).toBeNull();
+    });
+
+    test('is moved by an event stating another', async () => {
+      const base = await subscriber();
+      await applied({ ...base, occurred_at: ago(90), ends_at: END });
+      const moved = new Date(Date.parse(END) + DAY * 1000).toISOString();
+      expect((await applied({ ...base, ends_at: moved })).ends_at).toBe(moved);
+    });
+
+    test.each<[string, Body, string | null]>([
+      ['states it still', { ends_at: END }, END],
+      ['leaves it out', {}, null],
+    ])('is what the plan change says: %s', async (_name, body, ends_at) => {
+      const base = await subscriber();
+      await applied({ ...base, occurred_at: ago(90), ends_at: END });
+      const plan_id = await createPlan();
+      expect(await applied({ ...base, plan_id, ...body })).toMatchObject({
+        plan_id,
+        ends_at,
+      });
+    });
+
+    test('is not changed by an event older than the last applied', async () => {
+      const base = await subscriber();
+      await applied({ ...base, occurred_at: ago(90) });
+      await applied({ ...base, occurred_at: ago(10) });
+      const late = await send({
+        ...base,
+        occurred_at: ago(50),
+        ends_at: END,
+      });
+      expect(late.body).toMatchObject({
+        outcome: 'outdated',
+        subscription: { ends_at: null },
+      });
+    });
+
+    test('is null once it ended, even when the event states one', async () => {
+      const base = await subscriber();
+      await applied({ ...base, occurred_at: ago(90), ends_at: END });
+      expect(
+        await applied({ ...base, status: 'ended', ends_at: ago(60) })
+      ).toMatchObject({ status: 'ended', ends_at: null });
+    });
+
+    test.each([
+      ['ahead', -10 * DAY],
+      ['reached', DAY],
+    ])('changes no status, limit or feature: %s', async (_name, seconds) => {
+      const base = await subscriber({
+        plan_id: await createPlan({
+          active: {
+            quotas: [cases(30)],
+            policy_ids: [],
+            features: ['case_export'],
+          },
+        }),
+      });
+      const subscription = await applied({ ...base, ends_at: ago(seconds) });
+
+      expect(await read(subscription.id)).toMatchObject({
+        status: 'active',
+        plan_state: 'active',
+      });
+      const { quotas } = await allowance({ actor_id: base.actor_id });
+      expect(quotas).toMatchObject([{ limit: 30 }]);
+      const entitlements = await admin()
+        .get('/api/v1/subscriptions/entitlements')
+        .query({ project_id: setup.projectId, actor_id: base.actor_id });
+      expect(entitlements.body).toMatchObject({
+        features: ['case_export'],
+        plan_state: 'active',
+        valid_until: null,
+      });
+    });
+  });
+
   describe('the grace period', () => {
     test('keeps a past due subscription under active, then lets it go', async () => {
       const base = await subscriber({
@@ -369,6 +490,7 @@ describe('Subscriptions', () => {
         { current_period_start: ago(10), current_period_end: ago(20) },
         'current_period_end',
       ],
+      ['an end with no offset', { ends_at: '2026-01-01' }, 'ends_at'],
     ])('%s', async (_name, body, field) => {
       await refused({ ...(await subscriber()), ...body }, field);
     });

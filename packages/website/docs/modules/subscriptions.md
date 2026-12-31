@@ -31,6 +31,7 @@ A subscription belongs to a project and is identified by a public `id` prefixed 
 | `past_due_since`       | string \| null | When it became past due; `null` in any other status                               |
 | `current_period_start` | string \| null | When the period charged for began                                                 |
 | `current_period_end`   | string \| null | When the period charged for ends; reaching it changes nothing until an event does |
+| `ends_at`              | string \| null | When the gateway [will end it](#a-scheduled-end); `null` when no end is scheduled |
 | `last_event_at`        | string         | When the last event applied occurred                                              |
 | `created_at`           | string         | ISO 8601 creation timestamp                                                       |
 | `updated_at`           | string         | ISO 8601 last-updated timestamp                                                   |
@@ -39,7 +40,7 @@ A subscription belongs to a project and is identified by a public `id` prefixed 
 
 ### Events
 
-[`POST /api/v1/subscriptions/events`](/docs/api/subscriptions/apply-subscription-event) is the only write. An event states the subscription whole: its subscriber, plan, status and period. What it leaves out is cleared. The first event of an `external_reference` creates the subscription.
+[`POST /api/v1/subscriptions/events`](/docs/api/subscriptions/apply-subscription-event) is the only write. An event states the subscription whole: its subscriber, plan, status, period and [scheduled end](#a-scheduled-end). What it leaves out is cleared. The first event of an `external_reference` creates the subscription.
 
 Gateways send events twice and out of order, so each carries its own `id` and the time it occurred, `occurred_at`. The answer's `outcome` says what it did:
 
@@ -64,6 +65,20 @@ Gateways send events twice and out of order, so each carries its own `id` and th
 | `ended`    | `ended`                                                                                 |
 
 The grace period ends by itself, with no event. An event that keeps the subscription `past_due` starts no new one.
+
+### A scheduled end
+
+`ends_at` is when the gateway will end the subscription, as at the close of a period already paid once its subscriber cancels, or on any other date. It changes nothing by itself: the `status`, quotas, policies and features stay until an event states `ended`, even past that moment.
+
+| The gateway           | Its event states                                 | `ends_at` after it |
+| --------------------- | ------------------------------------------------ | ------------------ |
+| Schedules an end      | `ends_at`                                        | That moment        |
+| Moves it              | The other `ends_at`                              | The other moment   |
+| Takes it back         | No `ends_at`, or `null`                          | `null`             |
+| Changes the plan      | The new `plan_id`, and `ends_at` while it stands | What it states     |
+| Ends the subscription | `ended`, with or without `ends_at`               | `null`             |
+
+Send `ends_at` in every event while the end stands: one that leaves it out clears it. Each applied change emits `subscriptions.updated`, whose `data` carries it.
 
 ### Whose calls it governs
 
@@ -97,7 +112,7 @@ Your app's own key, serving no actor, is not capped.
 
 `actor_id` names an actor outside any group, `actor_group_id` a group, and both a member acting in the group. A subscriber with no subscription has no feature: `features` is `[]` and every other field `null`.
 
-Keep the answer until `valid_until`, or until a [webhook](./webhooks.md) delivers `subscriptions.created` or `subscriptions.updated` for the subscriber, or `plans.updated` for its plan. `valid_until` is `null` when only an event changes the answer: reaching `current_period_end` never does.
+Keep the answer until `valid_until`, or until a [webhook](./webhooks.md) delivers `subscriptions.created` or `subscriptions.updated` for the subscriber, or `plans.updated` for its plan. `valid_until` is `null` when only an event changes the answer: reaching `current_period_end` or `ends_at` never does.
 
 ## Access Rules
 

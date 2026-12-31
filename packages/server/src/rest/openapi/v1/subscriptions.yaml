@@ -299,6 +299,7 @@ components:
         - past_due_since
         - current_period_start
         - current_period_end
+        - ends_at
         - last_event_at
         - created_at
         - updated_at
@@ -358,6 +359,14 @@ components:
           nullable: true
           description: When the period the gateway charged for ends; reaching it changes nothing by itself
           example: '2026-02-01T00:00:00.000Z'
+        ends_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: >-
+            When the gateway will end the subscription; null when no end is
+            scheduled, and once it ended. Reaching it changes nothing by itself
+          example: null
         last_event_at:
           type: string
           format: date-time
@@ -410,7 +419,8 @@ components:
           description: >-
             When the answer next changes with no `subscriptions.*` or
             `plans.updated` event: the end of the grace period it is in. Null
-            when only an event changes it; `current_period_end` never does.
+            when only an event changes it; `current_period_end` and `ends_at`
+            never do.
           example: null
     ApplySubscriptionEventRequest:
       type: object
@@ -475,6 +485,14 @@ components:
           format: date-time
           nullable: true
           description: When the period the gateway charged for ends
+          example: '2026-02-01T00:00:00.000Z'
+        ends_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: >-
+            When the gateway will end the subscription; left out or null when no
+            end is scheduled. Sent with `ended`, it is not kept
           example: '2026-02-01T00:00:00.000Z'
     SubscriptionEventResult:
       type: object
