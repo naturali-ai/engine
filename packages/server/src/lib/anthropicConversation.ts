@@ -1,16 +1,26 @@
 /** What an Anthropic model takes back of a conversation, by provider. */
 import type { AiProviderSlug } from '@naturali/engine-postgresdb';
 
+import { profileServedModel } from './bedrockInferenceProfiles';
 import { bedrockModelCaches } from './promptCaching';
 
 type ServedModel = { provider: AiProviderSlug; vendorModel: string };
+
+/**
+ * The model a vendor id serves: a Bedrock application inference profile
+ * answers the foundation model it was read to serve, once read.
+ */
+export const servedModelId = (args: ServedModel): string => {
+  if (args.provider !== 'bedrock') return args.vendorModel;
+  return profileServedModel(args.vendorModel) ?? args.vendorModel;
+};
 
 /** Whether the vendor serves an Anthropic model, under Anthropic's rules. */
 export const servesClaude = (args: ServedModel): boolean => {
   if (args.provider === 'anthropic') return true;
   return (
     args.provider === 'bedrock' &&
-    args.vendorModel.includes('anthropic.claude-')
+    servedModelId(args).includes('anthropic.claude-')
   );
 };
 
@@ -22,6 +32,6 @@ export const servesClaude = (args: ServedModel): boolean => {
 export const replaysReasoning = (args: ServedModel): boolean => {
   if (args.provider === 'anthropic') return true;
   return (
-    servesClaude(args) && bedrockModelCaches({ modelId: args.vendorModel })
+    servesClaude(args) && bedrockModelCaches({ modelId: servedModelId(args) })
   );
 };
