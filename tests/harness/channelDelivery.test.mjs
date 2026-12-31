@@ -107,6 +107,13 @@ describe('channel delivery', () => {
     );
   });
 
+  test('a refusal keeps what the provider said: its meta is built in one place', () => {
+    assert.deepEqual(
+      filesMatching({ sources, pattern: /\bprovider_status:/ }),
+      ['lib/providerRefusal.ts']
+    );
+  });
+
   test('a post outside the worker is caught, called or taken out', () => {
     const holds = "import type { ChannelSurface } from './channelDefinition';";
     assert.deepEqual(

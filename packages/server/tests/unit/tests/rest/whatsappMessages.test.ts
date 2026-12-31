@@ -542,3 +542,64 @@ describe('media', () => {
     expect(flow.apiRequests).toEqual([]);
   });
 });
+
+describe('an answer Meta refuses', () => {
+  const refuse = (error: Record<string, unknown>, times: number) => {
+    let refused = 0;
+    flow.answerApiWith(({ path }): ApiAnswer | undefined => {
+      if (!path.endsWith('/messages') || refused === times) return undefined;
+      refused += 1;
+      return { status: 400, body: { error } };
+    });
+  };
+
+  test('for good is announced with Meta’s code and words, never the contact', async () => {
+    const { account, channelId } = await flow.connect({ driver });
+    refuse(
+      {
+        code: 130497,
+        message: '(#130497) Restricted',
+        error_data: {
+          details: `Restricted from messaging ${CONTACT} in this country.`,
+        },
+      },
+      Infinity
+    );
+
+    await deliver({ payload: deliveryOf({ account, message: text('Hi') }) });
+    await settledOutcomes({ channelId, events: 1 });
+
+    const { data } = await flow.eventOf('channels.delivery_failed');
+    expect(data).toMatchObject({
+      attempts: 1,
+      error: {
+        code: 'CHANNEL_POST_REJECTED',
+        meta: {
+          provider_status: 400,
+          provider_code: '130497',
+          provider_message:
+            'Restricted from messaging [number] in this country.',
+        },
+      },
+    });
+    expect(posts()).toHaveLength(1);
+  });
+
+  test.each([
+    ['a rate limit', { code: 131056 }],
+    ['what it marks transient', { code: 1, is_transient: true }],
+  ])('for %s is resent, though its status is 400', async (_, error) => {
+    const { account, channelId } = await flow.connect({ driver });
+    const failures = () => {
+      return db.ChannelDelivery.count({ where: { status: 'failed' } });
+    };
+    const before = await failures();
+    refuse(error, 1);
+
+    await deliver({ payload: deliveryOf({ account, message: text('Hi') }) });
+    await settledOutcomes({ channelId, events: 1 });
+
+    expect(posts()).toHaveLength(2);
+    expect(await failures()).toBe(before);
+  });
+});

@@ -12,11 +12,13 @@ import type {
 } from './channelDefinition';
 import { loggableError } from './loggableError';
 import { recordAt, textAt } from './providerPayload';
+import { providerMeta } from './providerRefusal';
 import {
   callGraph,
   type GraphAnswer,
   graphError,
   type GraphRequest,
+  graphWords,
   isRefusal,
 } from './whatsappGraph';
 import {
@@ -36,24 +38,38 @@ const CONNECT_TIMEOUT_MS = 10_000;
 
 const TEARDOWN_TIMEOUT_MS = 10_000;
 
-const unanswered = (status: number | null): DomainError => {
+const refusalMeta = (answer: GraphAnswer | null) => {
+  return providerMeta({
+    status: answer?.status ?? null,
+    said: answer && graphWords(answer),
+  });
+};
+
+/** `null` where Meta gave no answer to read. */
+const unanswered = (answer: GraphAnswer | null): DomainError => {
   return new DomainError(
     'CHANNEL_PROVIDER_UNAVAILABLE',
     'Meta did not answer as it should.',
-    { provider_status: status }
+    refusalMeta(answer)
   );
 };
 
-const rejected = (args: { field: string; message: string }): DomainError => {
+/** What to correct, and why in words of the engine's own. */
+type Rejection = { field: string; message: string };
+
+const rejected = (
+  args: Rejection & { answer: GraphAnswer | null }
+): DomainError => {
   return new DomainError('CHANNEL_CREDENTIALS_REJECTED', args.message, {
     field: args.field,
+    ...(args.answer && refusalMeta(args.answer)),
   });
 };
 
 type Ask = (args: {
   request: Omit<GraphRequest, 'signal'>;
   /** What a refusal of Meta's means here; `null` where it is Meta's own failure. */
-  refused: (answer: GraphAnswer) => DomainError | null;
+  refused: (answer: GraphAnswer) => Rejection | null;
 }) => Promise<Record<string, unknown>>;
 
 /** Asks Meta under one deadline, however many requests it takes. */
@@ -68,8 +84,8 @@ const askWithin = (timeoutMs: number): Ask => {
       throw unanswered(null);
     }
     if (answer.ok) return answer.body;
-    const refusal = isRefusal(answer) ? refused(answer) : null;
-    throw refusal ?? unanswered(answer.status);
+    const rejection = isRefusal(answer) ? refused(answer) : null;
+    throw rejection ? rejected({ ...rejection, answer }) : unanswered(answer);
   };
 };
 
@@ -101,11 +117,11 @@ const exchangeCode = async (args: {
       const { code, type } = graphError(answer);
       // Any other refusal is of the deployment's own app.
       if (type !== 'OAuthException' || code !== '100') return null;
-      return rejected({
+      return {
         field: 'credentials.code',
         message:
           'Meta rejected `code`: it is malformed, expired or already used.',
-      });
+      };
     },
   });
   const token = textAt({ value: body, key: 'access_token' });
@@ -143,10 +159,10 @@ const readNumber = async (args: {
 }): Promise<PhoneNumber> => {
   const { ask, settings, token, tokenField } = args;
   const { phoneNumberId } = settings;
-  const notAccessible = rejected({
+  const notAccessible: Rejection = {
     field: 'config.phone_number_id',
     message: `The token cannot reach phone number ${phoneNumberId}.`,
-  });
+  };
   const body = await ask({
     request: {
       verb: 'GET',
@@ -162,13 +178,15 @@ const readNumber = async (args: {
     },
     refused: (answer) => {
       if (graphError(answer).code !== '190') return notAccessible;
-      return rejected({
+      return {
         field: tokenField,
         message: 'Meta rejected the token: it is invalid, expired or revoked.',
-      });
+      };
     },
   });
-  if (textAt({ value: body, key: 'id' }) !== phoneNumberId) throw notAccessible;
+  if (textAt({ value: body, key: 'id' }) !== phoneNumberId) {
+    throw rejected({ ...notAccessible, answer: null });
+  }
   return {
     displayPhoneNumber: textAt({ value: body, key: 'display_phone_number' }),
     verifiedName: textAt({ value: body, key: 'verified_name' }),
@@ -190,10 +208,10 @@ const subscribe = async (args: {
       token: args.token,
     },
     refused: () => {
-      return rejected({
+      return {
         field: 'config.waba_id',
         message: `The token cannot subscribe to WhatsApp Business Account ${args.wabaId}: it needs \`whatsapp_business_management\` on it.`,
-      });
+      };
     },
   });
 };
@@ -221,11 +239,11 @@ const register = async (args: {
       },
     },
     refused: () => {
-      return rejected({
+      return {
         field: 'credentials.pin',
         message:
           'Meta did not register the number. One with two-step verification needs its `pin`.',
-      });
+      };
     },
   });
 };

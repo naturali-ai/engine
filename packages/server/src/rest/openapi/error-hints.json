@@ -353,7 +353,7 @@
     },
     "CHANNEL_POST_REJECTED": {
       "http_status": 502,
-      "hint": "Check the channel’s credentials and `meta.provider_status`; PATCH /api/v1/channels/{channel_id} replaces the credentials.",
+      "hint": "Look `meta.provider_code` up in the provider’s documentation: it may be the account, its billing or the contact it refuses. If it is the credentials, PATCH /api/v1/channels/{channel_id} replaces the credentials.",
       "routes": [
         {
           "method": "PATCH",

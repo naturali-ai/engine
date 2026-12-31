@@ -7,6 +7,7 @@ import { textAt } from './discordPayload';
 import { askDiscord, type DiscordAnswer } from './discordRest';
 import { loggableError } from './loggableError';
 import { isPlainObject } from './plainObject';
+import { providerMeta } from './providerRefusal';
 
 /** What a Discord channel connects with: its application, its bot and its modes. */
 
@@ -113,7 +114,7 @@ const askApplication = async (token: string): Promise<DiscordAnswer> => {
     });
   } catch (error) {
     log('askApplication: no answer %o', loggableError(error));
-    throw postRefused({ status: null });
+    throw postRefused({ status: null, said: null });
   }
 };
 
@@ -132,7 +133,7 @@ const applicationOf = async (token: string): Promise<string> => {
   throw new DomainError(
     'CHANNEL_PROVIDER_UNAVAILABLE',
     'Discord could not check this bot token.',
-    { provider_status: answer.status }
+    providerMeta({ status: answer.status, said: answer.said })
   );
 };
 

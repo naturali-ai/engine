@@ -6,6 +6,7 @@ import type { ChannelDefinition, ConnectedChannel } from './channelDefinition';
 import { loggableError } from './loggableError';
 import { isPlainObject } from './plainObject';
 import { textAt } from './providerPayload';
+import { providerMeta } from './providerRefusal';
 import { botUserIdOf, type XConfig, xCredential } from './xAccount';
 import {
   addPublicKey,
@@ -69,8 +70,8 @@ const attempt = async <T>(args: {
     }
     throw new DomainError(
       'CHANNEL_PROVISIONING_FAILED',
-      `X refused to ${args.step}: ${error.detail || error.status}`,
-      { provider_status: error.status }
+      `X refused to ${args.step}: ${error.said.message ?? error.status}`,
+      providerMeta(error)
     );
   }
 };

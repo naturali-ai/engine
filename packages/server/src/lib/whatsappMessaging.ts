@@ -3,7 +3,7 @@ import { readCappedBody } from '@ttoss/egress';
 import type { ChannelSurface, ConnectedChannel } from './channelDefinition';
 import { postRefused, retryAfterHeaderMs } from './channelPost';
 import { listAt, textAt } from './providerPayload';
-import { callGraph, graphUrl } from './whatsappGraph';
+import { callGraph, graphError, graphUrl, graphWords } from './whatsappGraph';
 
 const POST_TIMEOUT_MS = 30_000;
 
@@ -19,20 +19,22 @@ export const postMessage: ChannelSurface['post'] = async ({
   payload,
 }) => {
   const number = textAt({ value: channel.config, key: 'phone_number_id' });
-  const { body, headers, ok, status } = await callGraph({
+  const answer = await callGraph({
     verb: 'POST',
     path: `/${number}/messages`,
     token: tokenOf(channel),
     body: payload,
     signal: AbortSignal.timeout(POST_TIMEOUT_MS),
   });
-  if (!ok) {
+  if (!answer.ok) {
     throw postRefused({
-      status,
-      retryAfterMs: retryAfterHeaderMs(headers.get('retry-after')),
+      status: answer.status,
+      said: graphWords(answer),
+      transient: graphError(answer).transient,
+      retryAfterMs: retryAfterHeaderMs(answer.headers.get('retry-after')),
     });
   }
-  const [sent] = listAt({ value: body, key: 'messages' });
+  const [sent] = listAt({ value: answer.body, key: 'messages' });
   return { messageId: textAt({ value: sent, key: 'id' }) };
 };
 

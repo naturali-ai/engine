@@ -929,12 +929,12 @@ export const ERROR_CODES = {
   CHANNEL_PROVIDER_UNAVAILABLE: {
     httpStatus: 502,
     description:
-      'The channel’s provider gave no usable response, or asked to try again. Connecting or updating a channel answers it and stores nothing; for an answer to a contact it is recorded on `channels.delivery_failed` once the resends are over; `meta.provider_status` is the status it gave, null for none.',
+      'The channel’s provider gave no usable response, or asked to try again. Connecting or updating a channel answers it and stores nothing; for an answer to a contact it is recorded on `channels.delivery_failed` once the resends are over; `meta.provider_status` is the status it gave, `meta.provider_code` its own error code and `meta.provider_message` its words, each null for none.',
   },
   CHANNEL_POST_REJECTED: {
     httpStatus: 502,
     description:
-      'The channel’s provider refused an answer for good, so it was not resent. Recorded on `channels.delivery_failed`; `meta.provider_status` is the status it gave.',
+      'The channel’s provider refused an answer for good, so it was not resent. Recorded on `channels.delivery_failed`; `meta.provider_status` is the status it gave, `meta.provider_code` its own error code and `meta.provider_message` its words, each null for none.',
   },
   CHANNEL_CONNECTION_REFUSED: {
     httpStatus: 502,
@@ -954,7 +954,7 @@ export const ERROR_CODES = {
   CHANNEL_PROVISIONING_FAILED: {
     httpStatus: 502,
     description:
-      'The channel’s provider refused to register what the channel needs there, so the channel was not kept. `meta.provider_status` is the status it gave.',
+      'The channel’s provider refused to register what the channel needs there, so the channel was not kept. `meta.provider_status` is the status it gave, `meta.provider_code` its own error code and `meta.provider_message` its words, each null for none.',
   },
   CHANNEL_KEY_REGISTRATION_LIMITED: {
     httpStatus: 429,

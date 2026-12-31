@@ -398,7 +398,10 @@ describe('a mention in a server', () => {
     flow.discord.overrides.set(
       `POST /channels/${asked.channel_id}/messages/${asked.id}/threads`,
       () => {
-        return { status: 403, body: { code: 50013 } };
+        return {
+          status: 403,
+          body: { code: 50013, message: 'Missing Permissions' },
+        };
       }
     );
     discord.inServer(asked);
@@ -406,6 +409,17 @@ describe('a mention in a server', () => {
     expect(await discord.ends(1)).toEqual([
       ['failed', 'CHANNEL_POST_REJECTED'],
     ]);
+    const refused = await db.ChannelInbound.findOne({
+      where: { status: 'failed' },
+      order: [['id', 'DESC']],
+    });
+    expect(refused?.error).toMatchObject({
+      meta: {
+        provider_status: 403,
+        provider_code: '50013',
+        provider_message: 'Missing Permissions',
+      },
+    });
     expect(await conversationsOf(discord.channelId)).toEqual([]);
     expect(postedTo(flow)).toMatchObject([
       { channel: asked.channel_id, mentions: { parse: [], users: ['42'] } },

@@ -3,6 +3,7 @@ import createDebug from 'debug';
 import { DomainError } from '../errors';
 import type { ConnectedChannel } from './channelDefinition';
 import { loggableError } from './loggableError';
+import { providerMeta } from './providerRefusal';
 import { xCredential, type XCredentials } from './xAccount';
 import { appBearer, getMe, XApiError, type XBudget } from './xApi';
 
@@ -15,7 +16,9 @@ export const unavailable = (error: unknown): DomainError => {
   return new DomainError(
     'CHANNEL_PROVIDER_UNAVAILABLE',
     'The X API could not be reached.',
-    { provider_status: error instanceof XApiError ? error.status : null }
+    error instanceof XApiError
+      ? providerMeta(error)
+      : providerMeta({ status: null, said: null })
   );
 };
 

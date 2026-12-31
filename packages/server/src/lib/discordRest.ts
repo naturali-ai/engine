@@ -3,6 +3,8 @@ import { readCappedBody, readCappedText } from '@ttoss/egress';
 import { DomainError } from '../errors';
 import { postRefused, retryAfterHeaderMs } from './channelPost';
 import { parseJson } from './discordPayload';
+import { textAt } from './providerPayload';
+import { type ProviderWords, providerWords } from './providerRefusal';
 
 /** Discord's REST API, called with a channel's bot token. */
 
@@ -20,6 +22,8 @@ export type DiscordAnswer = {
   ok: boolean;
   status: number;
   body: unknown;
+  /** What Discord says of a refusal; empty on a success. */
+  said: ProviderWords;
   retryAfterMs: number | null;
 };
 
@@ -55,10 +59,16 @@ export const askDiscord = async (
     refusal: unreadableAnswer,
     onReadError: unreadableAnswer,
   });
+  const answer = parseJson(text);
   return {
     ok: response.ok,
     status: response.status,
-    body: parseJson(text),
+    body: answer,
+    said: providerWords({
+      code: textAt({ value: answer, key: 'code' }),
+      message: textAt({ value: answer, key: 'message' }),
+      secret: token,
+    }),
     retryAfterMs: retryAfterHeaderMs(response.headers.get('retry-after')),
   };
 };
@@ -67,6 +77,7 @@ export const askDiscord = async (
 export const discordRefusal = (answer: DiscordAnswer) => {
   return postRefused({
     status: answer.status,
+    said: answer.said,
     retryAfterMs: answer.retryAfterMs,
   });
 };
