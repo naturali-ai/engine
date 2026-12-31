@@ -10,6 +10,7 @@ import { db } from '../db';
 import type { AgentNotice } from './agentNotice';
 import { proposedCallName } from './agentToolApproval';
 import { isPlainObject } from './plainObject';
+import { toolReferences } from './resourceReferences';
 import { type PublicMessages, splitVendorOptions } from './vendorOptions';
 
 const PENDING_STATUS = 'pending_decision';
@@ -98,9 +99,10 @@ const storedCall = async (
 const proposedCall = async (row: DecisionRow): Promise<WaitingCall> => {
   const { proposedAction: proposal, publicId: decisionId } = row;
   if (!proposal) return { decisionId, toolName: 'decision', input: {} };
-  const tool = await db.Tool.findOne({
-    where: { publicId: proposal.toolId },
-    attributes: ['name', 'type'],
+  const tool = await toolReferences.find({
+    id: proposal.toolId,
+    projectId: row.projectId,
+    reach: 'shares',
   });
   return {
     decisionId,
