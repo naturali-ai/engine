@@ -163,6 +163,40 @@ describe('Generations of a run started for an actor', () => {
     expect(other.body.status).toBe('completed');
   });
 
+  test("bills the knowledge node's query embedding to the actor", async () => {
+    const actorId = await createActor();
+    const created = await turn
+      .api()
+      .post('/api/v1/orchestrations')
+      .send({
+        project_id: turn.projectId,
+        name: turn.unique('orch'),
+        nodes: [
+          {
+            id: 'search',
+            type: 'knowledge',
+            input_mapping: { query: { var: 'input.question' } },
+          },
+        ],
+        edges: [],
+      });
+    expect(created.status).toBe(201);
+
+    const res = await run({
+      orchestration_id: created.body.id,
+      actor_id: actorId,
+      input: { question: turn.unique('question') },
+    });
+
+    expect(res.status).toBe(201);
+    expect(res.body.status).toBe('completed');
+    const usage = await turn
+      .api()
+      .get(`/api/v1/usage/events?actor_id=${actorId}&source=embedding`);
+    expect(usage.status).toBe(200);
+    expect(usage.body.data).toHaveLength(1);
+  });
+
   test('an actor_id a run bag names is stripped, never served', async () => {
     const orchestrationId = await orchestrationOf(answerWith('one').content);
 

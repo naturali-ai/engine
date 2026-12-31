@@ -957,7 +957,7 @@ A run carrying `{"ocaToken": "…", "tenant": "acme"}` hands that child `tenant`
 
 #### The actor a run serves
 
-`actor_id` on [`POST /api/v1/orchestration-runs`](/docs/api/orchestrations/start-orchestration-run) names the actor the run's generations and tool calls serve, as `actor_id` on a [direct tool call](tools.md) does: every `agent` node's generation, and each agent it delegates to, records it; every `tool` and `poll` node, and every `loop` / `sub_orchestration` child, receives `actor_id` and `actor_external_id` as tool context keys, so a `{{context:actor_id}}` header or preset resolves to it. `context_keys` never narrows it away. Those calls are [metered](./usage.md#end-user-attribution) for the actor and [paid](./actor-spend-bindings.md) from its account.
+`actor_id` on [`POST /api/v1/orchestration-runs`](/docs/api/orchestrations/start-orchestration-run) names the actor the run's generations and tool calls serve, as `actor_id` on a [direct tool call](tools.md) does: every `agent` node's generation, and each agent it delegates to, records it; every `knowledge` node reads that actor's memories and its query embedding spends for it; every `tool` and `poll` node, and every `loop` / `sub_orchestration` child, receives `actor_id` and `actor_external_id` as tool context keys, so a `{{context:actor_id}}` header or preset resolves to it. `context_keys` never narrows it away. Those calls are [metered](./usage.md#end-user-attribution) for the actor and [paid](./actor-spend-bindings.md) from its account.
 
 | Refusal | When |
 | --- | --- |

@@ -2,9 +2,14 @@ import createDebug from 'debug';
 
 import { DomainError } from '../errors';
 import { emitActivityEntry } from './activity';
+import { actorGroupOfWork } from './actorGroupCaps';
 import { servedKnowledge } from './actorOwnership';
 import { createGeneration } from './agentGeneration';
-import type { EmbeddingBilling } from './embedding';
+import {
+  type EmbeddingBilling,
+  endUserEmbeddingBilling,
+  projectEmbeddingBilling,
+} from './embedding';
 import { applyInputMapping, evaluateLogic } from './jsonLogicMapping';
 import { searchKnowledge } from './knowledge';
 import { loggableError } from './loggableError';
@@ -18,7 +23,7 @@ import { runToolNodeGate } from './orchestrationToolGuardrail';
 import { stripMarkdownJsonFence } from './outputSchema';
 import { isPlainObject } from './plainObject';
 import { isStringRecord } from './tags';
-import type { PinnedToolContext } from './toolContext';
+import { pinnedActorId, type PinnedToolContext } from './toolContext';
 import { callTool } from './tools';
 import type { WorkAuthority } from './workAuthority';
 
@@ -315,27 +320,60 @@ export const executeTransformNode = (args: {
   return { kind: 'artifact', artifact: { result } };
 };
 
+/**
+ * The actor a run serves, as its agent nodes read it: the one its pinned bag
+ * names, else its authority's. Its query embedding spends for that actor.
+ */
+const knowledgeNodeActor = async (args: {
+  projectId: number;
+  toolContext: PinnedToolContext | undefined;
+  authority: WorkAuthority | null;
+}): Promise<{ actorId: string | null; embeddingBilling: EmbeddingBilling }> => {
+  const actorId =
+    pinnedActorId(args.toolContext) ?? args.authority?.actor ?? null;
+  if (!actorId) {
+    return {
+      actorId,
+      embeddingBilling: projectEmbeddingBilling({ projectId: args.projectId }),
+    };
+  }
+  return {
+    actorId,
+    embeddingBilling: await endUserEmbeddingBilling({
+      projectId: args.projectId,
+      endUser: { actorId, actorGroupId: actorGroupOfWork(args.authority) },
+    }),
+  };
+};
+
 export const executeKnowledgeNode = async (args: {
   node: OrchestrationNode;
   state: Record<string, unknown>;
   projectIds: number[];
-  /** The run's own project — what the query embedding is billed to. */
-  embeddingBilling: EmbeddingBilling;
-  /** The actor the run serves, if any. */
-  actorId: string | null;
+  /** The run's own project, which the query embedding spends in. */
+  projectId: number;
+  toolContext: PinnedToolContext | undefined;
+  authority: WorkAuthority | null;
 }): Promise<NodeExecutionResult> => {
   const { node, state, projectIds } = args;
   const inputs = applyInputMapping(node.inputMapping, state);
+  const { actorId, embeddingBilling } = await knowledgeNodeActor(args);
+  log(
+    'executeKnowledgeNode: node=%s project=%d actor=%s',
+    node.id,
+    args.projectId,
+    actorId
+  );
 
   const results = await searchKnowledge({
     projectIds,
-    embeddingBilling: args.embeddingBilling,
+    embeddingBilling,
     query: typeof inputs['query'] === 'string' ? inputs['query'] : undefined,
     memoryStoreIds: Array.isArray(inputs['memoryStoreIds'])
       ? (inputs['memoryStoreIds'] as string[])
       : undefined,
     tags: isStringRecord(inputs['tags']) ? inputs['tags'] : undefined,
-    ...servedKnowledge(args.actorId),
+    ...servedKnowledge(actorId),
   });
 
   return { kind: 'artifact', artifact: { results } };
