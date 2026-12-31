@@ -1,7 +1,7 @@
 import type { AuthUser } from '../Context';
 import { db } from '../db';
 import { findActor } from './actorResolution';
-import type { AgentNotice } from './agentNotice';
+import type { QueuedNotice } from './agentNotice';
 import type { Citation } from './citationVerification';
 import {
   readMessageDocument,
@@ -352,7 +352,7 @@ export const addConversationMessage = async (
  */
 export const addConversationNotice = async (args: {
   conversationId: string;
-  notice: AgentNotice;
+  notice: QueuedNotice;
   idempotencyKey?: string;
   idempotencyDigest?: string;
 }) => {

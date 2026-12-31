@@ -1,7 +1,7 @@
 import createDebug from 'debug';
 
 import { createGeneration, type CreateGenerationArgs } from './agentGeneration';
-import type { AgentNotice } from './agentNotice';
+import type { QueuedNotice } from './agentNotice';
 import { agentReferences } from './resourceReferences';
 import { sendSessionNotice } from './sessionNotice';
 import type { PinnedToolContext } from './toolContext';
@@ -14,7 +14,7 @@ type AgentContinuation = {
   projectInternalId: number;
   sessionPublicId: string | null;
   initiatorGenerationId: string | null;
-  notice: AgentNotice;
+  notice: QueuedNotice;
   authority: WorkAuthority | null;
   toolContext?: PinnedToolContext;
   /** Appends the message once, when the continuation may be repeated. */

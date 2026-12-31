@@ -1,7 +1,7 @@
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { type AgentNotice, sealNotice } from './agentNotice';
+import { type QueuedNotice, sealNotice } from './agentNotice';
 import { actionOf } from './channelActions';
 import type { ContinuedTurn } from './channelTurnRecord';
 import { enqueueTurn } from './channelTurns';
@@ -15,7 +15,7 @@ const log = createDebug('naturali-engine:channel-flow');
 type Continuation = {
   sessionPublicId: string;
   initiatorGenerationId: string | null;
-  notice: AgentNotice;
+  notice: QueuedNotice;
   authority: WorkAuthority | null;
   toolContext?: Record<string, string>;
   /** Names the continuation, so one handed over twice is stored once. */
