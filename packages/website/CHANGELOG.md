@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.240.1](https://github.com/naturali-ai/engine/compare/v0.240.0...v0.240.1) (2026-12-31)
+
+### Bug Fixes
+
+* **server:** a full context window drops half at a time where the agent caches its prompt ([#3126](https://github.com/naturali-ai/engine/issues/3126)) ([2acfe55](https://github.com/naturali-ai/engine/commit/2acfe55c4e1148d11ad6df25f5067d93b8470c02))
+
 ## [0.240.0](https://github.com/naturali-ai/engine/compare/v0.239.1...v0.240.0) (2026-12-31)
 
 ### ⚠ BREAKING CHANGES
