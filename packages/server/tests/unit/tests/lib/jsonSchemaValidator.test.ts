@@ -38,6 +38,21 @@ describe('compileJsonSchema', () => {
     expect(compileJsonSchema({ type: 'not-a-json-schema-type' })).toBeNull();
   });
 
+  test('reads an $id under prefixItems', () => {
+    const prefixItems = [{ $id: 'code', type: 'number' }];
+    const validate = compileJsonSchema({
+      type: 'object',
+      properties: { a: { $ref: 'code' } },
+      prefixItems,
+    });
+
+    expect(validate?.({ a: 1 })).toBe(true);
+    expect(validate?.({ a: 'one' })).toBe(false);
+
+    const items = { $id: 'code', type: 'string' };
+    expect(compileJsonSchema({ type: 'array', items, prefixItems })).toBeNull();
+  });
+
   test('caches the uncompilable verdict too', () => {
     const bad = { type: 'also-not-a-type' };
 
