@@ -26,7 +26,8 @@ of a kind: without the two it refuses only the malformed parts it reaches.
 - `if`, `and` and `or` stop at the answer and accept only booleans.
 - `in` searches a list, never a text.
 - `filter` names the current item `item`; the rest of the scope stays readable in
-  the body.
+  the body. Over the `value` of an `all` input, read by its path, `item` is a
+  reading and takes only a reading's paths and those its `value` declares.
 - `time_add` takes whole seconds, at most 10^9 either way.
 
 An operator reads lists of at most 256 items, and a set operator compares at

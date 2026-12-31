@@ -1498,6 +1498,74 @@
     }
   },
   {
+    "name": "a value an item of a list of readings does not declare",
+    "kind": "quorum-publication",
+    "set": {
+      "/machine/states/weighing/on/tick/rows/2/when": {
+        "==": [
+          {
+            "len": [
+              {
+                "filter": [
+                  {
+                    "var": "inputs.sources.value"
+                  },
+                  {
+                    "==": [
+                      {
+                        "var": "item.value.txt"
+                      },
+                      "ok"
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          0
+        ]
+      }
+    },
+    "problem": {
+      "code": "bad_path",
+      "at": "/machine/states/weighing/on/tick/rows/2/when/==/0/len/0/filter/1/==/0"
+    }
+  },
+  {
+    "name": "a field no reading in a list has",
+    "kind": "quorum-publication",
+    "set": {
+      "/machine/states/weighing/on/tick/rows/2/when": {
+        "==": [
+          {
+            "len": [
+              {
+                "filter": [
+                  {
+                    "var": "inputs.sources.value"
+                  },
+                  {
+                    "==": [
+                      {
+                        "var": "item.state"
+                      },
+                      "ok"
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          0
+        ]
+      }
+    },
+    "problem": {
+      "code": "bad_path",
+      "at": "/machine/states/weighing/on/tick/rows/2/when/==/0/len/0/filter/1/==/0"
+    }
+  },
+  {
     "name": "a path inside a scalar",
     "kind": "level",
     "set": {

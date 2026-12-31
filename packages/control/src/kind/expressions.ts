@@ -1,4 +1,4 @@
-import { checkExpression, type PathShape } from '../expr/check';
+import { checkExpression, isListShape, type PathShape } from '../expr/check';
 import { addedSeconds, readsRoot } from '../expr/reads';
 import type { JsonValue } from '../json';
 import { shapeOf } from '../schema';
@@ -51,18 +51,20 @@ const READING = {
 
 export type ReadingField = keyof typeof READING;
 
+const readingOf = ({ value }: KindInput): PathShape => {
+  return { ...READING, value: shapeOf(value) };
+};
+
 /** Of `all`, the value is the list of the readings. */
 const SHAPES: Record<KindInput['pick'], (input: KindInput) => PathShape> = {
-  all: () => {
-    return { status: 'leaf', deadline: 'leaf', value: 'leaf' };
+  all: (input) => {
+    return { status: 'leaf', deadline: 'leaf', value: [readingOf(input)] };
   },
-  latest: ({ value }) => {
-    return { ...READING, value: shapeOf(value) };
-  },
+  latest: readingOf,
 };
 
 const asRoots = (shape: PathShape): Roots => {
-  return typeof shape === 'string' ? {} : shape;
+  return typeof shape === 'string' || isListShape(shape) ? {} : shape;
 };
 
 const rootsOf = (kind: Kind) => {
