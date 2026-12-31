@@ -9,6 +9,7 @@ import {
 } from 'src/lib/documentVersions';
 import { withdrawDocument } from 'src/lib/documentWithdrawal';
 
+import type { DocumentAction } from './documentAccess';
 import type { ProjectOwned } from './helpers';
 import {
   parsePagination,
@@ -38,7 +39,7 @@ type RegisterArgs = {
   assertDocumentPermission: (
     ctx: Context,
     doc: DocumentForPermission,
-    action: string
+    action: DocumentAction
   ) => Promise<void>;
 };
 
@@ -58,10 +59,10 @@ export const registerDocumentVersionRoutes = (args: RegisterArgs) => {
 
   /**
    * Loads the document a history route names and checks the caller may act on
-   * it. Both halves throw — `404` when it is gone, `403` when the action is
-   * not allowed — so a caller reaching the line after this has been cleared.
+   * it. Both halves throw, as `assertDocumentPermission` answers for
+   * `action`, so a caller reaching the line after this has been cleared.
    */
-  const requireDocument = async (ctx: Context, action: string) => {
+  const requireDocument = async (ctx: Context, action: DocumentAction) => {
     const doc = await getDocument({ id: ctx.params.document_id });
     if (!doc) {
       throw notFound({ noun: 'Document', id: ctx.params.document_id });

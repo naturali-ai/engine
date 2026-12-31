@@ -214,7 +214,7 @@ describe('whom a turn acts as', () => {
     const [read, refused] = flow.posts(telegram);
     expect(read.text).toContain('The notes of 61');
     expect(refused.text).not.toContain('The notes of 62');
-    expect(refused.text).toContain('FORBIDDEN');
+    expect(refused.text).toContain('RESOURCE_NOT_FOUND');
   });
 
   test('an agent the channel stops naming is refused, and the next one opens a dialogue of its own', async () => {

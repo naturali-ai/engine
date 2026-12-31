@@ -21,15 +21,27 @@ type GatedDocument = {
 const DOCUMENT_READS = readsShowing({ module: 'documents', noun: 'Document' });
 
 /**
- * The one check of `action` on a document. `refusal` states how a denial
- * answers: `read` as an unknown document unless the caller sees it elsewhere,
- * `stated` as the by-id routes answer.
+ * How a denial of each by-id action answers: `read` as an unknown document
+ * unless the caller sees it elsewhere, `stated` as a write does.
  */
+const DOCUMENT_REFUSALS = {
+  'documents:GetDocument': 'read',
+  'documents:ListDocumentVersions': 'read',
+  'documents:GetDocumentVersion': 'read',
+  'documents:UpdateDocument': 'stated',
+  'documents:DeleteDocument': 'stated',
+  'documents:IngestDocument': 'stated',
+  'documents:WithdrawDocument': 'stated',
+  'documents:RestoreDocumentVersion': 'stated',
+} as const satisfies Record<string, 'read' | 'stated'>;
+
+export type DocumentAction = keyof typeof DOCUMENT_REFUSALS;
+
+/** The one check of `action` on a document. */
 const gateDocument = async (args: {
   ctx: Context;
   doc: GatedDocument;
-  action: string;
-  refusal: 'read' | 'stated';
+  action: DocumentAction;
 }): Promise<void> => {
   const { ctx, doc, action } = args;
   requireAuth(ctx);
@@ -62,7 +74,7 @@ const gateDocument = async (args: {
     ...tagCheck,
   });
   if (allowed) return;
-  if (args.refusal === 'read') {
+  if (DOCUMENT_REFUSALS[action] === 'read') {
     throw await readRefusal({
       ctx,
       ...check,
@@ -79,9 +91,9 @@ const gateDocument = async (args: {
 export const assertDocumentPermission = (
   ctx: Context,
   doc: GatedDocument,
-  action: string
+  action: DocumentAction
 ): Promise<void> => {
-  return gateDocument({ ctx, doc, action, refusal: 'stated' });
+  return gateDocument({ ctx, doc, action });
 };
 
 /**
@@ -98,6 +110,5 @@ export const assertNamedDocumentReadable = async (args: {
     ctx: args.ctx,
     doc: mapDocument(row),
     action: 'documents:GetDocument',
-    refusal: 'read',
   });
 };

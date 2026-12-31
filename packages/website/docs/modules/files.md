@@ -181,6 +181,8 @@ A write (`files:CreateFile`, `files:UploadFile`, including the upload token requ
 
 List queries apply policy filters in SQL. SRN syntax: [IAM](./iam.md); worked example: [Permissions in Practice - Step 7 (Verify permissions with file operations)](/docs/tutorials/permissions#step-7--verify-permissions).
 
+Refusals keep the shapes [IAM](./iam.md#what-a-denial-looks-like) defines: a read of a file by id (`files:GetFile`, `files:DownloadFile`, its tags) the caller may not perform, and sees through no other read it holds, is `404`, the same body as an id that names no file; a write (`files:UpdateFileMetadata`, `files:DeleteFile`, its tags) is `403`.
+
 ### Upload Tokens (decoupled uploads)
 
 A two-step flow, the local-storage equivalent of an S3 presigned URL, usable from any client:

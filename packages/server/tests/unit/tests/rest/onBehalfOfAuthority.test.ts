@@ -188,9 +188,9 @@ describe('On-Behalf-Of authority', () => {
       expect(await generationCount()).toBe(before);
     });
 
-    test('a denial by the cap names the assertion, not the key', async () => {
+    test('a denial by the cap, on a document it lists, names the assertion, not the key', async () => {
       const assertion = await directCallAssertion(
-        await mintToken(['tools:CallTool'])
+        await mintToken(['tools:CallTool', 'documents:ListDocuments'])
       );
       const resource = `srn:project/${turn.projectId}/document/${documentId}`;
 
@@ -203,7 +203,7 @@ describe('On-Behalf-Of authority', () => {
       });
     });
 
-    test('a callback naming a builtin action the token cannot run is 403', async () => {
+    test('a callback naming a builtin read the token cannot run answers as an unknown document', async () => {
       const builtin = await turn.createTool({
         type: 'builtin',
         execute: undefined,
@@ -239,8 +239,8 @@ describe('On-Behalf-Of authority', () => {
       );
       const full = await send(await directCallAssertion(projectKey));
 
-      expect(capped.status).toBe(403);
-      expect(capped.body.error.code).toBe('FORBIDDEN');
+      expect(capped.status).toBe(404);
+      expect(capped.body.error.code).toBe('RESOURCE_NOT_FOUND');
       expect(full.status).toBe(200);
     });
 
@@ -335,7 +335,7 @@ describe('On-Behalf-Of authority', () => {
 
       const res = await readDocument(lastAssertion());
 
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(404);
     });
 
     test('a direct call made on a narrow key caps its callback', async () => {
@@ -346,7 +346,7 @@ describe('On-Behalf-Of authority', () => {
       const capped = await readDocument(assertion);
       const alone = await readDocument();
 
-      expect(capped.status).toBe(403);
+      expect(capped.status).toBe(404);
       expect(alone.status).toBe(200);
     });
 
@@ -369,7 +369,7 @@ describe('On-Behalf-Of authority', () => {
         await callbackOf(['tools:*', 'documents:GetDocument'])
       );
 
-      expect(denied.status).toBe(403);
+      expect(denied.status).toBe(404);
       expect(allowed.status).toBe(200);
     });
 
@@ -397,7 +397,11 @@ describe('On-Behalf-Of authority', () => {
         actions: ['documents:GetDocument'],
         key: runOnly,
       });
-      const wide = await callbackOf({ actions: ['tools:*'], key: projectKey });
+      // Listing documents shows this one, so its refusal is stated.
+      const wide = await callbackOf({
+        actions: ['tools:*', 'documents:ListDocuments'],
+        key: projectKey,
+      });
       const narrowCaller = await readDocument(narrow.assertion);
       const wideCaller = await readDocument(wide.assertion);
 
@@ -433,8 +437,8 @@ describe('On-Behalf-Of authority', () => {
 
       const res = await readDocument(assertion);
 
-      expect(res.status).toBe(403);
-      expect(res.body.error.code).toBe('FORBIDDEN');
+      expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe('RESOURCE_NOT_FOUND');
     });
   });
 

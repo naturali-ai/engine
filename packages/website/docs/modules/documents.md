@@ -470,6 +470,8 @@ A path the server refuses to read (a `..` segment, the reserved root) is checked
 
 List and search apply policy filters in SQL, so pagination counts are accurate. SRN syntax: [IAM Reference](iam.md).
 
+Refusals keep the shapes [IAM](./iam.md#what-a-denial-looks-like) defines: a read of a document by id (`documents:GetDocument`, including its status, tags and relations, `documents:ListDocumentVersions`, `documents:GetDocumentVersion`) the caller may not perform, and sees through no other read it holds, is `404`, the same body as an id that names no document; a write, an ingest, a withdrawal or a restore is `403`.
+
 ### Project ID Resolution
 
 `project_id` is optional; when omitted, accessible projects are resolved from the caller's policies (an API key is scoped to its project). A supplied `project_id` the policies do not grant returns `403 Forbidden`. See [IAM — Authorization Model](iam.md#authorization-model).

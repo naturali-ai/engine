@@ -204,7 +204,7 @@ describe('FileTags', () => {
         `/api/v1/files/${otherPathId}`
       );
 
-      expect(response.status).toBe(403);
+      expect(response.status).toBe(404);
     });
 
     test('a file with no path is granted by a policy naming its id', async () => {
@@ -249,7 +249,7 @@ describe('FileTags', () => {
         `/api/v1/files/${devId}`
       );
 
-      expect(response.status).toBe(403);
+      expect(response.status).toBe(404);
     });
   });
 });

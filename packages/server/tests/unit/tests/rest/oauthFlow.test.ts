@@ -552,7 +552,7 @@ describe('OAuth authorization server (SPA consent)', () => {
       const res = await authenticatedTestClient(unscopedToken).get(
         `/api/v1/files/${fileId}`
       );
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(404);
     });
   });
 });

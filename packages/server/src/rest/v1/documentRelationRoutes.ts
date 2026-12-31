@@ -9,7 +9,10 @@ import {
 } from 'src/lib/documentRelations';
 import { getDocument } from 'src/lib/documents';
 
-import { assertDocumentPermission } from './documentAccess';
+import {
+  assertDocumentPermission,
+  type DocumentAction,
+} from './documentAccess';
 import { assertDocumentReachable } from './documentPins';
 import { documentsRouter as _router } from './documents';
 import { parsePagination, requireAuth, resolveReadProjectIds } from './helpers';
@@ -32,7 +35,7 @@ import { servedReader } from './servedContent';
  */
 const gateDocument = async (args: {
   ctx: Context;
-  action: string;
+  action: DocumentAction;
 }): Promise<void> => {
   const doc = await getDocument({ id: args.ctx.params.document_id });
   if (!doc) {

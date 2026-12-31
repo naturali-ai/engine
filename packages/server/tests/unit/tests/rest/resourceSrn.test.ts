@@ -242,7 +242,7 @@ describe('the srn a resource response carries', () => {
       const missed = await authenticatedTestClient(token).get(
         `/api/v1/files/${other.id}`
       );
-      expect(missed.status).toBe(403);
+      expect(missed.status).toBe(404);
     });
   });
 

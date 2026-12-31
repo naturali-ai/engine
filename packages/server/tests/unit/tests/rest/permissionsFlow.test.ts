@@ -621,11 +621,8 @@ describe('Group 5: User with multiple API keys scoped to different permissions',
       .get(`/api/v1/files/${fileId}`)
       .set('Authorization', `Bearer ${deleteOnlyApiKey}`);
 
-    expect(response.status).toBe(403);
-    expect(response.body.error.code).toBe('FORBIDDEN');
-    expect(response.body.error.message).toMatch(
-      /^Forbidden: (user|API key) \S+'s policies deny /
-    );
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe('RESOURCE_NOT_FOUND');
   });
 
   test('delete-only API key can delete the file', async () => {

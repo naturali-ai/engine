@@ -745,8 +745,14 @@ describe("The plan's cap", () => {
 
   beforeAll(async () => {
     turn = await startAgentToolTurn({ prefix: 'plancap' });
+    // Listing shows the document, so the plan's refused read of it is stated.
     sessionsOnly = await turn.createPolicy({
-      statement: [{ effect: 'Allow', action: ['agents:*', 'tools:CallTool'] }],
+      statement: [
+        {
+          effect: 'Allow',
+          action: ['agents:*', 'tools:CallTool', 'documents:ListDocuments'],
+        },
+      ],
     });
     documentId = await created('documents', {
       project_id: turn.projectId,
@@ -770,7 +776,12 @@ describe("The plan's cap", () => {
     return withActorTokens(async () => {
       const actor = await createActor();
       const policy = await turn.createPolicy({
-        statement: [{ effect: 'Allow', action: ['documents:GetDocument'] }],
+        statement: [
+          {
+            effect: 'Allow',
+            action: ['documents:GetDocument', 'documents:ListDocuments'],
+          },
+        ],
       });
       const { id, move } = await subscribe({ actor_id: actor });
       const minted = await turn

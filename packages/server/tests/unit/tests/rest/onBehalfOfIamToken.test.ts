@@ -147,9 +147,12 @@ describe('On-Behalf-Of on an IAM token', () => {
       });
     });
 
-    test("an action outside the assertion's authority is 403 naming the assertion", async () => {
-      const assertion = await assertionOf(await tokenFor(['tools:CallTool']));
-      const token = await tokenFor(['documents:GetDocument']);
+    test("an action outside the assertion's authority, on a document it lists, is 403 naming the assertion", async () => {
+      const listing = 'documents:ListDocuments';
+      const assertion = await assertionOf(
+        await tokenFor(['tools:CallTool', listing])
+      );
+      const token = await tokenFor(['documents:GetDocument', listing]);
 
       const res = await readDocument(token, assertion);
 
@@ -201,8 +204,8 @@ describe('On-Behalf-Of on an IAM token', () => {
       });
 
       expect(both.status).toBe(200);
-      expect(boundDenies.status).toBe(403);
-      expect(assertionDenies.status).toBe(403);
+      expect(boundDenies.status).toBe(404);
+      expect(assertionDenies.status).toBe(404);
     });
   });
 

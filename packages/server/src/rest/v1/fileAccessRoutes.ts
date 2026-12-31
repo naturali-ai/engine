@@ -9,15 +9,15 @@ import {
 } from 'src/lib/files';
 import { getFileTags, updateFileTags } from 'src/lib/fileTags';
 import { readNullableMetadataBag } from 'src/lib/metadataBag';
-import { projectSrn } from 'src/lib/srnNames';
+import { readsShowing } from 'src/lib/permissionCatalog';
 
 import { db } from '../../db';
-import { canAccessFile } from '../../lib/fileAuthorization';
+import { fileAccessCheck } from '../../lib/fileAuthorization';
 import { verifyFileDownloadToken } from '../../lib/fileDownloadToken';
 import { type AuthenticatedContext, requireAuth } from './helpers';
 import { requestPathWrite } from './pathWriteAccess';
 import { parseStringQuery } from './queryParams';
-import { resourceRefusal } from './resourceAccess';
+import { readRefusal, resourceRefusal } from './resourceAccess';
 import { assertServedContent } from './servedContent';
 import { registerTagRoutes, type TagAccess } from './tagRoutes';
 
@@ -44,14 +44,23 @@ const ensureFileExists = async (args: { ctx: Context }) => {
   return file;
 };
 
+const FILE_READS = readsShowing({ module: 'files', noun: 'File' });
+
+/**
+ * How a denial of each by-id action answers: `read` as an unknown file unless
+ * the caller sees it elsewhere, `stated` as a write does.
+ */
+const FILE_REFUSALS = {
+  'files:GetFile': 'read',
+  'files:DownloadFile': 'read',
+  'files:UpdateFileMetadata': 'stated',
+  'files:DeleteFile': 'stated',
+} as const satisfies Record<string, 'read' | 'stated'>;
+
 const ensureAllowed = async (args: {
   // Narrowed: every caller runs `requireAuth` first, and the type says so.
   ctx: AuthenticatedContext;
-  action:
-    | 'files:GetFile'
-    | 'files:DownloadFile'
-    | 'files:UpdateFileMetadata'
-    | 'files:DeleteFile';
+  action: keyof typeof FILE_REFUSALS;
   file: {
     id: string;
     project_id?: string | null;
@@ -67,8 +76,7 @@ const ensureAllowed = async (args: {
       return fileNotFound(args.ctx);
     },
   });
-  const allowed = await canAccessFile({
-    authUser: args.ctx.authUser,
+  const check = fileAccessCheck({
     action: args.action,
     file: {
       id: args.file.id,
@@ -78,20 +86,25 @@ const ensureAllowed = async (args: {
       systemTags: args.file.system_tags,
     },
   });
-
-  if (!allowed) {
-    throw await resourceRefusal({
-      ctx: args.ctx,
-      projectPublicId: args.file.project_id!,
-      notFound: fileNotFound(args.ctx),
-      action: args.action,
-      resource: projectSrn({
-        projectId: args.file.project_id!,
-        type: 'file',
-        id: args.file.id,
-      }),
+  if (await args.ctx.authUser.isAllowed(check)) return;
+  const [resource, ...aliases] = check.resources;
+  const refusal = {
+    ctx: args.ctx,
+    projectPublicId: check.projectPublicId,
+    notFound: fileNotFound(args.ctx),
+    action: check.action,
+    resource,
+  };
+  if (FILE_REFUSALS[args.action] === 'read') {
+    throw await readRefusal({
+      ...refusal,
+      aliases,
+      context: check.context,
+      systemTagBags: check.systemTagBags,
+      shownBy: FILE_READS,
     });
   }
+  throw await resourceRefusal(refusal);
 };
 
 const registerGetFileRoute = (args: { filesRouter: Router<Context> }) => {
