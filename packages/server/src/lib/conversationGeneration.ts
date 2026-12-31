@@ -6,7 +6,7 @@ import { notFound } from '../errors';
 import { createGeneration, type CreateGenerationArgs } from './agentGeneration';
 import type { GenerationResult } from './agentGenerationTypes';
 import type { TextDeltaSink } from './answerTextDeltas';
-import { conversationDecisionsNote } from './conversationDecisions';
+import { conversationWaitsNote } from './conversationDecisions';
 import {
   buildConversationHistory,
   type ConversationMessage,
@@ -443,7 +443,7 @@ export const conversationTurnOf = async (
     conversationId: args.conversationId,
     snapshotPosition,
     replayed: messages,
-    decisionsNote: await conversationDecisionsNote({
+    decisionsNote: await conversationWaitsNote({
       projectId: conversation.projectId,
       sessionId: args.sessionId,
       messages,

@@ -4,8 +4,9 @@
  * The call's wait is bounded (`toolCallTimeoutMs`), the generation is not. Past
  * the bound the call answers with the running generation instead of a timeout,
  * and the generation's outcome is reported to the parent as a continuation
- * (`fireAgentContinuation`) once both have settled: reported while the parent
- * still runs, a session turn would collide with the parent's own.
+ * (`fireAgentContinuation`), the result of a call to the same tool, once both
+ * have settled: reported while the parent still runs, a session turn would
+ * collide with the parent's own.
  */
 import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
@@ -24,6 +25,7 @@ import {
 import { withCallTimeout } from './inProcessApi';
 import { loggableError } from './loggableError';
 import { isTimeoutError } from './timeoutError';
+import { runningGenerationResult } from './waitingCalls';
 import { forWork } from './workAuthority';
 
 const log = createDebug('naturali-engine:generation-handoff');
@@ -38,23 +40,42 @@ const SETTLED_STATUSES = ['completed', 'failed', 'requires_action'];
 /** The call a handoff is keyed by: the parent generation and its tool call. */
 export type HandoffCall = { generationId: string; toolCallId: string };
 
-const outcomeText = async (args: {
-  child: InstanceType<(typeof db)['Generation']>;
+type GenerationRow = InstanceType<(typeof db)['Generation']>;
+
+/** What the call that started `child` gets back once it settles. */
+const settledResult = async (args: {
+  child: GenerationRow;
   assistantContent?: string;
-}): Promise<string> => {
+}): Promise<Record<string, unknown>> => {
   const { child } = args;
+  const named = { status: child.status, generation_id: child.publicId };
   if (child.status === 'failed') {
-    return `has failed. Error: ${JSON.stringify(child.error ?? null)}.`;
+    return { ...named, error: child.error ?? null };
   }
   if (child.status === 'requires_action') {
-    return 'is paused waiting for client tool outputs; submit them to its tool-outputs to resume it.';
+    return {
+      ...named,
+      message:
+        'The generation is paused waiting for client tool outputs; submit them to its tool-outputs to resume it.',
+    };
   }
   const content =
     args.assistantContent ??
     (await completedTurnOutputText(
       await loadGenerationWithTrace({ generationId: child.publicId })
     ));
-  return `has completed. Result: ${JSON.stringify(content ?? '')}.`;
+  return { ...named, content: content ?? '' };
+};
+
+/** The notice's text, for a reader of the conversation. */
+const outcomeText = (result: Record<string, unknown>): string => {
+  if (result.status === 'failed') {
+    return `has failed. Error: ${JSON.stringify(result.error)}.`;
+  }
+  if (result.status === 'requires_action') {
+    return 'is paused waiting for client tool outputs.';
+  }
+  return `has completed. Result: ${JSON.stringify(result.content)}.`;
 };
 
 /**
@@ -94,14 +115,18 @@ const reportIfSettled = async (args: {
     ? await db.Session.findByPk(parent.sessionId, { attributes: ['publicId'] })
     : null;
   const authority = await readWorkAuthority(parent.authority);
+  const result = await settledResult({
+    child,
+    assistantContent: args.assistantContent,
+  });
   await fireAgentContinuation({
     agentPublicId: parent.agentPublicId,
     projectInternalId: parent.projectId,
     sessionPublicId: session?.publicId ?? null,
     initiatorGenerationId: parent.publicId,
     notice: {
-      text: `Generation ${child.publicId} that your call ${child.reportsToToolCallId} started ${await outcomeText({ child, assistantContent: args.assistantContent })}`,
-      outcome: null,
+      text: `Generation ${child.publicId} that your call ${child.reportsToToolCallId} started ${outcomeText(result)}`,
+      outcome: { generationId: child.publicId, result },
     },
     authority: authority ? forWork({ authority, work: child.publicId }) : null,
   });
@@ -164,13 +189,10 @@ const handOffRunningGeneration = async (args: {
   // Settled between the timeout and the mark: no lifecycle event follows.
   void reportSettled({ generationId: child.publicId });
 
-  return {
-    status: 'running',
-    generation_id: child.publicId,
-    trace_id: await getGenerationTraceId({ id: child.publicId }),
-    message:
-      'The generation is still running. Its outcome is sent to you in a follow-up message once it settles; do not start it again.',
-  };
+  return runningGenerationResult({
+    generationId: child.publicId,
+    traceId: await getGenerationTraceId({ id: child.publicId }),
+  });
 };
 
 /**

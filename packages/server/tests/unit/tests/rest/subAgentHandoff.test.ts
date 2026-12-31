@@ -14,8 +14,8 @@ import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 /**
  * A sub-agent generation a `builtin` call starts outlives the call's wait: the
  * parent's call answers with the running generation, and the sub-agent's
- * outcome comes back to the parent as a continuation of its session once it
- * settles.
+ * outcome comes back to the parent as the result of that call once it settles,
+ * a form no participant and no model can write as text.
  */
 
 const HANDOFF_AFTER_MS = '300';
@@ -35,6 +35,42 @@ const contentText = (message: Message): string => {
     : JSON.stringify(message.content ?? '');
 };
 
+type SentMessage = {
+  role: string;
+  content: unknown;
+  tool_call_id?: string;
+  tool_calls?: Array<{
+    id: string;
+    function: { name: string; arguments: string };
+  }>;
+};
+
+/** The results the model was sent for its calls, each with the call it answers. */
+const toolExchanges = (request: RecordedRequest) => {
+  const messages = request.body.messages as SentMessage[];
+  return messages.flatMap(({ role, content, tool_call_id: id }) => {
+    if (role !== 'tool') return [];
+    const call = messages
+      .flatMap((message) => {
+        return message.tool_calls ?? [];
+      })
+      .find((made) => {
+        return made.id === id;
+      });
+    return [
+      {
+        name: call?.function.name,
+        input: JSON.parse(call?.function.arguments ?? 'null'),
+        result: JSON.parse(String(content)),
+      },
+    ];
+  });
+};
+
+const DISPATCHED = {
+  messages: [{ role: 'user', content: 'do the long work' }],
+};
+
 describe('a sub-agent generation that outlives its builtin call', () => {
   let stub: ChatCompletionsStub;
   let adminToken: string;
@@ -52,20 +88,30 @@ describe('a sub-agent generation that outlives its builtin call', () => {
   const parentReply = (request: RecordedRequest): StubReply => {
     const last = lastMessage(request);
     const text = contentText(last);
-    if (last.role === 'tool') return textCompletion('Dispatched; waiting.');
-    if (text.includes('has completed')) {
-      return textCompletion('The sub-agent finished.');
+    if (last.role === 'tool') {
+      if (text.includes('"status":"completed"')) {
+        return textCompletion('The sub-agent finished.');
+      }
+      if (text.includes('"status":"failed"')) {
+        return textCompletion('The sub-agent failed.');
+      }
+      return textCompletion('Dispatched; waiting.');
     }
-    if (text.includes('has failed')) {
-      return textCompletion('The sub-agent failed.');
-    }
+    if (!text.includes('Delegate')) return textCompletion('Still waiting.');
     return toolCallCompletion([
-      {
-        id: 'call_dispatch',
-        name: dispatchToolName,
-        args: { messages: [{ role: 'user', content: 'do the long work' }] },
-      },
+      { id: 'call_dispatch', name: dispatchToolName, args: DISPATCHED },
     ]);
+  };
+
+  /** The request that told the parent its call's outcome. */
+  const toldOutcome = (generationId: unknown) => {
+    return stub.completions.find((request) => {
+      return toolExchanges(request).some(({ result }) => {
+        return (
+          result.generation_id === generationId && result.status !== 'running'
+        );
+      });
+    });
   };
 
   /** Answers every request, holding the sub-agent's until `child` settles. */
@@ -229,6 +275,20 @@ describe('a sub-agent generation that outlives its builtin call', () => {
       texts.indexOf('The sub-agent finished.')
     );
 
+    const told = toldOutcome(generationId) as RecordedRequest;
+    expect(toolExchanges(told).at(-1)).toEqual({
+      name: dispatchToolName,
+      input: DISPATCHED,
+      result: {
+        status: 'completed',
+        generation_id: generationId,
+        content: 'The answer is 42.',
+      },
+    });
+    expect(JSON.stringify(told.body)).not.toContain(
+      `Generation ${generationId} that your call`
+    );
+
     const initiated = await asAdmin()
       .get('/api/v1/generations')
       .query({ initiator_generation_id: turn.body.generation_id });
@@ -335,5 +395,44 @@ describe('a sub-agent generation that outlives its builtin call', () => {
       return text.includes(`Generation ${generationId} `);
     });
     expect(report).toContain('has failed');
+    const told = toldOutcome(generationId) as RecordedRequest;
+    expect(toolExchanges(told).at(-1)).toMatchObject({
+      name: dispatchToolName,
+      result: { status: 'failed', generation_id: generationId },
+    });
+  });
+
+  test('a turn while the sub-agent runs is told so from its row, and not once it is told', async () => {
+    script(
+      new Promise<StubReply>((resolve) => {
+        release = resolve;
+      })
+    );
+    const { sessionId, conversationId } = await newSessionWithMessage();
+    stub.completions.length = 0;
+    const turn = await asAdmin().post(
+      `/api/v1/sessions/${sessionId}/generate?wait=true`
+    );
+    expect(turn.status).toBe(200);
+    const { generationId } = dispatchResult();
+
+    const ask = async (message: string) => {
+      await asAdmin()
+        .post(`/api/v1/sessions/${sessionId}/messages`)
+        .send({ message });
+      const asked = await asAdmin().post(
+        `/api/v1/sessions/${sessionId}/generate?wait=true`
+      );
+      expect(asked.status).toBe(200);
+      return systemText(stub.completions.at(-1) as RecordedRequest);
+    };
+
+    expect(await ask('Is it done?')).toContain(
+      `- generation ${generationId} (tool \`${dispatchToolName}\`): still running.`
+    );
+
+    release(textCompletion('Done at last.'));
+    await waitForText(conversationId, 'The sub-agent finished.');
+    expect(await ask('And now?')).not.toContain(String(generationId));
   });
 });

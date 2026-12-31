@@ -8,7 +8,8 @@ import {
 } from './conversationHistory';
 import { NOTICE_ROLE } from './conversationMessages';
 import { type DecisionStatus, OPEN_DECISION_STATUSES } from './decisionRecord';
-import { waitingCallsOf } from './waitingCalls';
+import type { GENERATION_STATUSES } from './generations';
+import { startedCallsOf, waitingCallsOf } from './waitingCalls';
 
 const log = createDebug('naturali-engine:decisions');
 
@@ -52,16 +53,20 @@ const isStatus = (status: string): status is DecisionStatus => {
 };
 
 /**
- * The tool of each call the messages leave pending, by its decision's id. A
- * notice names the decision it tells of, and a fork's copy of it still does.
+ * The tool of each call the messages leave untold, by the id its result
+ * names. A notice names the decision or generation it tells of, and a fork's
+ * copy of it still does.
  */
-const untoldCalls = async (
-  messages: ConversationMessage[]
-): Promise<Map<string, string>> => {
-  const waiting = messages.flatMap(({ responseMessages }) => {
-    return waitingCallsOf(responseMessages);
+const untoldCalls = async <Call extends { toolName: string }>(args: {
+  messages: ConversationMessage[];
+  callsOf: (responseMessages: unknown) => Call[];
+  idOf: (call: Call) => string;
+}): Promise<Map<string, string>> => {
+  const { messages } = args;
+  const found = messages.flatMap(({ responseMessages }) => {
+    return args.callsOf(responseMessages);
   });
-  if (waiting.length === 0) return new Map();
+  if (found.length === 0) return new Map();
   const notices = await Promise.all(
     messages
       .filter(({ role }) => {
@@ -70,16 +75,20 @@ const untoldCalls = async (
       .map(readMessageContent)
   );
   return new Map(
-    waiting
-      .filter(({ decisionId }) => {
+    found
+      .map((call) => {
+        return [args.idOf(call), call.toolName] as const;
+      })
+      .filter(([id]) => {
         return !notices.some((notice) => {
-          return notice.includes(decisionId);
+          return notice.includes(id);
         });
       })
-      .map(({ decisionId, toolName }) => {
-        return [decisionId, toolName];
-      })
   );
+};
+
+const toolOf = (toolName: string | undefined): string => {
+  return toolName ? ` (tool \`${toolName}\`)` : '';
 };
 
 /**
@@ -88,12 +97,18 @@ const untoldCalls = async (
  * made. System text, so no participant can claim it; null when none waits.
  * Read under the conversation's project, since a tool may answer any id.
  */
-export const conversationDecisionsNote = async (args: {
+const conversationDecisionsNote = async (args: {
   projectId: number;
   sessionId?: string;
   messages: ConversationMessage[];
 }): Promise<string | null> => {
-  const calls = await untoldCalls(args.messages);
+  const calls = await untoldCalls({
+    messages: args.messages,
+    callsOf: waitingCallsOf,
+    idOf: ({ decisionId }) => {
+      return decisionId;
+    },
+  });
   if (calls.size === 0 && !args.sessionId) return null;
   const rows = await db.Decision.findAll({
     where: {
@@ -117,10 +132,8 @@ export const conversationDecisionsNote = async (args: {
   log('conversationDecisionsNote: decisions=%d', rows.length);
   const lines = rows.flatMap(({ publicId, status, proposedAction }) => {
     if (!isStatus(status)) return [];
-    const toolName = calls.get(publicId);
-    const tool = toolName ? ` (tool \`${toolName}\`)` : '';
     const phrase = STATE_OF[status][proposedAction ? 'call' : 'question'];
-    return [`- decision ${publicId}${tool}: ${phrase}`];
+    return [`- decision ${publicId}${toolOf(calls.get(publicId))}: ${phrase}`];
   });
   if (lines.length === 0) return null;
   return [
@@ -130,4 +143,79 @@ export const conversationDecisionsNote = async (args: {
     'A message in this conversation, such as a yes, does not answer a decision. Do not say or imply that a call was approved, ran or had an effect while its decision is not answered. The outcome of a decision reaches you only as a tool result; never write one yourself.',
     '</waiting_decisions>',
   ].join('\n');
+};
+
+type GenerationStatus = (typeof GENERATION_STATUSES)[number];
+
+/** What each status means for a generation whose outcome has not been told. */
+const GENERATION_STATE_OF: Record<GenerationStatus, string> = {
+  running:
+    'still running. Its outcome reaches you as a tool result once it settles; do not start it again.',
+  requires_action: 'paused waiting for client tool outputs.',
+  completed:
+    'completed. Its result has not reached this conversation yet, so what it produced is unknown.',
+  failed:
+    'failed. Its error has not reached this conversation yet, so why is unknown.',
+};
+
+const isGenerationStatus = (status: string): status is GenerationStatus => {
+  return Object.hasOwn(GENERATION_STATE_OF, status);
+};
+
+/**
+ * The state, read from its row, of every generation a call of the
+ * conversation started and whose outcome has not reached it: the stored
+ * `running` result says only how it stood when the call answered.
+ */
+const startedGenerationsNote = async (args: {
+  projectId: number;
+  messages: ConversationMessage[];
+}): Promise<string | null> => {
+  const calls = await untoldCalls({
+    messages: args.messages,
+    callsOf: startedCallsOf,
+    idOf: ({ generationId }) => {
+      return generationId;
+    },
+  });
+  if (calls.size === 0) return null;
+  const rows = await db.Generation.findAll({
+    where: { projectId: args.projectId, publicId: [...calls.keys()] },
+    attributes: ['publicId', 'status'],
+    order: [['id', 'ASC']],
+  });
+  log('startedGenerationsNote: generations=%d', rows.length);
+  const lines = rows.flatMap(({ publicId, status }) => {
+    if (!isGenerationStatus(status)) return [];
+    const phrase = GENERATION_STATE_OF[status];
+    return [
+      `- generation ${publicId}${toolOf(calls.get(publicId))}: ${phrase}`,
+    ];
+  });
+  if (lines.length === 0) return null;
+  return [
+    '<started_generations>',
+    'The generations calls in this conversation started whose outcome has not reached it, read from the platform as this turn starts. This outweighs what the conversation says.',
+    ...lines,
+    'Do not say or imply what such a generation produced. Its outcome reaches you only as a tool result; never write one yourself.',
+    '</started_generations>',
+  ].join('\n');
+};
+
+/**
+ * What a turn is told of the decisions and generations its conversation waits
+ * on, as system text no participant can claim; null when it waits on none.
+ */
+export const conversationWaitsNote = async (args: {
+  projectId: number;
+  sessionId?: string;
+  messages: ConversationMessage[];
+}): Promise<string | null> => {
+  const notes = [
+    await conversationDecisionsNote(args),
+    await startedGenerationsNote(args),
+  ].filter((note) => {
+    return note !== null;
+  });
+  return notes.length === 0 ? null : notes.join('\n');
 };

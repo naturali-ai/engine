@@ -61,10 +61,13 @@ describe('generation sweep', () => {
         });
       }
       const last = lastMessage(request);
-      if (last.role === 'tool') return textCompletion('Dispatched; waiting.');
-      if (contentText(last).includes('has failed')) {
+      if (
+        last.role === 'tool' &&
+        contentText(last).includes('GENERATION_INTERRUPTED')
+      ) {
         return textCompletion('The sub-agent failed.');
       }
+      if (last.role === 'tool') return textCompletion('Dispatched; waiting.');
       return toolCallCompletion([
         {
           id: 'call_dispatch',
