@@ -338,6 +338,47 @@ describe('POST /api/v1/collections/transact', () => {
     ).toEqual([]);
   });
 
+  /** Resolves once a session of this database waits for a row lock. */
+  const untilBlocked = async (): Promise<void> => {
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      const [rows] = await db.sequelize.query(
+        `SELECT 1 FROM pg_stat_activity
+         WHERE datname = current_database() AND wait_event_type = 'Lock'`
+      );
+      if (rows.length > 0) return;
+      await new Promise((resolve) => {
+        setTimeout(resolve, 25);
+      });
+    }
+    throw new Error('no session waited for a lock');
+  };
+
+  test('a key taken by a write still in flight refuses the batch whole', async () => {
+    const existing = await seed();
+    const key = uniqueKey();
+    const { collection } = await findCollectionById(portfolios);
+    const rival = await db.sequelize.transaction();
+    await db.CollectionItem.create(
+      { collectionId: collection.id, key, data: { rival: true }, tags: null },
+      { transaction: rival }
+    );
+    const pending = Promise.resolve(transact([put(existing), put(key)]));
+    try {
+      await untilBlocked();
+    } finally {
+      await rival.commit();
+    }
+
+    const response = await pending;
+    expect(response.status).toBe(409);
+    expect(response.body.error).toMatchObject({
+      code: 'VERSION_CONFLICT',
+      meta: { operation_index: 1, current_version: 1 },
+    });
+    expect((await getItem(portfolios, existing)).body.version).toBe(1);
+    expect((await getItem(portfolios, key)).body.data).toEqual({ rival: true });
+  });
+
   test('an item recreated after its authorization is refused at the same version', async () => {
     const key = await seed({ data: {}, tags: { owner: 'me' } });
     const { collection } = await findCollectionById(portfolios);
