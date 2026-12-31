@@ -7,6 +7,7 @@ import {
   createScopedPrincipal,
   setupProjectWithUsers,
 } from '../../fixtures/bootstrap';
+import { pollUntil } from '../../fixtures/poll';
 import { createQuotaRow } from '../../fixtures/quotaSeed';
 import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 
@@ -339,18 +340,19 @@ describe('POST /api/v1/collections/transact', () => {
   });
 
   /** Resolves once a session of this database waits for a row lock. */
-  const untilBlocked = async (): Promise<void> => {
-    for (let attempt = 0; attempt < 200; attempt += 1) {
-      const [rows] = await db.sequelize.query(
-        `SELECT 1 FROM pg_stat_activity
-         WHERE datname = current_database() AND wait_event_type = 'Lock'`
-      );
-      if (rows.length > 0) return;
-      await new Promise((resolve) => {
-        setTimeout(resolve, 25);
-      });
-    }
-    throw new Error('no session waited for a lock');
+  const untilBlocked = () => {
+    return pollUntil({
+      read: async () => {
+        const [rows] = await db.sequelize.query(
+          `SELECT 1 FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock'`
+        );
+        return rows.length;
+      },
+      done: (waiting) => {
+        return waiting > 0;
+      },
+    });
   };
 
   test('a key taken by a write still in flight refuses the batch whole', async () => {
