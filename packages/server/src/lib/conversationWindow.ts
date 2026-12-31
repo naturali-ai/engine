@@ -21,6 +21,22 @@ export type ConversationWindow = {
   count: number;
 };
 
+/**
+ * The most recent of `messages`, never more than `max`. A cached prefix is
+ * read back only while the window starts at the same message, so where the
+ * agent `caches`, the start moves by half of `max` at a time, not every turn.
+ */
+export const cutToWindow = <T>(args: {
+  messages: T[];
+  max: number | null;
+  caches: boolean;
+}): T[] => {
+  const { messages, max, caches } = args;
+  if (max === null || messages.length <= max) return messages;
+  const block = caches ? Math.max(1, Math.floor(max / 2)) : 1;
+  return messages.slice(Math.ceil((messages.length - max) / block) * block);
+};
+
 export const windowOf = (
   messages: ReadonlyArray<{ id?: unknown }>
 ): ConversationWindow => {

@@ -309,7 +309,7 @@ The pending turn is stored, so it survives a restart, and a message received by 
 
 ### Context window
 
-A generation sends the conversation's most recent messages and drops the oldest: the session's `max_context_messages` when set, else the agent's [`max_context_messages`](./agents.md#context-window-limiting), else the whole history. The agent's instructions are not counted. The value is a positive integer; `0` or a negative is `400 VALIDATION_FAILED`. A [fork](#forking) keeps its parent's value.
+A generation sends the conversation's most recent messages and drops the oldest: the session's `max_context_messages` when set, else the agent's [`max_context_messages`](./agents.md#context-window-limiting), else the whole history. The agent's instructions are not counted. An agent with [`prompt_caching`](./agents.md#context-window-limiting) drops half the limit at a time, so a turn may be sent fewer. The value is a positive integer; `0` or a negative is `400 VALIDATION_FAILED`. A [fork](#forking) keeps its parent's value.
 
 The window also bounds what a turn has read for a provenance guardrail: `runtime.generations.*` start from the counts of the messages sent, so content an earlier turn read keeps holding a guarded write until its messages leave the window ([What the turn has read](./guardrails.md#what-the-turn-has-read)).
 

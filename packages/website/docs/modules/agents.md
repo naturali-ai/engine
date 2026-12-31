@@ -593,6 +593,7 @@ Consequences worth knowing before turning it on:
 - **Below the model's minimum, nothing is cached.** A provider caches a prefix only from a minimum length per breakpoint (for Anthropic, 1,024–4,096 tokens depending on the model; Claude Haiku 4.5 needs 4,096) and reports nothing when a prefix falls short. Short instructions and a few tools often miss it alone; the message mark reaches it once the conversation and tool results grow.
 - **System text that changes between turns re-buys the conversation, not the instructions.** The turn's system text precedes the conversation, so when a playbook case changes, the next turn reads the tools and the instructions from cache and writes the rest again.
 - **Reasoning is replayed where the cache serves it.** The next turn sends an Anthropic model's earlier reasoning back while the prompt before it is unchanged, so it reads the previous turn whole, tool results included. The replayed reasoning is input tokens on every later turn, at the cache-read rate while the entry lives. See [Vendor options](./generations.md#vendor-options).
+- **A context window re-buys the conversation when it drops messages.** Past [`max_context_messages`](#context-window-limiting), the turn that drops the oldest half writes what is left again, and the turns until the next drop read it. A higher limit drops less often.
 - **A turn with no system text has no system mark.** Its message mark still caches the tool definitions with the conversation.
 - **Who honors it.** Anthropic, and the Bedrock models that cache (Claude 3.5 Haiku, Claude 3.7 Sonnet, the Claude 4 family and later, Amazon Nova), cache by explicit breakpoint and act on the mark. Providers that cache automatically (OpenAI) and providers that do not cache at all are unaffected — the mark travels as provider-specific metadata each one either reads or ignores, so a `model_route` that fails over between them needs no per-provider configuration. Bedrock refuses a mark on a model that does not cache, so naturali engine sends none to any other Bedrock model; one addressed by an application inference-profile ARN names no model and is sent none either.
 - **What you get back.** Cache reads are metered as `cached_tokens` and cache writes as `cache_write_tokens` — separate components, because they are separately priced. See [Usage — Token Components](./usage.md#token-components).
@@ -601,11 +602,13 @@ Consequences worth knowing before turning it on:
 
 - **An [instruction token](#instruction-tokens) that renders a new value writes a new system entry.** Every step of a turn renders the same instant, so steps still read it; across turns, a coarse format and a token at the end of `instructions` keep the entry stable.
 
-Apart from the replayed reasoning, the model sees the prompt it would see without caching.
+Apart from the replayed reasoning and where a [context window](#context-window-limiting) starts, the model sees the prompt it would see without caching.
 
 ### Context Window Limiting
 
 `max_context_messages` caps the recent messages sent to the model per generation; older ones leave the context but stay stored. `null` (default) sends all.
+
+With [`prompt_caching`](#prompt-caching) the oldest messages leave half the limit at a time instead of one by one: the window then starts at the same message for several turns, so they read the conversation from cache. A limit of 20 sends between 11 and 20 messages once the conversation is longer than 20. To always keep the last 20, set 40.
 
 ### Output and Reasoning Limits
 
@@ -1333,7 +1336,7 @@ The version that goes live also records the claims the promoted canary version h
 
 Every generation record carries the serving version in the server-owned top-level `agent_version` field (not a `metadata` key), so [traces](./traces.md) attribute behavior to a config.
 
-Two fields are read from the live agent even during a rollout, consumed outside the generation path: `single_session_per_actor` (session creation) and `max_context_messages` (conversation path before dispatch).
+Two fields are read from the live agent even during a rollout, consumed outside the generation path: `single_session_per_actor` (session creation) and `max_context_messages` (conversation path before dispatch, with whether `prompt_caching` is on for where the window starts).
 
 ### Pricing an agent
 
