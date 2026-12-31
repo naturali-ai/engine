@@ -11,6 +11,7 @@ import {
 } from './actorUnionMoves';
 import { enqueueUnion } from './actorUnionQueue';
 import type { UnionShape } from './actorUnionRules';
+import { isMintedForAddress } from './addressActor';
 import { payerOf } from './callSubject';
 import type { Transaction } from './dbTransaction';
 import { holdsBalance } from './ledgerAccounts';
@@ -86,14 +87,6 @@ const holdsSharedConversation = async (args: Pair): Promise<boolean> => {
   return minted > 0;
 };
 
-const isMintedForAddress = async (args: Pair): Promise<boolean> => {
-  const addresses = await db.Address.count({
-    where: { actorId: args.into.id, actorBound: false },
-    transaction: args.transaction,
-  });
-  return addresses > 0;
-};
-
 const holdsCredits = async (args: Pair): Promise<boolean> => {
   const { id, publicId } = args.from;
   const payer = payerOf({
@@ -127,7 +120,11 @@ const refusalOf = async (
   const refused = refusalOfRows(args);
   if (refused) return refused;
   if (await holdsSharedConversation(args)) return 'shared_conversation';
-  if (await isMintedForAddress(args)) return 'minted_for_address';
+  const intoDbId = args.into.id as number;
+  const { transaction } = args;
+  if (await isMintedForAddress({ actorDbId: intoDbId, transaction })) {
+    return 'minted_for_address';
+  }
   if (await isNamedByPolicy(args)) return 'named_by_policy';
   const owes = shape === 'accounts' && (await holdsCredits(args));
   return owes ? 'credit_balance' : null;

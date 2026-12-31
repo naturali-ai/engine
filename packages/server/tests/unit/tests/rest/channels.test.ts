@@ -409,6 +409,7 @@ describe('Channels API', () => {
             agent_id: agentId,
             language: 'pt-BR',
             on_error_text: 'Try again later.',
+            refusal_texts: { unpayable: 'Add credit.' },
           },
         })
       );
@@ -425,7 +426,24 @@ describe('Channels API', () => {
         language: null,
         config: null,
         on_error_text: null,
+        refusal_texts: null,
       });
+    });
+
+    test.each([
+      ['a reason it does not know', { refusal_texts: { quota: 'Later.' } }],
+      ['an empty text', { refusal_texts: { unlinked: ' ' } }],
+      ['a text that is no string', { refusal_texts: { unpayable: 5 } }],
+      ['a list', { refusal_texts: ['Later.'] }],
+    ])('refuses refusal texts of %s', async (_what, texts) => {
+      const id = await project.post(CHANNELS, telegram());
+      const res = await project.admin.patch(`${CHANNELS}/${id}`).send({
+        default: { action: 'message', text: 'We are closed.', ...texts },
+      });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_FAILED');
+      expect(res.body.error.message).toContain('refusal_texts');
     });
 
     test('an account another channel holds is refused on update too', async () => {

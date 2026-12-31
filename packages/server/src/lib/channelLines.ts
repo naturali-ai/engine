@@ -1,10 +1,8 @@
-import type { db } from '../db';
-
 /**
  * What a contact reads when no answer comes: it says nothing of why, because
  * the reason is the channel owner's and the contact is the owner's customer.
  */
-const NEUTRAL_LINE = {
+export const NEUTRAL_LINE = {
   en: 'This assistant can’t reply right now. Please try again later.',
   pt: 'Este assistente não pode responder agora. Tente novamente mais tarde.',
   es: 'Este asistente no puede responder ahora. Inténtalo de nuevo más tarde.',
@@ -30,17 +28,4 @@ export const inLanguage = <T>(args: {
 
 export const unreadableLine = (language: string | null): string => {
   return inLanguage({ line: UNREADABLE_LINE, language });
-};
-
-/** The line of a turn a limit or a pause refused, whatever the channel says of errors. */
-export const neutralLine = (language: string | null): string => {
-  return inLanguage({ line: NEUTRAL_LINE, language });
-};
-
-/** The line of a turn that failed: the channel's own, else the neutral one. */
-export const errorLine = (args: {
-  channel: Pick<InstanceType<(typeof db)['Channel']>, 'onErrorText'>;
-  language: string | null;
-}): string => {
-  return args.channel.onErrorText ?? neutralLine(args.language);
 };

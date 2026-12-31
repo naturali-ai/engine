@@ -2,7 +2,6 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { DomainError } from '../errors';
 import {
   type Answer,
   type InboundOutcome,
@@ -11,7 +10,7 @@ import {
   writeAnswer,
 } from './channelAnswers';
 import type { AnsweredMessage } from './channelDefinition';
-import { errorLine, neutralLine } from './channelLines';
+import { failureLineOf, type TurnFailure } from './channelFailure';
 import { type ChannelRow, definitionOf } from './channelRecords';
 import { emitTurnRefused } from './channelTurnEvents';
 import {
@@ -23,12 +22,6 @@ import {
 import { answerToMessage } from './channelTurnRun';
 import type { Transaction } from './dbTransaction';
 import type { StoringTurn } from './generatedTurnHook';
-import { SPEND_REFUSAL_CODES } from './stepRefusal';
-import {
-  INTERNAL_FAILURE,
-  type StoredError,
-  toStoredError,
-} from './storedError';
 
 const log = createDebug('naturali-engine:channel-flow');
 
@@ -193,36 +186,6 @@ export const deliverStoredTurn = async (turn: StoringTurn): Promise<void> => {
   });
 };
 
-/**
- * Refusals that are a limit of the owner's or their pause, which the contact
- * reads as the neutral line; so does any refusal another party decided, and
- * every spend refusal.
- */
-const LIMIT_CODES: ReadonlySet<string> = new Set([
-  'PROJECT_PAUSED',
-  'QUOTA_EXCEEDED',
-  'QUOTA_STORAGE_EXCEEDED',
-  ...SPEND_REFUSAL_CODES,
-  'SHARE_CAP_EXCEEDED',
-  'MODEL_NOT_PRICED',
-]);
-
-/** What ended a turn: the error it records, and whether a limit refused it. */
-export type TurnFailure = { error: StoredError; limited: boolean };
-
-export const failureOf = (error: unknown): TurnFailure => {
-  return {
-    error: toStoredError({
-      error,
-      opaque: INTERNAL_FAILURE,
-      label: 'channel turn',
-    }),
-    limited:
-      error instanceof DomainError &&
-      (error.relayed || LIMIT_CODES.has(error.code)),
-  };
-};
-
 /** The message a turn answers; a continuation's is the turn it continues. */
 const answeredMessageOfTurn = async (
   row: InboundRow
@@ -259,9 +222,11 @@ const failureLine = (args: {
   }
   const content: Answer['content'] = {
     type: 'text',
-    text: failure.limited
-      ? neutralLine(turn.language)
-      : errorLine({ channel: row.channel, language: turn.language }),
+    text: failureLineOf({
+      channel: row.channel,
+      reason: failure.reason,
+      language: turn.language,
+    }),
     citations: [],
   };
   if (turn.type === 'message') return answerToMessage({ row, turn, content });

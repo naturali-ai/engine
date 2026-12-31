@@ -828,6 +828,7 @@ components:
         - language
         - config
         - on_error_text
+        - refusal_texts
       properties:
         action:
           type: string
@@ -884,6 +885,33 @@ components:
           nullable: true
           description: Sent when a turn fails, in place of the neutral line.
           example: 'Something went wrong. Please try again.'
+        refusal_texts:
+          allOf:
+            - $ref: '#/components/schemas/ChannelRefusalTexts'
+          nullable: true
+    ChannelRefusalTexts:
+      type: object
+      description: >-
+        What a contact reads, in the owner's words, when their turn is refused
+        because they cannot pay for it, keyed by reason. It is sent as written,
+        whatever the action's `language`. A reason left out reads the neutral
+        line, as every other refusal does.
+      additionalProperties: false
+      properties:
+        unpayable:
+          type: string
+          minLength: 1
+          description: >-
+            The person's account in the actor spend binding's ledger is missing,
+            frozen or at its floor.
+          example: 'You are out of credit. Add more at https://example.com/credit.'
+        unlinked:
+          type: string
+          minLength: 1
+          description: >-
+            The same, of a person whose chat is linked to no actor of yours;
+            `unpayable` when left out.
+          example: 'Link this chat to your account at https://example.com/chats.'
     ChannelDefaultWrite:
       type: object
       description: What answers a message no address and no route decides.
@@ -947,6 +975,10 @@ components:
           nullable: true
           description: Sent when a turn fails, in place of the neutral line.
           example: 'Something went wrong. Please try again.'
+        refusal_texts:
+          allOf:
+            - $ref: '#/components/schemas/ChannelRefusalTexts'
+          nullable: true
     ChannelWarning:
       type: object
       required:
