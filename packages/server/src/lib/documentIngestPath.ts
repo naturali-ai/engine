@@ -67,9 +67,9 @@ export const findIngestSource = async (args: {
   return {
     id: file.publicId,
     projectId: args.projectPublicId,
-    path: file.path ?? null,
-    tags: file.tags ?? null,
-    systemTags: file.systemTags ?? null,
+    path: file.path,
+    tags: file.tags,
+    systemTags: file.systemTags,
     filename: sourceFilename(file),
   };
 };
