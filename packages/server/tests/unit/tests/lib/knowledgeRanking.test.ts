@@ -133,6 +133,26 @@ describe('fuseByReciprocalRank', () => {
     expect(fused[0].score).toBeCloseTo(1 / 61, 10);
   });
 
+  test('reports the 1-based rank in each list, undefined where a list lacks the result', () => {
+    const fused = fuseByReciprocalRank({
+      lists: [[item('a'), item('b')], [item('b')], [item('c'), item('b')]],
+      keyOf,
+      k: 60,
+    });
+
+    expect(
+      Object.fromEntries(
+        fused.map((entry) => {
+          return [entry.item.id, entry.ranks];
+        })
+      )
+    ).toStrictEqual({
+      a: [1, undefined, undefined],
+      b: [2, 1, 2],
+      c: [undefined, undefined, 1],
+    });
+  });
+
   test('returns an empty result for no lists at all', () => {
     expect(fuseByReciprocalRank({ lists: [], keyOf, k: 60 })).toEqual([]);
   });
@@ -170,6 +190,18 @@ describe('resolveRrfK', () => {
     expect(resolveRrfK()).toBe(DEFAULT_RRF_K);
     process.env.KNOWLEDGE_RRF_K = '0';
     expect(resolveRrfK()).toBe(DEFAULT_RRF_K);
+  });
+
+  test('accepts 1, the minimum, from the request and from the deployment', () => {
+    delete process.env.KNOWLEDGE_RRF_K;
+    expect(resolveRrfK(1)).toBe(1);
+    process.env.KNOWLEDGE_RRF_K = '1';
+    expect(resolveRrfK()).toBe(1);
+  });
+
+  test('falls back on an infinite request value', () => {
+    process.env.KNOWLEDGE_RRF_K = '10';
+    expect(resolveRrfK(Number.POSITIVE_INFINITY)).toBe(10);
   });
 
   test('floors a fractional value and falls back below the minimum', () => {

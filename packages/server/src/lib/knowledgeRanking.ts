@@ -5,10 +5,10 @@
  * The lists it fuses come from different scoring systems: cosine distance on an
  * embedding, `ts_rank_cd` on a `tsvector`. Their magnitudes are not comparable
  * — a cosine of `0.62` and a lexical rank of `0.1` say nothing about each other
- * — so the previous merge, which sorted the concatenation by raw score, was
- * really a vector-only ranking with lexical hits dropped wherever the scales
- * disagreed. RRF reads only each result's *position* in each list, which is the
- * one thing the systems report on a common scale.
+ * — so sorting their concatenation by raw score would be a vector-only ranking
+ * that drops lexical hits wherever the scales disagree. RRF reads only each
+ * result's *position* in each list, which is the one thing the systems report
+ * on a common scale.
  *
  * One signal RRF cannot read is time, because time is not a ranking over the
  * corpus: a memory store fact is worth less than an equally relevant fresher one,
@@ -22,6 +22,7 @@ export const DEFAULT_RRF_K = 60;
 
 const readDeploymentRrfK = (): number | undefined => {
   const raw = process.env.KNOWLEDGE_RRF_K;
+  // Stryker disable next-line ConditionalExpression: unset parses to NaN and blank to 0, which the range check refuses.
   if (!raw) return undefined;
   const parsed = Number(raw);
   if (!Number.isFinite(parsed) || parsed < 1) return undefined;
@@ -37,6 +38,7 @@ const readDeploymentRrfK = (): number | undefined => {
  * position is discounted, and no value of it can return a wrong result.
  */
 export const resolveRrfK = (rrfK?: number): number => {
+  // Stryker disable next-line ConditionalExpression: the undefined check only narrows the type; Number.isFinite refuses undefined.
   if (rrfK !== undefined && Number.isFinite(rrfK) && rrfK >= 1) {
     return Math.floor(rrfK);
   }
@@ -204,8 +206,10 @@ export const DEFAULT_RECENCY_HALF_LIFE_DAYS = 0;
 
 const readDeploymentRecencyHalfLifeDays = (): number | undefined => {
   const raw = process.env.KNOWLEDGE_RECENCY_HALF_LIFE_DAYS;
+  // Stryker disable next-line ConditionalExpression: unset parses to NaN, refused below, and blank to 0, the default.
   if (!raw) return undefined;
   const parsed = Number(raw);
+  // Stryker disable next-line EqualityOperator: refusing 0 falls back to the default, which is 0.
   if (!Number.isFinite(parsed) || parsed < 0) return undefined;
   return parsed;
 };
@@ -230,6 +234,7 @@ const readDeploymentRecencyHalfLifeDays = (): number | undefined => {
  */
 export const resolveRecencyHalfLifeDays = (halfLifeDays?: number): number => {
   if (
+    // Stryker disable next-line ConditionalExpression: the undefined check only narrows the type; Number.isFinite refuses undefined.
     halfLifeDays !== undefined &&
     Number.isFinite(halfLifeDays) &&
     halfLifeDays >= 0
@@ -261,6 +266,7 @@ export const recencyDecayFactor = (args: {
 }): number => {
   if (args.halfLifeDays <= 0) return 1;
   const ageDays = (args.now - args.updatedAt.getTime()) / MS_PER_DAY;
+  // Stryker disable next-line EqualityOperator: an age of 0 decays by 2 ** 0, which is 1.
   if (!(ageDays > 0)) return 1;
   return 2 ** (-ageDays / args.halfLifeDays);
 };
