@@ -26,6 +26,7 @@ export const MUTATION_TARGETS = {
     'permissionCatalog',
   ],
   ingestionRuleMatching: ['ingestionRuleMatching'],
+  knowledgeRanking: ['knowledgeRanking'],
   orchestrationValidation: ['orchestrationValidation'],
   policyCompiler: [
     'policyCompiler',
