@@ -3,6 +3,25 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.241.0](https://github.com/naturali-ai/engine/compare/v0.240.1...v0.241.0) (2026-12-31)
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** a JSON Schema whose prefixItems repeats an $id used elsewhere in it no longer compiles; one that references an $id under prefixItems now does.
+
+### Features
+
+* **server:** emit channels.created when a channel is created ([#3130](https://github.com/naturali-ai/engine/issues/3130)) ([4d62eb2](https://github.com/naturali-ai/engine/commit/4d62eb270bb0eac53d7f4482c860a8eeda5ba264))
+
+### Bug Fixes
+
+* **control:** a config list takes a maxItems an operator reads ([#3129](https://github.com/naturali-ai/engine/issues/3129)) ([5f963fc](https://github.com/naturali-ai/engine/commit/5f963fc7e9eba462832195c3380ee875de45eccc))
+* **server:** a Bedrock application inference profile serving Claude gets Claude's rules ([#3132](https://github.com/naturali-ai/engine/issues/3132)) ([6582130](https://github.com/naturali-ai/engine/commit/6582130dfee9adf682f0a338c800d15ce76e0411))
+
+### Miscellaneous Chores
+
+* **deps:** update json-schema-traverse to 1.1.0 ([#3109](https://github.com/naturali-ai/engine/issues/3109)) ([5e868b8](https://github.com/naturali-ai/engine/commit/5e868b874e60917f6a95b77bdce21fcf6497962d))
+
 ## [0.240.1](https://github.com/naturali-ai/engine/compare/v0.240.0...v0.240.1) (2026-12-31)
 
 ### Bug Fixes

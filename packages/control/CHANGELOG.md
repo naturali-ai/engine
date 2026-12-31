@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.241.0](https://github.com/naturali-ai/engine/compare/v0.240.1...v0.241.0) (2026-12-31)
+
+### Bug Fixes
+
+* **control:** a config list takes a maxItems an operator reads ([#3129](https://github.com/naturali-ai/engine/issues/3129)) ([5f963fc](https://github.com/naturali-ai/engine/commit/5f963fc7e9eba462832195c3380ee875de45eccc))
+
 ## [0.240.1](https://github.com/naturali-ai/engine/compare/v0.240.0...v0.240.1) (2026-12-31)
 
 **Note:** Version bump only for package @naturali/control
