@@ -1,3 +1,4 @@
+import { pinnedActorId, type PinnedToolContext } from './toolContext';
 import type { WorkAuthority } from './workAuthority';
 /**
  * The seam a `loop` or `sub_orchestration` node uses to start a child run.
@@ -7,10 +8,8 @@ import type { WorkAuthority } from './workAuthority';
  * import is resolved at call time, not when the module graph is built, so
  * nothing here appears in the engine's load-time dependencies.
  *
- * Deliberately branch-free: an earlier version fell back to this import when
- * nothing had registered a starter, but every path reaching a loop node runs
- * *through* the engine, so that branch was unreachable — dead code to delete,
- * not a case to test (`.claude/rules/tests.md`).
+ * Branch-free: every path reaching a loop node runs through the engine, so no
+ * starter registration or fallback is needed.
  */
 
 /**
@@ -40,11 +39,9 @@ export type NestedRunStarter = (args: {
   input: Record<string, unknown>;
   authority: WorkAuthority | null;
   // The parent run's `tool_context`, inherited by the child so an agent several
-  // levels down still calls its tools with the caller's context.
-  toolContext?: Record<string, string>;
-  // The actor the child serves: the parent's, or the one a loop item names.
-  // Stated by every starter, since the stored bag drops it on the way in.
-  actorId: string | undefined;
+  // levels down still calls its tools with the caller's context. The actor it
+  // pins, the parent's or a loop item's, is the one the child serves.
+  toolContext: PinnedToolContext | undefined;
   wait: boolean;
   // Stamped on the child so a parent's cost roll-up reaches the work it
   // ordered. Deliberately outside the public contract: parentage is recorded by
@@ -59,5 +56,11 @@ export type NestedRunStarter = (args: {
 
 export const startNestedRun: NestedRunStarter = async (args) => {
   const { startOrchestrationRun } = await import('./orchestrationEngine');
-  return startOrchestrationRun({ ...args, caller: undefined });
+  const { toolContext } = args;
+  return startOrchestrationRun({
+    ...args,
+    // The stored bag drops `actor_id` on the way in, so it is stated again.
+    actorId: pinnedActorId(toolContext),
+    caller: undefined,
+  });
 };

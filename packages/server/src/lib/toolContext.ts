@@ -500,6 +500,18 @@ export const filterToolContext = (args: {
 };
 
 /**
+ * {@link filterToolContext} over a pinned bag, still pinned: the identity keys
+ * it holds survive any allowlist.
+ */
+export const filterPinnedToolContext = (args: {
+  toolContext: PinnedToolContext | undefined;
+  contextKeys?: string[] | null;
+}): PinnedToolContext | undefined => {
+  const filtered = filterToolContext(args);
+  return filtered && asPinnedToolContext(filtered);
+};
+
+/**
  * The bag → headers step. Takes the tool's allowlist rather than a pre-filtered
  * bag so that the type system, not a convention, forces every forwarding site to
  * state which keys it may forward — a new egress path cannot be added without

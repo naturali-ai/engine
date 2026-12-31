@@ -26,7 +26,13 @@ import {
 import { requireNodeField } from './orchestrationNodeFields';
 import type { NodeExecutionResult } from './orchestrationNodeTypes';
 import type { LoopItemErrorMode, OrchestrationNode } from './orchestrations';
-import { filterToolContext, servedActorId } from './toolContext';
+import {
+  filterPinnedToolContext,
+  filterToolContext,
+  pinnedActorId,
+  type PinnedToolContext,
+  pinServerIdentityToolContext,
+} from './toolContext';
 import type { WorkAuthority } from './workAuthority';
 
 const resolveLoopCollection = (args: {
@@ -133,8 +139,14 @@ const settleNestedNode = (args: {
   };
 };
 
+/** A loop item cleared to start, its bag pinned to the actor it serves. */
+type NestedItemStart = {
+  input: Record<string, unknown>;
+  toolContext: PinnedToolContext | undefined;
+};
+
 const runLoopBatches = async (args: {
-  starts: LoopItemStart[];
+  starts: NestedItemStart[];
   parallelism: number;
   onItemError: LoopItemErrorMode;
   orchestrationId: string;
@@ -163,7 +175,6 @@ const runLoopBatches = async (args: {
           authority,
           // Narrowed by `contextKeys`, then overlaid by `itemToolContext`.
           toolContext: start.toolContext,
-          actorId: start.actorId,
           // Every item's run is attributable to the node that fanned it out, so
           // the loop's real cost is the sum of its children.
           parent,
@@ -186,7 +197,8 @@ const runLoopBatches = async (args: {
 
 /**
  * An item naming an actor other than the run's is checked before any child
- * starts, so under `collect` an unknown one fails its item alone.
+ * starts, so under `collect` an unknown one fails its item alone. A cleared
+ * item's bag is pinned to its actor.
  */
 const checkItemActors = async (args: {
   starts: LoopItemStart[];
@@ -194,12 +206,21 @@ const checkItemActors = async (args: {
   runActorId: string | undefined;
   projectId: number;
   authority: WorkAuthority | null;
-}): Promise<{ starts: LoopItemStart[]; itemErrors: LoopItemError[] }> => {
-  const starts: LoopItemStart[] = [];
+}): Promise<{ starts: NestedItemStart[]; itemErrors: LoopItemError[] }> => {
+  const starts: NestedItemStart[] = [];
   const itemErrors = [...args.itemErrors];
+  const cleared = (start: LoopItemStart): NestedItemStart => {
+    return {
+      input: start.input,
+      toolContext: pinServerIdentityToolContext({
+        toolContext: start.toolContext,
+        identity: { actorId: start.actorId },
+      }),
+    };
+  };
   for (const start of args.starts) {
     if (start.actorId === undefined || start.actorId === args.runActorId) {
-      starts.push(start);
+      starts.push(cleared(start));
       continue;
     }
     try {
@@ -208,7 +229,7 @@ const checkItemActors = async (args: {
         projectId: args.projectId,
         authority: args.authority,
       });
-      starts.push(start);
+      starts.push(cleared(start));
     } catch (error) {
       if (!(error instanceof DomainError)) throw error;
       itemErrors.push({
@@ -227,7 +248,7 @@ export const executeLoopNode = async (args: {
   projectIds: number[];
   traceId: string | null;
   authority: WorkAuthority | null;
-  toolContext?: Record<string, string>;
+  toolContext: PinnedToolContext | undefined;
   runPublicId?: string;
   runDepth: number;
 }): Promise<NodeExecutionResult> => {
@@ -237,7 +258,7 @@ export const executeLoopNode = async (args: {
   const collectionPath = node.collection ?? 'state.items';
   const parallelism = node.parallelism ?? 5;
   const onItemError = node.onItemError ?? 'fail';
-  const runActorId = servedActorId(toolContext);
+  const runActorId = pinnedActorId(toolContext);
   const resolved = resolveLoopItemStarts({
     items: resolveLoopCollection({ collectionPath, state }),
     itemVariable: loopItemVariable(node),
@@ -283,7 +304,7 @@ export const executeSubOrchestrationNode = async (args: {
   projectIds: number[];
   traceId: string | null;
   authority: WorkAuthority | null;
-  toolContext?: Record<string, string>;
+  toolContext: PinnedToolContext | undefined;
   runPublicId?: string;
   runDepth: number;
 }): Promise<NodeExecutionResult> => {
@@ -299,11 +320,10 @@ export const executeSubOrchestrationNode = async (args: {
     // A child run is still this run's work, so it inherits the parent's context
     // rather than starting with none — narrowed to the node's
     // `contextKeys` when it sets one.
-    toolContext: filterToolContext({
+    toolContext: filterPinnedToolContext({
       toolContext,
       contextKeys: node.contextKeys,
     }),
-    actorId: servedActorId(toolContext),
     // The child is this node's work: its spend rolls up to this run.
     parent: { runId: runPublicId, nodeId: node.id, runDepth: args.runDepth },
     // Driven to a resting point: a settled child feeds this node's artifact,
