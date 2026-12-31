@@ -1,6 +1,7 @@
 /**
  * The `unit` of a `units` quota and of the reports it counts: the name an app
- * gives one of its own events, such as `case`.
+ * gives one of its own events, such as `case`. `per_key` holds each `key` the
+ * reports name to the limit apart.
  */
 
 const UNIT_NAME = /^[a-z][a-z0-9_]{0,63}$/;
@@ -20,4 +21,15 @@ export const validateQuotaUnit = (args: {
   return args.unit === undefined || args.unit === null
     ? null
     : 'unit only applies to metric "units".';
+};
+
+export const validateQuotaPerKey = (args: {
+  metric: string;
+  perKey: unknown;
+}): string | null => {
+  const { metric, perKey = false } = args;
+  if (typeof perKey !== 'boolean') return 'per_key must be a boolean.';
+  return perKey && metric !== 'units'
+    ? 'per_key only applies to metric "units".'
+    : null;
 };

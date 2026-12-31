@@ -40,12 +40,15 @@ const readQuota = (args: { quota: unknown; field: string }) => {
       onUnpriced: quota.on_unpriced,
       meterType: quota.meter_type,
       unit: quota.unit,
+      perKey: quota.per_key,
     });
     if (problem) throw refuse({ field, message: `${field}: ${problem}` });
   }
   return {
     metric: String(quota.metric),
     unit: optionalString(quota.unit),
+    // Stored only when true, so a plan written without it says the same.
+    ...(quota.per_key === true ? { per_key: true } : {}),
     window: String(quota.window),
     limit: Number(quota.limit),
     mode: String(mode),
@@ -57,15 +60,23 @@ const readQuota = (args: { quota: unknown; field: string }) => {
 
 export type PlanQuota = ReturnType<typeof readQuota>;
 
-/** Two caps measuring one thing over one window are one cap, stated twice. */
+/**
+ * Two caps measuring one thing over one window are one cap, stated twice. A
+ * subscription stores what it fired under it, so only a `per_key` quota's
+ * carries the fifth part.
+ */
 export const planQuotaIdentity = (
-  quota: Pick<PlanQuota, 'metric' | 'unit' | 'window' | 'meter_type'>
+  quota: Pick<
+    PlanQuota,
+    'metric' | 'unit' | 'per_key' | 'window' | 'meter_type'
+  >
 ): string => {
   return JSON.stringify([
     quota.metric,
     quota.unit,
     quota.window,
     quota.meter_type,
+    ...(quota.per_key ? ['per_key'] : []),
   ]);
 };
 
@@ -83,7 +94,7 @@ const readQuotas = (args: { value: unknown; field: string }): PlanQuota[] => {
   if (new Set(quotas.map(planQuotaIdentity)).size !== quotas.length) {
     throw refuse({
       field,
-      message: `${field} names one metric, unit, window and meter_type twice.`,
+      message: `${field} names one metric, unit, per_key, window and meter_type twice.`,
     });
   }
   return quotas;

@@ -314,6 +314,7 @@ describe('validateQuotaImmutableFields', () => {
     window: 'rolling_1h',
     meterType: null,
     unit: null,
+    perKey: false,
   };
 
   test('accepts an update that restates every immutable field unchanged', () => {
@@ -414,6 +415,7 @@ describe('validateQuotaImmutableFields', () => {
           window: 'calendar_month',
           meterType: null,
           unit: null,
+          perKey: false,
         },
       })
     ).toMatch(/scope_ref/);
@@ -430,6 +432,7 @@ describe('validateQuotaImmutableFields', () => {
           window: 'calendar_month',
           meterType: null,
           unit: null,
+          perKey: false,
         },
       })
     ).toMatch(/scope_ref/);

@@ -38,6 +38,12 @@ export const plans = makeResourceAccessor<PlanRow>({
   label: 'Plan',
 });
 
+const readQuotas = (quotas: PlanRow['activeQuotas']) => {
+  return quotas.map((quota) => {
+    return { ...quota, per_key: quota.per_key === true };
+  });
+};
+
 const mapPlan = (row: PlanRow) => {
   return {
     id: row.publicId,
@@ -47,17 +53,17 @@ const mapPlan = (row: PlanRow) => {
     grace_period_seconds: row.gracePeriodSeconds,
     states: {
       active: {
-        quotas: row.activeQuotas,
+        quotas: readQuotas(row.activeQuotas),
         policy_ids: row.activePolicyIds,
         features: row.activeFeatures,
       },
       past_due: {
-        quotas: row.pastDueQuotas,
+        quotas: readQuotas(row.pastDueQuotas),
         policy_ids: row.pastDuePolicyIds,
         features: row.pastDueFeatures,
       },
       ended: {
-        quotas: row.endedQuotas,
+        quotas: readQuotas(row.endedQuotas),
         policy_ids: row.endedPolicyIds,
         features: row.endedFeatures,
       },

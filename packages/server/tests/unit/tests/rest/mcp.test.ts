@@ -310,6 +310,26 @@ describe('MCP tools - happy path', () => {
       });
       expect(parseResult(released)).toMatchObject({ released: true, unit });
     });
+
+    test('set what every key holds, and release one key', async () => {
+      const unit = 'mcp_wallet';
+      const held = await mcpCall('set-quota-unit-holdings', {
+        project_id: projectId,
+        unit,
+        keys: [
+          { key: 'mcp-port-1', idempotency_keys: ['mcp-w-1', 'mcp-w-2'] },
+          { key: 'mcp-port-2', idempotency_keys: ['mcp-w-3'] },
+        ],
+      });
+      expect(parseResult(held)).toMatchObject({ added: 3, used: 3 });
+
+      const released = await mcpCall('release-quota-units', {
+        project_id: projectId,
+        unit,
+        key: 'mcp-port-1',
+      });
+      expect(parseResult(released)).toMatchObject({ quantity: 2, unit });
+    });
   });
 
   // ── Audit Log ──────────────────────────────────────────────────────────────

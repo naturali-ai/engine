@@ -329,6 +329,7 @@ describe('units held now', () => {
       expect(await released(project, key)).toEqual({
         project_id: project,
         idempotency_key: key,
+        key: null,
         released: true,
         unit: 'portfolio',
         quantity: 2,
@@ -353,6 +354,7 @@ describe('units held now', () => {
         expect(await released(project, key)).toEqual({
           project_id: project,
           idempotency_key: key,
+          key: null,
           released: false,
           unit: null,
           quantity: 0,
@@ -487,6 +489,7 @@ describe('units held now', () => {
           subscription_id: null,
           scope: 'actor',
           scope_ref: null,
+          per_key: false,
           window: 'current',
           mode: 'enforce',
           limit: 2,
@@ -501,6 +504,7 @@ describe('units held now', () => {
         unit: 'portfolio',
         actor_id,
         actor_group_id: null,
+        key: null,
         released: 0,
         used: 4,
         quotas,

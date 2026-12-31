@@ -1,5 +1,7 @@
 import type { Context } from 'src/Context';
 import { DomainError } from 'src/errors';
+import { isPlainObject } from 'src/lib/plainObject';
+import type { KeyHoldings, StatedHoldings } from 'src/lib/quotaUnitHoldings';
 
 /** The width of every `idempotency_key` column. */
 const IDEMPOTENCY_KEY_MAX_LENGTH = 255;
@@ -37,9 +39,8 @@ const parseKey = (args: { raw: unknown; source: string }) => {
   return args.raw;
 };
 
-/** The keys a body names in `idempotency_keys`, each held to the one rule. */
-export const idempotencyKeysOf = (ctx: Context): string[] => {
-  const { idempotency_keys: raw } = ctx.request.body as Record<string, unknown>;
+/** The keys an `idempotency_keys` lists, each held to the one rule. */
+const parseIdempotencyKeys = (raw: unknown): string[] => {
   if (!Array.isArray(raw)) {
     throw new DomainError(
       'VALIDATION_FAILED',
@@ -49,6 +50,47 @@ export const idempotencyKeysOf = (ctx: Context): string[] => {
   return raw.map((key: unknown) => {
     return parseKey({ raw: key, source: 'Each of idempotency_keys' });
   });
+};
+
+/** The `key` units are of: opaque, held to the rule of an idempotency key. */
+export const unitKeyOf = (raw: unknown): string | undefined => {
+  if (raw === undefined || raw === null) return undefined;
+  return parseKey({ raw, source: 'key' });
+};
+
+/** One key's units, or in `keys` those of every key the subscriber holds. */
+export const statedHoldings = (
+  body: Record<string, unknown>
+): StatedHoldings => {
+  const { key, keys, idempotency_keys: idempotencyKeys } = body;
+  if (keys === undefined) {
+    const held = {
+      key: unitKeyOf(key) ?? null,
+      idempotencyKeys: parseIdempotencyKeys(idempotencyKeys),
+    };
+    return { everyKey: false, held: [held] };
+  }
+  if ((key ?? idempotencyKeys ?? undefined) !== undefined) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      'keys states every key held: send it without key and idempotency_keys.'
+    );
+  }
+  if (!Array.isArray(keys) || !keys.every(isPlainObject)) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      'keys must be a list of objects, each with its key and idempotency_keys.'
+    );
+  }
+  return {
+    everyKey: true,
+    held: keys.map((stated): KeyHoldings => {
+      return {
+        key: parseKey({ raw: stated.key, source: 'Each key of keys' }),
+        idempotencyKeys: parseIdempotencyKeys(stated.idempotency_keys),
+      };
+    }),
+  };
 };
 
 const headerKey = (ctx: Context): string | undefined => {

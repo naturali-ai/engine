@@ -20,6 +20,7 @@ import { namedByScope, spendQuotaMatches } from './quotaScopeMatch';
 import { type HeldQuota, isSubscriptionQuota } from './quotaTerms';
 import { usedUnits } from './quotaUnitCount';
 import { validateUnitName } from './quotaUnitShape';
+import { incrementCounter, keyOwner, notifyOnce } from './quotaWindowCounters';
 import { windowPeriod } from './quotaWindows';
 import { subscriptionQuotasOf } from './subscriptionQuotas';
 
@@ -36,6 +37,8 @@ export type UnitHolderRequest = {
   unit: string;
   actorId?: string;
   actorGroupId?: string;
+  /** The app's id of what the units are of, stored and compared as it is. */
+  key?: string;
 };
 
 export type UnitRequest = UnitHolderRequest & { quantity: number };
@@ -56,9 +59,14 @@ const assertUnits = (args: { unit: string; quantity: number }): void => {
   }
 };
 
-export type UnitBudget = { quota: HeldQuota; used: number; limit: number };
+export type UnitBudget = {
+  quota: HeldQuota;
+  /** Null for a `per_key` quota read without a key. */
+  used: number | null;
+  limit: number;
+};
 
-type UnitRead = {
+export type UnitRead = {
   subject: CallSubject;
   unit: string;
   now: Date;
@@ -86,13 +94,20 @@ export const unitQuotasOf = async (args: UnitRead): Promise<HeldQuota[]> => {
   ];
 };
 
-/** Each of them, with what its window holds. */
-export const unitBudgets = async (args: UnitRead): Promise<UnitBudget[]> => {
-  const { subject, now, transaction } = args;
+/** Each of them, with what its window holds, of `key` where it is `per_key`. */
+export const unitBudgets = async (
+  args: UnitRead & { key: string | null }
+): Promise<UnitBudget[]> => {
+  const { subject, key, now, transaction } = args;
   const budgets: UnitBudget[] = [];
   for (const quota of await unitQuotasOf(args)) {
     const heldBy = namedByScope({ scope: quota.scope, subject });
-    const used = await usedUnits({ quota, heldBy, now, transaction });
+    const count = { quota, heldBy, now, transaction };
+    const used = !quota.perKey
+      ? await usedUnits(count)
+      : key === null
+        ? null
+        : await usedUnits({ ...count, key });
     budgets.push({ quota, used, limit: Number(quota.limit) });
   }
   return budgets;
@@ -106,12 +121,13 @@ export const mapUnitBudget = (args: { budget: UnitBudget; now: Date }) => {
       : { quota_id: quota.publicId, subscription_id: null }),
     scope: quota.scope,
     scope_ref: quota.scopeRef,
+    per_key: quota.perKey,
     window: quota.window,
     mode: quota.mode,
     limit,
     used,
-    remaining: Math.max(0, limit - used),
-    excess: Math.max(0, used - limit),
+    remaining: used === null ? null : Math.max(0, limit - used),
+    excess: used === null ? null : Math.max(0, used - limit),
     resets_at: windowPeriod({ window: quota.window, now: args.now }).resetsAt,
   };
 };
@@ -135,17 +151,32 @@ export const writeProjectUnits = <Result>(args: {
   });
 };
 
+/** A `per_key` quota cannot count units that name no key. */
+export const keyRequired = (args: { unit: string }): DomainError => {
+  return new DomainError(
+    'VALIDATION_FAILED',
+    `key is required: a per_key quota counts '${args.unit}' for each key.`,
+    { field: 'key' }
+  );
+};
+
+type CountedBudget = UnitBudget & { used: number };
+
+const isCounted = (budget: UnitBudget): budget is CountedBudget => {
+  return budget.used !== null;
+};
+
 /** The budgets `quantity` more units go past. */
 const exceededBy = (args: {
   budgets: UnitBudget[];
   quantity: number;
-}): UnitBudget[] => {
-  return args.budgets.filter(({ used, limit }) => {
+}): CountedBudget[] => {
+  return args.budgets.filter(isCounted).filter(({ used, limit }) => {
     return used + args.quantity > limit;
   });
 };
 
-const refusing = (budgets: UnitBudget[]): UnitBudget[] => {
+const refusing = (budgets: CountedBudget[]): CountedBudget[] => {
   return budgets.filter(({ quota }) => {
     return quota.mode === 'enforce';
   });
@@ -162,12 +193,13 @@ const mapReport = (args: {
     quantity: report.quantity,
     actor_id: report.actorPublicId,
     actor_group_id: report.actorGroupPublicId,
+    key: report.key,
     idempotency_key: report.idempotencyKey,
     created_at: report.createdAt,
   };
 };
 
-/** The report the key names; one of other units or of someone else is refused. */
+/** The report `idempotencyKey` names; any other than `values` is refused. */
 const claimedReport = async (args: {
   values: Record<string, unknown> & { projectId: number };
   idempotencyKey: string;
@@ -188,22 +220,51 @@ const claimedReport = async (args: {
   return report;
 };
 
-/** Announces each breach, once per window; a report stands or falls without it. */
-const announce = async (args: {
-  exceeded: UnitBudget[];
-  quantity: number;
+/** Announces a breach once per window, and per key where the quota is `per_key`. */
+const announceOnce = async (args: {
+  quota: HeldQuota;
+  key: string | null;
+  observedValue: number;
   now: Date;
 }): Promise<void> => {
-  const { now } = args;
+  const { quota, now, observedValue } = args;
+  const key = quota.perKey && args.key !== null ? args.key : undefined;
+  const windowKey = windowPeriod({ window: quota.window, now }).key;
+  const notify = () => {
+    return fireQuotaExceeded({
+      quota,
+      projectId: Number(quota.projectId),
+      windowKey,
+      observedValue,
+      now,
+      key,
+    });
+  };
+  if (key === undefined || isSubscriptionQuota(quota)) {
+    await notify();
+    return;
+  }
+  const counter = {
+    quotaId: Number(quota.get('id')),
+    owner: keyOwner(key),
+    windowKey,
+  };
+  const { fired } = await incrementCounter({ counter, now });
+  if (!fired) await notifyOnce({ counter, now, notify });
+};
+
+/** Announces each breach; a report stands or falls without it. */
+const announce = async (args: {
+  exceeded: CountedBudget[];
+  quantity: number;
+  key: string | null;
+  now: Date;
+}): Promise<void> => {
+  const { key, now } = args;
   for (const { quota, used } of args.exceeded) {
     try {
-      await fireQuotaExceeded({
-        quota,
-        projectId: Number(quota.projectId),
-        windowKey: windowPeriod({ window: quota.window, now }).key,
-        observedValue: used + args.quantity,
-        now,
-      });
+      const observedValue = used + args.quantity;
+      await announceOnce({ quota, key, observedValue, now });
     } catch (error) {
       log('announce: breach not notified %o', loggableError(error));
     }
@@ -230,10 +291,12 @@ export const reportUnits = async (
     );
   }
   assertUnits(args);
+  const key = args.key ?? null;
   const subject = await resolveNamedSubject(args);
   const values = {
     projectId,
     unit,
+    key,
     quantity,
     actorPublicId: subject.actor?.publicId ?? null,
     actorGroupPublicId: subject.actorGroupPublicId,
@@ -250,7 +313,9 @@ export const reportUnits = async (
       if (claimed) {
         return { report: claimed, created: false, exceeded: [], now };
       }
-      const budgets = await unitBudgets({ subject, unit, now, transaction });
+      const read = { subject, unit, key, now, transaction };
+      const budgets = await unitBudgets(read);
+      if (!budgets.every(isCounted)) throw keyRequired({ unit });
       const exceeded = exceededBy({ budgets, quantity });
       if (refusing(exceeded).length > 0) {
         return { report: null, created: false, exceeded, now };
@@ -268,6 +333,7 @@ export const reportUnits = async (
   await announce({
     exceeded: report ? exceeded : refusing(exceeded),
     quantity,
+    key,
     now,
   });
   if (report) {
@@ -275,7 +341,7 @@ export const reportUnits = async (
   }
   const breach = firstBreach(
     refusing(exceeded).map(({ quota, used }) => {
-      return unitBreach({ quota, used, now });
+      return unitBreach({ quota, used, key, now });
     })
   );
   if (!breach) throw new Error('A refused unit report names no breach.');
@@ -284,7 +350,8 @@ export const reportUnits = async (
 
 /**
  * What is left of each `units` quota the subject answers to, and whether
- * `quantity` more fit now. It reserves nothing: only a report does.
+ * `quantity` more fit now, which no unit without the key a `per_key` quota
+ * needs does. It reserves nothing: only a report does.
  */
 export const readUnitAllowance = async (args: UnitRequest) => {
   assertUnits(args);
@@ -292,14 +359,18 @@ export const readUnitAllowance = async (args: UnitRequest) => {
   log('readUnitAllowance: project=%d unit=%s', args.projectId, unit);
   const subject = await resolveNamedSubject(args);
   const now = new Date();
-  const budgets = await unitBudgets({ subject, unit, now });
+  const key = args.key ?? null;
+  const budgets = await unitBudgets({ subject, unit, key, now });
   return {
     project_id: args.projectPublicId,
     unit,
     quantity,
     actor_id: subject.actor?.publicId ?? null,
     actor_group_id: subject.actorGroupPublicId,
-    allowed: refusing(exceededBy({ budgets, quantity })).length === 0,
+    key,
+    allowed:
+      budgets.every(isCounted) &&
+      refusing(exceededBy({ budgets, quantity })).length === 0,
     quotas: budgets.map((budget) => {
       return mapUnitBudget({ budget, now });
     }),

@@ -128,7 +128,7 @@ export const carryDeletedProjectRuns = async (args: {
     if (runs === 0) continue;
     await dropPastWindows({
       quotaId: internalId(quota),
-      projectId: null,
+      owner: null,
       windowKey,
     });
     await db.sequelize.query(

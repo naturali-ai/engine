@@ -57,6 +57,7 @@ const NAMES_NO_ACTOR = {
   'SupervisionKindVersion.key': 'the kind’s key',
   'SupervisionWatch.subject': 'what is supervised, in the caller’s words',
   'WebhookDelivery.payload': 'an event as it was sent',
+  'QuotaUnitReport.key': 'the app’s id of what the units are of, never read',
 };
 
 /** Each `Model.column` that may name an actor inside what it holds. */

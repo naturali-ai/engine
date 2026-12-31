@@ -91,6 +91,13 @@ export class Quota extends Model {
   @Column({ type: DataType.STRING(64), allowNull: true })
   declare unit: string | null;
 
+  /**
+   * Whether a `units` cap holds each `key` its reports name to the limit apart.
+   * Part of the quota's identity, like `unit`.
+   */
+  @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })
+  declare perKey: boolean;
+
   /** `rolling_1m` | `rolling_1h` | `rolling_24h` | `calendar_month` | `current`. */
   @Column({ type: DataType.STRING, allowNull: false })
   declare window: string;
@@ -132,7 +139,10 @@ export class Quota extends Model {
   @Column({ type: DataType.JSON, allowNull: true })
   declare excludeProviderSystemTags: Record<string, string[]> | null;
 
-  /** Webhook fire state: `quotas.exceeded` fires once per window. */
+  /**
+   * Webhook fire state: `quotas.exceeded` fires once per window. A `perKey`
+   * quota keeps it on each key's `QuotaWindowCounter`.
+   */
   @Column({ type: DataType.STRING, allowNull: true })
   declare firedWindowKey: string | null;
 

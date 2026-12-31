@@ -323,6 +323,13 @@ components:
             Only for metric units, which requires it: the name of the event
             counted, as the app reports it.
           example: case
+        per_key:
+          type: boolean
+          default: false
+          description: >-
+            Only for metric units: whether the limit is of each `key` the
+            reports name, such as the wallets of each portfolio, instead of
+            all the subscriber's units together.
         window:
           type: string
           enum: [rolling_1m, rolling_1h, rolling_24h, calendar_month, current]
@@ -365,7 +372,8 @@ components:
             priced meter is.
     PlanQuota:
       type: object
-      required: [metric, unit, window, limit, mode, on_unpriced, meter_type]
+      required:
+        [metric, unit, per_key, window, limit, mode, on_unpriced, meter_type]
       properties:
         metric:
           type: string
@@ -375,6 +383,10 @@ components:
           nullable: true
           description: The event a units quota counts; null on every other metric.
           example: case
+        per_key:
+          type: boolean
+          description: Whether the limit is of each `key` the reports name.
+          example: false
         window:
           type: string
           enum: [rolling_1m, rolling_1h, rolling_24h, calendar_month, current]
@@ -425,8 +437,8 @@ components:
           items:
             $ref: '#/components/schemas/PlanQuotaInput'
           description: >-
-            The limits; one per metric, unit, window and meter_type. Empty
-            limits nothing.
+            The limits; one per metric, unit, per_key, window and meter_type.
+            Empty limits nothing.
         policy_ids:
           type: array
           items:

@@ -10,7 +10,7 @@
 import { validateMeterType } from './quotaMeterScope';
 import { validateOnUnpriced } from './quotaPricingPosture';
 import { validateProviderSelector } from './quotaProviderSelector';
-import { validateQuotaUnit } from './quotaUnitShape';
+import { validateQuotaPerKey, validateQuotaUnit } from './quotaUnitShape';
 import { QUOTA_WINDOWS, STOCK_QUOTA_WINDOW } from './quotaWindows';
 
 export const QUOTA_SCOPES = [
@@ -216,11 +216,13 @@ const validateMetricFields = (args: {
   onUnpriced: unknown;
   meterType: unknown;
   unit: unknown;
+  perKey: unknown;
 }): string | null => {
   return (
     validateOnUnpriced(args) ??
     validateMeterType(args) ??
-    validateQuotaUnit(args)
+    validateQuotaUnit(args) ??
+    validateQuotaPerKey(args)
   );
 };
 
@@ -238,6 +240,7 @@ export const validateQuotaShape = (args: {
   onUnpriced?: unknown;
   meterType?: unknown;
   unit?: unknown;
+  perKey?: unknown;
   providerSystemTags?: unknown;
   excludeProviderSystemTags?: unknown;
 }): string | null => {
@@ -264,12 +267,13 @@ export const validateQuotaShape = (args: {
     mode: args.mode,
   });
   if (modeError) return modeError;
-  const { metric, onUnpriced, meterType, unit } = args;
+  const { metric, onUnpriced, meterType, unit, perKey } = args;
   const metricFieldError = validateMetricFields({
     metric,
     onUnpriced,
     meterType,
     unit,
+    perKey,
   });
   if (metricFieldError) return metricFieldError;
   const selectorError = validateProviderSelector({

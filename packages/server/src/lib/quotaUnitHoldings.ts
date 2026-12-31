@@ -1,56 +1,49 @@
 /**
- * What a subscriber holds of a unit that quotas of `window: current` cap: a
- * reported unit given back, and the whole set stated from the app's own
- * records. Neither touches a unit a time window counts, whose events stand.
+ * What a subscriber holds of a unit that quotas of `window: current` cap, as
+ * the app's own records state it: of one key, of none, or whatever the key. A
+ * unit a time window counts is not restated, whose events stand.
  */
 import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
-import { type CallSubject, resolveEndUserSubject } from './callSubject';
+import type { CallSubject } from './callSubject';
 import type { Transaction } from './dbTransaction';
 import { idempotencyKeyReused } from './idempotencyClaim';
 import { resolveNamedSubject } from './namedSubject';
 import { windowedUnitError } from './quotaBreach';
-import { clearQuotaFired } from './quotaEvents';
-import { countsOutsideGroups } from './quotaTerms';
-import { countsHeldUnits, heldByActor } from './quotaUnitCount';
+import { heldByActor } from './quotaUnitCount';
+import { assertNotWindowed, rearm } from './quotaUnitRelease';
 import {
   assertUnitName,
+  keyRequired,
   mapUnitBudget,
-  type UnitBudget,
   unitBudgets,
   type UnitHolderRequest,
   unitQuotasOf,
+  type UnitRead,
   writeProjectUnits,
 } from './quotaUnits';
 import { STOCK_QUOTA_WINDOW } from './quotaWindows';
 
 const log = createDebug('naturali-engine:quotas');
 
-type ReportInstance = InstanceType<(typeof db)['QuotaUnitReport']>;
-
-/** Whose unreleased units of one kind, as a `where` of the reports. */
+/** The unreleased units the holdings state, as a `where` of the reports. */
 type Held = Record<string, unknown> & { projectId: number; unit: string };
 
-const MAX_HOLDINGS = 10_000;
+/** The units held of one key, or of none, by their idempotency keys. */
+export type KeyHoldings = { key: string | null; idempotencyKeys: string[] };
 
-/** Refuses when a time window counts the unit for whoever holds it. */
-const assertNotWindowed = async (args: {
-  subject: CallSubject;
-  unit: string;
-  /** The group the units are of; an actor's plan counts none of those. */
-  actorGroupPublicId: string | null;
-  now: Date;
-  transaction: Transaction;
-}): Promise<void> => {
-  const windowed = (await unitQuotasOf(args)).find((quota) => {
-    if (countsHeldUnits(quota)) return false;
-    return !(countsOutsideGroups(quota) && args.actorGroupPublicId !== null);
-  });
-  if (windowed) throw windowedUnitError(windowed);
+export type StatedHoldings = {
+  /** Whether `held` is every key the subscriber holds, not the one it names. */
+  everyKey: boolean;
+  held: KeyHoldings[];
 };
+
+type HoldingsRequest = Omit<UnitHolderRequest, 'key'> & StatedHoldings;
+
+const MAX_HOLDINGS = 10_000;
 
 /**
  * A group's units may each name a member, whose own quota of a time window
@@ -85,96 +78,6 @@ const assertMembersNotWindowed = async (args: {
   }
 };
 
-/** A quota back within its limit announces its next breach. */
-const rearm = async (args: {
-  budgets: UnitBudget[];
-  transaction: Transaction;
-}): Promise<void> => {
-  for (const { quota, used, limit } of args.budgets) {
-    if (used > limit) continue;
-    await clearQuotaFired({ quota, transaction: args.transaction });
-  }
-};
-
-const NOTHING_RELEASED = {
-  released: false,
-  unit: null,
-  quantity: 0,
-  actor_id: null,
-  actor_group_id: null,
-  released_at: null,
-};
-
-const mapRelease = (args: {
-  projectPublicId: string;
-  idempotencyKey: string;
-  report: ReportInstance | null;
-}) => {
-  const { report } = args;
-  const key = {
-    project_id: args.projectPublicId,
-    idempotency_key: args.idempotencyKey,
-  };
-  if (!report) return { ...key, ...NOTHING_RELEASED };
-  return {
-    ...key,
-    released: true,
-    unit: report.unit,
-    quantity: report.quantity,
-    actor_id: report.actorPublicId,
-    actor_group_id: report.actorGroupPublicId,
-    released_at: report.releasedAt,
-  };
-};
-
-/**
- * Gives back the units reported with the key, which may then be reported
- * again. A key that holds none, unknown or already released, changes nothing.
- */
-export const releaseUnits = async (args: {
-  projectId: number;
-  projectPublicId: string;
-  idempotencyKey: string | undefined;
-}): Promise<ReturnType<typeof mapRelease>> => {
-  const { projectId, projectPublicId, idempotencyKey } = args;
-  log('releaseUnits: project=%d', projectId);
-  if (idempotencyKey === undefined) {
-    throw new DomainError(
-      'VALIDATION_FAILED',
-      'idempotency_key is required: it names the report to release.'
-    );
-  }
-  const answer = (report: ReportInstance | null) => {
-    return mapRelease({ projectPublicId, idempotencyKey, report });
-  };
-  const named = await db.QuotaUnitReport.findOne({
-    where: { projectId, idempotencyKey, releasedAt: null },
-  });
-  if (!named) return answer(null);
-  const { id, unit, actorPublicId, actorGroupPublicId } = named;
-  // Before the lock, whose holder must need no second connection.
-  const { subject } = await resolveEndUserSubject({
-    projectId,
-    agent: null,
-    endUser: { actorId: actorPublicId, actorGroupId: actorGroupPublicId },
-  });
-  return writeProjectUnits({
-    projectId,
-    write: async ({ transaction, now }) => {
-      const read = { subject, unit, now, transaction };
-      const report = await db.QuotaUnitReport.findOne({
-        where: { id, releasedAt: null },
-        transaction,
-      });
-      if (!report) return answer(null);
-      await assertNotWindowed({ ...read, actorGroupPublicId });
-      await report.update({ releasedAt: now }, { transaction });
-      await rearm({ budgets: await unitBudgets(read), transaction });
-      return answer(report);
-    },
-  });
-};
-
 /** Whose units the holdings are: a group's, or an actor's outside any. */
 const holderOf = async (args: {
   subject: CallSubject;
@@ -193,72 +96,146 @@ const holderOf = async (args: {
   };
 };
 
-const assertHoldings = (
-  args: UnitHolderRequest & { idempotencyKeys: string[] }
-): void => {
+/** The key each idempotency key is stated of. */
+const readHoldings = (args: HoldingsRequest): Map<string, string | null> => {
   assertUnitName(args.unit);
+  const refuse = (message: string) => {
+    return new DomainError('VALIDATION_FAILED', message);
+  };
   if (args.actorId !== undefined && args.actorGroupId !== undefined) {
-    throw new DomainError(
-      'VALIDATION_FAILED',
+    throw refuse(
       "actor_id and actor_group_id name two holders: a group's holdings are of all its members."
     );
   }
-  if (args.idempotencyKeys.length > MAX_HOLDINGS) {
-    throw new DomainError(
-      'VALIDATION_FAILED',
-      `idempotency_keys holds at most ${MAX_HOLDINGS} keys.`
+  const keys = args.held.map(({ key }) => {
+    return key;
+  });
+  if (new Set(keys).size < keys.length) {
+    throw refuse('keys names one key twice.');
+  }
+  const units = args.held.flatMap(({ key, idempotencyKeys }) => {
+    return idempotencyKeys.map((idempotencyKey) => {
+      return { key, idempotencyKey };
+    });
+  });
+  if (Math.max(units.length, keys.length) > MAX_HOLDINGS) {
+    throw refuse(
+      `Holdings state at most ${MAX_HOLDINGS} keys and ${MAX_HOLDINGS} idempotency keys.`
     );
   }
+  const stated = new Map<string, string | null>();
+  for (const { key, idempotencyKey } of units) {
+    if (stated.has(idempotencyKey) && stated.get(idempotencyKey) !== key) {
+      throw refuse(`keys states '${idempotencyKey}' of two keys.`);
+    }
+    stated.set(idempotencyKey, key);
+  }
+  return stated;
 };
 
-/** The keys to add; one held of another unit or by someone else is refused. */
-const missingKeys = async (args: {
+/** Refuses units of no key where a `per_key` quota counts them. */
+const assertKeyless = async (read: UnitRead): Promise<void> => {
+  const perKey = (await unitQuotasOf(read)).some((quota) => {
+    return quota.perKey;
+  });
+  if (perKey) throw keyRequired({ unit: read.unit });
+};
+
+/** The stated idempotency keys already held of the key they are stated of. */
+const keptKeys = async (args: {
   held: Held;
-  keys: string[];
+  stated: Map<string, string | null>;
   transaction: Transaction;
-}): Promise<string[]> => {
-  const { held, keys, transaction } = args;
-  const keysAmong = async (where: Record<string, unknown>) => {
-    const rows = await db.QuotaUnitReport.findAll({
-      where: { ...where, idempotencyKey: keys },
-      attributes: ['idempotencyKey'],
-      transaction,
-    });
-    return new Set(
-      rows.map(({ idempotencyKey }) => {
-        return idempotencyKey;
-      })
-    );
-  };
-  const kept = await keysAmong(held);
-  const taken = await keysAmong({
-    projectId: held.projectId,
-    releasedAt: null,
+}): Promise<Set<string>> => {
+  const { held, stated, transaction } = args;
+  const rows = await db.QuotaUnitReport.findAll({
+    where: { ...held, idempotencyKey: [...stated.keys()] },
+    attributes: ['idempotencyKey', 'key'],
+    transaction,
   });
-  const missing = keys.filter((key) => {
-    return !kept.has(key);
+  return new Set(
+    rows.flatMap(({ idempotencyKey, key }) => {
+      return stated.get(idempotencyKey) === key ? [idempotencyKey] : [];
+    })
+  );
+};
+
+/**
+ * Refuses an idempotency key still held once the holdings are released: of
+ * another unit, by someone else, or of a key the request does not state.
+ */
+const assertUnheld = async (args: {
+  projectId: number;
+  idempotencyKeys: string[];
+  transaction: Transaction;
+}): Promise<void> => {
+  const { projectId, idempotencyKeys, transaction } = args;
+  const taken = await db.QuotaUnitReport.findOne({
+    where: { projectId, releasedAt: null, idempotencyKey: idempotencyKeys },
+    attributes: ['idempotencyKey'],
+    transaction,
   });
-  const reused = missing.find((key) => {
-    return taken.has(key);
-  });
-  if (reused === undefined) return missing;
+  if (!taken) return;
   throw idempotencyKeyReused({
-    idempotencyKey: reused,
+    idempotencyKey: taken.idempotencyKey,
     claimedBy: 'unit report',
   });
 };
 
+/** Counts what is missing, one unit each: no limit refuses what exists. */
+const addUnits = async (args: {
+  holder: {
+    projectId: number;
+    unit: string;
+    actorPublicId: string | null;
+    actorGroupPublicId: string | null;
+  };
+  missing: [idempotencyKey: string, key: string | null][];
+  now: Date;
+  transaction: Transaction;
+}): Promise<void> => {
+  const { holder, missing, now, transaction } = args;
+  await assertUnheld({
+    projectId: holder.projectId,
+    idempotencyKeys: missing.map(([idempotencyKey]) => {
+      return idempotencyKey;
+    }),
+    transaction,
+  });
+  await db.QuotaUnitReport.bulkCreate(
+    missing.map(([idempotencyKey, key]) => {
+      return { ...holder, key, idempotencyKey, quantity: 1, createdAt: now };
+    }),
+    { transaction }
+  );
+};
+
+/** The keys, of those named, among the units a `where` selects. */
+const keysAmong = async (args: {
+  where: Held;
+  transaction: Transaction;
+}): Promise<string[]> => {
+  const rows = await db.QuotaUnitReport.findAll({
+    ...args,
+    attributes: ['key'],
+    group: ['key'],
+  });
+  return rows.flatMap(({ key }) => {
+    return key === null ? [] : [key];
+  });
+};
+
 /**
- * Makes `idempotencyKeys` all the subscriber holds of the unit: what is missing
- * is added whatever the limit, since it exists, and what is absent is released.
+ * Makes what is stated all the subscriber holds of the unit, or of the one key
+ * it states: what is missing is added whatever the limit, since it exists, and
+ * what is absent is released. Stating every key, a unit held of another key is
+ * released there and added to the one stated.
  */
-export const setUnitHoldings = async (
-  args: UnitHolderRequest & { idempotencyKeys: string[] }
-) => {
-  const { projectId, unit } = args;
+export const setUnitHoldings = async (args: HoldingsRequest) => {
+  const { projectId, unit, everyKey } = args;
   log('setUnitHoldings: project=%d unit=%s', projectId, unit);
-  assertHoldings(args);
-  const keys = [...new Set(args.idempotencyKeys)];
+  const stated = readHoldings(args);
+  const key = everyKey ? null : (args.held[0]?.key ?? null);
   const subject = await resolveNamedSubject(args);
   const { actorGroupPublicId } = subject;
   const actorPublicId = subject.actor?.publicId ?? null;
@@ -268,52 +245,47 @@ export const setUnitHoldings = async (
     write: async ({ transaction, now }) => {
       const read = { subject, unit, now, transaction };
       await assertNotWindowed({ ...read, actorGroupPublicId });
+      if (!everyKey && key === null) await assertKeyless(read);
       const held = {
         projectId,
         unit,
         releasedAt: null,
+        ...(everyKey ? {} : { key }),
         ...(await holderOf({ subject, transaction })),
       };
 
+      const kept = await keptKeys({ held, stated, transaction });
       const releasing = {
         ...held,
-        ...(keys.length > 0 ? { idempotencyKey: { [Op.notIn]: keys } } : {}),
+        ...(kept.size > 0 ? { idempotencyKey: { [Op.notIn]: [...kept] } } : {}),
       };
       if (actorGroupPublicId !== null) {
         await assertMembersNotWindowed({ releasing, transaction });
       }
+      const keys = await keysAmong({ where: releasing, transaction });
       const [released] = await db.QuotaUnitReport.update(
         { releasedAt: now },
         { where: releasing, transaction }
       );
 
-      const missing = await missingKeys({ held, keys, transaction });
-      await db.QuotaUnitReport.bulkCreate(
-        missing.map((idempotencyKey) => {
-          return {
-            projectId,
-            unit,
-            quantity: 1,
-            actorPublicId,
-            actorGroupPublicId,
-            idempotencyKey,
-            createdAt: now,
-          };
-        }),
-        { transaction }
-      );
+      const missing = [...stated].filter(([idempotencyKey]) => {
+        return !kept.has(idempotencyKey);
+      });
+      const holder = { projectId, unit, actorPublicId, actorGroupPublicId };
+      await addUnits({ holder, missing, now, transaction });
 
       const used = await db.QuotaUnitReport.sum('quantity', {
         where: held,
         transaction,
       });
-      const budgets = await unitBudgets(read);
-      if (released > 0) await rearm({ budgets, transaction });
+      if (released > 0) await rearm({ ...read, keys });
+      const budgets = await unitBudgets({ ...read, key });
       return {
         project_id: args.projectPublicId,
         unit,
         actor_id: actorPublicId,
         actor_group_id: actorGroupPublicId,
+        key,
         added: missing.length,
         released,
         used: Number(used ?? 0),

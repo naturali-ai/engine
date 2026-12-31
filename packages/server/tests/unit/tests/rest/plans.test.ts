@@ -155,6 +155,7 @@ describe('Plans', () => {
       {
         metric: 'cost_usd',
         unit: null,
+        per_key: false,
         window: 'calendar_month',
         limit: 12.5,
         mode: 'enforce',
@@ -164,6 +165,7 @@ describe('Plans', () => {
       {
         metric: 'cost_usd',
         unit: null,
+        per_key: false,
         window: 'calendar_month',
         limit: 5,
         mode: 'monitor',

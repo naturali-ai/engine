@@ -2854,10 +2854,11 @@ components:
         (`monitor`) when a windowed aggregate is exceeded. `requests` quotas are
         enforced by the request middleware; `tokens`/`cost_usd` quotas at the
         pre-generation check, provider-targeted `cost_usd` quotas at each model
-        call, `units` quotas when the app reports units. Mirrors the quotas REST contract; `scope`, `metric`, `unit`, `window`,
-        `meter_type` and the provider selector are immutable after creation (only
-        `limit`, `mode`, and `on_unpriced` update). An organization's quota
-        belongs to no project, so no template declares `scope: organization`.
+        call, `units` quotas when the app reports units. Mirrors the quotas REST
+        contract; `scope`, `metric`, `unit`, `per_key`, `window`, `meter_type`
+        and the provider selector are immutable after creation (only `limit`,
+        `mode`, and `on_unpriced` update). An organization's quota belongs to no
+        project, so no template declares `scope: organization`.
       type: object
       additionalProperties: false
       required:
@@ -2890,6 +2891,13 @@ components:
             Only for metric units, which requires it: the name of the event the
             quota counts, as the app reports it. Immutable after creation.
           example: case
+        per_key:
+          type: boolean
+          default: false
+          description: >-
+            Only for metric units: whether the limit is of each `key` the
+            reports name instead of all the units together. Immutable after
+            creation.
         window:
           type: string
           enum: [rolling_1m, rolling_1h, rolling_24h, calendar_month, current]

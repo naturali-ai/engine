@@ -87,7 +87,7 @@ const evaluateRequestQuota = async (args: {
   const eachProject = countsEachProject(quota);
   const counter = {
     quotaId: (quota as unknown as { id: number }).id,
-    projectId: eachProject ? args.projectId : null,
+    owner: eachProject ? String(args.projectId) : null,
     windowKey,
   };
   const { count, fired } = await incrementCounter({ counter, now });

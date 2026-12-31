@@ -46,17 +46,18 @@ A plan belongs to a project and is identified by a public `id` prefixed with `pl
 
 A plan's quota counts the subscriber's own use:
 
-| Field         | Description                                                                                                        |
-| ------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `metric`      | `tokens`, `cost_usd` or `units`                                                                                    |
-| `unit`        | The event a [`units`](./quotas.md#unit-enforcement) quota counts, such as `case`; required for it, and only for it |
-| `window`      | `rolling_1m`, `rolling_1h`, `rolling_24h`, `calendar_month`; [`current`](./quotas.md#units-held-now) for `units`   |
-| `limit`       | Greater than 0; an integer except for `cost_usd`                                                                   |
-| `mode`        | `enforce` (the default) refuses what goes past the limit; `monitor` only counts it                                 |
-| `on_unpriced` | For `cost_usd`: `block` (the default) or `allow`                                                                   |
-| `meter_type`  | For `cost_usd`: the one meter counted; without it, every priced meter                                              |
+| Field         | Description                                                                                                         |
+| ------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `metric`      | `tokens`, `cost_usd` or `units`                                                                                     |
+| `unit`        | The event a [`units`](./quotas.md#unit-enforcement) quota counts, such as `case`; required for it, and only for it  |
+| `per_key`     | For `units`: whether `limit` is of [each `key`](./quotas.md#units-of-each-key) the reports name; `false` by default |
+| `window`      | `rolling_1m`, `rolling_1h`, `rolling_24h`, `calendar_month`; [`current`](./quotas.md#units-held-now) for `units`    |
+| `limit`       | Greater than 0; an integer except for `cost_usd`                                                                    |
+| `mode`        | `enforce` (the default) refuses what goes past the limit; `monitor` only counts it                                  |
+| `on_unpriced` | For `cost_usd`: `block` (the default) or `allow`                                                                    |
+| `meter_type`  | For `cost_usd`: the one meter counted; without it, every priced meter                                               |
 
-They mean what they do on a [quota](./quotas.md). `{"metric": "units", "unit": "portfolio", "window": "current", "limit": 5}` caps what the subscriber holds now; a change to a state with a lower limit keeps what it holds and refuses new reports. One state holds one quota per `metric`, `unit`, `window` and `meter_type`.
+They mean what they do on a [quota](./quotas.md). `{"metric": "units", "unit": "portfolio", "window": "current", "limit": 5}` caps what the subscriber holds now; a change to a state with a lower limit keeps what it holds and refuses new reports. With `"per_key": true`, `{"metric": "units", "unit": "wallet", "per_key": true, "window": "current", "limit": 100}` caps the wallets of each portfolio, beside a total for the subscriber in the same state. One state holds one quota per `metric`, `unit`, `per_key`, `window` and `meter_type`.
 
 ### Permissions are policies
 
