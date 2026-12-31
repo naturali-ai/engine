@@ -10,6 +10,7 @@ import {
   hasProperties,
   isObjectRecord,
 } from './openapiSchemaFields';
+import { SERVED_ROUTE_PREFIX } from './servedRoutePrefix';
 
 const __dirname = path.dirname(url.fileURLToPath(import.meta.url));
 
@@ -223,7 +224,9 @@ export const matchOpenApiPath = (args: { path: string }): string | null => {
  */
 export const normalizeRoutePath = (path: string): string => {
   const withBraces = path.replace(/:([A-Za-z0-9_]+)/g, '{$1}');
-  return withBraces.startsWith('/api/v1') ? withBraces : `/api/v1${withBraces}`;
+  return withBraces.startsWith(SERVED_ROUTE_PREFIX)
+    ? withBraces
+    : `${SERVED_ROUTE_PREFIX}${withBraces}`;
 };
 
 const resolveJsonRequestSchema = (operation: unknown): unknown => {

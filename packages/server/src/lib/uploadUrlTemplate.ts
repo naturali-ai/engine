@@ -1,3 +1,4 @@
+import { SERVED_ROUTE_PREFIX } from './servedRoutePrefix';
 import { fillUrlTemplate, readUrlTemplate } from './urlTemplate';
 
 /** The template an upload token's `upload_url` is built from, if any. */
@@ -26,5 +27,5 @@ export const buildUploadUrl = (args: {
   }
   const baseUrl =
     process.env.NATURALI_ENGINE_BASE_URL?.replace(/\/$/, '') ?? '';
-  return `${baseUrl}/api/v1/files/upload/${args.token}`;
+  return `${baseUrl}${SERVED_ROUTE_PREFIX}/files/upload/${args.token}`;
 };

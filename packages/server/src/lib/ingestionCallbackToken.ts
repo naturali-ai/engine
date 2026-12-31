@@ -1,3 +1,4 @@
+import { SERVED_ROUTE_PREFIX } from './servedRoutePrefix';
 import { signToken, verifyToken } from './signedTokens';
 
 // Lets an external converter deliver an async result without being a naturali engine user.
@@ -69,7 +70,7 @@ export const buildIngestionCallbackBlock = (args: {
   });
 
   return {
-    url: `${base.replace(/\/$/, '')}/api/v1/documents/${args.documentId}/ingestion-callback?token=${token}`,
+    url: `${base.replace(/\/$/, '')}${SERVED_ROUTE_PREFIX}/documents/${args.documentId}/ingestion-callback?token=${token}`,
     token,
   };
 };

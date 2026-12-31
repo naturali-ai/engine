@@ -14,6 +14,7 @@ import {
 } from '@ttoss/http-server-mcp-openapi';
 
 import { prepareToolExtensions } from './naturaliEngineToolsExtensions';
+import { SERVED_ROUTE_PREFIX } from './servedRoutePrefix';
 
 export type { ToolDefinition };
 
@@ -26,7 +27,7 @@ export type { ToolDefinition };
  * `tests/unit/tests/lib/naturaliEngineToolsApiSurface.test.ts`, and mirrored by the SDK
  * and CLI generators, which draw their surface from the same specs.
  */
-export const REST_PATH_PREFIX = '/api/v1/';
+export const REST_PATH_PREFIX = `${SERVED_ROUTE_PREFIX}/`;
 
 /**
  * Markers that keep a value out of the tool schema, all meaning "the model may

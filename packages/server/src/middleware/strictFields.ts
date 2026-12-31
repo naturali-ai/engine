@@ -9,6 +9,7 @@ import {
   matchOpenApiPath,
 } from '../lib/openapiSpec';
 import { readObjectBody, validateRequestBody } from '../lib/requestValidation';
+import { SERVED_ROUTE_PREFIX } from '../lib/servedRoutePrefix';
 
 const log = createDebug('naturali-engine:strictFields');
 
@@ -32,13 +33,13 @@ const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH']);
  */
 export const STRICT_FIELDS_OPT_OUT: ReadonlySet<string> = new Set([
   // LLM completion passthrough — accept temperature, top_p, … beyond the spec.
-  'POST /api/v1/chat/completions',
+  `POST ${SERVED_ROUTE_PREFIX}/chat/completions`,
   // Open / passthrough input.
-  'POST /api/v1/embeddings',
+  `POST ${SERVED_ROUTE_PREFIX}/embeddings`,
   // POST /files accepts-and-ignores client storage fields as a documented
   // robustness behavior. The multipart upload routes carry no JSON schema, so
   // the resolver skips them on its own.
-  'POST /api/v1/files',
+  `POST ${SERVED_ROUTE_PREFIX}/files`,
 ]);
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => {
@@ -82,7 +83,7 @@ const refuseRepeatedSingleValues = (args: {
  */
 const validateQueryParams = (ctx: Context): void => {
   if (!ctx.authUser) return;
-  if (!ctx.path.startsWith('/api/v1')) return;
+  if (!ctx.path.startsWith(SERVED_ROUTE_PREFIX)) return;
 
   const template = matchOpenApiPath({ path: ctx.path });
   if (!template) return;
@@ -124,7 +125,10 @@ const validateQueryParams = (ctx: Context): void => {
 type BodyCheck = { template: string; fields: boolean } | null;
 
 const bodyCheckOf = (ctx: Context): BodyCheck => {
-  if (!MUTATING_METHODS.has(ctx.method) || !ctx.path.startsWith('/api/v1')) {
+  if (
+    !MUTATING_METHODS.has(ctx.method) ||
+    !ctx.path.startsWith(SERVED_ROUTE_PREFIX)
+  ) {
     return null;
   }
   const template = matchOpenApiPath({ path: ctx.path });

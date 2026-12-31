@@ -1,5 +1,6 @@
 import { Router } from '@ttoss/http-server';
 
+import { SERVED_ROUTE_PREFIX } from '../lib/servedRoutePrefix';
 import { admissionMiddleware } from '../middleware/admission';
 import { responseContractMiddleware } from '../middleware/responseContract';
 import { servedActorMiddleware } from '../middleware/servedActor';
@@ -18,6 +19,6 @@ restRouter.use(servedActorMiddleware);
 // app-level authMiddleware (ctx.authUser resolved), before any route handler.
 restRouter.use(strictFieldsMiddleware);
 restRouter.use(admissionMiddleware);
-restRouter.use('/api/v1', v1Router.routes());
+restRouter.use(SERVED_ROUTE_PREFIX, v1Router.routes());
 
 export { restRouter };

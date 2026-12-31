@@ -17,6 +17,7 @@ import { loggableError } from '../lib/loggableError';
 import { wrapIsAllowed } from '../lib/permissions';
 import { isPlainObject } from '../lib/plainObject';
 import { principalFromAuthUser } from '../lib/principals';
+import { SERVED_ROUTE_PREFIX } from '../lib/servedRoutePrefix';
 import { srnIdentityAndPath } from '../lib/srnNames';
 import { credentialProjectPublicId } from '../rest/v1/helpers';
 import {
@@ -409,7 +410,7 @@ const openEntry = async (args: {
  * when its entry cannot be stored.
  */
 export const auditMiddleware = async (ctx: Context, next: Next) => {
-  if (!ctx.path.startsWith('/api/v1') || !ctx.authUser) {
+  if (!ctx.path.startsWith(SERVED_ROUTE_PREFIX) || !ctx.authUser) {
     await next();
     return;
   }

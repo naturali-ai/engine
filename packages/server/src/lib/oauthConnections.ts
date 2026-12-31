@@ -24,6 +24,7 @@ import {
 } from './oauthTokenEndpoint';
 import { projectScopeWhere } from './projectScope';
 import { decryptValue, encryptValue } from './secrets';
+import { SERVED_ROUTE_PREFIX } from './servedRoutePrefix';
 import { rowSrn } from './srnNames';
 
 const log = createDebug('naturali-engine:oauth-connections');
@@ -93,7 +94,7 @@ export const tokenColumns = (tokens: TokenSet) => {
 const defaultRedirectUri = (): string | null => {
   const base = process.env.NATURALI_ENGINE_BASE_URL;
   return base
-    ? `${base.replace(/\/+$/, '')}/api/v1/oauth-connections/callback`
+    ? `${base.replace(/\/+$/, '')}${SERVED_ROUTE_PREFIX}/oauth-connections/callback`
     : null;
 };
 
