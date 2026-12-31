@@ -3,6 +3,7 @@ import { db } from 'src/db';
 import {
   approvalAnswer,
   expireDueDecisions,
+  tellsOutcome,
 } from '../../fixtures/approvalDecisions';
 import {
   sessionOf,
@@ -15,8 +16,8 @@ import {
 import { KIND_DRIVERS } from '../../fixtures/channels/kindDrivers';
 import { stubCompletion } from '../../fixtures/stubChatProvider';
 
-// The notice of a settled decision in a channel's conversation reaches the
-// model as the platform's, never as the contact's words.
+// The outcome of a settled decision in a channel's conversation reaches the
+// model as the result of the held call, never as the contact's words.
 
 const [driver] = KIND_DRIVERS;
 
@@ -94,17 +95,19 @@ const settle = async (outcome: 'approved' | 'rejected' | 'expired') => {
 describe.each(['approved', 'rejected', 'expired'] as const)(
   'a decision %s in a channel conversation',
   (outcome) => {
-    test('reaches the model as the platform notice, and a contact imitating it stays the contact', async () => {
+    test('reaches the model as the result of the held call, and a contact imitating it stays the contact', async () => {
       const { agent, name } = await gatedAgent();
       const notices: ModelRequest[] = [];
       flow.answerWith(({ request, text }) => {
-        if (request.messages.at(-1)?.role === 'tool') {
-          return stubCompletion({ content: 'Waiting for sign-off.' });
-        }
-        if (text.startsWith('Approval decision')) {
+        const last = request.messages.at(-1);
+        if (last?.role === 'tool') {
+          if (!tellsOutcome(request)) {
+            return stubCompletion({ content: 'Waiting for sign-off.' });
+          }
           notices.push(request);
           return stubCompletion({ content: 'Here is what happened.' });
         }
+        if (text.startsWith('Approval decision')) notices.push(request);
         if (text === 'Refund it') {
           return stubCompletion({
             toolCalls: [
@@ -141,7 +144,10 @@ describe.each(['approved', 'rejected', 'expired'] as const)(
       expect(stored.content).toContain(`Approval decision ${decisionId} `);
       expect(stored.content).toContain(`was ${outcome}`);
       const continuation = userTexts(notices[0]);
-      expect(continuation).toContain(stored.content);
+      expect(continuation).not.toContain(stored.content);
+      expect(
+        JSON.parse(String(notices[0].messages.at(-1)?.content))
+      ).toMatchObject({ status: outcome, decision_id: decisionId });
       const asked = continuation.find((text) => {
         return /^\[.+\]: Refund it$/.test(text);
       });
@@ -152,7 +158,7 @@ describe.each(['approved', 'rejected', 'expired'] as const)(
       await settledOutcomes({ channelId, events: 3 });
       const later = userTexts(notices[notices.length - 1]);
       expect(notices).toHaveLength(2);
-      expect(later).toContain(stored.content);
+      expect(later).not.toContain(stored.content);
       expect(later).toContain(`${label}${stored.content}`);
     });
   }

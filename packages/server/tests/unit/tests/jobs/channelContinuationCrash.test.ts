@@ -10,7 +10,7 @@ import {
 import { turnOf } from 'src/lib/channelTurnRecord';
 import { startQueueWorker, stopQueueWorker } from 'src/lib/queues';
 
-import { approvalAnswer } from '../../fixtures/approvalDecisions';
+import { approvalAnswer, tellsOutcome } from '../../fixtures/approvalDecisions';
 import {
   outcomesOf,
   postsOf,
@@ -132,13 +132,14 @@ beforeAll(async () => {
     reply: async (request) => {
       const last = request.messages?.at(-1);
       const step = stepIn(request.messages);
-      if (last?.role === 'tool') {
-        const told = JSON.stringify(last).includes('call_lookup');
+      const told = tellsOutcome(request);
+      if (last?.role === 'tool' && !told) {
+        const looked = JSON.stringify(last).includes('call_lookup');
         return stubCompletion({
-          content: told ? `told of step ${step}` : 'waiting',
+          content: looked ? `told of step ${step}` : 'waiting',
         });
       }
-      if (!JSON.stringify(last?.content).includes('Approval decision')) {
+      if (!told) {
         return callTool('refund', { approval_reasoning: 'asked' });
       }
       if (holding && step === 'running') {

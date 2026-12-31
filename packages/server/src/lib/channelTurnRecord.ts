@@ -1,6 +1,7 @@
 import { Op } from '@ttoss/postgresdb';
 
 import { db } from '../db';
+import type { SealedNotice } from './agentNotice';
 import type {
   ChannelDefinition,
   ChannelSurface,
@@ -45,9 +46,7 @@ export type ContinuedTurn = {
 };
 
 /** What a continuation runs with, each encrypted (`queuedSecrets.ts`). */
-export type SealedWork = {
-  /** It may quote a tool's output, which an agent may retain nowhere. */
-  message: string;
+export type SealedWork = SealedNotice & {
   authority: string;
   tool_context?: string;
 };

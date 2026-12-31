@@ -28,6 +28,26 @@ export const openApproval = (
   });
 };
 
+/** Whether a message to the model is the outcome of a held call. */
+export const isOutcome = (message?: {
+  role?: string;
+  content?: unknown;
+}): boolean => {
+  return (
+    message?.role === 'tool' &&
+    /"status":"(approved|rejected|expired)","decision_id"/.test(
+      String(message.content)
+    )
+  );
+};
+
+/** Whether a request to the model ends in the outcome of a held call. */
+export const tellsOutcome = (request: {
+  messages?: Array<{ role?: string; content?: unknown }>;
+}): boolean => {
+  return isOutcome(request.messages?.at(-1));
+};
+
 /** The `approval` answer body `POST /decisions/{decision_id}/answer` takes. */
 export const approvalAnswer = (args: {
   approved: boolean;

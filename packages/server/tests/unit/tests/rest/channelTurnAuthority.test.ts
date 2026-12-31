@@ -1,7 +1,7 @@
 import { Op } from '@ttoss/postgresdb';
 import { db } from 'src/db';
 
-import { approvalAnswer } from '../../fixtures/approvalDecisions';
+import { approvalAnswer, tellsOutcome } from '../../fixtures/approvalDecisions';
 import {
   sessionOf,
   settledOutcomes,
@@ -182,12 +182,13 @@ describe('an approval answered with a tool_context', () => {
     const { agent, name } = await gatedAgent();
     let decisions = 0;
     const stored: unknown[] = [];
-    flow.answerWith(async ({ request, text }) => {
-      if (toolResultIn(request)) {
+    flow.answerWith(async ({ request }) => {
+      const told = tellsOutcome(request);
+      if (!told && toolResultIn(request)) {
         return stubCompletion({ content: 'Waiting for sign-off.' });
       }
       const input = { approval_reasoning: 'asked' };
-      if (!text.startsWith('Approval decision')) return calls({ name, input });
+      if (!told) return calls({ name, input });
       decisions += 1;
       // While the turn runs: a settled row drops what it was to run.
       stored.push(
@@ -242,11 +243,11 @@ describe('an approval answered with a tool_context', () => {
       started = resolve;
     });
     flow.answerWith(async ({ request, text }) => {
+      if (tellsOutcome(request)) {
+        return stubCompletion({ content: 'It was declined.' });
+      }
       if (toolResultIn(request)) {
         return stubCompletion({ content: 'Waiting for sign-off.' });
-      }
-      if (text.startsWith('Approval decision')) {
-        return stubCompletion({ content: 'It was declined.' });
       }
       if (text !== 'And my invoice?') {
         return calls({ name, input: { approval_reasoning: 'asked' } });

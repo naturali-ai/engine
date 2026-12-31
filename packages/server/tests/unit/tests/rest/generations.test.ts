@@ -384,6 +384,7 @@ describe('Generations', () => {
           firstPosition: -1,
           snapshotPosition: -1,
           window: { firstMessageId: null, lastMessageId: null, count: 0 },
+          decisionsNote: null,
           replayed: NO_PROVENANCE,
         },
       });

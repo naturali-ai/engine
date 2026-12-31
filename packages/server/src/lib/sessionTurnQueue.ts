@@ -8,6 +8,7 @@ import createDebug from 'debug';
 
 import type { AuthUser } from '../Context';
 import { db } from '../db';
+import { type AgentNotice, sealNotice } from './agentNotice';
 import type { Transaction } from './dbTransaction';
 import { currentCausationChain } from './eventCausation';
 import { isPlainObject } from './plainObject';
@@ -136,9 +137,9 @@ export const enqueueSettledDecision = async (args: {
  */
 export const leaveContinuationTurn = async (args: {
   item: QueueItem;
-  message: string;
+  notice: AgentNotice;
 }): Promise<void> => {
-  const { item, message } = args;
+  const { item, notice } = args;
   log('leaveContinuationTurn: item=%s', item.publicId);
   await db.sequelize.transaction(async (transaction) => {
     if (!(await completeItem({ item, transaction }))) return;
@@ -149,8 +150,7 @@ export const leaveContinuationTurn = async (args: {
       payload: {
         ...item.payload,
         kind: 'continuation_turn',
-        // It may carry a tool's output, which an agent may retain nowhere.
-        message: sealValue(message),
+        ...sealNotice(notice),
       },
     });
   });

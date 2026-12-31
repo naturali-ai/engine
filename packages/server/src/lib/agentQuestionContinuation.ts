@@ -1,3 +1,4 @@
+import type { AgentNotice } from './agentNotice';
 import { answersByName } from './deciderQuestions';
 import type { DecisionRow } from './decisionRecord';
 
@@ -16,6 +17,10 @@ const outcomeOf = (row: DecisionRow): Record<string, unknown> => {
  * What the agent whose turn asked a person a decision is told once it settles.
  * A held call's approval is told by `agentToolApprovalContinuation.ts` instead.
  */
-export const settledQuestionMessage = (row: DecisionRow): string => {
-  return `The decision ${row.publicId} you asked a person has settled. Result: ${JSON.stringify(outcomeOf(row))}`;
+export const settledQuestionNotice = (row: DecisionRow): AgentNotice => {
+  const result = outcomeOf(row);
+  return {
+    text: `The decision ${row.publicId} you asked a person has settled. Result: ${JSON.stringify(result)}`,
+    outcome: { decisionId: row.publicId, editedArguments: null, result },
+  };
 };

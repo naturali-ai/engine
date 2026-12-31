@@ -50,7 +50,7 @@ export const findConversationMessages = async (args: {
   return messages as ConversationMessage[];
 };
 
-const readMessageContent = async (
+export const readMessageContent = async (
   msg: ConversationMessage
 ): Promise<string> => {
   const file = msg.document?.file;

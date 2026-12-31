@@ -151,6 +151,8 @@ const assembleContextMessages = async (args: {
   generationId: string;
   typedAgent: TypedAgent;
   resolvedMessages: Array<{ role: string; content: unknown }>;
+  /** See `GenerationConversation.decisionsNote`. */
+  decisionsNote: string | null;
   knowledgeConfig?: object;
   citesSources: boolean;
   authority: WorkAuthority | null;
@@ -204,7 +206,12 @@ const assembleContextMessages = async (args: {
   // instead of re-deriving one from an agent that may since have been edited.
   const composed = composeTurnMessages({
     ...args,
-    context: knowledge.messages,
+    context: [
+      ...(args.decisionsNote
+        ? [{ role: 'system', content: args.decisionsNote }]
+        : []),
+      ...knowledge.messages,
+    ],
     input: attached.messages,
   });
 
@@ -462,6 +469,7 @@ export const buildGenerationContext = async (
     generationId,
     typedAgent,
     resolvedMessages,
+    decisionsNote: args.conversation?.decisionsNote ?? null,
     knowledgeConfig: args.knowledgeConfig,
     citesSources,
     authority: args.authority,

@@ -14,6 +14,7 @@ import {
   writeMemoryEditChecks,
   writeMemoryInputError,
 } from './agentKnowledge';
+import type { AgentNotice } from './agentNotice';
 import { isInlineProposal, isNativeProposal } from './agentToolApproval';
 import type { DecisionOutput, HeldApproval } from './decisionApprovals';
 import { resolveServerToolContextIdentity } from './generationAttribution';
@@ -314,13 +315,35 @@ const executeApprovedAction = async (args: {
   });
 };
 
-/**
- * A single natural-language summary of the decision, fed back to the agent as
- * the continuation's opening message so it can finish what it proposed. The
- * structured decision (decision id, executed result, rejection reason) is
- * embedded for the model to reason over.
- */
-const buildContinuationMessage = (args: {
+/** The settled decision as the result of the call it held. */
+const callResultOf = (decision: DecisionOutput): Record<string, unknown> => {
+  const settled = {
+    status: decision.decision,
+    decision_id: decision.decisionId,
+  };
+  switch (decision.decision) {
+    case 'approved':
+      return {
+        ...settled,
+        ...(decision.editedArgs
+          ? { edited_arguments: decision.editedArgs }
+          : {}),
+        result: decision.result,
+      };
+    case 'rejected':
+      return { ...settled, executed: false, reason: decision.reason };
+    case 'expired':
+      return {
+        ...settled,
+        executed: false,
+        message:
+          'Nobody decided in time. Do not silently retry; report the staleness.',
+      };
+  }
+};
+
+/** The settled decision in words, for a reader of the conversation. */
+const continuationText = (args: {
   item: HeldApproval;
   decision: DecisionOutput;
 }): string => {
@@ -355,6 +378,23 @@ const buildContinuationMessage = (args: {
   return parts.join(' ');
 };
 
+const continuationNotice = (args: {
+  item: HeldApproval;
+  decision: DecisionOutput;
+}): AgentNotice => {
+  const { decision } = args;
+  return {
+    text: continuationText(args),
+    outcome: {
+      decisionId: decision.decisionId,
+      editedArguments: isPlainObject(decision.editedArgs)
+        ? decision.editedArgs
+        : null,
+      result: callResultOf(decision),
+    },
+  };
+};
+
 /**
  * Runs what a settled approval lets go on, and returns what its agent is told;
  * null when nothing is left to tell. `startEffect` is called before an approved
@@ -365,10 +405,10 @@ export const resumeHeldCall = async (args: {
   decision: DecisionOutput;
   toolContext?: Record<string, string>;
   startEffect: () => Promise<void>;
-}): Promise<string | null> => {
+}): Promise<AgentNotice | null> => {
   const { item, decision, toolContext } = args;
   if (decision.decision !== 'approved') {
-    return buildContinuationMessage({ item, decision });
+    return continuationNotice({ item, decision });
   }
   const projectInternalId = item.projectId;
   const authority = await resolveContinuationAuthority({ item });
@@ -387,7 +427,7 @@ export const resumeHeldCall = async (args: {
     };
     if (await emitClientToolReHandoff(call)) return null;
     const result = await executeApprovedAction(call);
-    return buildContinuationMessage({
+    return continuationNotice({
       item,
       decision: { ...decision, result },
     });
@@ -398,7 +438,7 @@ export const resumeHeldCall = async (args: {
     const result = toolErrorAnswer(error)?.result ?? {
       error: errorMessage(error),
     };
-    return buildContinuationMessage({
+    return continuationNotice({
       item,
       decision: { ...decision, result },
     });

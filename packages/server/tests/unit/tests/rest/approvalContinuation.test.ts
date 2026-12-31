@@ -588,7 +588,24 @@ describe('Tool-call approval continuation', () => {
       expect(await toolRequestWith(30)).toEqual({ amount: 30 });
       const continuation = await firstContinuationOf(root);
       expect(continuation.session_id).toBe(sessionId);
-      expect(await continuationMessageFor(item.id)).toContain('was approved.');
+      const outcome = await pollFor({
+        read: () => {
+          return modelRequests.map((body) => {
+            return Array.isArray(body.messages) ? body.messages.at(-1) : null;
+          });
+        },
+        pick: (last) => {
+          return last.find((message) => {
+            return String(message?.content).includes(item.id);
+          });
+        },
+      });
+      expect(outcome).toMatchObject({ role: 'tool' });
+      expect(JSON.parse(outcome.content)).toEqual({
+        status: 'approved',
+        decision_id: item.id,
+        result: { ok: true },
+      });
     });
   });
 

@@ -122,6 +122,27 @@ export const isNativeProposal = (toolId: string): boolean => {
   return toolId.startsWith(NATIVE_PROPOSAL_PREFIX);
 };
 
+/**
+ * The name a call was proposed under, read back from its frozen proposal: the
+ * inverse of `resolvedActionName` and `proposalToolIdOf`. `tool` is its row's.
+ */
+export const proposedCallName = (args: {
+  proposal: { toolId: string; action?: string };
+  tool: { name: string; type: string } | null;
+}): string => {
+  const { proposal, tool } = args;
+  for (const prefix of [INLINE_PROPOSAL_PREFIX, NATIVE_PROPOSAL_PREFIX]) {
+    if (proposal.toolId.startsWith(prefix)) {
+      return proposal.toolId.slice(prefix.length);
+    }
+  }
+  if (!tool) return proposal.action ?? 'deleted_tool';
+  if (!proposal.action) return tool.name;
+  return tool.type === 'builtin'
+    ? `${tool.name}_${proposal.action}`
+    : proposal.action;
+};
+
 // ── Dedup ───────────────────────────────────────────────────────────────────
 
 /**

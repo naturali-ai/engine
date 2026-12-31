@@ -75,6 +75,17 @@ Messages are ordered Document references with a `role` and optional `actor_id`. 
 
 A message the platform writes itself to continue a turn (the outcome of a [decision](./deciders.md#approvals) on a held call or a question the agent asked, or the report of a generation it started) is stored with `role: "system"` and `actor_id: null`, so a reader tells it from what a participant wrote. The model reads it without a speaker label, and is told that an unlabelled turn is the platform's: a participant's message is always labelled, so the same sentence written by a participant stays that participant's.
 
+The outcome of a decision reaches the model as the result of the call that waited on it, never as text: the notice replays as that tool call, with the arguments that ran, and a tool result carrying the outcome. The notice's `content` is the same outcome in words, for a reader.
+
+#### Decisions a conversation waits on
+
+A `pending_decision` tool result says how a decision stood when the call was made. Every turn of a session or conversation is therefore told, in its system prompt, the state read from the decision itself as the turn starts:
+
+- each open decision the session's turns asked for, and
+- each decision a replayed call still shows as pending and whose outcome the conversation has not been told, whether it is open, expired, cancelled, failed or answered.
+
+A message in the conversation, such as "yes", changes none of them. A decision whose outcome was told is not listed, and a conversation that waits on none gets no such text.
+
 Listed messages carry the document's full `content`, `role`, `actor_id`, `idempotency_key`, and `agent_id` (set on `assistant` messages produced by [`POST /conversations/:id/generate`](/docs/api/conversations/generate-conversation-message), `null` otherwise). They come in `position` order, ascending by default; `?order=desc` reads the transcript from its end. Example: [Chat with an LLM - Step 7 (View the conversation history)](/docs/tutorials/chat-with-llm#step-7--view-the-conversation-history).
 
 A turn's Document belongs to the conversation it is filed under. Removing the turn, deleting the conversation, its session or its [actor](./actors.md#deleting-an-actor), or [deleting the document](./documents.md#documents-named-by-a-message), deletes the Document and File with every message naming it, in every conversation: a [forked session](./sessions.md#forking) or another conversation that names the turn loses that message. Removing a message that only names another conversation's turn, or deleting such a conversation, removes the reference and keeps the turn while its own conversation holds it.
@@ -192,8 +203,8 @@ A generated reply keeps the turn's tool calls, tool results and reasoning, and t
 Flow (with `?wait=true`):
 
 1. Load messages ordered by `position`.
-2. Compose the system prompt from the agent's `instructions`, plus a line naming the agent and telling it to reply as itself, without a speaker label.
-3. Map `role: 'assistant'` messages to assistant turns; a [platform notice](#platform-notices) to a user turn with no label; all others to user turns, prefixed `[<speaker name>]: `. A message's `metadata` is not part of the turn — the model sees `message` and nothing else the caller attached.
+2. Compose the system prompt from the agent's `instructions`, plus a line naming the agent and telling it to reply as itself, without a speaker label, and the state of the [decisions the conversation waits on](#decisions-a-conversation-waits-on).
+3. Map `role: 'assistant'` messages to assistant turns; a [platform notice](#platform-notices) to a decision's outcome as its call and result, any other to a user turn with no label; all others to user turns, prefixed `[<speaker name>]: `. A message's `metadata` is not part of the turn — the model sees `message` and nothing else the caller attached.
 4. Dispatch to the Agents module, including agent tools and the `requires_action` client-tool flow.
 5. On `completed`, a new Document is attached as the next message with `role: 'assistant'`. The response includes:
    - **`content`** — the generated text (always a `string`).
