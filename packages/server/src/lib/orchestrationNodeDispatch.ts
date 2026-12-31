@@ -1,5 +1,4 @@
 import { DomainError } from '../errors';
-import { projectEmbeddingBilling } from './embedding';
 import { executeDecisionNode } from './orchestrationDecisionNode';
 import { executeEmitEventNode } from './orchestrationEmitEventNode';
 import {
@@ -20,15 +19,7 @@ import type { OrchestrationNode } from './orchestrations';
 import type { PinnedToolContext } from './toolContext';
 import type { WorkAuthority } from './workAuthority';
 
-/**
- * Node type → executor. This module dispatches; it executes nothing itself.
- *
- * It and `orchestrationBatchResults.ts` were one file called
- * `orchestrationExecutors.ts`, which executed nothing either and re-exported a
- * third module's graph helpers on top — a name and a boundary that told a
- * reader nothing about which of the two "executors" modules they wanted.
- * Importers now name the seam they actually depend on.
- */
+/** Node type → executor. This module dispatches; it executes nothing itself. */
 
 type DispatchArgs = {
   nodeDefn: OrchestrationNode;
@@ -203,8 +194,9 @@ const dispatchNodeExecution = async (
         node: nodeDefn,
         state,
         projectIds,
-        embeddingBilling: projectEmbeddingBilling({ projectId }),
-        actorId: authority?.actor ?? null,
+        projectId,
+        toolContext,
+        authority,
       });
     default:
       throw new DomainError(
