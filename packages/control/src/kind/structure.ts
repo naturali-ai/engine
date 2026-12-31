@@ -155,8 +155,8 @@ const MAX_MEMORY_BYTES = 256 * 1024;
 const overlongLists = (schema: JsonValue | undefined, at: string): string[] => {
   if (!isJsonObject(schema)) return [];
   const { type, maxItems, items } = schema;
-  const unsaid = [type].flat().includes('array') ? Infinity : 0;
-  const isOverlong = Number(maxItems ?? unsaid) > MAX_LIST_ITEMS;
+  const isList = [type].flat().includes('array');
+  const isOverlong = isList && Number(maxItems ?? Infinity) > MAX_LIST_ITEMS;
   return [
     ...(isOverlong ? [`${at}/maxItems`] : []),
     ...overlongLists(items, `${at}/items`),

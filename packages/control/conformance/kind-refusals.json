@@ -8641,12 +8641,18 @@
     "problem": { "code": "too_large", "at": "/config/properties/tags/maxItems" }
   },
   {
-    "name": "a config list, or nothing, longer than an operator reads",
+    "name": "a list, or nothing, inside the config with no maxItems",
     "kind": "level",
     "set": {
-      "/config/properties/tags": { "type": ["array", "null"], "maxItems": 257 }
+      "/config/properties/tags": {
+        "type": "object",
+        "properties": { "all": { "type": ["array", "null"] } }
+      }
     },
-    "problem": { "code": "too_large", "at": "/config/properties/tags/maxItems" }
+    "problem": {
+      "code": "too_large",
+      "at": "/config/properties/tags/properties/all/maxItems"
+    }
   },
   {
     "name": "a memory over its limit",
