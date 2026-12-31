@@ -64,7 +64,7 @@ const leaveUnsettled = async (args: {
   await db.ChannelDelivery.destroy({ where: { channelId: row.channelId } });
   await db.ConversationMessage.destroy({ where: { role: 'assistant' } });
   await db.Generation.update(
-    { replyPending: true },
+    { replyPending: true, replyStored: false },
     { where: { publicId: row.generationPublicId ?? '' } }
   );
   await row.update({ status: 'pending', error: null, reason: null, turn });

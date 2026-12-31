@@ -273,11 +273,16 @@ export class Generation extends Model {
   @Column({ type: DataType.JSON, allowNull: true })
   declare conversationWindow: Record<string, unknown> | null;
 
-  // True from a conversation turn's start until its reply is stored: a
-  // completed turn still pending lost its process before storing it, and a
-  // reply deleted since is never stored again.
+  // True from a conversation turn's start until its reply is stored or nothing
+  // can store it: a completed turn still pending lost its process before
+  // storing it.
   @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })
   declare replyPending: boolean;
+
+  // True once the turn's reply is stored: a reply deleted since is never
+  // stored again.
+  @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })
+  declare replyStored: boolean;
 
   // Denormalized principal info (set from JWT/API key context)
   @Column({ type: DataType.STRING, allowNull: true })

@@ -5,13 +5,15 @@ import { pollUntil } from './poll';
 
 /**
  * Runs `store`, a path that stores a turn's reply once the turn settles, with
- * the turn's reply stored and deleted between the two: the conversation's
- * write lock holds the path's write until the turn reads as such.
+ * `meanwhile` run between the two: the conversation's write lock holds the
+ * path's write until the turn has settled and `meanwhile` has run. The turn is
+ * `generationId`, else the conversation's latest.
  */
-export const deleteReplyBeforeStore = async <T>(args: {
+export const stallStoreAfterSettle = async <T>(args: {
   conversationId: string;
-  generationId: string;
+  generationId?: string;
   store: () => PromiseLike<T>;
+  meanwhile: () => Promise<unknown>;
 }): Promise<PromiseSettledResult<T>> => {
   const conversation = await db.Conversation.findOne({
     where: { publicId: args.conversationId },
@@ -29,21 +31,19 @@ export const deleteReplyBeforeStore = async <T>(args: {
     await pollUntil({
       read: async () => {
         const generation = await db.Generation.findOne({
-          where: { publicId: args.generationId },
+          where: args.generationId
+            ? { publicId: args.generationId }
+            : { conversationId: conversation.id },
           attributes: ['status'],
-          rejectOnEmpty: true,
+          order: [['id', 'DESC']],
         });
-        return generation.status;
+        return generation?.status;
       },
       done: (status) => {
         return status === 'completed';
       },
     });
-    // What a reply stored and then deleted leaves: no reply, none pending.
-    await db.Generation.update(
-      { replyPending: false },
-      { where: { publicId: args.generationId } }
-    );
+    await args.meanwhile();
     await holding.commit();
     const [stored] = await storing;
     return stored;
@@ -51,6 +51,27 @@ export const deleteReplyBeforeStore = async <T>(args: {
     await holding.rollback().catch(() => {});
     throw error;
   }
+};
+
+/**
+ * Runs `store` with the turn's reply stored and deleted between the turn
+ * settling and the store.
+ */
+export const deleteReplyBeforeStore = <T>(args: {
+  conversationId: string;
+  generationId: string;
+  store: () => PromiseLike<T>;
+}): Promise<PromiseSettledResult<T>> => {
+  return stallStoreAfterSettle({
+    ...args,
+    meanwhile: () => {
+      // What a reply stored and then deleted leaves: no reply, marked stored.
+      return db.Generation.update(
+        { replyPending: false, replyStored: true },
+        { where: { publicId: args.generationId } }
+      );
+    },
+  });
 };
 
 /** The replies stored in the conversation for the turn. */

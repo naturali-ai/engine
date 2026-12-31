@@ -553,7 +553,11 @@ describe('POST /api/v1/sessions/:session_id/generate with an idempotency key', (
         });
         expect(lost).toBe(1);
         await db.Generation.update(
-          { replyPending: true, completedAt: new Date(Date.now() - 60_000) },
+          {
+            replyPending: true,
+            replyStored: false,
+            completedAt: new Date(Date.now() - 60_000),
+          },
           { where: { publicId: generationId } }
         );
       };
