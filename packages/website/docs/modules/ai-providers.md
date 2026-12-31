@@ -129,6 +129,12 @@ Converse is the common denominator, so Anthropic-only features (tool search with
 
 When one of those features is wanted, Anthropic models on Bedrock move to InvokeModel and every other vendor stays on Converse. The switch is observable to existing agents: the breakpoint spelling, which features resolve, and how tokens are accounted.
 
+### Application inference profiles
+
+A model may be an application inference profile ARN (`arn:aws:bedrock:<region>:<account>:application-inference-profile/<id>`). Before its first call, the engine reads which foundation model the profile serves with `GetInferenceProfile`, signed as generation is, and applies that model's rules: a profile serving Claude gets prompt caching, reasoning replay and the request in place of a forcing `tool_choice` it refuses. The answer is kept for the server's life, since a profile's model cannot change.
+
+Grant the provider's credential `bedrock:GetInferenceProfile` on the profile. Without it the call still runs, as a model of no known family, the server logs a warning naming the permission, and the profile is read again a minute later.
+
 ### Vertex AI authentication
 
 The `vertex` provider reaches Gemini models through [Google Vertex AI](https://cloud.google.com/vertex-ai/generative-ai/docs): `google` calls the Gemini Developer API with a plain API key; `vertex` calls a Google Cloud project's regional endpoint and bills through that project (your own GCP project, VPC, and quota).

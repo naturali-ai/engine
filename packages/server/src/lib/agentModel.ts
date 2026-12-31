@@ -26,12 +26,22 @@ import {
   assertAmbientCredentialsAllowed,
   usesAnthropicTenantEndpoint,
 } from './ambientCredentials';
-import { replaysReasoning, servesClaude } from './anthropicConversation';
+import {
+  replaysReasoning,
+  servedModelId,
+  servesClaude,
+} from './anthropicConversation';
 import {
   ANTHROPIC_API_URL,
   requireAnthropicFederationSettings,
   withAnthropicFederatedToken,
 } from './anthropicFederation';
+import {
+  isApplicationInferenceProfile,
+  lookUpProfile,
+  profileServedModel,
+  readingProfileFirst,
+} from './bedrockInferenceProfiles';
 import { notingReasoningPrompt, replayingReasoning } from './boundReasoning';
 import { egressGuardedFetch } from './egressFetch';
 import {
@@ -70,10 +80,12 @@ const buildBedrockModel = (args: BuildModelArgs): LanguageModel => {
     ...args,
     ambientFor: { project: args.project },
   });
+  const served = { provider: args.provider, vendorModel: args.model };
   const model = createAmazonBedrock({ ...options, fetch: egressGuardedFetch })(
-    args.model
+    args.model,
+    servesClaude(served) ? { modelFamily: 'anthropic' } : {}
   );
-  if (bedrockModelCaches({ modelId: args.model })) return model;
+  if (bedrockModelCaches({ modelId: servedModelId(served) })) return model;
   return wrapLanguageModel({ model, middleware: withoutBedrockCachePoints });
 };
 
@@ -334,7 +346,7 @@ const forcedToolRefusal = (args: {
   vendorModel: string;
 }): ForcedToolRefusal | null => {
   if (!servesClaude(args)) return null;
-  const capabilities = getModelCapabilities(args.vendorModel);
+  const capabilities = getModelCapabilities(servedModelId(args));
   if (capabilities.rejectsForcedToolUse) return 'every_call';
   return capabilities.supportsAdaptiveThinking ? null : 'reasoning_calls';
 };
@@ -361,7 +373,7 @@ const servingFromCache = (args: {
   });
 };
 
-const buildVendorModel = (args: {
+const buildVendorModelNow = (args: {
   endpoint: ModelEndpoint;
   vendorModel: string;
 }): LanguageModel => {
@@ -388,6 +400,39 @@ const buildVendorModel = (args: {
       provider: endpoint.provider,
       vendorModel: args.vendorModel,
     }),
+  });
+};
+
+/** A Bedrock profile not yet read is read before its first call is sent. */
+const buildVendorModel = (args: {
+  endpoint: ModelEndpoint;
+  vendorModel: string;
+}): LanguageModel => {
+  const { endpoint, vendorModel } = args;
+  const model = buildVendorModelNow(args);
+  if (
+    endpoint.provider !== 'bedrock' ||
+    !isApplicationInferenceProfile(vendorModel) ||
+    profileServedModel(vendorModel) !== undefined
+  ) {
+    return model;
+  }
+  return readingProfileFirst({
+    model,
+    arn: vendorModel,
+    lookUp: () => {
+      return lookUpProfile({
+        arn: vendorModel,
+        credentials: resolveBedrockCredentials({
+          secretValue: endpoint.secretValue,
+          config: endpoint.config,
+          ambientFor: { project: endpoint.projectPublicId },
+        }),
+      });
+    },
+    build: () => {
+      return buildVendorModelNow(args);
+    },
   });
 };
 
