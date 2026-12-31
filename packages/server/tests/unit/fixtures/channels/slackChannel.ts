@@ -214,6 +214,7 @@ const webhook = (signingSecret: string): ChannelTransport => {
       const event = recordAt({ value: raw, key: 'event' });
       return {
         type: 'events',
+        undelivered: [],
         events: [
           {
             routingKey: textAt({ value: raw, key: 'team_id' }) ?? '',

@@ -165,6 +165,7 @@ import { actorOwner } from './2026-12-29-actorOwner';
 import { orchestrationRunActorIndex } from './2026-12-29-orchestrationRunActorIndex';
 import { quotaUnitReportKey } from './2026-12-30-quotaUnitReportKey';
 import { quotaUnitReportReleasedAt } from './2026-12-30-quotaUnitReportReleasedAt';
+import { channelDeliveryProviderMessageIds } from './2026-12-31-channelDeliveryProviderMessageIds';
 
 /**
  * The schema changes `sync` cannot make, in the order they run. Order is a
@@ -351,4 +352,5 @@ export const MIGRATIONS: Migration[] = [
   actorOwner,
   quotaUnitReportReleasedAt,
   quotaUnitReportKey,
+  channelDeliveryProviderMessageIds,
 ];

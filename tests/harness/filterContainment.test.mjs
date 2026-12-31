@@ -32,10 +32,12 @@ describe('bag containment', () => {
   /**
    * `guardrailRuntimeMetrics.ts` asks array membership, not bag equality: a
    * usage event's `guardrail_ids` is a list of ids, with no pairs to match;
-   * `attachedPolicies.ts` the same of an agent's or a trigger's `policy_ids`.
+   * `attachedPolicies.ts` the same of an agent's or a trigger's `policy_ids`,
+   * and `channelDeliveries.ts` of a delivery's `provider_message_ids`.
    */
   const SPELLS_CONTAINMENT = [
     'attachedPolicies.ts',
+    'channelDeliveries.ts',
     'structuredFilter.ts',
     'guardrailRuntimeMetrics.ts',
   ];

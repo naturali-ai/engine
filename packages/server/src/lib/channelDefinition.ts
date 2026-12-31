@@ -1,4 +1,5 @@
 import type { ChannelPredicate } from './channelPredicates';
+import type { ProviderWords } from './providerRefusal';
 
 /** What a message becomes: a dialogue, one answer, a fixed text, or nothing. */
 export const CHANNEL_ACTIONS = [
@@ -100,6 +101,14 @@ export type RawInbound = {
 /** A webhook's event, and the account it is for: one request may carry several. */
 export type WebhookEvent = RawInbound & { routingKey: string };
 
+/** A message the provider took from `post` and then reports undelivered. */
+export type UndeliveredPost = {
+  routingKey: string;
+  /** The provider's id of the message, as `post` answered it. */
+  messageId: string;
+  said: ProviderWords;
+};
+
 export type WebhookRequest = {
   method: string;
   headers: Readonly<Record<string, string | undefined>>;
@@ -116,7 +125,11 @@ export type WebhookOutcome =
       /** Plain text when absent. */
       contentType?: string;
     }
-  | { type: 'events'; events: readonly WebhookEvent[] }
+  | {
+      type: 'events';
+      events: readonly WebhookEvent[];
+      undelivered: readonly UndeliveredPost[];
+    }
   | { type: 'rejected'; status: number };
 
 /**

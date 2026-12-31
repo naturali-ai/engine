@@ -27,6 +27,11 @@ import { ChannelConversation } from './ChannelConversation';
       name: 'channel_deliveries_address_id_idx',
       fields: ['address_id'],
     },
+    {
+      name: 'channel_deliveries_provider_message_ids_gin_idx',
+      using: 'gin',
+      fields: ['provider_message_ids'],
+    },
   ],
 })
 export class ChannelDelivery extends Model {
@@ -86,6 +91,14 @@ export class ChannelDelivery extends Model {
   /** The answer, then the provider requests left to send; deleted once settled. */
   @Column({ type: DataType.JSON, allowNull: true })
   declare payload: object | null;
+
+  /** The provider's ids of the messages it posted, which its reports name. */
+  @Column({
+    type: DataType.ARRAY(DataType.STRING),
+    allowNull: false,
+    defaultValue: [],
+  })
+  declare providerMessageIds: string[];
 
   @Column({
     type: DataType.STRING(16),

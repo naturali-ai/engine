@@ -99,7 +99,7 @@ const receive: Extract<ChannelTransport, { type: 'webhook' }>['receive'] = ({
     data: recordAt({ value: jsonOf(body), key: 'data' }),
     bot,
   });
-  if (!message || !bot) return { type: 'events', events: [] };
+  if (!message || !bot) return { type: 'events', events: [], undelivered: [] };
   return {
     type: 'events',
     events: [
@@ -111,6 +111,7 @@ const receive: Extract<ChannelTransport, { type: 'webhook' }>['receive'] = ({
         raw: message.raw,
       },
     ],
+    undelivered: [],
   };
 };
 
