@@ -1,4 +1,4 @@
-import type { db } from '../db';
+import { db } from '../db';
 import { readChannelIn } from './channels';
 import type { Transaction } from './dbTransaction';
 import type { NaturaliEngineEventTypeFor } from './naturaliEngineEvents';
@@ -16,10 +16,12 @@ type MessageFacts = {
 };
 
 /**
- * What each channel event carries beside the channel. It names the message and
- * holds no word of it: reading a channel is not reading its conversations.
+ * What each channel event carries beside the channel. A message event names the
+ * message and holds no word of it: reading a channel is not reading its
+ * conversations.
  */
 export type ChannelEventFacts = {
+  'channels.created': Record<string, never>;
   'channels.message_received': MessageFacts;
   'channels.turn_refused': Omit<MessageFacts, 'surface'> & {
     /** `null` for an event its kind could not read. */
@@ -58,5 +60,19 @@ export const emitChannelEvent = <
     place: () => {
       return {};
     },
+  });
+};
+
+/** Announces a channel once its provider is set up, in a write of its own. */
+export const emitChannelCreated = (args: {
+  channel: InstanceType<(typeof db)['Channel']>;
+}): Promise<void> => {
+  return db.sequelize.transaction((transaction) => {
+    return emitChannelEvent({
+      type: 'channels.created',
+      channel: args.channel,
+      facts: {},
+      transaction,
+    });
   });
 };

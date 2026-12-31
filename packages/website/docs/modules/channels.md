@@ -187,12 +187,13 @@ A `channel` [formation resource](./formations.md#resource-declaration) takes the
 
 | Event | When |
 | --- | --- |
+| `channels.created` | A channel was connected, through [`POST /channels`](/docs/api/channels/create-channel) or a formation, once its provider is set up; a refused connect or a failed setup announces nothing |
 | `channels.message_received` | The channel accepted a message, before anything answers it |
 | `channels.turn_refused` | An accepted message started no turn; `error.code` says what refused it |
 | `channels.delivery_failed` | The provider refused an answer for good, it was resent until the channel gave up, or the provider took it and then reported it failed; `error.meta` holds the provider's `provider_status`, `provider_code` and `provider_message` |
 | `sessions.created` | A new dialogue opened: its session names the channel and the address in `system_tags.channel` and `system_tags.address` |
 
-A channel event's `data` is the channel as [`GET /channels/{channel_id}`](/docs/api/channels/get-channel) answers it, plus `surface`, `address_id`, `session_id` and the provider's `message_id`; a refused turn adds `error`, and a refused continuation names the message of the turn it continues, a failed delivery `attempts` and `error`; `attempts` is null for a failure the provider reported after taking the answer. `address_id` and `session_id` are null for an action that keeps neither. A subscriber needs `channels:GetChannel` on the channel. The event holds no text of the message: reading that takes the permission on its [session](./sessions.md).
+A channel event's `data` is the channel as [`GET /channels/{channel_id}`](/docs/api/channels/get-channel) answers it, never what it was connected with; a message event adds `surface`, `address_id`, `session_id` and the provider's `message_id`; a refused turn adds `error`, and a refused continuation names the message of the turn it continues, a failed delivery `attempts` and `error`; `attempts` is null for a failure the provider reported after taking the answer. `address_id` and `session_id` are null for an action that keeps neither. A subscriber needs `channels:GetChannel` on the channel. The event holds no text of the message: reading that takes the permission on its [session](./sessions.md).
 
 ### Kinds
 
