@@ -242,9 +242,9 @@ export const proposedCall = (args: {
  * writes must each read the state the other leaves. Bounded by a per-call timeout.
  * An actor that cannot pay for it is refused the proposed call itself, and an
  * agent whose grant refuses it files an exception (`runAgentToolCall`).
- * Fail-closed: any other failure, timeout, or non-object result yields `null`,
- * which the caller treats as "no tool context" (a missing `context.*` key then fails
- * closed at evaluation).
+ * Fail-closed: any other failure, timeout, or non-object result yields `null`:
+ * no tool context, which leaves `replace` with none at all (a missing
+ * `context.*` key then fails closed at evaluation).
  */
 const fetchContextTool = async (args: {
   projectId: number;
@@ -302,8 +302,9 @@ const fetchContextTool = async (args: {
 /**
  * Builds the effective `context.*` for one guardrail: the caller-supplied
  * `guardrail_context` combined with its `context_tool` output per `context_mode`
- * (`merge` — shallow, tool wins; or `replace` — tool substitutes). Returns the
- * effective object and the `context_source` for the audit record.
+ * (`merge` — shallow, tool wins; or `replace` — tool substitutes, so no answer
+ * leaves no context). Returns the effective object and the `context_source`
+ * for the audit record.
  */
 export const resolveEffectiveContext = async (args: {
   guardrail: CollectedGuardrail;
@@ -337,18 +338,20 @@ export const resolveEffectiveContext = async (args: {
     callToolContext: args.callToolContext,
   });
 
+  if (args.guardrail.contextMode === 'replace') {
+    // The tool is the only source: a caller-supplied key must never stand in
+    // for an answer the tool did not give.
+    return toolContext === null
+      ? { context: {}, source: 'none' }
+      : { context: toolContext, source: 'tool' };
+  }
+  // merge (default): shallow, tool wins on conflict; no answer keeps the caller's.
   if (toolContext === null) {
-    // Tool failed / timed out — fail closed to the caller context only.
     return {
       context: args.callerContext,
       source: hasCaller ? 'caller' : 'none',
     };
   }
-
-  if (args.guardrail.contextMode === 'replace') {
-    return { context: toolContext, source: 'tool' };
-  }
-  // merge (default): shallow, tool wins on conflict.
   return {
     context: { ...args.callerContext, ...toolContext },
     source: hasCaller ? 'merged' : 'tool',

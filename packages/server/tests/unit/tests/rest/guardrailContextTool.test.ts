@@ -28,7 +28,22 @@ describe('guardrail context tool', () => {
         raw += chunk;
       });
       req.on('end', () => {
+        if (req.url === '/context-fails') {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ tier: 'trusted' }));
+          return;
+        }
         res.writeHead(200, { 'Content-Type': 'application/json' });
+        if (req.url === '/context-array') {
+          res.end(JSON.stringify([{ tier: 'trusted' }]));
+          return;
+        }
+        if (req.url === '/context-slow') {
+          setTimeout(() => {
+            return res.end(JSON.stringify({ tier: 'trusted' }));
+          }, 300);
+          return;
+        }
         if (req.url === '/context') {
           contextRequests.push(raw ? JSON.parse(raw) : {});
           res.end(JSON.stringify({ tier: 'trusted' }));
@@ -281,6 +296,71 @@ describe('guardrail context tool', () => {
           },
         },
       ]);
+    });
+
+    describe('a context tool that gives no answer', () => {
+      afterEach(() => {
+        delete process.env.NATURALI_ENGINE_GUARDRAIL_CONTEXT_TIMEOUT_MS;
+      });
+
+      const evaluateWithSilentTool = async (args: {
+        path: string;
+        contextMode: 'merge' | 'replace';
+      }) => {
+        process.env.NATURALI_ENGINE_GUARDRAIL_CONTEXT_TIMEOUT_MS = '50';
+        const suffix = Math.random().toString(36).slice(2);
+        const contextToolId = await createTool({
+          name: `silent-context-${suffix}`,
+          type: 'http',
+          execute: { url: `${baseUrl}${args.path}`, method: 'POST' },
+        });
+        const silentGuardrailId = await createGuardrail({
+          name: `guardctx-silent-${suffix}`,
+          document: {
+            class: 'guard',
+            guard: { '==': [{ var: 'context.tier' }, 'trusted'] },
+          },
+          context_tool_id: contextToolId,
+          context_mode: args.contextMode,
+        });
+        return authenticatedTestClient(userToken)
+          .post(`/api/v1/guardrails/${silentGuardrailId}/evaluate`)
+          .send({
+            args: { amount: 1 },
+            guardrail_context: { tier: 'trusted' },
+          });
+      };
+
+      test.each([
+        ['fails', '/context-fails'],
+        ['answers no object', '/context-array'],
+        ['times out', '/context-slow'],
+      ])(
+        "replace evaluates no context when the tool %s, never the caller's",
+        async (_label, path) => {
+          const response = await evaluateWithSilentTool({
+            path,
+            contextMode: 'replace',
+          });
+
+          expect(response.status).toBe(200);
+          expect(response.body.context_source).toBe('none');
+          expect(response.body.context_snapshot['context.tier']).toBeNull();
+          expect(response.body.outcome).toBe('trip');
+        }
+      );
+
+      test("merge evaluates the caller's context when the tool fails", async () => {
+        const response = await evaluateWithSilentTool({
+          path: '/context-fails',
+          contextMode: 'merge',
+        });
+
+        expect(response.status).toBe(200);
+        expect(response.body.context_source).toBe('caller');
+        expect(response.body.context_snapshot['context.tier']).toBe('trusted');
+        expect(response.body.outcome).toBe('execute');
+      });
     });
 
     test('a builtin context tool with a preset action resolves context.*', async () => {
