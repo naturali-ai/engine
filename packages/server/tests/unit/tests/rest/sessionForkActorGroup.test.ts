@@ -110,10 +110,16 @@ describe('A fork of a session of an actor', () => {
     actorPolicy = await allow([
       'agents:*',
       'documents:GetDocument',
+      'documents:ListDocuments',
       'tools:CallTool',
       'actors:GetActor',
     ]);
-    sessionsOnly = await allow(['agents:*', 'tools:CallTool']);
+    // Listing shows the document, so the group's refused read of it is stated.
+    sessionsOnly = await allow([
+      'agents:*',
+      'tools:CallTool',
+      'documents:ListDocuments',
+    ]);
     documentId = await created('documents', {
       project_id: turn.projectId,
       content: 'the group may not read this',

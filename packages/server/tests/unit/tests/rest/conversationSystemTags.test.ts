@@ -348,11 +348,11 @@ describe('conversation system tags', () => {
         200
       );
       expect((await reader.get(`/api/v1/documents/${theirsId}`)).status).toBe(
-        403
+        404
       );
       // A tenant tag of the same key is not a system tag.
       expect((await reader.get(`/api/v1/documents/${impostorId}`)).status).toBe(
-        403
+        404
       );
     });
 
@@ -378,7 +378,7 @@ describe('conversation system tags', () => {
       const reader = authenticatedTestClient(token);
 
       expect((await reader.get(`/api/v1/documents/${mineId}`)).status).toBe(
-        403
+        404
       );
       expect((await reader.get(`/api/v1/documents/${theirsId}`)).status).toBe(
         200

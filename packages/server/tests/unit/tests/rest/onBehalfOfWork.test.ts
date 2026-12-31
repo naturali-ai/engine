@@ -51,14 +51,20 @@ describe('work a capped callback starts', () => {
     return mcpAssertions().at(-1) as string;
   };
 
-  /** An assertion whose authority allows calling tools and agents only. */
+  /**
+   * An assertion whose authority allows calling tools and agents, and listing
+   * documents: the listing shows the document, so its refused read is stated.
+   */
   const cappedAssertion = async (): Promise<string> => {
     const token = await authenticatedTestClient(projectKey)
       .post('/api/v1/iam/tokens')
       .send({
         policy: {
           statement: [
-            { effect: 'Allow', action: ['tools:CallTool', 'agents:*'] },
+            {
+              effect: 'Allow',
+              action: ['tools:CallTool', 'agents:*', 'documents:ListDocuments'],
+            },
           ],
         },
       });

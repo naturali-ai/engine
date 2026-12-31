@@ -167,7 +167,7 @@ describe('List filters compile every policy set the caller holds', () => {
       const res = await authenticatedTestClient(rawKey).get(
         `/api/v1/documents/${deniedDocId}`
       );
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(404);
     });
   });
 

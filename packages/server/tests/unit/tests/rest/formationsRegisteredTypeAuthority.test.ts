@@ -125,12 +125,12 @@ afterEach(() => {
 });
 
 describe('a registered type handler receives the deployer authority', () => {
-  test('a callback from a deploy bounded away from an action is 403', async () => {
+  test('a callback from a deploy bounded away from a read answers as an unknown resource', async () => {
     await deploy(userToken);
 
     const res = await readDocumentAs(assertionOf('create'));
 
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('a callback from a deploy that holds the action succeeds', async () => {
@@ -166,7 +166,7 @@ describe('a registered type handler receives the deployer authority', () => {
     expect(del.status).toBe(200);
 
     const res = await readDocumentAs(assertionOf('delete'));
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   test('a validate call carries no assertion', async () => {

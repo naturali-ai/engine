@@ -129,14 +129,21 @@ describe('The actor group a call acts in', () => {
           action: [
             'agents:*',
             'documents:GetDocument',
+            'documents:ListDocuments',
             'tools:CallTool',
             'actors:GetActor',
           ],
         },
       ],
     });
+    // Listing shows the document, so the group's refused read of it is stated.
     sessionsOnly = await turn.createPolicy({
-      statement: [{ effect: 'Allow', action: ['agents:*', 'tools:CallTool'] }],
+      statement: [
+        {
+          effect: 'Allow',
+          action: ['agents:*', 'tools:CallTool', 'documents:ListDocuments'],
+        },
+      ],
     });
     documentId = await created('documents', {
       project_id: turn.projectId,

@@ -1,4 +1,3 @@
-import type { Context } from 'src/Context';
 import { pathResourceSrns } from 'src/lib/srnNames';
 import { resourceTagCheck } from 'src/lib/tags';
 
@@ -27,7 +26,7 @@ type FileAction =
   | 'files:DownloadFile'
   | 'files:UpdateFileMetadata';
 
-/** The one check every read of a file asks: its id and path SRNs, its tags. */
+/** The one check of a by-id file action: its id and path SRNs, its tags. */
 export const fileAccessCheck = (args: {
   action: FileAction;
   file: FileAccessRecord;
@@ -42,12 +41,4 @@ export const fileAccessCheck = (args: {
       systemTags: args.file.systemTags,
     }),
   };
-};
-
-export const canAccessFile = async (args: {
-  authUser: NonNullable<Context['authUser']>;
-  action: FileAction;
-  file: FileAccessRecord;
-}): Promise<boolean> => {
-  return args.authUser.isAllowed(fileAccessCheck(args));
 };

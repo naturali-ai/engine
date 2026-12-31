@@ -8,10 +8,12 @@ import {
 
 const CALL_TOOLS = { effect: 'Allow', action: ['tools:CallTool'] };
 
-// Reading another document only: the write passes, every step here is refused.
+// Reading another document only: the write passes, every step here is refused,
+// and stated, since listing shows the document.
 const DENY_GET_DOCUMENT = {
   statement: [
     CALL_TOOLS,
+    { effect: 'Allow', action: ['documents:ListDocuments'] },
     {
       effect: 'Allow',
       action: ['documents:GetDocument'],

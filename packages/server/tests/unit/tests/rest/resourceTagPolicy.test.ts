@@ -126,6 +126,6 @@ describe('Resource tag policies (end-to-end)', () => {
     );
 
     expect(okRes.status).toBe(200);
-    expect(denyRes.status).toBe(403);
+    expect(denyRes.status).toBe(404);
   });
 });

@@ -339,9 +339,17 @@ describe('the agent turn gate', () => {
       const agentId = await turn.createAgent({
         tool_bindings: [{ tool_id: getDocument.id }],
       });
+      // Listing shows the document, so its refused read is stated.
       const token = await userWith([
         RUN_AGENTS,
-        { effect: 'Allow', action: ['tools:CallTool', 'tools:GetTool'] },
+        {
+          effect: 'Allow',
+          action: [
+            'tools:CallTool',
+            'tools:GetTool',
+            'documents:ListDocuments',
+          ],
+        },
       ]);
 
       const res = await generateAs({
@@ -386,7 +394,11 @@ describe('the agent turn gate', () => {
         policy_ids: [
           await turn.createPolicy({
             statement: [
-              { effect: 'Allow', action: ['tools:*'] },
+              // Listing shows the document, so its refused read is stated.
+              {
+                effect: 'Allow',
+                action: ['tools:*', 'documents:ListDocuments'],
+              },
               {
                 effect: 'Allow',
                 action: ['documents:GetDocument'],

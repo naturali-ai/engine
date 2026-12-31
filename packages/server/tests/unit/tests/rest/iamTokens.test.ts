@@ -78,6 +78,13 @@ describe('IAM tokens', () => {
     );
   };
 
+  /** A write the bound refuses, so the refusal names who refused it. */
+  const writeDocument = (credential: string) => {
+    return authenticatedTestClient(credential)
+      .patch(`/api/v1/documents/${documentId}`)
+      .send({ title: 'bound probe' });
+  };
+
   const generate = (credential: string, agent = agentId) => {
     return authenticatedTestClient(credential)
       .post(`/api/v1/agents/${agent}/generate?wait=true`)
@@ -135,7 +142,7 @@ describe('IAM tokens', () => {
       type: 'builtin',
       execute: undefined,
       parameters: undefined,
-      actions: ['get-document'],
+      actions: ['get-document', 'update-document'],
     });
     builtinAgentId = await turn.createAgent({
       tool_bindings: [{ tool_id: builtinTool.id }],
@@ -176,8 +183,8 @@ describe('IAM tokens', () => {
 
       expect(res.status).toBe(201);
       expect(res.body.jti).toBe(decodeJwtClaims(res.body.token).jti);
-      const read = await readDocument(res.body.token);
-      expect(read.body.error.meta).toMatchObject({
+      const write = await writeDocument(res.body.token);
+      expect(write.body.error.meta).toMatchObject({
         resource,
         denied_by: { type: 'iam_token', id: res.body.jti },
       });
@@ -336,12 +343,13 @@ describe('IAM tokens', () => {
   });
 
   describe('a request on an IAM token', () => {
-    test('is held to the bound: 403 on a document the key reads, 2xx on a generation', async () => {
+    test('is held to the bound: 404 on a document the key reads, 2xx on a generation', async () => {
       const token = await mintToken({ policy: GENERATE_ONLY });
 
       expect((await readDocument(key)).status).toBe(200);
       const read = await readDocument(token);
-      expect(read.status).toBe(403);
+      expect(read.status).toBe(404);
+      expect(read.body.error.code).toBe('RESOURCE_NOT_FOUND');
       expect((await generate(token)).status).toBe(200);
     });
 
@@ -354,10 +362,10 @@ describe('IAM tokens', () => {
         const token = await mintToken({ policy: GENERATE_ONLY, principal });
         const resource = `srn:project/${turn.projectId}/document/${documentId}`;
 
-        const read = await readDocument(token);
+        const write = await writeDocument(token);
 
-        expect(read.body.error).toMatchObject({
-          message: `Forbidden: ${named}'s policies deny documents:GetDocument on ${resource}`,
+        expect(write.body.error).toMatchObject({
+          message: `Forbidden: ${named}'s policies deny documents:UpdateDocument on ${resource}`,
           meta: { denied_by: principal },
         });
       }
@@ -368,10 +376,10 @@ describe('IAM tokens', () => {
       const { jti } = decodeJwtClaims(token);
       const resource = `srn:project/${turn.projectId}/document/${documentId}`;
 
-      const read = await readDocument(token);
+      const write = await writeDocument(token);
 
-      expect(read.body.error).toMatchObject({
-        message: `Forbidden: IAM token ${jti}'s policies deny documents:GetDocument on ${resource}`,
+      expect(write.body.error).toMatchObject({
+        message: `Forbidden: IAM token ${jti}'s policies deny documents:UpdateDocument on ${resource}`,
         meta: { denied_by: { type: 'iam_token', id: jti } },
       });
     });
@@ -577,8 +585,8 @@ describe('IAM tokens', () => {
   });
 
   describe('work started on an IAM token keeps its bound', () => {
-    test("the turn's builtin call cannot read a document the key can", async () => {
-      const readThroughTurn = async (credential: string) => {
+    test("the turn's builtin call cannot write a document the key can", async () => {
+      const writeThroughTurn = async (credential: string) => {
         const res = await authenticatedTestClient(credential)
           .post(`/api/v1/agents/${builtinAgentId}/generate?wait=true`)
           .send({
@@ -588,8 +596,8 @@ describe('IAM tokens', () => {
                 content: JSON.stringify({
                   calls: [
                     {
-                      name: `${builtinTool.name}_get-document`,
-                      args: { document_id: documentId },
+                      name: `${builtinTool.name}_update-document`,
+                      args: { document_id: documentId, title: 'turn probe' },
                     },
                   ],
                 }),
@@ -601,27 +609,27 @@ describe('IAM tokens', () => {
       };
       const principal = { type: 'api_key', id: 'key_turn' };
       const minted = await mintToken({ policy: GENERATE_ONLY, principal });
-      expect(await readThroughTurn(minted)).toMatchObject({
+      expect(await writeThroughTurn(minted)).toMatchObject({
         error: {
           message: expect.stringMatching(
-            /^Forbidden: API key key_turn's policies deny documents:GetDocument on srn:/
+            /^Forbidden: API key key_turn's policies deny documents:UpdateDocument on srn:/
           ),
           meta: { denied_by: principal },
         },
       });
       const token = await mintToken({ policy: GENERATE_ONLY });
 
-      expect((await readThroughTurn(key)).id).toBe(documentId);
-      expect(await readThroughTurn(token)).toEqual({
+      expect((await writeThroughTurn(key)).id).toBe(documentId);
+      expect(await writeThroughTurn(token)).toEqual({
         status: 403,
         error: {
           code: 'FORBIDDEN',
           ...forbiddenHints({ type: 'iam_token' }),
           message: expect.stringMatching(
-            /^Forbidden: IAM token \S+'s policies deny documents:GetDocument on srn:/
+            /^Forbidden: IAM token \S+'s policies deny documents:UpdateDocument on srn:/
           ),
           meta: expect.objectContaining({
-            action: 'documents:GetDocument',
+            action: 'documents:UpdateDocument',
             denied_by: expect.objectContaining({ type: 'iam_token' }),
           }),
         },
@@ -650,7 +658,7 @@ describe('IAM tokens', () => {
       };
       expect(
         (await asWork('get', `/api/v1/documents/${documentId}`)).status
-      ).toBe(403);
+      ).toBe(404);
       expect(
         (
           await asWork('post', `/api/v1/agents/${agentId}/generate?wait=true`, {
