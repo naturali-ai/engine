@@ -15,24 +15,13 @@ import {
 } from '@ttoss/openapi-codegen';
 import * as yaml from 'js-yaml';
 
+import { REST_PATH_PREFIX } from '../../server/src/lib/servedRoutePrefix';
+
 const __dirname = path.dirname(url.fileURLToPath(import.meta.url));
 
 const SPECS_DIR = path.resolve(__dirname, '../../server/src/rest/openapi/v1');
 const OUT_FILE = path.resolve(__dirname, '../src/generated/routes.ts');
 const MODULE_DOCS_BASE_URL = 'https://naturali.ai/engine/docs/modules';
-
-/**
- * The prefix every REST operation shares.
- *
- * `oauth.yaml` also describes the OAuth 2.1 protocol endpoints, which
- * `@ttoss/auth-core` mounts at the root with paths the RFCs fix. They are in a
- * spec so a client can find the flow without a live host to probe; a CLI
- * command for them would be actively wrong — `/authorize` is a browser
- * redirect, `/token` takes a form-encoded body the manifest cannot send, and
- * `naturali-engine register` reads as a naturali engine sign-up. The SDK generator and the MCP tool
- * surface apply the same rule.
- */
-const REST_PATH_PREFIX = '/api/v1/';
 
 const isRecord = (value: unknown): value is Record<string, unknown> => {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

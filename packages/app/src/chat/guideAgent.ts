@@ -1,6 +1,7 @@
 import { apiFetch } from '@/api/client';
 import type { ViewDescriptor } from '@/engine/types';
 
+import { SERVED_ROUTE_PREFIX } from '../../../server/src/lib/servedRoutePrefix';
 import type { GenerateResponse, GuideToolCall, ToolOutput } from './types';
 
 const MAX_TOOL_ROUNDS = 8;
@@ -20,7 +21,7 @@ const generate = (args: {
   messages: Array<{ role: string; content: string }>;
 }) => {
   return apiFetch<GenerateResponse>({
-    url: `/api/v1/agents/${encodeURIComponent(args.agentId)}/generate`,
+    url: `${SERVED_ROUTE_PREFIX}/agents/${encodeURIComponent(args.agentId)}/generate`,
     method: 'POST',
     token: args.token,
     body: { messages: args.messages },
@@ -34,7 +35,7 @@ const submitToolOutputs = (args: {
   toolOutputs: ToolOutput[];
 }) => {
   return apiFetch<GenerateResponse>({
-    url: `/api/v1/agents/${encodeURIComponent(
+    url: `${SERVED_ROUTE_PREFIX}/agents/${encodeURIComponent(
       args.agentId
     )}/generate/${encodeURIComponent(args.generationId)}/tool-outputs`,
     method: 'POST',

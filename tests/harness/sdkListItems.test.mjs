@@ -9,10 +9,8 @@ import { describe, test } from 'node:test';
 import { createClient } from '@hey-api/openapi-ts';
 
 import config from '../../packages/sdk/openapi-ts.config.ts';
-import {
-  mergedRestSpec,
-  REST_PATH_PREFIX,
-} from '../../packages/sdk/scripts/mergedSpec.ts';
+import { mergedRestSpec } from '../../packages/sdk/scripts/mergedSpec.ts';
+import { REST_PATH_PREFIX } from '../../packages/server/src/lib/servedRoutePrefix.ts';
 import { parseDiagnostics, tscPath } from './tutorialSdkTabs.mjs';
 
 /**

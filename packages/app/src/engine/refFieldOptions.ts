@@ -2,6 +2,7 @@ import * as React from 'react';
 
 import { apiFetch } from '@/api/client';
 
+import { SERVED_ROUTE_PREFIX } from '../../../server/src/lib/servedRoutePrefix';
 import { extractItems } from './specUtils';
 import type { OpenApiSchema } from './types';
 
@@ -36,7 +37,7 @@ export const useRefFieldOptions = ({
       refFields.map(async ([name, fieldSchema]) => {
         const ref = fieldSchema['x-naturali-engine-ref']!;
         const result = await apiFetch<unknown>({
-          url: `/api/v1/${ref}`,
+          url: `${SERVED_ROUTE_PREFIX}/${ref}`,
           token,
         });
         if (!result.ok) return [name, []] as const;

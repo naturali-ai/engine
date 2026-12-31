@@ -14,20 +14,11 @@ import {
 } from '@ttoss/http-server-mcp-openapi';
 
 import { prepareToolExtensions } from './naturaliEngineToolsExtensions';
-import { SERVED_ROUTE_PREFIX } from './servedRoutePrefix';
+import { REST_PATH_PREFIX } from './servedRoutePrefix';
 
 export type { ToolDefinition };
 
-/**
- * The prefix every REST operation shares. The specs also describe endpoints
- * mounted at the root — the OAuth 2.1 protocol endpoints in `oauth.yaml`, whose
- * paths the RFCs fix — and those are described for discovery, not for wrapping:
- * `/authorize` is a browser redirect, and `/token` takes a form-encoded body no
- * JSON-shaped generated caller can send. Pinned by
- * `tests/unit/tests/lib/naturaliEngineToolsApiSurface.test.ts`, and mirrored by the SDK
- * and CLI generators, which draw their surface from the same specs.
- */
-export const REST_PATH_PREFIX = `${SERVED_ROUTE_PREFIX}/`;
+export { REST_PATH_PREFIX };
 
 /**
  * Markers that keep a value out of the tool schema, all meaning "the model may

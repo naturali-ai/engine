@@ -4,9 +4,10 @@ import * as path from 'node:path';
 import * as url from 'node:url';
 
 import { ERROR_CODES } from '../../server/src/errors/codes';
+import { REST_PATH_PREFIX } from '../../server/src/lib/servedRoutePrefix';
 import { BUILT_IN_SRN_TYPES } from '../../server/src/lib/srnRegistry';
 import { writeErrorCodes } from './errorCodes';
-import { mergedRestSpec, REST_PATH_PREFIX } from './mergedSpec';
+import { mergedRestSpec } from './mergedSpec';
 import { writeSrnTypes } from './srnTypes';
 
 const __dirname = path.dirname(url.fileURLToPath(import.meta.url));

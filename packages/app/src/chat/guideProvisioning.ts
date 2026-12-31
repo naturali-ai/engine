@@ -1,6 +1,7 @@
 import { apiFetch } from '@/api/client';
 import type { ModuleInfo } from '@/engine/types';
 
+import { SERVED_ROUTE_PREFIX } from '../../../server/src/lib/servedRoutePrefix';
 import {
   buildGuideInstructions,
   GUIDE_AGENT_NAME,
@@ -44,7 +45,7 @@ export const listAiProviders = async (args: {
   projectId: string;
 }): Promise<AiProvider[]> => {
   const result = await apiFetch<unknown>({
-    url: `/api/v1/ai-providers?project_id=${encodeURIComponent(args.projectId)}`,
+    url: `${SERVED_ROUTE_PREFIX}/ai-providers?project_id=${encodeURIComponent(args.projectId)}`,
     token: args.token,
   });
   if (!result.ok) return [];
@@ -77,7 +78,7 @@ const ensureRenderPageTool = async (args: {
   projectId: string;
 }): Promise<string | null> => {
   const existing = await apiFetch<unknown>({
-    url: `/api/v1/tools?project_id=${encodeURIComponent(args.projectId)}`,
+    url: `${SERVED_ROUTE_PREFIX}/tools?project_id=${encodeURIComponent(args.projectId)}`,
     token: args.token,
   });
   if (!existing.ok) return null;
@@ -88,7 +89,7 @@ const ensureRenderPageTool = async (args: {
   if (found) return found.id;
 
   const created = await apiFetch<NamedRecord>({
-    url: '/api/v1/tools',
+    url: `${SERVED_ROUTE_PREFIX}/tools`,
     method: 'POST',
     token: args.token,
     body: {
@@ -122,7 +123,7 @@ export const provisionGuide = async (args: {
   });
 
   const list = await apiFetch<unknown>({
-    url: `/api/v1/agents?project_id=${encodeURIComponent(args.projectId)}`,
+    url: `${SERVED_ROUTE_PREFIX}/agents?project_id=${encodeURIComponent(args.projectId)}`,
     token: args.token,
   });
   if (!list.ok) return { ok: false, error: GUIDE_UNAVAILABLE };
@@ -134,7 +135,7 @@ export const provisionGuide = async (args: {
 
   if (!existing) {
     const created = await apiFetch<AgentRecord>({
-      url: '/api/v1/agents',
+      url: `${SERVED_ROUTE_PREFIX}/agents`,
       method: 'POST',
       token: args.token,
       body: {
@@ -160,7 +161,7 @@ export const provisionGuide = async (args: {
   const needsUpdate = existing.ai_provider_id !== args.providerId || !hasTool;
   if (needsUpdate) {
     await apiFetch<AgentRecord>({
-      url: `/api/v1/agents/${encodeURIComponent(existing.id)}`,
+      url: `${SERVED_ROUTE_PREFIX}/agents/${encodeURIComponent(existing.id)}`,
       method: 'PUT',
       token: args.token,
       body: {

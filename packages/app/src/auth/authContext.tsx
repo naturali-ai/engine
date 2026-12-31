@@ -1,5 +1,7 @@
 import * as React from 'react';
 
+import { SERVED_ROUTE_PREFIX } from '../../../server/src/lib/servedRoutePrefix';
+
 type User = {
   id: string;
   username: string;
@@ -43,7 +45,7 @@ const reducer = (_state: AuthState, action: Action): AuthState => {
 
 const fetchCurrentUser = async (token: string): Promise<User | null> => {
   try {
-    const res = await fetch('/api/v1/users/me', {
+    const res = await fetch(`${SERVED_ROUTE_PREFIX}/users/me`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!res.ok) return null;
@@ -59,7 +61,7 @@ const callLogin = async (args: {
   password: string;
 }): Promise<{ user: User; token: string } | { error: string }> => {
   try {
-    const res = await fetch('/api/v1/users/login', {
+    const res = await fetch(`${SERVED_ROUTE_PREFIX}/users/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(args),

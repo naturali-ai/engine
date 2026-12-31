@@ -18,14 +18,24 @@
         "../server/src/errors/codes.ts",
         "../server/src/lib/formationIntrinsics.ts",
         "../server/src/lib/srn.ts",
+        "../server/src/lib/servedRoutePrefix.ts",
         "../server/src/lib/srnRegistry.ts"
       ],
       "outputs": ["dist/**", "src/generated/**"]
     },
     "@naturali/engine-cli#build": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "../server/src/rest/openapi/v1/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "../server/src/rest/openapi/v1/**",
+        "../server/src/lib/servedRoutePrefix.ts"
+      ],
       "outputs": ["dist/**", "src/generated/**"]
+    },
+    "@naturali/engine-app#build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "../server/src/lib/servedRoutePrefix.ts"],
+      "outputs": ["dist/**", "build/**"]
     },
     "@naturali/engine-website#build": {
       "dependsOn": ["^build"],
