@@ -8,9 +8,9 @@ import { Op } from '@ttoss/postgresdb';
 
 import { db } from '../db';
 import type {
-  AgentNotice,
   DecisionOutcome,
   GenerationOutcome,
+  QueuedNotice,
 } from './agentNotice';
 import { proposedCallName } from './agentToolApproval';
 import { isPlainObject } from './plainObject';
@@ -224,12 +224,13 @@ const LEADS = {
 
 /**
  * The outcome a notice carries as a call and its result, after a user turn so
- * that every provider accepts the order.
+ * that every provider accepts the order. Undefined for a notice of text alone.
  */
 export const outcomeMessages = async (
-  notice: AgentNotice
-): Promise<PublicMessages> => {
+  notice: QueuedNotice
+): Promise<PublicMessages | undefined> => {
   const { outcome } = notice;
+  if (outcome === null) return undefined;
   const [lead, call] =
     'decisionId' in outcome
       ? [LEADS.decision, await decisionCall(outcome)]

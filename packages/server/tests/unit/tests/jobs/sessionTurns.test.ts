@@ -609,6 +609,42 @@ describe('the turn after an approval', () => {
     expect(told).toHaveLength(1);
   });
 
+  /** The continuation a rejection leaves, its payload as `edit` stores it. */
+  const storedContinuation = async (
+    edit: (payload: Record<string, unknown>) => Record<string, unknown>
+  ) => {
+    const { session, decisionId } = await propose();
+    await answer({ id: decisionId, approved: false, reason: 'over limit' });
+    expect(await drain()).toBe(1);
+    const [item] = await items();
+    expect(item.payload.kind).toBe('continuation_turn');
+    await item.update({ payload: edit(item.payload) });
+    return session;
+  };
+
+  test("a continuation of the previous release's shape, its text alone, is told", async () => {
+    const session = await storedContinuation(({ outcome: _, ...rest }) => {
+      return rest;
+    });
+    await drainAll();
+    expect(stub.completions).toHaveLength(1);
+    expect(JSON.stringify(stub.completions[0].body)).toContain('over limit');
+    expect((await texts(session)).at(-1)).toBe('All set.');
+    expect(await items()).toHaveLength(0);
+  });
+
+  test('a continuation whose outcome names no call runs no turn', async () => {
+    await storedContinuation((payload) => {
+      return {
+        ...payload,
+        outcome: encryptValue(JSON.stringify({ result: {} })),
+      };
+    });
+    await drainAll();
+    expect(stub.completions).toHaveLength(0);
+    expect(await items()).toHaveLength(1);
+  });
+
   test('a call that may have run is not run again: the turn says so', async () => {
     const held = gate();
     refund = async () => {
