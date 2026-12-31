@@ -8,6 +8,7 @@ describe('Session context window (max_context_messages)', () => {
   let noPermToken: string;
   let unlimitedAgentId: string;
   let limitedAgentId: string;
+  let cachingAgentId: string;
 
   const createSession = (body: Record<string, unknown>) => {
     return authenticatedTestClient(userToken)
@@ -64,7 +65,10 @@ describe('Session context window (max_context_messages)', () => {
         default_model: 'llama3.2',
       });
 
-    const createAgent = async (maxContextMessages?: number) => {
+    const createAgent = async (
+      maxContextMessages?: number,
+      config: Record<string, unknown> = {}
+    ) => {
       const agent = await authenticatedTestClient(userToken)
         .post('/api/v1/agents')
         .send({
@@ -74,11 +78,15 @@ describe('Session context window (max_context_messages)', () => {
           ...(maxContextMessages
             ? { max_context_messages: maxContextMessages }
             : {}),
+          ...config,
         });
       return agent.body.id as string;
     };
     unlimitedAgentId = await createAgent();
     limitedAgentId = await createAgent(2);
+    cachingAgentId = await createAgent(undefined, {
+      prompt_caching: { enabled: true },
+    });
   });
 
   afterEach(() => {
@@ -127,6 +135,27 @@ describe('Session context window (max_context_messages)', () => {
 
       expect(sent).toHaveLength(2);
     });
+
+    test.each([
+      [4, 1, 4],
+      [5, 3, 3],
+      [6, 3, 4],
+      [7, 5, 3],
+    ])(
+      'with prompt caching, a window of 4 over %d messages starts at message %d',
+      async (count, first, length) => {
+        const response = await createSession({
+          agent_id: cachingAgentId,
+          max_context_messages: 4,
+        });
+
+        const sent = await historySent({ sessionId: response.body.id, count });
+
+        expect(sent).toHaveLength(length);
+        expect(sent[0].content).toContain(`Message ${first}`);
+        expect(sent[length - 1].content).toContain(`Message ${count}`);
+      }
+    );
 
     test.each([0, -1, 1.5, '3'])(
       'max_context_messages %p is 400',

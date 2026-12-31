@@ -35,7 +35,7 @@ Each message is answered by one action: the [address](./addresses.md)'s own, els
 | `default` | object | The [action](#actions) of a message no address and no route decides. An update replaces it whole |
 | `default.on_error_text` | string \| null | Sent when a turn fails, in place of the neutral line |
 | `default.refusal_texts` | object \| null | What a contact reads when they cannot pay for their turn, keyed by reason; see [When no answer comes](#when-no-answer-comes) |
-| `max_context_messages` | integer \| null | Messages of history each turn reads; the session default when null |
+| `max_context_messages` | integer \| null | Maximum messages of history each turn reads ([Context window](./sessions.md#context-window)); the session default when null |
 | `session_inactivity_ttl_seconds` | integer \| null | How long a conversation's session stays open without a message; null keeps it open |
 | `system_tags` | object | Pairs only the platform writes; see [System tags](./iam.md#system-tags) |
 | `warnings` | object[] | `{ code, message }`: what is stored but does not work as written; see [Warnings](#warnings) |

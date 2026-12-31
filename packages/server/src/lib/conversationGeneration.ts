@@ -13,7 +13,7 @@ import {
   findConversationMessages,
 } from './conversationHistory';
 import { addConversationMessage } from './conversationMessages';
-import { windowOf } from './conversationWindow';
+import { cutToWindow, windowOf } from './conversationWindow';
 import { generationPrincipal } from './embeddingAdmission';
 import { turnStoring } from './generatedTurnHook';
 import type { GenerationIdempotency } from './generationIdempotency';
@@ -22,6 +22,7 @@ import {
   storedProvenance,
   sumProvenance,
 } from './generationProvenance';
+import { readPromptCachingConfig } from './promptCaching';
 import { agentReferences } from './resourceReferences';
 import type { GenerationToolContext } from './toolContext';
 import { storeReplyOnce } from './turnReplyOnce';
@@ -184,18 +185,17 @@ const loadGenerationContext = async (args: {
   });
 
   const maxContextMessages =
-    args.maxContextMessages ??
-    (generatingAgent as unknown as { maxContextMessages: number | null })
-      .maxContextMessages;
+    args.maxContextMessages ?? generatingAgent.maxContextMessages ?? null;
 
   const allMessages = await findConversationMessages({
     conversationId: conversation.id as number,
   });
 
-  const messages =
-    maxContextMessages != null && allMessages.length > maxContextMessages
-      ? allMessages.slice(-maxContextMessages)
-      : allMessages;
+  const messages = cutToWindow({
+    messages: allMessages,
+    max: maxContextMessages,
+    caches: readPromptCachingConfig(generatingAgent.promptCaching).enabled,
+  });
 
   const snapshotPosition =
     messages.length > 0 ? messages[messages.length - 1].position : -1;

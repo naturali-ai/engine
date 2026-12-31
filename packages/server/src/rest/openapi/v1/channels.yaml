@@ -711,7 +711,7 @@ components:
           type: integer
           minimum: 1
           nullable: true
-          description: Messages of history each turn reads; the session default when null.
+          description: Maximum messages of history each turn reads; the session default when null.
           example: 40
         session_inactivity_ttl_seconds:
           type: integer
@@ -772,7 +772,7 @@ components:
           type: integer
           minimum: 1
           nullable: true
-          description: Messages of history each turn reads; the session default when null.
+          description: Maximum messages of history each turn reads; the session default when null.
           example: 40
         session_inactivity_ttl_seconds:
           type: integer
@@ -807,7 +807,7 @@ components:
           type: integer
           minimum: 1
           nullable: true
-          description: Messages of history each turn reads; the session default when null.
+          description: Maximum messages of history each turn reads; the session default when null.
           example: 40
         session_inactivity_ttl_seconds:
           type: integer
