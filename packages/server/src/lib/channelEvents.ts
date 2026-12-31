@@ -28,7 +28,7 @@ export type ChannelEventFacts = {
     error: StoredError;
   };
   'channels.delivery_failed': MessageFacts & {
-    attempts: number;
+    attempts: number | null;
     error: StoredError;
   };
 };

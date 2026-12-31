@@ -1,3 +1,4 @@
+import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
@@ -11,7 +12,12 @@ import type {
 } from './channelDefinition';
 import { emitChannelEvent } from './channelEvents';
 import { formatAnswer } from './channelFormatting';
-import { isFinalRefusal, postFailure, resendDelayMs } from './channelPost';
+import {
+  isFinalRefusal,
+  postFailure,
+  postRefused,
+  resendDelayMs,
+} from './channelPost';
 import {
   channelIncludes,
   type ChannelRow,
@@ -22,6 +28,7 @@ import { sessionIdOf } from './channelTurnEvents';
 import { surfaceNamed } from './channelTurnRecord';
 import type { Citation } from './citationVerification';
 import type { Transaction } from './dbTransaction';
+import type { ProviderWords } from './providerRefusal';
 import type { QueueItem } from './queue';
 import { stableDigest } from './stableDigest';
 import {
@@ -54,14 +61,18 @@ const isDeliveryPayload = (value: object): value is DeliveryPayload => {
   return 'type' in value;
 };
 
+const deliveryIncludes = () => {
+  return [
+    { model: db.Channel, as: 'channel', include: channelIncludes() },
+    { model: db.Address, as: 'address' },
+    { model: db.ChannelConversation, as: 'channelConversation' },
+  ];
+};
+
 const findDelivery = async (item: QueueItem): Promise<Delivery | null> => {
   const row = (await db.ChannelDelivery.findOne({
     where: { id: Number(item.payload.delivery_id), status: 'pending' },
-    include: [
-      { model: db.Channel, as: 'channel', include: channelIncludes() },
-      { model: db.Address, as: 'address' },
-      { model: db.ChannelConversation, as: 'channelConversation' },
-    ],
+    include: deliveryIncludes(),
   })) as DeliveryRow | null;
   if (!row) return null;
   const definition = definitionOf(row.channel);
@@ -153,16 +164,19 @@ const idempotencyKeyOf = (args: { row: DeliveryRow; part: number }): string => {
   );
 };
 
+type DeliveryStatus = 'pending' | 'sent';
+
 const settle = async (args: {
   row: DeliveryRow;
+  from: readonly DeliveryStatus[];
   status: 'sent' | 'failed';
   error: StoredError | null;
   transaction?: Transaction;
 }): Promise<number> => {
-  const { error, row, status, transaction } = args;
+  const { error, from, row, status, transaction } = args;
   const [settled] = await db.ChannelDelivery.update(
     { status, error, payload: null },
-    { where: { id: row.id as number, status: 'pending' }, transaction }
+    { where: { id: row.id as number, status: [...from] }, transaction }
   );
   return settled;
 };
@@ -187,27 +201,37 @@ const deliver = async (delivery: Delivery): Promise<void> => {
     await row.update({ payload });
   }
   const { requests } = payload;
+  const posted = [...row.providerMessageIds];
   for (let part = payload.sent; part < requests.length; part += 1) {
-    await surface.post({
+    const { messageId } = await surface.post({
       channel: connected,
       payload: requests[part],
       idempotencyKey: idempotencyKeyOf({ row, part }),
     });
-    await row.update({
-      payload: { type: 'requests', requests, sent: part + 1 },
-    });
+    if (messageId !== null) posted.push(messageId);
+    await db.ChannelDelivery.update(
+      {
+        payload: { type: 'requests', requests, sent: part + 1 },
+        providerMessageIds: posted,
+      },
+      { where: { id: row.id as number, status: 'pending' } }
+    );
   }
 };
 
-/** Records an answer that never reached the contact, and announces it. */
+/**
+ * Records an answer that never reached the contact, and announces it.
+ * `attempts` is `null` where the provider took it and then reported it failed.
+ */
 const failDelivery = async (args: {
   row: DeliveryRow;
-  attempts: number;
+  from: readonly DeliveryStatus[];
+  attempts: number | null;
   error: StoredError;
 }): Promise<void> => {
-  const { attempts, error, row } = args;
+  const { attempts, error, from, row } = args;
   log(
-    'failDelivery: delivery=%d attempts=%d code=%s',
+    'failDelivery: delivery=%d attempts=%s code=%s',
     row.id,
     attempts,
     error.code
@@ -221,7 +245,13 @@ const failDelivery = async (args: {
     error,
   };
   await db.sequelize.transaction(async (transaction) => {
-    const settled = await settle({ row, status: 'failed', error, transaction });
+    const settled = await settle({
+      row,
+      from,
+      status: 'failed',
+      error,
+      transaction,
+    });
     if (settled === 0) return;
     await emitChannelEvent({
       type: 'channels.delivery_failed',
@@ -256,12 +286,13 @@ export const handleDelivery = async (args: {
     if (!isFinalRefusal(error)) throw error;
     await failDelivery({
       row,
+      from: ['pending'],
       attempts: item.failures + 1,
       error: storedPostError(error),
     });
     return;
   }
-  await settle({ row, status: 'sent', error: null });
+  await settle({ row, from: ['pending'], status: 'sent', error: null });
 };
 
 export const handleDeliveryFailed = async (args: {
@@ -272,8 +303,36 @@ export const handleDeliveryFailed = async (args: {
   if (!delivery) return;
   await failDelivery({
     row: delivery.row,
+    from: ['pending'],
     attempts: args.item.failures,
     error: args.error,
+  });
+};
+
+/**
+ * Fails the answer that posted a message the provider reports undelivered;
+ * one naming no message of the channel changes nothing.
+ */
+export const failPosted = async (args: {
+  channel: Pick<ChannelRow, 'id'>;
+  messageId: string;
+  said: ProviderWords;
+}): Promise<void> => {
+  const { channel, messageId, said } = args;
+  const row = (await db.ChannelDelivery.findOne({
+    where: {
+      channelId: channel.id as number,
+      providerMessageIds: { [Op.contains]: [messageId] },
+      status: ['pending', 'sent'],
+    },
+    include: deliveryIncludes(),
+  })) as DeliveryRow | null;
+  if (!row) return;
+  await failDelivery({
+    row,
+    from: ['pending', 'sent'],
+    attempts: null,
+    error: storedPostError(postRefused({ status: null, said, final: true })),
   });
 };
 

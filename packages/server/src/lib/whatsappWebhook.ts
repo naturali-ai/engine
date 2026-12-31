@@ -4,11 +4,13 @@ import type {
   ChannelTransport,
   InboundMedia,
   InboundMessage,
+  UndeliveredPost,
   WebhookEvent,
   WebhookOutcome,
   WebhookRequest,
 } from './channelDefinition';
 import { listAt, recordAt, secondsAt, textAt } from './providerPayload';
+import { graphWords } from './whatsappGraph';
 
 /**
  * The bytes Meta signs: the body with every non-ASCII UTF-16 unit as a
@@ -35,18 +37,26 @@ const challenged = ({ query }: WebhookRequest): WebhookOutcome => {
     : { type: 'rejected', status: 403 };
 };
 
-/** One event per message; a status callback carries none. */
-const eventsOf = (delivery: unknown): WebhookEvent[] => {
-  const values = listAt({ value: delivery, key: 'entry' })
+/** The `value` of each change a delivery carries. */
+const valuesOf = (delivery: unknown): Record<string, unknown>[] => {
+  return listAt({ value: delivery, key: 'entry' })
     .flatMap((entry) => {
       return listAt({ value: entry, key: 'changes' });
     })
     .map((change) => {
       return recordAt({ value: change, key: 'value' });
     });
+};
+
+const routingKeyOf = (value: unknown): string | null => {
+  const metadata = recordAt({ value, key: 'metadata' });
+  return textAt({ value: metadata, key: 'phone_number_id' });
+};
+
+/** One event per message; a status callback carries none. */
+const eventsOf = (values: unknown[]): WebhookEvent[] => {
   return values.flatMap((value) => {
-    const metadata = recordAt({ value, key: 'metadata' });
-    const routingKey = textAt({ value: metadata, key: 'phone_number_id' });
+    const routingKey = routingKeyOf(value);
     return listAt({ value, key: 'messages' }).flatMap((message) => {
       const from = textAt({ value: message, key: 'from' });
       const id = textAt({ value: message, key: 'id' });
@@ -56,6 +66,21 @@ const eventsOf = (delivery: unknown): WebhookEvent[] => {
       });
       const raw = { message, contact };
       return [{ routingKey, dedupeKey: id, orderKey: from, raw }];
+    });
+  });
+};
+
+/** A `failed` status; `sent`, `delivered` and `read` say nothing to act on. */
+const undeliveredOf = (values: unknown[]): UndeliveredPost[] => {
+  return values.flatMap((value) => {
+    const routingKey = routingKeyOf(value);
+    return listAt({ value, key: 'statuses' }).flatMap((status) => {
+      const messageId = textAt({ value: status, key: 'id' });
+      const failed = textAt({ value: status, key: 'status' }) === 'failed';
+      if (!routingKey || !messageId || !failed) return [];
+      const [error] = listAt({ value: status, key: 'errors' });
+      const said = graphWords({ body: { error }, token: null });
+      return [{ routingKey, messageId, said }];
     });
   });
 };
@@ -73,7 +98,12 @@ const received = ({ body, headers }: WebhookRequest): WebhookOutcome => {
   } catch {
     return { type: 'rejected', status: 400 };
   }
-  return { type: 'events', events: eventsOf(delivery) };
+  const values = valuesOf(delivery);
+  return {
+    type: 'events',
+    events: eventsOf(values),
+    undelivered: undeliveredOf(values),
+  };
 };
 
 /** The platform app's one URL, where every channel's messages arrive. */

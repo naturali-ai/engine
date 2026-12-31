@@ -253,6 +253,7 @@ const webhook = (webhookKey: string): ChannelTransport => {
       const chat = recordAt({ value: message, key: 'chat' });
       return {
         type: 'events',
+        undelivered: [],
         events: [
           {
             routingKey: botId,

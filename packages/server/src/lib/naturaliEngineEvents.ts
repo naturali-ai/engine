@@ -45,7 +45,7 @@ export const NATURALI_ENGINE_EVENTS = {
     'channels.turn_refused':
       'An accepted message started no turn, so the contact reads the line of a channel that cannot answer; the payload carries the channel plus `surface`, `address_id`, `session_id`, `message_id` and the `error`, whose `code` says what refused it: a quota, an unpayable spend, a pause or a permission.',
     'channels.delivery_failed':
-      'An answer was resent until the channel gave up, and never reached the contact; the payload carries the channel plus `surface`, `address_id`, `session_id`, the `message_id` it answered, `attempts` and the `error`.',
+      'An answer never reached the contact: the provider refused it for good, it was resent until the channel gave up, or the provider took it and then reported it failed; the payload carries the channel plus `surface`, `address_id`, `session_id`, the `message_id` it answered, `attempts` (null for a reported failure) and the `error`.',
   },
   conversation: {
     'conversations.created': 'A conversation was created.',

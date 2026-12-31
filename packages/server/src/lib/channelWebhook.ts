@@ -4,9 +4,11 @@ import { db } from '../db';
 import { notFound } from '../errors';
 import type {
   ChannelTransport,
+  UndeliveredPost,
   WebhookEvent,
   WebhookRequest,
 } from './channelDefinition';
+import { failPosted } from './channelDeliveries';
 import { acceptInbound } from './channelInbound';
 import {
   channelRecords,
@@ -45,15 +47,16 @@ const channelOfUrl = async (args: {
   throw notFound({ noun: 'Channel', id: args.channelId });
 };
 
-/** Stores each event of an active channel; one of any other is dropped. */
+/** Acts on what concerns an active channel; anything else is dropped. */
 const acceptEvents = async (args: {
   kind: string;
   named: ChannelRow | null;
   events: readonly WebhookEvent[];
+  undelivered: readonly UndeliveredPost[];
 }): Promise<void> => {
-  const { events, kind, named } = args;
-  for (const { routingKey, ...event } of events) {
-    const channel = await db.Channel.findOne({
+  const { kind, named } = args;
+  const channelOf = (routingKey: string) => {
+    return db.Channel.findOne({
       where: {
         kind,
         routingKey,
@@ -61,8 +64,15 @@ const acceptEvents = async (args: {
         ...(named && { id: named.id as number }),
       },
     });
+  };
+  for (const { routingKey, ...event } of args.events) {
+    const channel = await channelOf(routingKey);
     if (channel) await acceptInbound({ channel, event });
     else log('acceptEvents: dropped one of no active %s channel', kind);
+  }
+  for (const { messageId, routingKey, said } of args.undelivered) {
+    const channel = await channelOf(routingKey);
+    if (channel) await failPosted({ channel, messageId, said });
   }
 };
 
@@ -91,6 +101,7 @@ export const receiveWebhook = async (args: {
     log('receiveWebhook: rejected kind=%s status=%d', kind, outcome.status);
     return { status: outcome.status, body: '' };
   }
-  await acceptEvents({ kind, named, events: outcome.events });
+  const { events, undelivered } = outcome;
+  await acceptEvents({ kind, named, events, undelivered });
   return { status: 200, body: '' };
 };

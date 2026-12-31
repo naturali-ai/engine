@@ -128,7 +128,7 @@ An answer is read as markdown, whether an agent wrote it or it is a fixed text s
 | The turn cannot start for another reason, such as a deleted agent | `on_error_text`, else the neutral line | `channels.turn_refused` |
 | The turn fails, or its attempts end | `on_error_text`, else the neutral line | `generations.failed` |
 | The turn waits on a client's tool outputs past `CHANNEL_PAUSED_TURN_TIMEOUT_MS` | `on_error_text`, else the neutral line; the answer still follows if the outputs come later | `generations.requires_action` |
-| The provider refuses the answer | Nothing | `channels.delivery_failed` |
+| The provider refuses the answer, or takes it and then reports it failed | Nothing | `channels.delivery_failed` |
 
 The neutral line says that the assistant cannot reply and nothing of why, in the action's `language` (English, Portuguese or Spanish). `on_error_text` is for a turn that breaks, and `refusal_texts` for one the person cannot pay, so no turn reads both. Each is sent as you wrote it, whatever the action's `language`. An update of `default` replaces them with it.
 
@@ -189,10 +189,10 @@ A `channel` [formation resource](./formations.md#resource-declaration) takes the
 | --- | --- |
 | `channels.message_received` | The channel accepted a message, before anything answers it |
 | `channels.turn_refused` | An accepted message started no turn; `error.code` says what refused it |
-| `channels.delivery_failed` | The provider refused an answer for good, or it was resent until the channel gave up; `error.meta` holds the provider's `provider_status`, `provider_code` and `provider_message` |
+| `channels.delivery_failed` | The provider refused an answer for good, it was resent until the channel gave up, or the provider took it and then reported it failed; `error.meta` holds the provider's `provider_status`, `provider_code` and `provider_message` |
 | `sessions.created` | A new dialogue opened: its session names the channel and the address in `system_tags.channel` and `system_tags.address` |
 
-A channel event's `data` is the channel as [`GET /channels/{channel_id}`](/docs/api/channels/get-channel) answers it, plus `surface`, `address_id`, `session_id` and the provider's `message_id`; a refused turn adds `error`, and a refused continuation names the message of the turn it continues, a failed delivery `attempts` and `error`. `address_id` and `session_id` are null for an action that keeps neither. A subscriber needs `channels:GetChannel` on the channel. The event holds no text of the message: reading that takes the permission on its [session](./sessions.md).
+A channel event's `data` is the channel as [`GET /channels/{channel_id}`](/docs/api/channels/get-channel) answers it, plus `surface`, `address_id`, `session_id` and the provider's `message_id`; a refused turn adds `error`, and a refused continuation names the message of the turn it continues, a failed delivery `attempts` and `error`; `attempts` is null for a failure the provider reported after taking the answer. `address_id` and `session_id` are null for an action that keeps neither. A subscriber needs `channels:GetChannel` on the channel. The event holds no text of the message: reading that takes the permission on its [session](./sessions.md).
 
 ### Kinds
 
@@ -250,6 +250,7 @@ One process at a time holds a channel's connection to Discord, under a lease. Wh
 - Citations are numbered footnotes at the end of the answer.
 - Bold, italic, strikethrough and code are written in [WhatsApp's own marks](#formatting).
 - A video, a sticker, a location or a contact card is answered as [media](#media) nobody reads. A reaction gets no answer.
+- A `failed` status Meta reports on a message of an answer fails it with `channels.delivery_failed`, Meta's code in `error.meta.provider_code` and its words in `provider_message`; `provider_status` is null. Other statuses are not stored.
 
 In the Meta app, set the webhook's callback URL to `https://<your deployment>/hooks/channels/whatsapp`, its verify token to `WHATSAPP_VERIFY_TOKEN`, and subscribe it to `messages`. One URL serves every channel.
 

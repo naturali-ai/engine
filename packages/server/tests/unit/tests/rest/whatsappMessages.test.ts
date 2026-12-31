@@ -21,6 +21,7 @@ import {
   whatsappDelivery,
 } from '../../fixtures/channels/kindDrivers';
 import type { ApiAnswer } from '../../fixtures/channels/providerPayload';
+import { holdsThroughout, pollUntil } from '../../fixtures/poll';
 import { secretSentinel } from '../../fixtures/secretSentinel';
 import { testClient } from '../../testClient';
 
@@ -72,6 +73,40 @@ const deliveryOf = (args: {
     from: args.from ?? CONTACT,
     message: { id: `wamid.own${sequence}`, ...args.message },
   });
+};
+
+/** Meta's report on a message the channel sent. */
+const statusDelivery = (args: {
+  account: number;
+  id: string;
+  status: string;
+  errors?: object[];
+}) => {
+  const { account, errors, id, status } = args;
+  return {
+    object: 'whatsapp_business_account',
+    entry: [
+      {
+        changes: [
+          {
+            field: 'messages',
+            value: {
+              messaging_product: 'whatsapp',
+              metadata: { phone_number_id: phoneNumberIdOf(account) },
+              statuses: [
+                {
+                  id,
+                  status,
+                  recipient_id: CONTACT,
+                  ...(errors && { errors }),
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  };
 };
 
 const text = (body: string) => {
@@ -250,31 +285,126 @@ describe('a delivery', () => {
     expect(await inboundCount()).toBe(before);
   });
 
-  test('stores nothing for a status callback, or a message with no sender', async () => {
+  test('stores nothing for a delivered or read status, or a message with no sender', async () => {
     const { account } = await flow.connect({ driver });
     const before = await inboundCount();
-    const status = {
-      object: 'whatsapp_business_account',
-      entry: [
-        {
-          changes: [
-            {
-              value: {
-                metadata: { phone_number_id: phoneNumberIdOf(account) },
-                statuses: [{ id: 'wamid.sent', status: 'delivered' }],
-              },
-            },
-          ],
-        },
-      ],
-    };
 
-    expect((await deliver({ payload: status })).status).toBe(200);
+    for (const status of ['sent', 'delivered', 'read']) {
+      const callback = statusDelivery({ account, id: 'wamid.sent', status });
+      expect((await deliver({ payload: callback })).status).toBe(200);
+    }
     expect((await deliver({ payload: {} })).status).toBe(200);
     const senderless = deliveryOf({ account, message: text('Hi'), from: '' });
     expect((await deliver({ payload: senderless })).status).toBe(200);
 
     expect(await inboundCount()).toBe(before);
+  });
+});
+
+describe('an answer Meta takes and then fails', () => {
+  const UNDELIVERABLE = {
+    code: 131026,
+    title: 'Message undeliverable',
+    message: 'Message undeliverable',
+    error_data: { details: `Message to ${CONTACT} undeliverable.` },
+  };
+
+  /** Answers the contact once, under a message id of its own. */
+  const answered = async (args: { account: number; channelId: string }) => {
+    sequence += 1;
+    const sentId = `wamid.answer${sequence}`;
+    flow.answerApiWith(({ path }): ApiAnswer | undefined => {
+      if (!path.endsWith('/messages')) return undefined;
+      return {
+        body: { messaging_product: 'whatsapp', messages: [{ id: sentId }] },
+      };
+    });
+    const { account, channelId } = args;
+    await deliver({ payload: deliveryOf({ account, message: text('Hi') }) });
+    await settledOutcomes({ channelId, events: 1 });
+    const channel = await db.Channel.findOne({
+      where: { publicId: channelId },
+    });
+    const sent = await pollUntil({
+      read: () => {
+        return db.ChannelDelivery.findOne({
+          where: { channelId: channel?.id as number },
+        });
+      },
+      done: (row) => {
+        return row?.status === 'sent';
+      },
+    });
+    return { sentId, delivery: sent as NonNullable<typeof sent> };
+  };
+
+  const failures = () => {
+    return flow.eventsOf('channels.delivery_failed');
+  };
+
+  test('is failed and announced once, with Meta’s code and words', async () => {
+    const { account, channelId } = await flow.connect({ driver });
+    const { delivery, sentId } = await answered({ account, channelId });
+    const failed = statusDelivery({
+      account,
+      id: sentId,
+      status: 'failed',
+      errors: [UNDELIVERABLE],
+    });
+
+    expect((await deliver({ payload: failed })).status).toBe(200);
+    expect((await deliver({ payload: failed })).status).toBe(200);
+
+    const { data } = await flow.eventOf('channels.delivery_failed');
+    const error = {
+      code: 'CHANNEL_POST_REJECTED',
+      meta: {
+        provider_status: null,
+        provider_code: '131026',
+        provider_message: 'Message to [number] undeliverable.',
+      },
+    };
+    expect(data).toMatchObject({ id: channelId, attempts: null, error });
+    await delivery.reload();
+    expect(delivery).toMatchObject({ status: 'failed', error });
+    await holdsThroughout({
+      read: failures,
+      check: (heard) => {
+        expect(heard).toHaveLength(1);
+      },
+    });
+  });
+
+  test('changes nothing where the status names no message of the channel', async () => {
+    const { account, channelId } = await flow.connect({ driver });
+    const other = await flow.connect({ driver });
+    const { delivery, sentId } = await answered({ account, channelId });
+
+    for (const payload of [
+      statusDelivery({
+        account: other.account,
+        id: sentId,
+        status: 'failed',
+        errors: [UNDELIVERABLE],
+      }),
+      statusDelivery({
+        account,
+        id: 'wamid.unknown',
+        status: 'failed',
+        errors: [UNDELIVERABLE],
+      }),
+    ]) {
+      expect((await deliver({ payload })).status).toBe(200);
+    }
+
+    await holdsThroughout({
+      read: failures,
+      check: (heard) => {
+        expect(heard).toEqual([]);
+      },
+    });
+    await delivery.reload();
+    expect(delivery.status).toBe('sent');
   });
 });
 
