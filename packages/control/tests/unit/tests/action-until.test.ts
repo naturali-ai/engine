@@ -188,4 +188,31 @@ describe('the audit of an until', () => {
       reason: 'record',
     });
   });
+
+  test('takes what the records tell over a memory with no salt', async () => {
+    const { at: row } = orderingUntil();
+    const until = { time_add: [{ var: 'memory.entered_at' }, 20] };
+    const kind = accepted(
+      edit(kindJson('level'), { set: { [`${row}/until`]: until } })
+    );
+    const history = historyOf({
+      kind,
+      config: LEVEL_CONFIG,
+      moves: [
+        { now: at(10), readings: [level(1, 100)] },
+        { now: at(12), readings: [level(9, 2, 2)] },
+      ],
+    });
+    const [first, second] = history.entries;
+    delete first.salts.memory;
+    const honest = structuredClone(history);
+    expect((await audit(honest)).diverged).toBeNull();
+    (first.content.memory as { entered_at: string }).entered_at = at(5);
+    second.record.decision.action_until = at(25);
+    rechain(history.entries, history.header);
+    expect((await audit(history)).diverged).toEqual({
+      at: 2,
+      reason: 'record',
+    });
+  });
 });
