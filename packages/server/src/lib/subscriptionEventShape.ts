@@ -78,6 +78,7 @@ export type SubscriptionEventBody = {
   status?: unknown;
   current_period_start?: unknown;
   current_period_end?: unknown;
+  ends_at?: unknown;
 };
 
 export type SubscriptionEventInput = {
@@ -89,6 +90,7 @@ export type SubscriptionEventInput = {
   status: SubscriptionStatus;
   currentPeriodStart: Date | null;
   currentPeriodEnd: Date | null;
+  endsAt: Date | null;
 };
 
 const readSubscriber = (
@@ -135,6 +137,7 @@ export const readSubscriptionEvent = (args: {
     value: body.current_period_end,
     field: 'current_period_end',
   });
+  const endsAt = readOptionalInstant({ value: body.ends_at, field: 'ends_at' });
   if (
     currentPeriodStart &&
     currentPeriodEnd &&
@@ -157,5 +160,7 @@ export const readSubscriptionEvent = (args: {
     status,
     currentPeriodStart,
     currentPeriodEnd,
+    // Nothing is scheduled once it ended, though gateways keep stating the date.
+    endsAt: status === 'ended' ? null : endsAt,
   };
 };

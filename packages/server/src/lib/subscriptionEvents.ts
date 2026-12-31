@@ -166,6 +166,7 @@ const applyLocked = async (args: {
     pastDueSince: pastDueSince({ row, event }),
     currentPeriodStart: event.currentPeriodStart,
     currentPeriodEnd: event.currentPeriodEnd,
+    endsAt: event.endsAt,
     lastEventAt: occurredAt,
   };
   const written = row

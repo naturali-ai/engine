@@ -121,6 +121,10 @@ export class Subscription extends Model {
   @Column({ type: DataType.DATE, allowNull: true })
   declare currentPeriodEnd: Date | null;
 
+  /** When the gateway will end it; only the event that ends it does. */
+  @Column({ type: DataType.DATE, allowNull: true })
+  declare endsAt: Date | null;
+
   /** When the event it states occurred; an older one changes nothing. */
   @Column({ type: DataType.DATE, allowNull: false })
   declare lastEventAt: Date;
