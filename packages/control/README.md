@@ -190,11 +190,14 @@ A `config` or `input` schema uses these keywords of JSON Schema 2020-12:
 schemas, required names and `enum` values in all, and declares what it requires
 when it lets in nothing else. So does the schema of the memory.
 
+A list in the `config` or the memory, one whose `type` has `array`, takes a `maxItems` of at most 256: an
+operator refuses to read a longer one, so publication refuses it with `too_large` at that
+`maxItems`. What a schema leaves untyped is not bounded.
+
 The schema of the memory bounds every value: each text has a `maxLength`, each list
 a `maxItems` and each object `additionalProperties: false`, and the longest canonical
 JSON it lets in has at most 256 KiB, at 6 bytes a code point. A value past a bound
-fails the decision that brings it, with `memory_invalid`. A `maxItems` over 256 is
-refused with `too_large` at that `maxItems`: an operator refuses to read a longer list.
+fails the decision that brings it, with `memory_invalid`.
 
 `validateConfig({ kind, config })` runs when a supervision is created. It answers the
 declared memory the supervision starts with, or the problems. A config has at most 64
