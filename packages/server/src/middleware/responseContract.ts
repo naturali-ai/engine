@@ -9,6 +9,7 @@ import {
 } from '../lib/openapiSpec';
 // The same "not checkable at this level" rule the inbound walk applies.
 import { isOpenOrAmbiguous } from '../lib/openapiUnknownFields';
+import { SERVED_ROUTE_PREFIX } from '../lib/servedRoutePrefix';
 
 const log = createDebug('naturali-engine:responseContract');
 
@@ -122,7 +123,7 @@ const isEnabled = (): boolean => {
 const checkableBody = (
   ctx: Context
 ): { body: unknown; status: number } | null => {
-  if (!isEnabled() || !ctx.path.startsWith('/api/v1')) return null;
+  if (!isEnabled() || !ctx.path.startsWith(SERVED_ROUTE_PREFIX)) return null;
 
   const status = typeof ctx.status === 'number' ? ctx.status : 0;
   if (isErrorStatus(status)) return null;

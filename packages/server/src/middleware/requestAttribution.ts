@@ -9,6 +9,7 @@ import {
   quotaBreachError,
 } from '../lib/quotaEnforcement';
 import { findRequestProject } from '../lib/requestRows';
+import { SERVED_ROUTE_PREFIX } from '../lib/servedRoutePrefix';
 import { incrementRequestCount } from '../lib/usageRequests';
 
 const log = createDebug('naturali-engine:quotas');
@@ -245,7 +246,7 @@ export const requestAttributionMiddleware = async (
   const { authUser } = ctx;
 
   if (
-    !ctx.path.startsWith('/api/v1') ||
+    !ctx.path.startsWith(SERVED_ROUTE_PREFIX) ||
     !authUser ||
     authUser.work !== undefined ||
     authUser.unrestricted

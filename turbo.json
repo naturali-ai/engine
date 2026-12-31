@@ -37,6 +37,7 @@
         "../server/src/lib/naturaliEngineEvents.ts",
         "../server/src/lib/naturaliEngineToolsDerivation.ts",
         "../server/src/lib/naturaliEngineToolsExtensions.ts",
+        "../server/src/lib/servedRoutePrefix.ts",
         "$TURBO_ROOT$/lerna.json"
       ],
       "outputs": ["build/**"]

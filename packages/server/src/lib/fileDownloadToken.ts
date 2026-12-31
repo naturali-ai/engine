@@ -1,4 +1,5 @@
 import { DomainError } from '../errors';
+import { SERVED_ROUTE_PREFIX } from './servedRoutePrefix';
 import { signToken, verifyToken } from './signedTokens';
 
 // Lets an external converter fetch one file without being a naturali engine user. Scoped
@@ -41,5 +42,5 @@ export const buildFileDownloadUrl = (args: { fileId: string }): string => {
     );
   }
   const token = signFileDownloadToken({ fileId: args.fileId });
-  return `${base.replace(/\/$/, '')}/api/v1/files/${args.fileId}/download?token=${token}`;
+  return `${base.replace(/\/$/, '')}${SERVED_ROUTE_PREFIX}/files/${args.fileId}/download?token=${token}`;
 };

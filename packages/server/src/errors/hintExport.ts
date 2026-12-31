@@ -1,3 +1,4 @@
+import { SERVED_ROUTE_PREFIX } from '../lib/servedRoutePrefix';
 import { ERROR_CODES, type ErrorCode } from './codes';
 import {
   DEFAULT_OPENAPI_DOCUMENT,
@@ -15,15 +16,13 @@ import { STATUS_RESOLUTIONS } from './statusResolutions';
  */
 export const ERROR_HINTS_EXPORT_PATH = 'src/rest/openapi/error-hints.json';
 
-const EXPORT_ROUTE_PREFIX = '/api/v1';
-
 type ExportedHint = { hint: string; routes: HintRoute[] };
 
 const exported = (template: string): ExportedHint => {
   return {
     hint: renderHint({
       template,
-      prefix: EXPORT_ROUTE_PREFIX,
+      prefix: SERVED_ROUTE_PREFIX,
       openapiDocument: DEFAULT_OPENAPI_DOCUMENT,
     }),
     routes: hintRoutes({ template }),
@@ -38,7 +37,7 @@ const exported = (template: string): ExportedHint => {
 export const buildErrorHintsExport = () => {
   const codes = (Object.keys(ERROR_CODES) as ErrorCode[]).sort();
   return {
-    route_prefix: EXPORT_ROUTE_PREFIX,
+    route_prefix: SERVED_ROUTE_PREFIX,
     codes: Object.fromEntries(
       codes.map((code) => {
         const status = ERROR_CODES[code].httpStatus;

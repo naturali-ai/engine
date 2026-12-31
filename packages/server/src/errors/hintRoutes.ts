@@ -5,10 +5,9 @@
  * document is `{{openapi_document}}`, at a path set apart from the prefix.
  */
 
-export const ROUTE_PREFIX_ENV = 'NATURALI_ENGINE_ROUTE_PREFIX';
+import { SERVED_ROUTE_PREFIX } from '../lib/servedRoutePrefix';
 
-/** The prefix this server serves its routes under. */
-const SERVED_ROUTE_PREFIX = '/api/v1';
+export const ROUTE_PREFIX_ENV = 'NATURALI_ENGINE_ROUTE_PREFIX';
 
 /** Read per call, like `docsBaseUrl()`. */
 export const routePrefix = (): string => {
@@ -35,7 +34,7 @@ export const renderServedRoute = (args: {
 
 export const OPENAPI_DOCUMENT_ENV = 'NATURALI_ENGINE_OPENAPI_DOCUMENT_PATH';
 
-export const DEFAULT_OPENAPI_DOCUMENT = '/api/v1/openapi.json';
+export const DEFAULT_OPENAPI_DOCUMENT = `${SERVED_ROUTE_PREFIX}/openapi.json`;
 
 /** Read per call, like `routePrefix()`. */
 export const openapiDocumentPath = (): string => {

@@ -16,6 +16,7 @@ import {
 import type { Context } from './Context';
 import { initializeActivityListener } from './lib/activity';
 import { initializePlaybookExecutionListener } from './lib/playbookExecutions';
+import { SERVED_ROUTE_PREFIX } from './lib/servedRoutePrefix';
 import { setupMcpMiddleware } from './mcp/server';
 import { auditMiddleware } from './middleware/audit';
 import { authMiddleware } from './middleware/auth';
@@ -57,7 +58,7 @@ app.use(rawUploadBodyMiddleware);
 const formationBodyParser = bodyParser({ jsonLimit: '10mb' });
 const defaultBodyParser = bodyParser();
 app.use((ctx: Context, next: Next) => {
-  return ctx.path.startsWith('/api/v1/formations')
+  return ctx.path.startsWith(`${SERVED_ROUTE_PREFIX}/formations`)
     ? formationBodyParser(ctx, next)
     : defaultBodyParser(ctx, next);
 });
