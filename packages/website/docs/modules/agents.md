@@ -981,11 +981,19 @@ The call waits up to `NATURALI_ENGINE_TOOL_CALL_TIMEOUT_MS` ([configuration](../
      "status": "running",
      "generation_id": "gen_V1StGXR8Z5jdHi6B",
      "trace_id": "trace_V1StGXR8Z5jdHi6B",
-     "message": "The generation is still running. Its outcome is sent to you in a follow-up message once it settles; do not start it again."
+     "message": "The generation is still running. Its outcome reaches you as a tool result once it settles; do not start it again."
    }
    ```
 
-2. Once both generations have settled, the nested one's outcome — `has completed. Result: …`, `has failed. Error: …`, or paused on client tools — is sent to the calling agent as a continuation: appended to its session when the calling turn ran in one, else a new generation over that message alone. The continuation's `initiator_generation_id` is the calling generation, so it joins that generation's [continuation chain](#continuation-chains) and its budget.
+2. Once both generations have settled, the nested one's outcome is sent to the calling agent as a continuation. The conversation stores it as the engine's notice (`Generation … has completed. Result: …`, `has failed. Error: …`, or paused on client tools); the model reads it, in this turn and every later one, as a call to the same tool and its result, which no participant and no model can write as text:
+
+   ```json
+   { "status": "completed", "generation_id": "gen_V1StGXR8Z5jdHi6B", "content": "…" }
+   ```
+
+   A failed one carries `error`; a paused one, `status: "requires_action"` and a `message`. Without a session, the continuation is a new generation over the notice's text alone. The continuation's `initiator_generation_id` is the calling generation, so it joins that generation's [continuation chain](#continuation-chains) and its budget.
+
+3. Until its outcome reaches the conversation, every turn of it is told, in its system text, the nested generation's status read as the turn starts: still running, or settled with its result not yet told.
 
 The nested generation is found again by its idempotency key: the call's own `idempotency_key` when the model set one, else one derived from the calling generation and tool call.
 

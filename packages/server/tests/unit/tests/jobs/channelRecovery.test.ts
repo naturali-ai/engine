@@ -285,7 +285,13 @@ test('runs once a continuation handed over twice', async () => {
       projectInternalId: session.projectId,
       sessionPublicId: session.publicId,
       initiatorGenerationId: first.publicId,
-      notice: { text: 'It was approved', outcome: null },
+      notice: {
+        text: 'It has completed',
+        outcome: {
+          generationId: first.publicId,
+          result: { status: 'completed' },
+        },
+      },
       messageKey: 'continuation:twice',
       authority: parseWorkAuthority(first.authority),
       toolContext: readStoredToolContext({ approver: 'token' }),
@@ -297,7 +303,10 @@ test('runs once a continuation handed over twice', async () => {
 
   const outcomes = await settledOutcomes({ channelId, events: 2 });
   expect(outcomes).toHaveLength(2);
-  expect(texts()).toEqual(['You said: Hi', 'You said: It was approved']);
+  expect(texts()).toEqual([
+    'You said: Hi',
+    'You said: A generation one of your calls started has settled. Its result follows.',
+  ]);
 });
 
 test('drops the delivery of an answer erased meanwhile', async () => {
