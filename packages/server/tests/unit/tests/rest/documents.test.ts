@@ -1318,6 +1318,51 @@ describe('Documents', () => {
 
         expect(response.status).toBe(403);
       });
+
+      test('answers as an unknown file when its path hides it', async () => {
+        const upload = await authenticatedTestClient(userToken)
+          .post('/api/v1/files/upload')
+          .attach('file', ONE_PAGE_PDF_BUFFER, {
+            filename: 'hidden.pdf',
+            contentType: 'application/pdf',
+          })
+          .field('project_id', projectId)
+          .field('prefix', '/closed');
+        expect(upload.status).toBe(201);
+        const hiddenFileId = upload.body.id as string;
+        const username = 'docsingestpathhidden';
+        const password = `${username}pass`;
+        const user = await authenticatedTestClient(adminToken)
+          .post('/api/v1/users')
+          .send({ username, password });
+        const policy = await authenticatedTestClient(adminToken)
+          .post('/api/v1/policies')
+          .send({
+            document: {
+              statement: [
+                {
+                  effect: 'Allow',
+                  action: ['documents:IngestDocument', 'files:GetFile'],
+                  resource: [`srn:project/${projectId}`],
+                },
+                {
+                  effect: 'Deny',
+                  action: ['files:GetFile'],
+                  resource: [`srn:project/${projectId}/path/closed/*`],
+                },
+              ],
+            },
+          });
+        await authenticatedTestClient(adminToken)
+          .put(`/api/v1/users/${user.body.id}/policies`)
+          .send({ policy_ids: [policy.body.id] });
+        const ingester = await loginAs(username, password);
+
+        const response = await ingestAs(ingester, hiddenFileId);
+
+        expect(response.status).toBe(400);
+        expect(response.body.error.code).toBe('FILE_NOT_FOUND');
+      });
     });
 
     test('returns 400 for an unsupported content type', async () => {
