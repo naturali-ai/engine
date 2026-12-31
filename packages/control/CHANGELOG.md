@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.240.0](https://github.com/naturali-ai/engine/compare/v0.239.1...v0.240.0) (2026-12-31)
+
+### Bug Fixes
+
+* **control:** an audit takes no memory that nothing commits to ([#3121](https://github.com/naturali-ai/engine/issues/3121)) ([4593413](https://github.com/naturali-ai/engine/commit/4593413d21aea18917946766949b5d266b0049bd))
+* **control:** refuse a key list longer than an operator reads ([#3119](https://github.com/naturali-ai/engine/issues/3119)) ([7f05aaf](https://github.com/naturali-ai/engine/commit/7f05aaf2c123faf8daba40299efec76e5fcbbd28))
+
 ## [0.239.1](https://github.com/naturali-ai/engine/compare/v0.239.0...v0.239.1) (2026-12-31)
 
 **Note:** Version bump only for package @naturali/control

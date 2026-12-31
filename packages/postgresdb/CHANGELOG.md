@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.240.0](https://github.com/naturali-ai/engine/compare/v0.239.1...v0.240.0) (2026-12-31)
+
+### Features
+
+* **server:** a subscription carries when it is scheduled to end ([#3123](https://github.com/naturali-ai/engine/issues/3123)) ([ded6e73](https://github.com/naturali-ai/engine/commit/ded6e7371d9e45d7e55af2563378834363345b24))
+
 ## [0.239.1](https://github.com/naturali-ai/engine/compare/v0.239.0...v0.239.1) (2026-12-31)
 
 **Note:** Version bump only for package @naturali/engine-postgresdb
