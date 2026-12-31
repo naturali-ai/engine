@@ -192,6 +192,23 @@ describe('the limits of the version', () => {
     ]);
   });
 
+  test.each(['distinct_by', 'set_difference', 'set_intersection', 'set_union'])(
+    '%s takes at most 256 keys',
+    (operator) => {
+      const problemsWith = (count: number) => {
+        const keys = Array.from({ length: count }, (_, index) => {
+          return `k${index}`;
+        });
+        const lists = operator === 'distinct_by' ? [[]] : [[], []];
+        const node = { is_null: [{ [operator]: [...lists, keys] }] };
+        const set = { '/config_invariants': [node] };
+        return validateKind(change({ kind: 'level', set })).problems;
+      };
+      expect(problemsWith(256)).toEqual([]);
+      expect(problemsWith(257)).toMatchObject([{ code: 'bad_literal' }]);
+    }
+  );
+
   const TIME = '2026-01-01T00:00:00.000Z';
   const HALF = 'a'.repeat(524_286);
 
