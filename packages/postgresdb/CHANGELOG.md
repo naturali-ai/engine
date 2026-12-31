@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.236.0](https://github.com/naturali-ai/engine/compare/v0.235.0...v0.236.0) (2026-12-31)
+
+### Features
+
+* **server:** cap the units of each key a report names ([#3095](https://github.com/naturali-ai/engine/issues/3095)) ([23ae5b6](https://github.com/naturali-ai/engine/commit/23ae5b684e647bbd81cc0f2c89c8f0663a3e0fd5))
+
 ## [0.235.0](https://github.com/naturali-ai/engine/compare/v0.234.0...v0.235.0) (2026-12-30)
 
 ### Features
