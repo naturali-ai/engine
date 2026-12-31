@@ -67,7 +67,7 @@ describe('the served route prefix', () => {
       'lib/openapiSpec.ts',
     ];
     const missing = readers.filter((file) => {
-      return !/import \{[^}]*\bSERVED_ROUTE_PREFIX\b[^}]*\} from '[./]+(lib\/)?servedRoutePrefix'/.test(
+      return !/import \{[^}]*\b(SERVED_ROUTE_PREFIX|REST_PATH_PREFIX)\b[^}]*\} from '[./]+(lib\/)?servedRoutePrefix'/.test(
         read(file)
       );
     });

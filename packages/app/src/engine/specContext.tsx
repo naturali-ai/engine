@@ -3,6 +3,7 @@ import * as React from 'react';
 
 import { apiBaseUrl } from '@/api/client';
 
+import { SERVED_ROUTE_PREFIX } from '../../../server/src/lib/servedRoutePrefix';
 import { parseModules } from './specUtils';
 import type { ModuleInfo, OpenApiSpec } from './types';
 
@@ -30,7 +31,9 @@ const fetchSpec = async (token: string): Promise<OpenApiSpec> => {
     baseUrl: apiBaseUrl(),
     headers: { Authorization: `Bearer ${token}` },
   });
-  const result = await client.get({ url: '/api/v1/openapi.json' });
+  const result = await client.get({
+    url: `${SERVED_ROUTE_PREFIX}/openapi.json`,
+  });
   if (result.error !== undefined) {
     throw new Error(`Failed to load spec: ${result.response?.status ?? 0}`);
   }

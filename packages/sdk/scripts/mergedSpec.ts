@@ -3,21 +3,11 @@ import * as url from 'node:url';
 
 import { mergeOpenApiSpecs } from '@ttoss/openapi-codegen';
 
+import { REST_PATH_PREFIX } from '../../server/src/lib/servedRoutePrefix.ts';
+
 const __dirname = path.dirname(url.fileURLToPath(import.meta.url));
 
 const SPECS_DIR = path.resolve(__dirname, '../../server/src/rest/openapi/v1');
-
-/**
- * The prefix every REST operation shares. `oauth.yaml` also describes the
- * OAuth 2.1 protocol endpoints, which are mounted at the root with paths the
- * RFCs fix; they belong in the published description so a client can find the
- * flow, but not in a generated client. `/authorize` is a browser redirect with
- * no body to return, and `/token` takes a form-encoded body this codegen would
- * emit as JSON — a generated function for either would be broken rather than
- * merely unused. The server applies the same rule to its MCP tool surface
- * (`REST_PATH_PREFIX` in `src/lib/naturaliEngineTools.ts`).
- */
-export const REST_PATH_PREFIX = '/api/v1/';
 
 type SchemaObject = { [key: string]: unknown };
 

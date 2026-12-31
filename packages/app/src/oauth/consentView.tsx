@@ -10,6 +10,8 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 
+import { SERVED_ROUTE_PREFIX } from '../../../server/src/lib/servedRoutePrefix';
+
 type CatalogAction = { action: string; description: string };
 type CatalogModule = { module: string; actions: CatalogAction[] };
 type ConsentInfo = {
@@ -103,12 +105,13 @@ export const ConsentView = ({ token }: { token: string }) => {
   const [submitting, setSubmitting] = React.useState(false);
 
   React.useEffect(() => {
-    apiFetch<ConsentInfo>({ url: '/api/v1/oauth/consent-info', token }).then(
-      (res) => {
-        if (res.ok) setInfo(res.data);
-        else setError(res.error.message);
-      }
-    );
+    apiFetch<ConsentInfo>({
+      url: `${SERVED_ROUTE_PREFIX}/oauth/consent-info`,
+      token,
+    }).then((res) => {
+      if (res.ok) setInfo(res.data);
+      else setError(res.error.message);
+    });
   }, [token]);
 
   const toggleAction = (action: string, checked: boolean) => {
@@ -148,7 +151,7 @@ export const ConsentView = ({ token }: { token: string }) => {
 
     setSubmitting(true);
     const res = await apiFetch<ConsentResult>({
-      url: '/api/v1/oauth/consent',
+      url: `${SERVED_ROUTE_PREFIX}/oauth/consent`,
       method: 'POST',
       token,
       body: {
