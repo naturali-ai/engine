@@ -1,6 +1,6 @@
 import { isJsonObject, isText, type JsonValue } from '../json';
 import type { SyntaxRefusal } from './error';
-import { OPERATORS } from './operators';
+import { MAX_LIST_ITEMS, OPERATORS } from './operators';
 
 /** Evaluated only as far as the answer needs, so they own their arguments. */
 const LAZY_ARITY: Record<string, { min: number; max?: number }> = {
@@ -38,6 +38,7 @@ const isKeyList = (keys: JsonValue): boolean => {
   return (
     Array.isArray(keys) &&
     keys.length > 0 &&
+    keys.length <= MAX_LIST_ITEMS &&
     keys.every((key) => {
       return typeof key === 'string';
     })
@@ -78,7 +79,7 @@ const readCall = (args: {
   if (at >= 0 && at < list.length && !isKeyList(list[at])) {
     return refused({
       code: 'bad_literal',
-      message: `${operator} takes its keys as a list of one or more texts`,
+      message: `${operator} takes its keys as a list of 1 to ${MAX_LIST_ITEMS} texts`,
     });
   }
   return { type: 'call', operator, args: list };
