@@ -51,7 +51,7 @@
     "@ttoss/openapi-codegen": "^0.10.2",
     "@types/node": "^26.6.12",
     "tsdown": "^0.23.13",
-    "tsx": "^4.23.16",
+    "tsx": "^4.23.18",
     "typescript": "~7.1.2"
   },
   "dependencies": {
