@@ -9,11 +9,9 @@ import {
 } from 'src/lib/documentRelations';
 import { getDocument } from 'src/lib/documents';
 
+import { assertDocumentPermission } from './documentAccess';
 import { assertDocumentReachable } from './documentPins';
-import {
-  assertDocumentPermission,
-  documentsRouter as _router,
-} from './documents';
+import { documentsRouter as _router } from './documents';
 import { parsePagination, requireAuth, resolveReadProjectIds } from './helpers';
 import { servedReader } from './servedContent';
 

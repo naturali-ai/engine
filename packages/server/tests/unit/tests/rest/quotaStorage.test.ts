@@ -36,6 +36,7 @@ describe('Quotas — the storage_bytes stock cap', () => {
         'files:UploadFile',
         'files:CreateFile',
         'files:GetFile',
+        'files:DownloadFile',
         'documents:CreateDocument',
         'documents:GetDocument',
         'documents:IngestDocument',

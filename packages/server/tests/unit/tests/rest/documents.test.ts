@@ -5,7 +5,10 @@ import * as eventBusModule from 'src/lib/eventBus';
 import * as pdfModule from 'src/lib/pdf';
 import { signToken } from 'src/lib/signedTokens';
 
-import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import {
+  createScopedPrincipal,
+  setupProjectWithUsers,
+} from '../../fixtures/bootstrap';
 import { ONE_PAGE_PDF_BUFFER, THREE_PAGE_PDF_BUFFER } from '../../fixtures/pdf';
 import { pollGet, pollUntil } from '../../fixtures/poll';
 import { storageDir } from '../../setupTests';
@@ -47,6 +50,7 @@ describe('Documents', () => {
         'documents:UpdateDocument',
         'documents:IngestDocument',
         'files:UploadFile',
+        'files:DownloadFile',
       ],
       createOtherProject: true,
     });
@@ -1258,6 +1262,62 @@ describe('Documents', () => {
         ],
       });
       expect(filed).toBe(0);
+    });
+
+    describe('a source file the caller may not download', () => {
+      let sourceFileId: string;
+
+      const ingestAs = (token: string, fileId: string) => {
+        return authenticatedTestClient(token)
+          .post('/api/v1/documents/ingest')
+          .send({ file_id: fileId, project_id: projectId });
+      };
+
+      beforeAll(async () => {
+        sourceFileId = await uploadFile({
+          buffer: ONE_PAGE_PDF_BUFFER,
+          filename: 'undownloadable.pdf',
+          contentType: 'application/pdf',
+        });
+      });
+
+      test('answers as an unknown file and files nothing', async () => {
+        const ingester = await createScopedPrincipal({
+          adminToken,
+          projectId,
+          username: 'docsingestnoread',
+          actions: ['documents:IngestDocument', 'documents:GetDocument'],
+        });
+        const unknownFileId = 'file_doesnotexist002';
+
+        const refused = await ingestAs(ingester, sourceFileId);
+        const unknown = await ingestAs(ingester, unknownFileId);
+
+        expect(refused.status).toBe(400);
+        expect(refused.body.error.code).toBe('FILE_NOT_FOUND');
+        expect(refused.body.error.message).toBe(
+          unknown.body.error.message.replace(unknownFileId, sourceFileId)
+        );
+        const filed = await db.Document.count({
+          include: [
+            { model: db.File, as: 'file', where: { publicId: sourceFileId } },
+          ],
+        });
+        expect(filed).toBe(0);
+      });
+
+      test('is 403 when the caller reads the file by id', async () => {
+        const ingester = await createScopedPrincipal({
+          adminToken,
+          projectId,
+          username: 'docsingestgetonly',
+          actions: ['documents:IngestDocument', 'files:GetFile'],
+        });
+
+        const response = await ingestAs(ingester, sourceFileId);
+
+        expect(response.status).toBe(403);
+      });
     });
 
     test('returns 400 for an unsupported content type', async () => {

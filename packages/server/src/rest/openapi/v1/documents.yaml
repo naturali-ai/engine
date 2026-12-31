@@ -29,6 +29,7 @@ paths:
       x-raises:
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
+        - INTERNAL_ERROR
         - INVALID_CURSOR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
@@ -78,7 +79,8 @@ paths:
           description: >-
             Only documents related to this one, on either side of the edge:
             what it points at, and what points at it. An id with no relations
-            narrows the listing to nothing.
+            narrows the listing to nothing. The caller needs
+            `documents:GetDocument` on the document it names.
           schema:
             type: string
             example: doc_V1StGXR8Z5jdHi6B
@@ -115,7 +117,8 @@ paths:
                 $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '404':
           description: >-
-            The document `related_to` names is not found.
+            The document `related_to` names is not found, or the caller may
+            not read it and no read shows it to them.
           content:
             application/json:
               schema:
@@ -300,6 +303,10 @@ paths:
 
         A file with a lifetime (`expires_at` or `delete_after`) is never
         ingested: `409 FILE_NOT_INGESTIBLE`.
+
+        The caller needs `files:DownloadFile` on the file. One they may not
+        download answers `400 FILE_NOT_FOUND`, as a file that does not exist,
+        unless a read they hold already shows it to them: then `403`.
       operationId: ingestDocument
       x-raises:
         - ACTION_NOT_HELD
