@@ -1,7 +1,10 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
+import { Op } from '@ttoss/postgresdb';
 import { db } from 'src/db';
+import { undeliveredQueue } from 'src/lib/channelQueueNames';
+import { drainQueue } from 'src/lib/queue';
 
 import {
   sendHook,
@@ -373,6 +376,80 @@ describe('an answer Meta takes and then fails', () => {
         expect(heard).toHaveLength(1);
       },
     });
+  });
+
+  test('is failed and announced once when it arrives before its message id is recorded', async () => {
+    const { account, channelId } = await flow.connect({ driver });
+    const { delivery, sentId } = await answered({ account, channelId });
+    // As between Meta's acceptance of the post and the record of its id.
+    await delivery.update({ status: 'pending', providerMessageIds: [] });
+
+    const failed = statusDelivery({
+      account,
+      id: sentId,
+      status: 'failed',
+      errors: [UNDELIVERABLE],
+    });
+    expect((await deliver({ payload: failed })).status).toBe(200);
+    await delivery.update({ providerMessageIds: [sentId] });
+    await delivery.update({ status: 'sent' });
+
+    await flow.eventOf('channels.delivery_failed');
+    await delivery.reload();
+    expect(delivery.status).toBe('failed');
+    await holdsThroughout({
+      read: failures,
+      check: (heard) => {
+        expect(heard).toHaveLength(1);
+      },
+    });
+  });
+
+  test('ends as a failed report, the answer untouched, when its message id is never recorded', async () => {
+    const { account, channelId } = await flow.connect({ driver });
+    const { delivery, sentId } = await answered({ account, channelId });
+    await delivery.update({ status: 'pending', providerMessageIds: [] });
+
+    const failed = statusDelivery({
+      account,
+      id: sentId,
+      status: 'failed',
+      errors: [UNDELIVERABLE],
+    });
+    expect((await deliver({ payload: failed })).status).toBe(200);
+    const report = () => {
+      return db.QueueItem.findOne({
+        where: {
+          queue: undeliveredQueue.name,
+          dedupeKey: { [Op.like]: `%:${sentId}` },
+        },
+      });
+    };
+    const first = await pollUntil({
+      read: report,
+      done: (item) => {
+        return (item?.failures ?? 0) > 0;
+      },
+    });
+    // As after every attempt but the last.
+    await first?.update({
+      failures: undeliveredQueue.attempts - 1,
+      availableAt: new Date(0),
+    });
+    await drainQueue({ queue: undeliveredQueue });
+
+    const ended = await pollUntil({
+      read: report,
+      done: (item) => {
+        return item?.failedAt != null;
+      },
+    });
+    expect(ended?.error).toBeTruthy();
+    await delivery.reload();
+    expect(delivery.status).toBe('pending');
+    expect(await failures()).toEqual([]);
+    // The tests after it wait for no answer to be posting.
+    await delivery.update({ status: 'sent', providerMessageIds: [sentId] });
   });
 
   test('changes nothing where the status names no message of the channel', async () => {

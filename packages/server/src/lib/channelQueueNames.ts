@@ -36,6 +36,18 @@ export const deliveryQueue = {
   leaseTtlMs,
 } satisfies Queue;
 
+/**
+ * Matches a provider's report of an undelivered post to its answer. Looked for
+ * again while an answer of the channel is posting, which records its message
+ * ids only once the provider returns them.
+ */
+export const undeliveredQueue = {
+  name: 'channel_undelivered',
+  attempts: 8,
+  onInterrupted: 'repeat',
+  leaseTtlMs,
+} satisfies Queue;
+
 /** Deletes what a channel or an address held of a person, until it is gone. */
 export const erasureQueue = {
   name: 'channel_erasures',

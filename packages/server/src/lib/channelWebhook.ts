@@ -8,7 +8,7 @@ import type {
   WebhookEvent,
   WebhookRequest,
 } from './channelDefinition';
-import { failPosted } from './channelDeliveries';
+import { reportUndelivered } from './channelDeliveries';
 import { acceptInbound } from './channelInbound';
 import {
   channelRecords,
@@ -72,7 +72,7 @@ const acceptEvents = async (args: {
   }
   for (const { messageId, routingKey, said } of args.undelivered) {
     const channel = await channelOf(routingKey);
-    if (channel) await failPosted({ channel, messageId, said });
+    if (channel) await reportUndelivered({ channel, messageId, said });
   }
 };
 

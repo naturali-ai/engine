@@ -4,6 +4,8 @@ import {
   deliveryRetryDelayMs,
   handleDelivery,
   handleDeliveryFailed,
+  handleUndelivered,
+  handleUndeliveredFailed,
 } from './channelDeliveries';
 import { handleErasure } from './channelEraser';
 import {
@@ -17,6 +19,7 @@ import {
   inboundQueue,
   linkNoticeQueue,
   turnQueue,
+  undeliveredQueue,
 } from './channelQueueNames';
 import {
   handleInbound,
@@ -59,6 +62,13 @@ registerQueue({
   handle: handleDelivery,
   onFailed: handleDeliveryFailed,
   retryDelayMs: deliveryRetryDelayMs,
+  worker,
+});
+registerQueue({
+  queue: undeliveredQueue,
+  handle: handleUndelivered,
+  onFailed: handleUndeliveredFailed,
+  retryDelayMs: doublingRetryDelayMs,
   worker,
 });
 registerQueue({
