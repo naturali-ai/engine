@@ -101,6 +101,7 @@ export const assertItemAllowed = async (args: {
         notFound: itemNotFound,
         action: args.action,
         resource,
+        aliases: [],
         context,
         systemTagBags,
         shownBy: ITEM_READS,

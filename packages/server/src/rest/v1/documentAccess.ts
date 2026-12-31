@@ -56,7 +56,7 @@ const gateDocument = async (args: {
       return documentNotFound;
     },
   });
-  const resources = pathResourceSrns({
+  const [resource, ...aliases] = pathResourceSrns({
     projectId: doc.project_id!,
     type: 'document',
     id: doc.id,
@@ -67,15 +67,10 @@ const gateDocument = async (args: {
     tags: doc.tags,
     systemTags: doc.system_tags,
   });
-  const check = {
-    projectPublicId: doc.project_id!,
-    action,
-    resource: resources[0],
-  };
+  const check = { projectPublicId: doc.project_id!, action, resource };
   const allowed = await ctx.authUser.isAllowed({
-    projectPublicId: check.projectPublicId,
-    action,
-    resources,
+    ...check,
+    resources: aliases,
     ...tagCheck,
   });
   if (allowed) return;
@@ -83,6 +78,7 @@ const gateDocument = async (args: {
     throw await readRefusal({
       ctx,
       ...check,
+      aliases,
       notFound: documentNotFound,
       context: tagCheck.context,
       systemTagBags: tagCheck.systemTagBags,

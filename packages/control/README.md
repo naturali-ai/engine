@@ -488,6 +488,9 @@ Of each entry, the first of these that does not hold is why it diverges:
     audit works it out and the second is the earlier of the two: where only an erased config tells the deadline of
     the state, the `until` or a number of whole seconds, one at least, after `evaluated_at`. `wake_at` is `null`, as after a `close`, or a second at least after `evaluated_at`.
 
+When the state was entered, which `memory.entered_at` reads, comes from a memory only where it is
+the one committed to; with no salt, the records before tell it.
+
 Of a record that is not redone, these points are all that is checked. Whatever else in it is not what the step
 would give or take is only unverifiable: another decision the kind allows there, another `wake_at`, other
 `inputs`, an event the step would refuse, such as a `close` with an action open, or a content committed to again.

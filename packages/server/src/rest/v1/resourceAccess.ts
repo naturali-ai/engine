@@ -222,13 +222,14 @@ const refusedWithDenial = (args: {
 
 /**
  * Whether a read in `shownBy` the caller holds on `resource` already shows
- * it to them. Asked through `policyGroupsAllow` rather than `isAllowed`, so
- * the probe is neither audited nor admitted as a check of its own.
+ * it, on the names `isAllowed` judged: a `Deny` on an alias hides it. Asked
+ * through `policyGroupsAllow`, so the probe is neither audited nor admitted.
  */
 const shownToCaller = async (args: {
   ctx: AuthenticatedContext;
   projectPublicId: string;
   resource: string;
+  aliases: readonly string[];
   context: Record<string, string>;
   systemTagBags?: readonly Record<string, string>[];
   shownBy: readonly string[];
@@ -241,6 +242,7 @@ const shownToCaller = async (args: {
   ]);
   const chain = {
     name: args.resource,
+    aliases: args.aliases,
     links,
     tagBags:
       args.systemTagBags?.map(() => {
@@ -269,7 +271,10 @@ export const readRefusal = async (args: {
   projectPublicId: string;
   notFound: DomainError;
   action: string;
+  /** The resource's identity name. */
   resource: string;
+  /** The other names its check passed, such as its path alias. */
+  aliases: readonly string[];
   context: Record<string, string>;
   /** The system tags of the resource's tagged nodes, as its check passed them. */
   systemTagBags?: readonly Record<string, string>[];
@@ -447,6 +452,7 @@ export const authorizeResource = async (args: {
         ctx,
         notFound,
         ...check,
+        aliases: [],
         shownBy: args.shownBy,
       });
     }

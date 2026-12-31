@@ -36,12 +36,14 @@ const sourceReadRefusal = async (args: {
   const file = args.source;
   const check = fileAccessCheck({ action: 'files:DownloadFile', file });
   if (await args.ctx.authUser.isAllowed(check)) return null;
+  const [resource, ...aliases] = check.resources;
   return readRefusal({
     ctx: args.ctx,
     projectPublicId: check.projectPublicId,
     notFound: notFound({ noun: 'File', id: file.id, code: 'FILE_NOT_FOUND' }),
     action: check.action,
-    resource: check.resources[0],
+    resource,
+    aliases,
     context: check.context,
     systemTagBags: check.systemTagBags,
     shownBy: FILE_READS,

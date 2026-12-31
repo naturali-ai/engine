@@ -28,6 +28,7 @@ describe('Document relations', () => {
   const createDocument = async (args: {
     filename: string;
     projectPublicId?: string;
+    path?: string;
   }) => {
     const res = await authenticatedTestClient(userToken)
       .post('/api/v1/documents')
@@ -35,6 +36,7 @@ describe('Document relations', () => {
         project_id: args.projectPublicId ?? projectId,
         content: `Content of ${args.filename}`,
         filename: args.filename,
+        path: args.path,
       });
     return res.body.id as string;
   };
@@ -360,8 +362,8 @@ describe('Document relations', () => {
           .query({ project_id: projectId, related_to: documentId });
       };
 
-      /** A user reading the project's documents except `documentId`. */
-      const outsiderOf = async (username: string, documentId: string) => {
+      /** A user reading the project's documents except those `denied` names. */
+      const outsiderOf = async (username: string, denied: string) => {
         const password = `${username}pass`;
         const user = await authenticatedTestClient(adminToken)
           .post('/api/v1/users')
@@ -379,7 +381,7 @@ describe('Document relations', () => {
                 {
                   effect: 'Deny',
                   action: ['documents:ListDocuments', 'documents:GetDocument'],
-                  resource: [`srn:project/${projectId}/document/${documentId}`],
+                  resource: [denied],
                 },
               ],
             },
@@ -414,7 +416,10 @@ describe('Document relations', () => {
           filename: 'unseen-neighbour.txt',
         });
         await relate({ from: neighbour, type: 'cites', to: named });
-        const reader = await outsiderOf('docrelunseen', named);
+        const reader = await outsiderOf(
+          'docrelunseen',
+          `srn:project/${projectId}/document/${named}`
+        );
         const unknownId = 'doc_doesnotexist000';
 
         const refused = await listRelated(reader, named);
@@ -425,6 +430,28 @@ describe('Document relations', () => {
         expect(refused.body.error.message).toBe(
           unknown.body.error.message.replace(unknownId, named)
         );
+      });
+
+      test('answers as an unknown document when its path hides it', async () => {
+        const named = await createDocument({
+          filename: 'hidden.txt',
+          path: '/closed/hidden.txt',
+        });
+        const neighbour = await createDocument({
+          filename: 'hidden-neighbour.txt',
+        });
+        await relate({ from: neighbour, type: 'cites', to: named });
+        const reader = await outsiderOf(
+          'docrelpathhidden',
+          `srn:project/${projectId}/path/closed/*`
+        );
+        const unknownId = 'doc_doesnotexist000';
+
+        const refused = await listRelated(reader, named);
+        const unknown = await listRelated(reader, unknownId);
+
+        expect(refused.status).toBe(404);
+        expect(refused.body.error.code).toBe(unknown.body.error.code);
       });
     });
   });

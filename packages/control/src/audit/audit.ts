@@ -332,7 +332,11 @@ const isImpossible = (course: Course, entry: AuditEntry): boolean => {
 /**
  * The supervision after a record that cannot be redone, as the chain has it.
  */
-const follow = (course: Course, entry: Checked): AuditedSupervision => {
+const follow = (
+  course: Course,
+  entry: Checked,
+  isTold: boolean
+): AuditedSupervision => {
   const { supervision } = course;
   const { record, content } = entry;
   const { action_until, wake_at, state_to: state } = record.decision;
@@ -341,7 +345,9 @@ const follow = (course: Course, entry: Checked): AuditedSupervision => {
   // When a state was entered is in the clear of the record that entered it.
   const { entered_at: since, state: from } = supervision.memory;
   const entered_at = state === from ? since : record.evaluated_at;
-  const memory = content.memory ?? { ...supervision.memory, state, entered_at };
+  // A memory that nothing commits to may say anything.
+  const told = { ...supervision.memory, state, entered_at };
+  const memory = (isTold && content.memory) || told;
   return afterRecord({ supervision, record, memory });
 };
 
@@ -364,7 +370,10 @@ const advance = (
     course.knowsMemory &&
     evidence === 'same' &&
     entry.salts.memory !== undefined;
-  const supervision = (isRedone ? redo : follow)(course, { ...entry, stored });
+  const checked = { ...entry, stored };
+  const supervision = isRedone
+    ? redo(course, checked)
+    : follow(course, checked, memory === 'same');
   return {
     course: {
       ...course,
