@@ -3,6 +3,24 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.240.0](https://github.com/naturali-ai/engine/compare/v0.239.1...v0.240.0) (2026-12-31)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** a by-id read of a file or document the caller may not perform answers `404`, as an unknown id, unless a read they hold already shows it or a policy's `denial` refused it; writes stay `403`.
+
+### Features
+
+* **server:** a subscription carries when it is scheduled to end ([#3123](https://github.com/naturali-ai/engine/issues/3123)) ([ded6e73](https://github.com/naturali-ai/engine/commit/ded6e7371d9e45d7e55af2563378834363345b24))
+
+### Bug Fixes
+
+* **control:** an audit takes no memory that nothing commits to ([#3121](https://github.com/naturali-ai/engine/issues/3121)) ([4593413](https://github.com/naturali-ai/engine/commit/4593413d21aea18917946766949b5d266b0049bd))
+* **control:** refuse a key list longer than an operator reads ([#3119](https://github.com/naturali-ai/engine/issues/3119)) ([7f05aaf](https://github.com/naturali-ai/engine/commit/7f05aaf2c123faf8daba40299efec76e5fcbbd28))
+* **server:** a denied by-id read of a file or document answers 404 ([#3122](https://github.com/naturali-ai/engine/issues/3122)) ([ec773bf](https://github.com/naturali-ai/engine/commit/ec773bf559839205dd1163ff01943cfd624c2308))
+* **server:** give a nested generation's outcome back as the result of the call that started it ([#3124](https://github.com/naturali-ai/engine/issues/3124)) ([40bb63b](https://github.com/naturali-ai/engine/commit/40bb63b6cfd2676eb0358977628ea9857040cdb0))
+* **server:** judge a refused read on the resource's path alias too ([#3120](https://github.com/naturali-ai/engine/issues/3120)) ([d4157d3](https://github.com/naturali-ai/engine/commit/d4157d303fb59bf71cb6eea8d3268a947ad7f44b))
+
 ## [0.239.1](https://github.com/naturali-ai/engine/compare/v0.239.0...v0.239.1) (2026-12-31)
 
 ### Bug Fixes
