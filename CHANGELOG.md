@@ -3,6 +3,19 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.238.0](https://github.com/naturali-ai/engine/compare/v0.237.0...v0.238.0) (2026-12-31)
+
+### Features
+
+* **channels:** the owner sets what a contact who cannot pay reads ([#3111](https://github.com/naturali-ai/engine/issues/3111)) ([4af30e8](https://github.com/naturali-ai/engine/commit/4af30e82de065d9fff7679474d3725526ef60f67))
+
+### Bug Fixes
+
+* **control:** an iterator's item over an all input takes only declared paths ([#3105](https://github.com/naturali-ai/engine/issues/3105)) ([cf53393](https://github.com/naturali-ai/engine/commit/cf53393290c42d80a4dc43ad3e64c79e27c3c394))
+* **control:** refuse a memory list longer than an operator reads ([#3110](https://github.com/naturali-ai/engine/issues/3110)) ([d055add](https://github.com/naturali-ai/engine/commit/d055add0086881ee50d8042c8372468ea9c0e760))
+* **server:** a run's knowledge node serves and bills the actor its bag pins ([#3107](https://github.com/naturali-ai/engine/issues/3107)) ([03ee57d](https://github.com/naturali-ai/engine/commit/03ee57dbe068fd60f7495cf23be2301db7963cb6))
+* **server:** a turn's reply never stored is stored, whatever cleared its pending flag ([#3104](https://github.com/naturali-ai/engine/issues/3104)) ([d2bff1e](https://github.com/naturali-ai/engine/commit/d2bff1ee4ec9c2c837eaa4440c17115a8e3b40dc))
+
 ## [0.237.0](https://github.com/naturali-ai/engine/compare/v0.236.0...v0.237.0) (2026-12-31)
 
 ### ⚠ BREAKING CHANGES

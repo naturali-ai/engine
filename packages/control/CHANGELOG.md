@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.238.0](https://github.com/naturali-ai/engine/compare/v0.237.0...v0.238.0) (2026-12-31)
+
+### Bug Fixes
+
+* **control:** an iterator's item over an all input takes only declared paths ([#3105](https://github.com/naturali-ai/engine/issues/3105)) ([cf53393](https://github.com/naturali-ai/engine/commit/cf53393290c42d80a4dc43ad3e64c79e27c3c394))
+* **control:** refuse a memory list longer than an operator reads ([#3110](https://github.com/naturali-ai/engine/issues/3110)) ([d055add](https://github.com/naturali-ai/engine/commit/d055add0086881ee50d8042c8372468ea9c0e760))
+
 ## [0.237.0](https://github.com/naturali-ai/engine/compare/v0.236.0...v0.237.0) (2026-12-31)
 
 **Note:** Version bump only for package @naturali/control
