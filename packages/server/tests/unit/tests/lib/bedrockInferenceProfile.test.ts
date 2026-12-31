@@ -176,6 +176,35 @@ describe('a Bedrock application inference profile', () => {
     );
   });
 
+  test('a streamed call reads the profile first too', async () => {
+    const arn = profileArn();
+    mockGetInferenceProfile.mockResolvedValue(servingClaude('claude-opus-5-6'));
+    const model = buildUnaliasedModel({
+      provider: 'bedrock',
+      secretValue: JSON.stringify({ apiKey: 'bedrock-key' }),
+      model: arn,
+    });
+    if (typeof model === 'string' || model.specificationVersion !== 'v4') {
+      throw new Error('expected a v4 model object');
+    }
+    const vendor = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(new Response('{}', { status: 400 }));
+    try {
+      await expect(
+        model.doStream({
+          prompt: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }],
+        })
+      ).rejects.toThrow();
+    } finally {
+      vendor.mockRestore();
+    }
+
+    expect(mockGetInferenceProfile).toHaveBeenCalledWith({
+      inferenceProfileIdentifier: arn,
+    });
+  });
+
   test('a model id that is no profile ARN is never looked up', async () => {
     await sentBodies({ arn: 'us.anthropic.claude-opus-5-6', calls: 1 });
 
