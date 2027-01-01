@@ -1,7 +1,7 @@
 import type { db } from '../db';
 import { notFound } from '../errors';
 import type { CreateGenerationArgs } from './agentGeneration';
-import type { QueuedNotice } from './agentNotice';
+import type { AgentNotice } from './agentNotice';
 import { addConversationNotice } from './conversationMessages';
 import {
   findSessionAcceptingMessages,
@@ -18,7 +18,7 @@ import type { WorkAuthority } from './workAuthority';
 export const sendSessionNotice = async (args: {
   agentId: number;
   sessionId: string;
-  notice: QueuedNotice;
+  notice: AgentNotice;
   toolContext?: Record<string, string>;
   // See `generateSessionResponse`.
   authority: WorkAuthority | null;
