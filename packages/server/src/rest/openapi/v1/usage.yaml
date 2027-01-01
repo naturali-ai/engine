@@ -171,7 +171,7 @@ paths:
           required: false
           description: >
             Filter by meter type (e.g. `llm_tokens`, `compute_execution`,
-            `api_request`, `storage`, `tool_execution`)
+            `api_request`, `storage`, `tool_execution`, `knowledge_search`)
           schema:
             type: string
         - name: source
@@ -353,8 +353,8 @@ paths:
           required: false
           description: >
             Narrow the rollup to one meter type (e.g. `llm_tokens`,
-            `compute_execution`, `api_request`, `storage`, `tool_execution`). Omit to include
-            every meter. An unknown type yields an empty rollup, not an error.
+            `compute_execution`, `api_request`, `storage`, `tool_execution`,
+            `knowledge_search`). Omit to include every meter. An unknown type yields an empty rollup, not an error.
           schema:
             type: string
         - name: session_id
@@ -1068,8 +1068,10 @@ components:
           type: string
           description: >
             What the event measures: `llm_tokens`, `compute_execution`,
-            `api_request`, `storage`, or `tool_execution` — one outbound tool
-            call, a single `tool_call` component of quantity 1, unpriced.
+            `api_request`, `storage`, `tool_execution` — one outbound tool
+            call, a single `tool_call` component of quantity 1, unpriced — or
+            `knowledge_search` — one direct knowledge search, with no
+            component, unpriced.
         source:
           type: string
           nullable: true

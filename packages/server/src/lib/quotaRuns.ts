@@ -1,8 +1,9 @@
 /**
  * The `runs` quota gate: asked where a generation is admitted
- * (`evaluateGenerationQuotas`) and where a tool execution is metered
- * (`usageToolRecording.ts`), so every run, and every next step of work in
- * motion, crosses it. `tests/harness/runQuotaChokepoint.test.mjs` holds both.
+ * (`evaluateGenerationQuotas`), where a tool execution is metered
+ * (`usageToolRecording.ts`) and where a direct knowledge search is
+ * (`usageSearchRecording.ts`), so every run, and every next step of work in
+ * motion, crosses it. `tests/harness/runQuotaChokepoint.test.mjs` holds the three.
  */
 import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
@@ -61,10 +62,11 @@ const evaluateRunQuota = async (args: {
 /**
  * The `runs` quotas a run in `projectId` answers to, its project's and its
  * organization's. Every one is evaluated, so each fires; the project's breach
- * is answered first.
+ * is answered first. A `search` answers only to those that count searches.
  */
 export const evaluateRunQuotas = async (args: {
   subject: CallSubject;
+  search?: boolean;
 }): Promise<WindowedQuotaBreach | null> => {
   const { projectId } = args.subject;
   const project = await db.Project.findByPk(projectId, {
@@ -74,7 +76,11 @@ export const evaluateRunQuotas = async (args: {
   const owners: Array<Record<string, number>> = [{ projectId }];
   if (organizationId !== null) owners.push({ organizationId });
   const quotas = (await db.Quota.findAll({
-    where: { metric: RUNS_METRIC, [Op.or]: owners },
+    where: {
+      metric: RUNS_METRIC,
+      [Op.or]: owners,
+      ...(args.search ? { countSearches: true } : {}),
+    },
   })) as QuotaInstance[];
   if (quotas.length === 0) return null;
 
@@ -98,6 +104,7 @@ export const evaluateRunQuotas = async (args: {
  */
 export const assertRunWithinQuota = async (args: {
   subject: CallSubject;
+  search?: boolean;
 }): Promise<void> => {
   let breach: WindowedQuotaBreach | null;
   try {
@@ -108,4 +115,11 @@ export const assertRunWithinQuota = async (args: {
     return;
   }
   if (breach) throw quotaBreachError(breach);
+};
+
+/** {@link assertRunWithinQuota} for a search, which only a quota with `count_searches` counts. */
+export const assertSearchWithinQuota = (args: {
+  subject: CallSubject;
+}): Promise<void> => {
+  return assertRunWithinQuota({ ...args, search: true });
 };

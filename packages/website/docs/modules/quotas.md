@@ -20,7 +20,7 @@ Five metrics measure a **flow** (accumulates inside a window, empties when it ro
 | `requests` | Koa middleware after authentication; counts **API-key-authenticated requests only** ([an organization's](#organization-request-quota) also counts actor access tokens') and blocks the request that pushes the counter past the limit. JWT-user (interactive) requests are never counted or blocked, which removes the admin-lockout hazard |
 | `tokens`, `cost_usd` | Pre-generation check: the current window's usage is aggregated from the [usage meter](./usage.md) and compared to the limit |
 | `storage_bytes` | The corpus write paths |
-| `runs` | Before every generation and every tool execution (see [Run enforcement](#run-enforcement)) |
+| `runs` | Before every generation and every tool execution, and with `count_searches` every direct knowledge search (see [Run enforcement](#run-enforcement)) |
 | `units` | When your app reports an event of its own, or one more of [what a subscriber holds](#units-held-now) (see [Unit enforcement](#unit-enforcement)) |
 
 ### Which project a request counts against
@@ -60,6 +60,7 @@ Except for actor access tokens, counting scope mirrors [API-request metering](./
 | `metric`        | string  | `requests` \| `tokens` \| `cost_usd` \| `storage_bytes` \| `runs` \| `triggers` \| `channels` \| `units` |
 | `unit`          | string  | The event a `units` quota counts, such as `case` (see [Unit enforcement](#unit-enforcement)); `null` on every other metric |
 | `per_key`       | boolean | Whether a `units` quota holds each `key` its reports name to `limit` apart (see [Units of each key](#units-of-each-key)); defaults to `false`, and `true` is `400` on every other metric |
+| `count_searches` | boolean | Whether a `runs` quota also counts direct [knowledge searches](#searches-as-runs); defaults to `false`, and `true` is `400` on every other metric. `PATCH` changes it |
 | `window`        | string  | `rolling_1m` \| `rolling_1h` \| `rolling_24h` \| `calendar_month` \| `current` (`storage_bytes`, `triggers` and `channels`, which take no other — see [Storage enforcement](#storage-enforcement), [Trigger enforcement](#trigger-enforcement), [Channel enforcement](#channel-enforcement) — and `units`, for [what is held now](#units-held-now)) |
 | `limit`         | number  | The cap (> 0); bytes for `storage_bytes`, runs for `runs`, triggers for `triggers`, active channels for `channels`, units for `units` |
 | `mode`          | string  | `enforce` (block with `429`, or `409` for `storage_bytes`) \| `monitor` (observe and report, never block — see [Monitor mode](#monitor-mode)) |
@@ -113,7 +114,7 @@ A `cost_usd` quota with `scope: organization` sums every project of the [organiz
 
 ### Run enforcement
 
-A `runs` quota counts one run per distinct `generation_id` plus one per `tool_execution` event in the window, from the [usage meter](./usage.md), whatever their outcome; a generation-less completion counts nothing. The count equals the rollup's [`totals.distinct.generations`](./usage.md#counting-entities) plus the `tool_execution` bucket's `event_count` over the same window, per project, summed.
+A `runs` quota counts one run per distinct `generation_id` plus one per `tool_execution` event in the window, from the [usage meter](./usage.md), whatever their outcome; a generation-less completion counts nothing. The count equals the rollup's [`totals.distinct.generations`](./usage.md#counting-entities) plus the `tool_execution` bucket's `event_count` (with [`count_searches`](#searches-as-runs), the `knowledge_search` bucket's too) over the same window, per project, summed.
 
 - **Checked before every run**: every generation (REST, session, conversation, decider, orchestration and playbook nodes, triggers) before it reaches a model, and every tool execution, a tool-answered decision included, before it is sent. Work already running is refused at its next step.
 - **At the limit, refused**: a window already holding `limit` runs refuses the next one with `429 QUOTA_EXCEEDED`, `meta.used` beside `limit`, and nothing is metered for it.
@@ -121,6 +122,15 @@ A `runs` quota counts one run per distinct `generation_id` plus one per `tool_ex
 - **`scope: organization`** sums every project of the [organization](./organizations.md) `scope_ref` names. A project deleted in the window keeps counting: its runs are carried into the organization's `runs` quotas at deletion. A project removed from the organization stops counting toward it; runs count where the project is now. Only an unrestricted credential writes one, as for the [organization storage quota](#organization-storage-quota).
 - **An organization's `runs` quota may be `monitor`**: its breach fires `quotas.exceeded` and writes the `quotas:MonitorBreach` audit entry in the project whose run crossed it, once per window.
 - **An organization's breach is the deployment's refusal.** Unregistered, it is `429 QUOTA_EXCEEDED`. A deployment registers `organization_runs_refusal` in the IAM registrations file, in the shape of [`organization_storage_refusal`](#organization-storage-quota). Either way `meta` carries `used`, `limit`, `metric`, `window` and `resets_at`, and names no quota.
+
+#### Searches as runs
+
+A `runs` quota with `count_searches: true` also counts one run per direct knowledge search, and refuses a search past `limit` as it refuses a generation: the same code, `meta` and, for an organization, the same registered refusal. Without it, a search is neither counted nor refused.
+
+- **Direct** is a call to [`POST /api/v1/knowledge/search`](/docs/api/knowledge/search-knowledge) from outside naturali engine's own work: your backend, an MCP client, or the code behind one of your tools. Each is one [`knowledge_search`](./usage.md#knowledge-searches) event.
+- **Never counted twice.** The retrieval ahead of a turn is part of its generation, and a `builtin` tool's `search-knowledge` is its tool execution; neither is a search of its own.
+- **Not counted:** an orchestration's `knowledge` node and the playbook searches ([`POST /api/v1/playbooks/{playbook_id}/knowledge/search`](/docs/api/playbooks/search-playbook-knowledge), [`POST /api/v1/playbook-cases/{case_id}/knowledge/search`](/docs/api/playbooks/search-playbook-case-knowledge)).
+- **Turning it on counts the whole open window**, the searches already made in it included, since every direct search is metered whether or not a quota counts it. Read the `knowledge_search` bucket first to see what it would add.
 
 ### Unit enforcement
 

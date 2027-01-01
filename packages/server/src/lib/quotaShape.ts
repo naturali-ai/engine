@@ -10,7 +10,11 @@
 import { validateMeterType } from './quotaMeterScope';
 import { validateOnUnpriced } from './quotaPricingPosture';
 import { validateProviderSelector } from './quotaProviderSelector';
-import { validateQuotaPerKey, validateQuotaUnit } from './quotaUnitShape';
+import {
+  validateQuotaCountSearches,
+  validateQuotaPerKey,
+  validateQuotaUnit,
+} from './quotaUnitShape';
 import { QUOTA_WINDOWS, STOCK_QUOTA_WINDOW } from './quotaWindows';
 
 export const QUOTA_SCOPES = [
@@ -120,8 +124,8 @@ export const validateQuotaLimit = (args: {
  *   **project** and nothing narrower: a stored byte carries no agent, actor or
  *   api-key attribution. `organization` sums the snapshots of the
  *   organization's projects.
- * - `runs` counts the usage meter's generations and tool executions, which
- *   carry project attribution; `organization` sums the organization's
+ * - `runs` counts the usage meter's generations and tool executions, and with
+ *   `count_searches` its knowledge searches, which carry project attribution; `organization` sums the organization's
  *   projects.
  * - `triggers` counts the trigger records of the project, or of every project
  *   of the organization.
@@ -217,12 +221,14 @@ const validateMetricFields = (args: {
   meterType: unknown;
   unit: unknown;
   perKey: unknown;
+  countSearches: unknown;
 }): string | null => {
   return (
     validateOnUnpriced(args) ??
     validateMeterType(args) ??
     validateQuotaUnit(args) ??
-    validateQuotaPerKey(args)
+    validateQuotaPerKey(args) ??
+    validateQuotaCountSearches(args)
   );
 };
 
@@ -241,6 +247,7 @@ export const validateQuotaShape = (args: {
   meterType?: unknown;
   unit?: unknown;
   perKey?: unknown;
+  countSearches?: unknown;
   providerSystemTags?: unknown;
   excludeProviderSystemTags?: unknown;
 }): string | null => {
@@ -267,13 +274,14 @@ export const validateQuotaShape = (args: {
     mode: args.mode,
   });
   if (modeError) return modeError;
-  const { metric, onUnpriced, meterType, unit, perKey } = args;
+  const { metric, onUnpriced, meterType, unit, perKey, countSearches } = args;
   const metricFieldError = validateMetricFields({
     metric,
     onUnpriced,
     meterType,
     unit,
     perKey,
+    countSearches,
   });
   if (metricFieldError) return metricFieldError;
   const selectorError = validateProviderSelector({

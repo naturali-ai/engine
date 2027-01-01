@@ -69,7 +69,7 @@ export const USAGE_EVENT_DURABLE_IDS = [
 /**
  * Append-only, billing-grade record of a single metered occurrence — one
  * completed LLM call, one compute execution, one request batch, one storage
- * snapshot, one outbound tool call. Attribution and idempotency live here once; the metered quantities
+ * snapshot, one outbound tool call, one direct search. Attribution and idempotency live here once; the metered quantities
  * live in child {@link UsageComponent} rows (one per priced dimension), so no
  * meter type is privileged: `llm_tokens` is simply an event with several
  * components, and a new dimension is a new set of components, not a new column.
@@ -440,7 +440,8 @@ export class UsageEvent extends Model {
   declare source: string | null;
 
   // Meter-type discriminator: `llm_tokens`, `compute_execution`, `api_request`,
-  // `storage`, `tool_execution`. Selects which components an event carries.
+  // `storage`, `tool_execution`, `knowledge_search`. Selects which components an
+  // event carries.
   @Column({ type: DataType.STRING, allowNull: false })
   declare meterType: string;
 

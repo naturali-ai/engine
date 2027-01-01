@@ -1,9 +1,10 @@
 /**
- * Every meter type the runtime records, in one place so a rule keyed on one —
+ * Every meter type the runtime prices, in one place so a rule keyed on one —
  * a quota's meter scope, today — cannot admit a value no event will ever
  * carry. Each entry is written by exactly one recorder: `usageTokenEvent.ts`,
  * `usageComputeRecording.ts`, `usageRequests.ts`, `usageStorage.ts` and
- * `usageToolRecording.ts`.
+ * `usageToolRecording.ts`. `knowledge_search` (`usageSearchRecording.ts`) is
+ * never priced, so a cost cap over it would count nothing.
  *
  * The price book's `meter_type` stays free-form: a price row names a SKU, and
  * refusing an unrecognised one would refuse pricing a meter this list does not

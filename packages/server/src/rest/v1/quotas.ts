@@ -124,6 +124,7 @@ quotasRouter.post('/quotas', async (ctx: Context) => {
       mode: parseStringOrUndefined(body.mode),
       onUnpriced: parseStringOrUndefined(body.on_unpriced),
       perKey: body.per_key,
+      countSearches: body.count_searches,
       providerSystemTags: body.provider_system_tags,
       excludeProviderSystemTags: body.exclude_provider_system_tags,
     });
@@ -149,6 +150,7 @@ quotasRouter.post('/quotas', async (ctx: Context) => {
     meterType: parseStringOrUndefined(body.meter_type),
     unit: parseNullableString(body.unit),
     perKey: body.per_key,
+    countSearches: body.count_searches,
     providerSystemTags: body.provider_system_tags,
     excludeProviderSystemTags: body.exclude_provider_system_tags,
   });
@@ -333,6 +335,7 @@ quotasRouter.patch('/quotas/:quota_id', async (ctx: Context) => {
     limit: body.limit,
     mode: parseStringOrUndefined(body.mode),
     onUnpriced: parseStringOrUndefined(body.on_unpriced),
+    countSearches: body.count_searches,
   });
   answerQuota({ ctx, quota });
 });

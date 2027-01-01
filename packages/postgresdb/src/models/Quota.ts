@@ -98,6 +98,13 @@ export class Quota extends Model {
   @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })
   declare perKey: boolean;
 
+  /**
+   * Whether a `runs` cap counts, and refuses, direct knowledge searches;
+   * false on every other metric. Not part of the quota's identity.
+   */
+  @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })
+  declare countSearches: boolean;
+
   /** `rolling_1m` | `rolling_1h` | `rolling_24h` | `calendar_month` | `current`. */
   @Column({ type: DataType.STRING, allowNull: false })
   declare window: string;

@@ -1,9 +1,10 @@
 /**
  * What a `runs` quota measures: one run per distinct generation plus one per
- * `tool_execution` event, read from the usage meter over the quota's window.
+ * `tool_execution` event, and with `count_searches` one per `knowledge_search`
+ * event, read from the usage meter over the quota's window.
  * The same figures the usage rollup answers with `include=distinct`
- * (`totals.distinct.generations`) and the `tool_execution` bucket's
- * `event_count`, counted per project and summed.
+ * (`totals.distinct.generations`) and those buckets' `event_count`, counted
+ * per project and summed.
  *
  * A deleted project's events go with it, so its runs in the open window are
  * carried into each of its organization's `runs` quotas at deletion, as that
@@ -15,6 +16,7 @@ import { db } from '../db';
 import { dropPastWindows } from './quotaWindowCounters';
 import { type QuotaWindow, windowKeyFor, windowStartsAt } from './quotaWindows';
 import { asSqlRow, readSqlCount } from './sqlRow';
+import { KNOWLEDGE_SEARCH_METER_TYPE } from './usageSearchRecording';
 import { TOOL_EXECUTION_METER_TYPE } from './usageToolRecording';
 
 const log = createDebug('naturali-engine:quotas');
@@ -27,11 +29,12 @@ export const RUNS_METRIC = 'runs';
 export const countRuns = async (args: {
   projectIds: number[];
   from: Date;
+  countSearches: boolean;
 }): Promise<number> => {
   if (args.projectIds.length === 0) return 0;
   const [rows] = await db.sequelize.query(
     `SELECT COUNT(DISTINCT e."generation_public_id")
-            + COUNT(*) FILTER (WHERE e."meter_type" = :toolMeter) AS runs
+            + COUNT(*) FILTER (WHERE e."meter_type" IN (:countedMeters)) AS runs
        FROM "usage_events" e
       WHERE e."project_id" IN (:projectIds)
         AND e."created_at" >= :from
@@ -40,7 +43,9 @@ export const countRuns = async (args: {
       replacements: {
         projectIds: args.projectIds,
         from: args.from,
-        toolMeter: TOOL_EXECUTION_METER_TYPE,
+        countedMeters: args.countSearches
+          ? [TOOL_EXECUTION_METER_TYPE, KNOWLEDGE_SEARCH_METER_TYPE]
+          : [TOOL_EXECUTION_METER_TYPE],
       },
     }
   );
@@ -87,6 +92,7 @@ export const usedRuns = async (args: {
   const counted = await countRuns({
     projectIds: await quotaProjectIds(args.quota),
     from: windowStartsAt({ window, now: args.now }),
+    countSearches: args.quota.countSearches,
   });
   const carried =
     args.quota.organizationId === null
@@ -117,6 +123,7 @@ export const carryDeletedProjectRuns = async (args: {
     const runs = await countRuns({
       projectIds: [args.projectId],
       from: windowStartsAt({ window, now }),
+      countSearches: quota.countSearches,
     });
     log(
       'carryDeletedProjectRuns: project=%d quota=%s window=%s runs=%d',

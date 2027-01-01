@@ -2857,7 +2857,7 @@ components:
         call, `units` quotas when the app reports units. Mirrors the quotas REST
         contract; `scope`, `metric`, `unit`, `per_key`, `window`, `meter_type`
         and the provider selector are immutable after creation (only `limit`,
-        `mode`, and `on_unpriced` update). An organization's quota belongs to no
+        `mode`, `on_unpriced` and `count_searches` update). An organization's quota belongs to no
         project, so no template declares `scope: organization`.
       type: object
       additionalProperties: false
@@ -2898,6 +2898,12 @@ components:
             Only for metric units: whether the limit is of each `key` the
             reports name instead of all the units together. Immutable after
             creation.
+        count_searches:
+          type: boolean
+          default: false
+          description: >-
+            Only for metric runs: whether a direct knowledge search is a run
+            too, counted in the window and refused past the limit.
         window:
           type: string
           enum: [rolling_1m, rolling_1h, rolling_24h, calendar_month, current]

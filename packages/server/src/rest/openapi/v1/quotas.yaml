@@ -176,8 +176,10 @@ paths:
 
 
         `runs` counts one run per distinct generation plus one per tool
-        execution over the window, whatever their outcome. It is checked
-        before every generation and every tool execution, so work already
+        execution over the window, whatever their outcome, and, with
+        `count_searches: true`, one per direct knowledge search. It is checked
+        before every generation, every tool execution and every search it
+        counts, so work already
         running is refused at its next step, with `429 QUOTA_EXCEEDED`
         carrying `meta.used`. An organization's `runs` quota sums every
         project of the organization, the runs of a project deleted in the
@@ -308,6 +310,15 @@ paths:
                     together. Part of the quota's identity, so one unit and
                     window take a limit per key and another in total; immutable
                     after creation.
+                count_searches:
+                  type: boolean
+                  default: false
+                  description: >-
+                    Only for metric runs (true is 400 on any other metric).
+                    Whether a direct knowledge search (`POST
+                    /knowledge/search`) is a run too: counted in the window and
+                    refused past the limit. A search a tool call or a
+                    generation makes is part of that run either way.
                 window:
                   type: string
                   enum:
@@ -338,7 +349,7 @@ paths:
                   description: >-
                     enforce blocks with 429 (requests at the middleware,
                     tokens/cost_usd at the pre-generation check, runs before
-                    every generation and tool execution, units at the report); monitor
+                    every generation, tool execution and counted search, units at the report); monitor
                     observes without blocking — a breach fires the
                     quotas.exceeded webhook and writes a quotas:MonitorBreach
                     audit entry, but the request is let through.
@@ -1021,7 +1032,9 @@ paths:
       tags:
         - Quotas
       summary: Update a quota
-      description: Updates a quota's limit and/or mode. Other fields are immutable.
+      description: >-
+        Updates a quota's `limit`, `mode`, `on_unpriced` or `count_searches`.
+        Other fields are immutable.
       operationId: updateQuota
       x-raises:
         - ADMIN_CREDENTIAL_REQUIRED
@@ -1069,6 +1082,14 @@ paths:
                     other metric); see the create operation for what block and
                     allow mean.
                   example: allow
+                count_searches:
+                  type: boolean
+                  description: >-
+                    Whether direct knowledge searches count as runs. Only for
+                    metric runs (true is 400 on any other metric). It applies to
+                    the whole open window: turned on, the searches already made
+                    in it count.
+                  example: true
       responses:
         '200':
           description: Quota updated successfully
@@ -1513,6 +1534,12 @@ components:
           description: >-
             Whether a units quota holds each `key` its reports name to `limit`
             apart; false on every other metric.
+          example: false
+        count_searches:
+          type: boolean
+          description: >-
+            Whether a runs quota counts direct knowledge searches; false on
+            every other metric.
           example: false
         window:
           type: string

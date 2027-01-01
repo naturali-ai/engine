@@ -4,6 +4,7 @@ import { DomainError } from 'src/errors';
 import type { MemoryOwner } from 'src/lib/actorOwnership';
 import { projectSubject } from 'src/lib/callSubject';
 import { projectEmbeddingBilling } from 'src/lib/embedding';
+import { firstProjectByPublicId } from 'src/lib/embeddingSpend';
 import { searchKnowledge } from 'src/lib/knowledge';
 import { compileKnowledgeSearchPolicy } from 'src/lib/knowledgeSearchPolicy';
 import {
@@ -20,6 +21,7 @@ import {
 } from 'src/lib/structuredFilter';
 import type { ContentReader } from 'src/lib/systemPathOwner';
 import { hasTagFilter, readSystemTagFilter, readTagBag } from 'src/lib/tags';
+import { meterKnowledgeSearch } from 'src/lib/usageSearchRecording';
 
 import {
   requireAuth,
@@ -151,25 +153,49 @@ const taskSource = (args: {
   return { policyWhere: args.taskWhere };
 };
 
-knowledgeRouter.post('/knowledge/search', async (ctx: Context) => {
-  requireAuth(ctx);
-
-  const body = ctx.request.body as KnowledgeSearchBody;
+/** The filters that narrow by what a row carries; a search of nothing is refused. */
+const readSearchFilters = (body: KnowledgeSearchBody) => {
   const tags = readTagBag(body.tags);
   const systemTags = readSystemTagFilter(body.system_tags);
   const metadata = readStructuredFilter({
     name: 'metadata',
     value: body.metadata,
   });
-
   if (!hasSearchFilters(body, [tags, systemTags], metadata)) {
     throw new DomainError(
       'VALIDATION_FAILED',
       'At least one of query, tags, system_tags, metadata, memory_store_ids, document_paths, or document_ids is required'
     );
   }
-
   assertSomeSource(body);
+  return { tags, systemTags, metadata };
+};
+
+/**
+ * Runs a direct search as a run of the project its query is billed to, else of
+ * the first in scope. A search work makes is its tool call's run already, and
+ * an admin's unrestricted one names no project to count it in.
+ */
+const searchAsRun = async <T>(args: {
+  ctx: Context;
+  billedId: number | null;
+  projectIds: number[] | undefined;
+  search: () => Promise<T>;
+}): Promise<T> => {
+  const { billedId, projectIds, search } = args;
+  if (args.ctx.authUser?.work || !projectIds?.length) return search();
+  const projectId = billedId ?? (await firstProjectByPublicId({ projectIds }));
+  return meterKnowledgeSearch({
+    subject: projectSubject({ projectId, apiKeyPublicId: null }),
+    search,
+  });
+};
+
+knowledgeRouter.post('/knowledge/search', async (ctx: Context) => {
+  requireAuth(ctx);
+
+  const body = ctx.request.body as KnowledgeSearchBody;
+  const filters = readSearchFilters(body);
 
   const projectIds = await resolveReadProjectIds({
     ctx,
@@ -217,28 +243,30 @@ knowledgeRouter.post('/knowledge/search', async (ctx: Context) => {
     });
   }
 
-  const results = await searchKnowledge({
-    projectIds,
-    embeddingBilling: projectEmbeddingBilling({ projectId: billedId }),
-    policyWhere: policy.policyWhere,
-    query: body.query,
-    similarTo,
-    minSimilarity: body.min_similarity,
-    rrfK: body.rrf_k,
-    recencyHalfLifeDays: body.recency_half_life_days,
-    limit: body.limit,
-    paths: body.document_paths,
-    documentIds: body.document_ids,
-    memoryStoreIds: body.memory_store_ids,
-    ...scope,
-    tags,
-    systemTags,
-    metadata,
-    includeDocuments: body.include_documents,
-    includeMemories: policy.memoriesForbidden ? false : body.include_memories,
-    tasks: taskSource({ body, taskWhere: policy.taskWhere }),
-  });
-  ctx.body = { results };
+  const search = () => {
+    return searchKnowledge({
+      projectIds,
+      embeddingBilling: projectEmbeddingBilling({ projectId: billedId }),
+      policyWhere: policy.policyWhere,
+      query: body.query,
+      similarTo,
+      minSimilarity: body.min_similarity,
+      rrfK: body.rrf_k,
+      recencyHalfLifeDays: body.recency_half_life_days,
+      limit: body.limit,
+      paths: body.document_paths,
+      documentIds: body.document_ids,
+      memoryStoreIds: body.memory_store_ids,
+      ...scope,
+      ...filters,
+      includeDocuments: body.include_documents,
+      includeMemories: policy.memoriesForbidden ? false : body.include_memories,
+      tasks: taskSource({ body, taskWhere: policy.taskWhere }),
+    });
+  };
+  ctx.body = {
+    results: await searchAsRun({ ctx, billedId, projectIds, search }),
+  };
 });
 
 export { knowledgeRouter };

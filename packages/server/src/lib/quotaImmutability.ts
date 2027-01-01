@@ -16,13 +16,14 @@ const isSelector = (value: unknown): value is ProviderTagSelector => {
 };
 
 /**
- * The fields fixed at creation. `limit` and `mode` are the only mutable ones: a
+ * The fields fixed at creation. `limit`, `mode`, `on_unpriced` and
+ * `count_searches` are the only mutable ones: a
  * quota's identity is `(project, scope, scope_ref, metric, unit, per_key,
  * window, meter_type)` plus its provider selector (`SELECTOR_FIELDS`), and its window
  * counters are keyed to that identity, so changing any of it in place would
  * silently re-point live counters at what is really a different cap.
- * `PATCH /quotas/{id}` accepts only `limit`/`mode`, so this is also exactly the
- * set the REST contract already treats as immutable.
+ * `PATCH /quotas/{id}` accepts only the mutable ones, so this is also exactly
+ * the set the REST contract treats as immutable.
  */
 export const QUOTA_IMMUTABLE_FIELDS = [
   'scope',

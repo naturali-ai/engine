@@ -24,7 +24,7 @@ paths:
       tags:
         - Knowledge
       summary: Search knowledge
-      description: Searches across documents, memories and tasks using hybrid retrieval — a vector query and a full-text query per source, fused by reciprocal rank — by the stored vector of an existing document, memory or task (`similar_to_document_id`, `similar_to_memory_id`, `similar_to_task_id`), or by file paths, document IDs, memory store IDs, tags or system tags. A task is found by its title and the strings of its payload, only by `query` or a `similar_to_*` source, and only where the caller holds `tasks:GetTask` on it. At least one of `query`, `similar_to_document_id`, `similar_to_memory_id`, `similar_to_task_id`, `tags`, `system_tags`, `document_paths`, `document_ids`, or `memory_store_ids` must be provided.
+      description: Searches across documents, memories and tasks using hybrid retrieval — a vector query and a full-text query per source, fused by reciprocal rank — by the stored vector of an existing document, memory or task (`similar_to_document_id`, `similar_to_memory_id`, `similar_to_task_id`), or by file paths, document IDs, memory store IDs, tags or system tags. A task is found by its title and the strings of its payload, only by `query` or a `similar_to_*` source, and only where the caller holds `tasks:GetTask` on it. At least one of `query`, `similar_to_document_id`, `similar_to_memory_id`, `similar_to_task_id`, `tags`, `system_tags`, `document_paths`, `document_ids`, or `memory_store_ids` must be provided. A `runs` quota with `count_searches` counts each call as a run and refuses it past the limit.
       operationId: searchKnowledge
       x-raises:
         - ACTOR_MISMATCH

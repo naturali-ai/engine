@@ -21,6 +21,7 @@ import {
   validateQuotaShape,
 } from './quotaShape';
 import { quotaSrn } from './quotaSrn';
+import { validateQuotaCountSearches } from './quotaUnitShape';
 import {
   makeResourceAccessor,
   type ResourceAccessor,
@@ -87,6 +88,8 @@ export const mapQuota = (quota: QuotaInstance, currentUsage: CurrentUsage) => {
     // Null on every metric but `units`.
     unit: quota.unit,
     per_key: quota.perKey,
+    // False on every metric but `runs`.
+    count_searches: quota.countSearches,
     window: quota.window,
     limit: Number(quota.limit),
     mode: quota.mode,
@@ -158,6 +161,7 @@ export const createQuota = async (args: {
   meterType?: string | null;
   unit?: string | null;
   perKey?: unknown;
+  countSearches?: unknown;
   providerSystemTags?: unknown;
   excludeProviderSystemTags?: unknown;
 }): Promise<ReturnType<typeof mapQuota>> => {
@@ -202,6 +206,7 @@ export const createQuota = async (args: {
       metric: args.metric,
       unit: args.unit ?? null,
       perKey: args.perKey === true,
+      countSearches: args.countSearches === true,
       window: args.window,
       limit: String(Number(args.limit)),
       mode,
@@ -304,12 +309,30 @@ const writeQuotaUpdates = async (args: {
   });
 };
 
+/** What a stated `count_searches` writes; nothing when it is left out. */
+const countSearchesUpdates = (args: {
+  quota: QuotaInstance;
+  countSearches?: unknown;
+}): Record<string, unknown> => {
+  const { quota, countSearches } = args;
+  if (countSearches === undefined) return {};
+  const error = validateQuotaCountSearches({
+    metric: quota.metric,
+    countSearches,
+  });
+  if (error) throw new DomainError('VALIDATION_FAILED', error);
+  if (countSearches === quota.countSearches) return {};
+  // As a changed limit, it makes any later breach a distinct event.
+  return { countSearches, firedWindowKey: null };
+};
+
 export const updateQuota = async (args: {
   projectIds?: number[];
   id: string;
   limit?: unknown;
   mode?: string;
   onUnpriced?: string;
+  countSearches?: unknown;
   // Immutable fields are accepted, not dropped, so a caller carrying full
   // desired state is validated here — a differing value is an error. The REST
   // route rejects them earlier via its PATCH allowlist.
@@ -382,6 +405,8 @@ export const updateQuota = async (args: {
     }
     updates.onUnpriced = args.onUnpriced;
   }
+
+  Object.assign(updates, countSearchesUpdates({ ...args, quota }));
 
   await writeQuotaUpdates({ quota, updates });
 

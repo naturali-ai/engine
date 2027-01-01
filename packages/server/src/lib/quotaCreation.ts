@@ -39,6 +39,7 @@ export type QuotaRowValues = {
   metric: string;
   unit: string | null;
   perKey: boolean;
+  countSearches: boolean;
   window: string;
   limit: string;
   mode: string;
