@@ -3,7 +3,7 @@
 // Run: pnpm run test:harness, which generates the SDK first.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { before, describe, test } from 'node:test';
+import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { checkSdkTabs } from './tutorialSdkTabs.mjs';
@@ -110,17 +110,26 @@ describe('every tutorial page', () => {
   const files = readdirSync(TUTORIALS).filter((f) => {
     return f.endsWith('.md');
   });
-  let findings;
-  before(() => {
-    findings = checkSdkTabs({
-      pages: files.map((name) => {
-        return { name, markdown: readFileSync(TUTORIALS + name, 'utf8') };
-      }),
-    });
-  });
+  // Memoized outcome, not a `before` hook: a hook's error cancels each page's
+  // test without its message, so a missing SDK would not name its step there.
+  let outcome;
+  const allFindings = () => {
+    outcome ??= (() => {
+      try {
+        const pages = files.map((name) => {
+          return { name, markdown: readFileSync(TUTORIALS + name, 'utf8') };
+        });
+        return { findings: checkSdkTabs({ pages }) };
+      } catch (error) {
+        return { error };
+      }
+    })();
+    if (outcome.error) throw outcome.error;
+    return outcome.findings;
+  };
   for (const file of files) {
     test(file, () => {
-      const where = findings
+      const where = allFindings()
         .filter((f) => {
           return f.page === file;
         })
