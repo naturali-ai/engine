@@ -340,8 +340,12 @@ program
     });
     let rootBody: { value: unknown } | undefined;
 
+    // `--id` is the sole-path-parameter alias only where no parameter of the
+    // command is itself named `id`; there it is that parameter.
+    const declaresId = flagTypeByCanonical.has(toCanonical('id'));
+
     for (const [flagKey, val] of Object.entries(flags)) {
-      if (flagKey === 'profile' || flagKey === 'id') continue;
+      if (flagKey === 'profile' || (flagKey === 'id' && !declaresId)) continue;
       const canonical = toCanonical(flagKey);
       const declaredType = flagTypeByCanonical.get(canonical);
       const parsedValue =
@@ -374,7 +378,7 @@ program
     // Only when the command has exactly one path parameter and no specific
     // flag filled it. Ambiguous cases are left to the check below.
     const positionalArgs = extractPositionalArgs({ cliArgs: rawArgs });
-    const idAlias = flags['id'] ?? positionalArgs[0];
+    const idAlias = (declaresId ? undefined : flags['id']) ?? positionalArgs[0];
     const solePathParam = route.pathParams.length === 1 && route.pathParams[0];
     if (
       idAlias !== undefined &&
