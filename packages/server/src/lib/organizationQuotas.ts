@@ -23,6 +23,7 @@ export const createOrganizationQuota = async (args: {
   mode?: string;
   onUnpriced?: string;
   perKey?: unknown;
+  countSearches?: unknown;
   providerSystemTags?: unknown;
   excludeProviderSystemTags?: unknown;
 }): Promise<ReturnType<typeof mapQuota>> => {
@@ -42,6 +43,7 @@ export const createOrganizationQuota = async (args: {
     limit: args.limit,
     onUnpriced: args.onUnpriced,
     perKey: args.perKey,
+    countSearches: args.countSearches,
     providerSystemTags: args.providerSystemTags,
     excludeProviderSystemTags: args.excludeProviderSystemTags,
   });
@@ -73,6 +75,7 @@ export const createOrganizationQuota = async (args: {
       metric: args.metric,
       unit: null,
       perKey: false,
+      countSearches: args.countSearches === true,
       window: args.window,
       limit: String(Number(args.limit)),
       mode,

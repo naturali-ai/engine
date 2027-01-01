@@ -834,6 +834,26 @@ const CASES: RoundTripCase[] = [
       };
     },
   },
+  {
+    name: 'runs quota',
+    type: 'quota',
+    route: 'quotas',
+    build: () => {
+      const declared = {
+        scope: 'project',
+        metric: 'runs',
+        window: 'calendar_month',
+        limit: 1000,
+        count_searches: false,
+      };
+      return {
+        create: declared,
+        expectRead: declared,
+        update: { ...declared, count_searches: true },
+        expectAfterUpdate: { count_searches: true },
+      };
+    },
+  },
 ];
 
 beforeAll(async () => {

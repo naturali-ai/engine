@@ -50,7 +50,8 @@ const callsBefore = (body, gate, work) => {
 };
 
 /**
- * A run is a generation or a tool execution. Each is asked of the `runs`
+ * A run is a generation, a tool execution or, for a quota that counts them, a
+ * direct knowledge search. Each is asked of the `runs`
  * quotas before it starts, at the one place every one of its kind crosses.
  */
 describe('runs quota chokepoint', () => {
@@ -80,6 +81,25 @@ describe('runs quota chokepoint', () => {
     const persists = code(file).match(/\bpersistToolExecution\(/g) ?? [];
     assert.equal(writers.length, 2, 'called by the two meters only');
     assert.equal(persists.length, 1, 'called by the outbound meter only');
+  });
+
+  test('a direct search asks the runs quota before it runs', () => {
+    const file = 'lib/usageSearchRecording.ts';
+    callsBefore(
+      bodyOf(file, 'meterKnowledgeSearch'),
+      'assertSearchWithinQuota',
+      'args.search('
+    );
+    assert.deepEqual(
+      filesMatching(/\binsertUsageEvent\([\s\S]*?KNOWLEDGE_SEARCH_METER_TYPE/),
+      [file]
+    );
+    assert.deepEqual(
+      filesMatching(/\bmeterKnowledgeSearch\(/).filter((entry) => {
+        return entry !== file;
+      }),
+      ['rest/v1/knowledge.ts']
+    );
   });
 
   test('every generation asks the runs quota at its admission', () => {

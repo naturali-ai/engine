@@ -11,7 +11,7 @@ Usage events record the cost of every metered occurrence, with the measured quan
 
 ## Overview
 
-Every metered occurrence writes one **usage event** (attribution, total cost) plus **component** rows (one priced dimension each). Five meter types share the shape: `llm_tokens`, `compute_execution`, `storage`, `api_request`, `tool_execution`. Events and components are **append-only and immutable**; writes are **idempotent**, so a replayed completion never double-counts. Each event links to its [generation](./generations.md), [agent](./agents.md), [trace](./traces.md), [AI provider](./ai-providers.md), [project](./projects.md), and, when applicable, [trigger](./triggers.md) or [orchestration](./orchestrations.md) run.
+Every metered occurrence writes one **usage event** (attribution, total cost) plus **component** rows (one priced dimension each). Six meter types share the shape: `llm_tokens`, `compute_execution`, `storage`, `api_request`, `tool_execution`, `knowledge_search`. Events and components are **append-only and immutable**; writes are **idempotent**, so a replayed completion never double-counts. Each event links to its [generation](./generations.md), [agent](./agents.md), [trace](./traces.md), [AI provider](./ai-providers.md), [project](./projects.md), and, when applicable, [trigger](./triggers.md) or [orchestration](./orchestrations.md) run.
 
 > See the [Permissions Reference](../permissions.md) for the IAM action strings for this module.
 
@@ -112,8 +112,9 @@ A per-project alert rule: when `metric` over `window` crosses `threshold`, a `us
 | `api_request`       | A batch of API requests served for a project                                                                                                                                                                                | `request`                                                                                  |
 | `storage`           | One project's stored footprint for one day                                                                                                                                                                                  | `gb_day`, `chunk_count`, `record_gb_day`                                                   |
 | `tool_execution`    | One outbound [tool](./tools.md) call                                                                                                                                                                                        | `tool_call` (quantity `1`)                                                                 |
+| `knowledge_search`  | One direct [knowledge search](#knowledge-searches)                                                                                                                                                                          | none                                                                                       |
 
-For platform meter types `(provider, model)` is a **SKU**: `provider` is `naturali-engine`, `model` the billable unit (`compute-second`, `gb-day`, `request`, `tool-call`).
+For platform meter types `(provider, model)` is a **SKU**: `provider` is `naturali-engine`, `model` the billable unit (`compute-second`, `gb-day`, `request`, `tool-call`, `knowledge-search`).
 
 #### Token components
 
@@ -178,6 +179,16 @@ A call on a tool another project [shares](./shares.md#using-a-shared-tool) with 
 A turn of an agent another project [shares](./shares.md#using-a-shared-agent) with this one is metered the same way: its `llm_tokens` events belong here, with `publisher_project_id` naming the publisher, `agent_id` its agent and `ai_provider_id` its provider, priced from the publisher's price book. The agent's own tool calls in that turn are calls through a share too.
 
 A generation through an AI provider another project [shares](./shares.md#using-a-shared-ai-provider) with this one is metered here too: its `llm_tokens` events belong to this project, with `ai_provider_id` naming the shared provider, priced from the publisher's price book (the provider's overrides, then the publisher project's rates, then the global rate). [Guardrails](./guardrails.md#guards-and-guardrail-context) read the same events live through `runtime.<module>.tool_calls.<window>` and `runtime.<module>.errors.<window>`.
+
+### Knowledge searches
+
+Every direct [`POST /api/v1/knowledge/search`](/docs/api/knowledge/search-knowledge) writes one `knowledge_search` event with no component and `cost_usd` `null`, whatever its outcome. The query's embedding is its own [`llm_tokens` event](./embeddings.md#metering).
+
+- **Not a search of its own:** the retrieval ahead of a turn, an orchestration's knowledge node, and a `builtin` tool's `search-knowledge`, which is a [`tool_execution`](#tool-executions).
+- **Not metered:** a search refused before it runs (a `4xx`, a [quota](./quotas.md#searches-as-runs)), one whose caller's policies leave nothing to search, and an administrator's search that names no project.
+- **Attribution** is the project alone: the one the query is billed to, else the first in scope by public id.
+
+[`GET /api/v1/usage/aggregate?meter_type=knowledge_search&group_by=day`](/docs/api/usage/get-usage-aggregate) counts a project's searches per day.
 
 ### Storage metering
 
@@ -468,7 +479,7 @@ Nulls are not counted: a generation-less completion (`chat`, `memory_extraction`
 
 Any `include` value other than `distinct` is a `400`.
 
-A [`runs` quota](./quotas.md#run-enforcement) counts `totals.distinct.generations` plus the `tool_execution` bucket's `event_count` over its window.
+A [`runs` quota](./quotas.md#run-enforcement) counts `totals.distinct.generations` plus the `tool_execution` bucket's `event_count` over its window, and with `count_searches` the `knowledge_search` bucket's.
 
 #### Paging the groups
 

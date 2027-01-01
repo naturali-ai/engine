@@ -1752,6 +1752,31 @@ describe('MCP tools - happy path', () => {
       expect(result).toBeDefined();
     });
 
+    test('a runs quota with count_searches counts an MCP search once', async () => {
+      const created = parseResult(
+        await mcpCall('create-quota', {
+          project_id: projectId,
+          scope: 'project',
+          metric: 'runs',
+          window: 'calendar_month',
+          limit: 1000000,
+          count_searches: true,
+        })
+      );
+      expect(created.count_searches).toBe(true);
+
+      await mcpCall('search-knowledge', {
+        project_id: projectId,
+        query: 'mcp test',
+      });
+
+      const read = parseResult(
+        await mcpCall('get-quota', { quota_id: created.id })
+      );
+      expect(read.current_usage.count).toBe(created.current_usage.count + 1);
+      await mcpCall('delete-quota', { quota_id: created.id });
+    });
+
     test('delete-document deletes the document', async () => {
       const res = await mcpCall('delete-document', {
         document_id: documentId,
