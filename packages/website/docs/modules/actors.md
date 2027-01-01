@@ -181,6 +181,7 @@ A project's [actor issuer](./actor-issuer.md) signs short-lived tokens naming an
 | [Memories](./memories.md) of the actor | deleted; their stores stay |
 | [OAuth connections](./oauth-connections.md) of the actor | revoked at the provider when it has a revocation endpoint, then deleted |
 | [Actor tokens](./actor-tokens.md) and [identities](#identities) | deleted |
+| [Subscriptions](./subscriptions.md) of the actor | deleted, with nothing cancelled at the gateway; one it will renew [refuses the delete](./subscriptions.md#deleting-the-subscriber) |
 
 The answer is `200` with the actor's `id` and `removed`, a count per kind. Records of the project's operation stay: a generation's and a usage event's attribution to the actor is cleared, a usage event keeps the actor's ID for billing, and an [exception](./exceptions.md) keeps the ID it was filed under.
 

@@ -114,12 +114,19 @@ Your app's own key, serving no actor, is not capped.
 
 Keep the answer until `valid_until`, or until a [webhook](./webhooks.md) delivers `subscriptions.created` or `subscriptions.updated` for the subscriber, or `plans.updated` for its plan. `valid_until` is `null` when only an event changes the answer: reaching `current_period_end` or `ends_at` never does.
 
+### Deleting the subscriber
+
+Deleting an actor or an actor group deletes its subscriptions here, and cancels nothing at the gateway, which would keep charging the person. So the delete is `409 SUBSCRIPTION_ACTIVE`, with `meta.subscription_ids`, while a subscription of the subscriber has not `ended` and has no `ends_at`; nothing is deleted. End it at the gateway first: once an event states `ended`, or an `ends_at`, the delete goes through.
+
+`active_subscriptions=delete` on [`DELETE /actors/{actor_id}`](/docs/api/actors/delete-actor) or [`DELETE /actor-groups/{actor_group_id}`](/docs/api/actor-groups/delete-actor-group) deletes them anyway; `refuse` is the default. A [formation](./formations.md) removing the subscriber is always refused.
+
+An actor a [channel](./channels.md) created for a contact stays when the contact's data is erased, while such a subscription is its own.
+
 ## Access Rules
 
 - Each route needs its `subscriptions:*` action on `srn:project/<project>/subscription/<id>`.
 - A request serving an actor reads its own subscriptions and those of the groups it is in; any other is `404`. It applies no event.
 - Of entitlements it reads its own, and with `actor_group_id` those of a group it is in; a request [acting in a group](./actor-groups.md) reads that group's. The [plan's cap](#the-plans-cap) holds this read too, so a state's policies allow `subscriptions:GetSubscriptionEntitlements` for its actors to read it.
-- Deleting an actor or an actor group deletes its subscriptions here, and cancels nothing at the gateway.
 - A plan with subscriptions cannot be deleted: `409 PLAN_IN_USE`.
 
 ## Examples

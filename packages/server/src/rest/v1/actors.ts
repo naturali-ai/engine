@@ -19,6 +19,7 @@ import {
 } from 'src/lib/actors';
 import { emptyPage } from 'src/lib/pagination';
 import { principalFromAuthUser } from 'src/lib/principals';
+import { ACTIVE_SUBSCRIPTIONS } from 'src/lib/subscriptionRenewals';
 import { readTagBag, readTagQuery, type SystemTags } from 'src/lib/tags';
 import { actorAsNamed } from 'src/middleware/currentActors';
 
@@ -30,7 +31,7 @@ import {
   resolveWriteProjectId,
 } from './helpers';
 import { resolveListScope } from './listScope';
-import { parseStringQuery } from './queryParams';
+import { parseEnumQuery, parseStringQuery } from './queryParams';
 import { compileReadPolicy } from './readPolicy';
 import { servedActor, servedListOwner } from './servedActor';
 import { declareBodyTags, readBodySystemTags } from './tagRoutes';
@@ -197,7 +198,14 @@ actorsRouter.post('/actors', async (ctx: Context) => {
 actorsRouter.delete('/actors/:actor_id', async (ctx: Context) => {
   await authorizeActor({ ctx, action: 'actors:DeleteActor' });
 
-  ctx.body = await deleteActor({ named: actorAsNamed(ctx) });
+  ctx.body = await deleteActor({
+    named: actorAsNamed(ctx),
+    activeSubscriptions: parseEnumQuery({
+      ctx,
+      name: 'active_subscriptions',
+      allowed: ACTIVE_SUBSCRIPTIONS,
+    }),
+  });
 });
 
 type UpdateActorBody = {

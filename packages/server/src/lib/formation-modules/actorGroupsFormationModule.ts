@@ -3,6 +3,7 @@ import {
   actorGroups,
   createActorGroup,
   deleteActorGroup,
+  findActorGroupDeletionBlocker,
   getActorGroup,
   refuseGroupPolicies,
   updateActorGroup,
@@ -59,6 +60,10 @@ export const actorGroupsFormationModule = defineFormationModule({
 
   remove: ({ physicalResourceId }) => {
     return deleteActorGroup({ id: physicalResourceId });
+  },
+
+  deletionBlocker: ({ physicalResourceId }) => {
+    return findActorGroupDeletionBlocker({ id: physicalResourceId });
   },
 
   fetch: ({ physicalResourceId }) => {

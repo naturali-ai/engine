@@ -9,6 +9,12 @@ import { paginatedList } from './pagination';
 import { projectScopeWhere } from './projectScope';
 import { makeResourceAccessor } from './resourceAccessor';
 import { rowSrn } from './srnNames';
+import type { OwnStoredError } from './storedError';
+import {
+  type ActiveSubscriptions,
+  assertNoBlocker,
+  findRenewalBlocker,
+} from './subscriptionRenewals';
 import { assertWriterHolds, type Writer } from './writerRule';
 
 const log = createDebug('naturali-engine:actorGroups');
@@ -232,12 +238,30 @@ export const updateActorGroup = async (args: {
   return mapActorGroup(await actorGroups.reload(row));
 };
 
+/** Why deleting the group is refused, `null` when it is not. */
+export const findActorGroupDeletionBlocker = async (args: {
+  id: string;
+}): Promise<OwnStoredError | null> => {
+  const row = await actorGroups.findByPublicId({ id: args.id });
+  return row
+    ? findRenewalBlocker({
+        label: `Actor group '${args.id}'`,
+        subscriber: { actorGroupDbId: row.id as number },
+      })
+    : null;
+};
+
 /** Work naming the group is refused from then on: nobody is its member. */
 export const deleteActorGroup = async (args: {
   id: string;
   projectIds?: number[];
+  activeSubscriptions?: ActiveSubscriptions;
 }): Promise<void> => {
-  log('deleteActorGroup: id=%s', args.id);
-  const row = await actorGroups.getByPublicId(args);
+  const { id, projectIds, activeSubscriptions } = args;
+  log('deleteActorGroup: id=%s', id);
+  const row = await actorGroups.getByPublicId({ id, projectIds });
+  if (activeSubscriptions !== 'delete') {
+    assertNoBlocker(await findActorGroupDeletionBlocker({ id }));
+  }
   await row.destroy();
 };
