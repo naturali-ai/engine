@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.242.0](https://github.com/naturali-ai/engine/compare/v0.241.0...v0.242.0) (2027-01-01)
+
+### Features
+
+* **server:** a runs quota can count direct knowledge searches ([#3142](https://github.com/naturali-ai/engine/issues/3142)) ([2be86d5](https://github.com/naturali-ai/engine/commit/2be86d5daf211cdd56e626fe40a3ceb65fb633f1))
+
 ## [0.241.0](https://github.com/naturali-ai/engine/compare/v0.240.1...v0.241.0) (2026-12-31)
 
 **Note:** Version bump only for package @naturali/engine-postgresdb
