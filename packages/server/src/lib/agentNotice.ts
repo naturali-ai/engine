@@ -23,19 +23,13 @@ export type CallOutcome = DecisionOutcome | GenerationOutcome;
  */
 export type AgentNotice = { text: string; outcome: CallOutcome };
 
-/**
- * A notice as a queue item gives it back: one the previous release queued
- * carries its text alone, which the model reads as a user turn.
- */
-export type QueuedNotice = AgentNotice | { text: string; outcome: null };
-
 /** A notice as a queue item stores it: it may carry a tool's output. */
-export type SealedNotice = { message: string; outcome?: string };
+export type SealedNotice = { message: string; outcome: string };
 
-export const sealNotice = (notice: QueuedNotice): SealedNotice => {
+export const sealNotice = (notice: AgentNotice): SealedNotice => {
   return {
     message: sealValue(notice.text),
-    ...(notice.outcome === null ? {} : { outcome: sealValue(notice.outcome) }),
+    outcome: sealValue(notice.outcome),
   };
 };
 
@@ -59,11 +53,8 @@ const readOutcome = (value: unknown): CallOutcome => {
 export const openNotice = (sealed: {
   message?: unknown;
   outcome?: unknown;
-}): QueuedNotice => {
+}): AgentNotice => {
   const text = sealed.message === undefined ? null : openValue(sealed.message);
-  if (sealed.outcome === undefined && typeof text === 'string') {
-    return { text, outcome: null };
-  }
   return {
     text: String(text),
     outcome: readOutcome(

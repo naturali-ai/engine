@@ -1,7 +1,7 @@
 import { db } from '../db';
 import { readWorkAuthority } from './actorAuthority';
 import { currentActorId } from './actorResolution';
-import { openNotice, type QueuedNotice } from './agentNotice';
+import { type AgentNotice, openNotice } from './agentNotice';
 import { type Answer, settleWithAnswer } from './channelAnswers';
 import {
   ensureAddress,
@@ -157,7 +157,7 @@ type SessionTurn = {
   messages: Array<
     { key: string } & (
       | { from: 'contact'; read: () => Promise<string | null> }
-      | { from: 'engine'; read: () => QueuedNotice }
+      | { from: 'engine'; read: () => AgentNotice }
     )
   >;
 };

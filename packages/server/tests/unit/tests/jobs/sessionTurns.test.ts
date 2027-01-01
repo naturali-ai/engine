@@ -622,15 +622,13 @@ describe('the turn after an approval', () => {
     return session;
   };
 
-  test("a continuation of the previous release's shape, its text alone, is told", async () => {
-    const session = await storedContinuation(({ outcome: _, ...rest }) => {
+  test('a continuation without an outcome runs no turn', async () => {
+    await storedContinuation(({ outcome: _, ...rest }) => {
       return rest;
     });
     await drainAll();
-    expect(stub.completions).toHaveLength(1);
-    expect(JSON.stringify(stub.completions[0].body)).toContain('over limit');
-    expect((await texts(session)).at(-1)).toBe('All set.');
-    expect(await items()).toHaveLength(0);
+    expect(stub.completions).toHaveLength(0);
+    expect(await items()).toHaveLength(1);
   });
 
   test('a continuation whose outcome names no call runs no turn', async () => {
