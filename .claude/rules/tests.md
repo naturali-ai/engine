@@ -36,6 +36,9 @@ pnpm --filter @naturali/engine-server test          # full suite; only for cross
 pnpm --filter @naturali/engine-server test:heap     # fails when a test file leaves a handle open
 ```
 
+Run on the Node the root `package.json` `engines` names; the Jest config stops
+on any other (`tests/unit/nodeEngine.mjs`).
+
 Never `npx jest` or the singular `--testPathPattern`. A command of its own
 passes `--config tests/unit/jest.config.ts`: `--projects tests/unit` hides the
 projects the config declares.

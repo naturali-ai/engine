@@ -3,6 +3,12 @@ import path from 'node:path';
 import { jestUnitConfig } from '@ttoss/config';
 
 import { lightTestFiles } from './lightProject.mjs';
+import { assertNodeEngine, rootNodeEngine } from './nodeEngine.mjs';
+
+assertNodeEngine({
+  version: process.versions.node,
+  range: rootNodeEngine(),
+});
 
 const base = jestUnitConfig({
   // Postgres and spawned processes keep the real clock; a test that needs a
