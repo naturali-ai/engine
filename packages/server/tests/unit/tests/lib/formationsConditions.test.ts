@@ -119,6 +119,51 @@ describe('applyFormationConditions', () => {
     expect(applied.template.resources).toHaveProperty('Extra');
   });
 
+  describe('each operator', () => {
+    const YES = { equals: ['a', 'a'] };
+    const NO = { equals: ['a', 'b'] };
+
+    test.each([
+      ['and, every operand true', { and: [YES, YES] }, true],
+      ['and, one operand false', { and: [YES, NO] }, false],
+      ['or, one operand true', { or: [NO, YES] }, true],
+      ['or, every operand false', { or: [NO, NO] }, false],
+      ['a condition that holds', { condition: 'Yes' }, true],
+      ['a condition that does not hold', { condition: 'No' }, false],
+    ])('%s', (_label, expression, holds) => {
+      const { leftOut } = applyFormationConditions({
+        template: {
+          conditions: { Yes: YES, No: NO, Tested: expression },
+          resources: {
+            Guarded: {
+              type: 'memory_store',
+              condition: 'Tested',
+              properties: { name: 'guarded' },
+            },
+          },
+        },
+      });
+      expect(leftOut).toEqual(
+        holds ? [] : [{ logicalId: 'Guarded', condition: 'Tested' }]
+      );
+    });
+  });
+
+  test('a list entry naming a left-out resource by ref_attr or a sub token is dropped', () => {
+    const tmpl = template();
+    tmpl.resources.Agent.properties.entries = [
+      { ref_attr: 'Client.client_id' },
+      { ref_attr: 'Store.name' },
+      { sub: '${Store} then ${Client}' },
+      { sub: 'only ${Store}' },
+    ];
+    const { resources } = applyFormationConditions({ template: tmpl }).template;
+    expect(resources.Agent.properties.entries).toEqual([
+      { ref_attr: 'Store.name' },
+      { sub: 'only ${Store}' },
+    ]);
+  });
+
   test('a single reference to a left-out resource outside a list is refused, naming both', () => {
     const tmpl = template();
     (tmpl.resources.Store.properties as Record<string, unknown>).owner = {

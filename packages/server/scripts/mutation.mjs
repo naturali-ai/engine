@@ -18,6 +18,7 @@ export const MUTATION_TARGETS = {
   dag: ['dag'],
   eventMatching: ['eventMatching'],
   filePaths: ['filePaths'],
+  formationsConditions: ['formationsConditions'],
   formationsHelpers: ['formationsHelpers', 'formationsValidation'],
   iamEngine: [
     'iam',
