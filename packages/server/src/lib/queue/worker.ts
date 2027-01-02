@@ -5,6 +5,7 @@ import { loggableError } from '../loggableError';
 import { runAsJob } from '../requestCorrelation';
 import { createScheduler } from '../scheduler';
 import { claimItems } from './claim';
+import { claimInTurn } from './claimLane';
 import { consumerOf, registeredConsumers } from './registry';
 import { runItem } from './run';
 import { releaseItem } from './settle';
@@ -49,6 +50,8 @@ type DrainArgs = {
   queue: Queue;
   limit?: number;
   now?: Date;
+  /** A timer's drain, which waits its turn to claim ({@link claimInTurn}). */
+  scheduled?: boolean;
   /** Called once the claim ended, its slots counted by what it took. */
   onClaimed?: () => void;
   /** Called as each item settles, before the rest of the batch does. */
@@ -95,6 +98,7 @@ const claimBatch = async (args: DrainArgs): Promise<Held[]> => {
 };
 
 const trackedClaim = async (args: DrainArgs): Promise<Held[]> => {
+  if (stopping) return [];
   const claim = claimBatch(args);
   claims.add(claim);
   try {
@@ -105,7 +109,13 @@ const trackedClaim = async (args: DrainArgs): Promise<Held[]> => {
 };
 
 const drainBatch = async (args: DrainArgs): Promise<number> => {
-  const batch = await trackedClaim(args);
+  // The turn comes before the claim reserves its slots, so a kicked drain finds
+  // them free meanwhile.
+  const batch = args.scheduled
+    ? await claimInTurn(() => {
+        return trackedClaim(args);
+      })
+    : await trackedClaim(args);
   await Promise.all(
     batch.map(async (entry) => {
       await runAsJob(() => {
@@ -140,10 +150,14 @@ export const drainQueue = async (args: DrainArgs): Promise<number> => {
  * last claim in progress. After each, overlapping claims would restart one
  * another for good.
  */
-const workQueue = (queue: Queue): Promise<number> => {
+const workQueue = (
+  queue: Queue,
+  options?: { scheduled: boolean }
+): Promise<number> => {
   if ((reserved.get(queue.name) ?? 0) > 0) missed.add(queue.name);
   return drainQueue({
     queue,
+    scheduled: options?.scheduled,
     onClaimed: () => {
       if (reserved.get(queue.name)) return;
       if (missed.delete(queue.name)) void workQueue(queue);
@@ -180,7 +194,7 @@ export const startQueueWorker = (): void => {
       disabledEnvVar: worker.disabledEnv,
       sweeps: [
         () => {
-          return workQueue(queue);
+          return workQueue(queue, { scheduled: true });
         },
       ],
     });
