@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.243.1](https://github.com/naturali-ai/engine/compare/v0.243.0...v0.243.1) (2027-01-02)
+
+### Bug Fixes
+
+* **server:** release the connections idle queue polling holds ([#3148](https://github.com/naturali-ai/engine/issues/3148)) ([db6aea2](https://github.com/naturali-ai/engine/commit/db6aea26d85c14eaf3f5096e3b20bd31f173589f))
+
 ## [0.243.0](https://github.com/naturali-ai/engine/compare/v0.242.0...v0.243.0) (2027-01-02)
 
 ### ⚠ BREAKING CHANGES
