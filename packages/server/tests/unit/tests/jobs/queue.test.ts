@@ -974,8 +974,8 @@ describe('the worker', () => {
   test('kicks that overlap on an empty queue come to rest', async () => {
     const query = jest.spyOn(db.sequelize, 'query');
     const claims = () => {
-      return query.mock.calls.filter(([sql]) => {
-        return String(sql).includes('SKIP LOCKED');
+      return query.mock.calls.filter(([, options]) => {
+        return Object(options?.replacements).queue === repeating.name;
       }).length;
     };
     try {

@@ -103,6 +103,12 @@ const getPoolMax = (): number => {
   return Number.isInteger(raw) && raw > 0 ? raw : DEFAULT_POOL_MAX;
 };
 
+/**
+ * Uses after which the pool replaces a connection: a PostgreSQL backend keeps
+ * the catalog entries and plans it has loaded until it ends.
+ */
+const CONNECTION_MAX_USES = 5000;
+
 /** The system waits two hours by itself to ask whether the other end is there. */
 const KEEPALIVE_DELAY_MS = 30_000;
 
@@ -131,7 +137,7 @@ export const buildDatabaseConfig = () => {
     models,
     createVectorExtension: true,
     keepDefaultTimezone: true,
-    pool: { max: getPoolMax() },
+    pool: { max: getPoolMax(), maxUses: CONNECTION_MAX_USES },
     dialectOptions: { stream: openSocket },
     host: process.env.DATABASE_HOST,
     port: Number(process.env.DATABASE_PORT),
