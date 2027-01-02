@@ -42,6 +42,18 @@ import { Project } from './Project';
       unique: true,
       fields: ['project_id', 'idempotency_key'],
     },
+    // The scheduler's wake and orphan sweeps run every few seconds in every
+    // task; partial, so finished runs keeping a past wake or lease are never read.
+    {
+      name: 'orchestration_runs_wake_at_idx',
+      fields: ['wake_at'],
+      where: { status: 'sleeping' },
+    },
+    {
+      name: 'orchestration_runs_lease_expires_at_idx',
+      fields: ['lease_expires_at'],
+      where: { status: 'running' },
+    },
   ],
   hooks: {
     beforeValidate: (instance: OrchestrationRun) => {
