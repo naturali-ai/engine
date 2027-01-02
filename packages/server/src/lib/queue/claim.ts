@@ -17,6 +17,36 @@ export const INTERRUPTED: StoredError = {
   message: 'The worker running the item stopped before it finished.',
 };
 
+/**
+ * An item `t` no worker holds and whose time has come. What a claim also asks
+ * (its thread, the queue's own condition, a slot) only narrows it, so a queue
+ * with none of these has nothing to claim.
+ */
+const AVAILABLE = `t."failed_at" IS NULL
+        AND t."available_at" <= :now
+        AND (t."claimed_at" IS NULL OR t."lease_expires_at" < :now)`;
+
+/** The names, of `names`, of the queues worth a claim. */
+export const queuesWithWork = async (args: {
+  names: string[];
+  now: Date;
+}): Promise<Set<string>> => {
+  const [rows] = await db.sequelize.query(
+    `SELECT q."name"
+       FROM unnest(ARRAY[:names]::text[]) AS q("name")
+      CROSS JOIN LATERAL (
+            SELECT 1 FROM "queue_items" t
+             WHERE t."queue" = q."name" AND ${AVAILABLE}
+             LIMIT 1) due`,
+    { replacements: { names: args.names, now: args.now } }
+  );
+  return new Set(
+    (rows as Array<{ name: string }>).map(({ name }) => {
+      return name;
+    })
+  );
+};
+
 type CandidateRow = {
   id: string;
   available_at: Date;
@@ -69,10 +99,8 @@ const selectDue = async (
        ${queue.join ?? ''}
        ${cap ? `LEFT JOIN (${usedSlots({ queue, cap })}) u ON u.cap_key = ${cap.key}` : ''}
       WHERE t."queue" = :queue
-        AND t."failed_at" IS NULL
-        AND t."available_at" <= :now
+        AND ${AVAILABLE}
         ${cap ? `AND (${cap.limit} IS NULL OR COALESCE(u.used, 0) < ${cap.limit})` : ''}
-        AND (t."claimed_at" IS NULL OR t."lease_expires_at" < :now)
         AND (t."thread" IS NULL OR NOT EXISTS (
               SELECT 1 FROM "queue_items" e
                WHERE e."queue" = t."queue" AND e."thread" = t."thread"

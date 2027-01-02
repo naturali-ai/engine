@@ -3,9 +3,9 @@ import createDebug from 'debug';
 import { outliveCaller } from '../callerSignal';
 import { loggableError } from '../loggableError';
 import { runAsJob } from '../requestCorrelation';
-import { createScheduler } from '../scheduler';
-import { claimItems } from './claim';
-import { claimInTurn } from './claimLane';
+import { resolveIntervalMs } from '../scheduler';
+import { claimItems, queuesWithWork } from './claim';
+import { startClock } from './clock';
 import { consumerOf, registeredConsumers } from './registry';
 import { runItem } from './run';
 import { releaseItem } from './settle';
@@ -23,7 +23,9 @@ const claims = new Set<Promise<Held[]>>();
 const reserved = new Map<string, number>();
 /** Queues to drain again once no claim is in progress ({@link workQueue}). */
 const missed = new Set<string>();
-const schedulers: Array<ReturnType<typeof createScheduler>> = [];
+/** Ticks still asking which queues have work. */
+const ticks = new Set<Promise<void>>();
+let clock: ReturnType<typeof startClock> | undefined;
 let stopping = false;
 
 /** The items of `queue` this process holds. */
@@ -50,8 +52,6 @@ type DrainArgs = {
   queue: Queue;
   limit?: number;
   now?: Date;
-  /** A timer's drain, which waits its turn to claim ({@link claimInTurn}). */
-  scheduled?: boolean;
   /** Called once the claim ended, its slots counted by what it took. */
   onClaimed?: () => void;
   /** Called as each item settles, before the rest of the batch does. */
@@ -98,7 +98,6 @@ const claimBatch = async (args: DrainArgs): Promise<Held[]> => {
 };
 
 const trackedClaim = async (args: DrainArgs): Promise<Held[]> => {
-  if (stopping) return [];
   const claim = claimBatch(args);
   claims.add(claim);
   try {
@@ -109,13 +108,7 @@ const trackedClaim = async (args: DrainArgs): Promise<Held[]> => {
 };
 
 const drainBatch = async (args: DrainArgs): Promise<number> => {
-  // The turn comes before the claim reserves its slots, so a kicked drain finds
-  // them free meanwhile.
-  const batch = args.scheduled
-    ? await claimInTurn(() => {
-        return trackedClaim(args);
-      })
-    : await trackedClaim(args);
+  const batch = await trackedClaim(args);
   await Promise.all(
     batch.map(async (entry) => {
       await runAsJob(() => {
@@ -150,14 +143,10 @@ export const drainQueue = async (args: DrainArgs): Promise<number> => {
  * last claim in progress. After each, overlapping claims would restart one
  * another for good.
  */
-const workQueue = (
-  queue: Queue,
-  options?: { scheduled: boolean }
-): Promise<number> => {
+const workQueue = (queue: Queue): Promise<number> => {
   if ((reserved.get(queue.name) ?? 0) > 0) missed.add(queue.name);
   return drainQueue({
     queue,
-    scheduled: options?.scheduled,
     onClaimed: () => {
       if (reserved.get(queue.name)) return;
       if (missed.delete(queue.name)) void workQueue(queue);
@@ -181,26 +170,58 @@ export const kickQueue = (args: { queue: Queue }): boolean => {
   return true;
 };
 
-/** Starts the one worker: a drain per registered queue, each on its interval. */
+const pollQueues = async (consumers: QueueConsumer[]): Promise<void> => {
+  const now = new Date();
+  const names = consumers.map(({ queue }) => {
+    return queue.name;
+  });
+  try {
+    const withWork = await queuesWithWork({ names, now });
+    for (const { onPolled, queue } of consumers) {
+      // A claim reports its own poll.
+      if (withWork.has(queue.name)) void workQueue(queue);
+      else onPolled?.({ at: now.getTime() });
+    }
+  } catch (error) {
+    log('pollQueues: failed %o', loggableError(error));
+  }
+};
+
+/**
+ * Starts the one worker: each registered queue is polled on its interval, and
+ * claimed from when the poll finds it has work.
+ */
 export const startQueueWorker = (): void => {
   stopping = false;
-  if (schedulers.length > 0) return;
-  for (const { queue, worker } of registeredConsumers()) {
-    if (worker.active && !worker.active()) continue;
-    const scheduler = createScheduler({
-      log,
-      defaultIntervalMs: worker.intervalMs,
-      envVar: worker.intervalEnv,
-      disabledEnvVar: worker.disabledEnv,
-      sweeps: [
-        () => {
-          return workQueue(queue, { scheduled: true });
-        },
-      ],
+  if (clock) return;
+  const polled = registeredConsumers()
+    .filter(({ worker }) => {
+      if (worker.disabledEnv && process.env[worker.disabledEnv] === 'true') {
+        return false;
+      }
+      return worker.active?.() ?? true;
+    })
+    .map((consumer) => {
+      const { intervalEnv, intervalMs } = consumer.worker;
+      return {
+        consumer,
+        intervalMs: resolveIntervalMs({
+          envVar: intervalEnv,
+          defaultIntervalMs: intervalMs,
+        }),
+      };
     });
-    schedulers.push(scheduler);
-    scheduler.start();
-  }
+  log('startQueueWorker: polling %d queue(s)', polled.length);
+  clock = startClock({
+    polled,
+    tick: (consumers) => {
+      const tick = pollQueues(consumers);
+      ticks.add(tick);
+      void tick.finally(() => {
+        ticks.delete(tick);
+      });
+    },
+  });
 };
 
 const settledWithin = async (timeoutMs: number): Promise<void> => {
@@ -208,7 +229,7 @@ const settledWithin = async (timeoutMs: number): Promise<void> => {
   const timeout = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, timeoutMs);
   });
-  await Promise.race([Promise.allSettled([...drains]), timeout]);
+  await Promise.race([Promise.allSettled([...ticks, ...drains]), timeout]);
   clearTimeout(timer);
 };
 
@@ -223,7 +244,8 @@ export const stopQueueWorker = async (args: {
   timeoutMs: number;
 }): Promise<number> => {
   stopping = true;
-  for (const scheduler of schedulers.splice(0)) scheduler.stop();
+  clock?.stop();
+  clock = undefined;
   await settledWithin(args.timeoutMs);
   await Promise.allSettled([...claims]);
 
