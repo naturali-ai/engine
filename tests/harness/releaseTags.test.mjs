@@ -78,6 +78,11 @@ describe('release tag fetched by several test files at once', () => {
       execFileSync('git', ['remote', 'set-url', 'origin', origin], {
         cwd: clone,
       });
+      // A fetch leaves maintenance running in the background, still writing
+      // into the clone while it is removed.
+      execFileSync('git', ['config', 'maintenance.auto', 'false'], {
+        cwd: clone,
+      });
       fs.copyFileSync(
         path.join(repoRoot, 'tests/harness/releaseTags.mjs'),
         path.join(clone, 'tests/harness/releaseTags.mjs')
