@@ -705,6 +705,7 @@ describe('Subscriptions', () => {
         external_reference: next('ref'),
         actor_group_id: group,
         plan_id: plan,
+        status: 'ended',
       });
       expect(
         (await admin().delete(`/api/v1/actor-groups/${group}`)).status

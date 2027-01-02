@@ -37,6 +37,7 @@ const READERS = {
   'lib/actorUnionMoves.ts': 'moves every one of an actor to another',
   'lib/subscriptionEvents.ts': 'the one an event names',
   'lib/subscriptionQuotaEvents.ts': 'the one whose quota was exceeded',
+  'lib/subscriptionRenewals.ts': 'those a subscriber is not deleted with',
   'lib/subscriptionState.ts': 'the one that governs',
   'lib/subscriptions.ts': 'the one a route names, and the list',
 };

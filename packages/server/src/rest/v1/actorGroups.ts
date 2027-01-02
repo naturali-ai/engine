@@ -18,11 +18,12 @@ import {
 } from 'src/lib/actorGroups';
 import { readsShowing } from 'src/lib/permissionCatalog';
 import { projectSrn } from 'src/lib/srnNames';
+import { ACTIVE_SUBSCRIPTIONS } from 'src/lib/subscriptionRenewals';
 import { setAuditResourceHint } from 'src/middleware/audit';
 
 import { parsePagination, requireAuth, resolveWriteProjectId } from './helpers';
 import { resolveListScope } from './listScope';
-import { parseStringQuery } from './queryParams';
+import { parseEnumQuery, parseStringQuery } from './queryParams';
 import { makeItemRouteAuthorizer } from './resourceAccess';
 import { namedListOwner, servedActor } from './servedActor';
 
@@ -179,7 +180,15 @@ actorGroupsRouter.delete(
     const id: string = ctx.params.actor_group_id;
     const group = await getActorGroup({ projectIds, id });
     hintGroup({ ctx, projectPublicId: group.project_id });
-    await deleteActorGroup({ projectIds, id });
+    await deleteActorGroup({
+      projectIds,
+      id,
+      activeSubscriptions: parseEnumQuery({
+        ctx,
+        name: 'active_subscriptions',
+        allowed: ACTIVE_SUBSCRIPTIONS,
+      }),
+    });
     ctx.status = 204;
   }
 );

@@ -261,6 +261,8 @@ paths:
         Deletes the group and its memberships; the actors stay. An actor token or a
         session naming the group is refused from then on. A request serving an
         actor needs the `admin` role.
+        One with a subscription its gateway will renew is refused with
+        `SUBSCRIPTION_ACTIVE`, unless `active_subscriptions` is `delete`.
       operationId: deleteActorGroup
       x-raises:
         - ACTOR_GROUP_ADMIN_REQUIRED
@@ -269,13 +271,27 @@ paths:
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
+        - SUBSCRIPTION_ACTIVE
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+        - VALIDATION_FAILED
       x-naturali-engine-served-actor: own
       x-iam-action: actor-groups:DeleteActorGroup
       x-iam-resource-type: actor_group
       parameters:
         - $ref: '#/components/parameters/ActorGroupId'
+        - name: active_subscriptions
+          in: query
+          required: false
+          description: >-
+            What becomes of subscriptions that have not ended and have no
+            `ends_at`, which the gateway will renew: `refuse` refuses the delete
+            with `SUBSCRIPTION_ACTIVE`; `delete` deletes them with the group and
+            cancels nothing at the gateway.
+          schema:
+            type: string
+            enum: [refuse, delete]
+            default: refuse
       responses:
         '204':
           description: Deleted
@@ -287,6 +303,14 @@ paths:
           $ref: ./errors.yaml#/components/responses/Forbidden
         '404':
           $ref: ./errors.yaml#/components/responses/NotFound
+        '409':
+          description: >-
+            The group has a subscription that will renew (`SUBSCRIPTION_ACTIVE`);
+            nothing was deleted.
+          content:
+            application/json:
+              schema:
+                $ref: ./errors.yaml#/components/schemas/ErrorResponse
         '429':
           $ref: ./errors.yaml#/components/responses/TooManyRequests
         '500':

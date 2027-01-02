@@ -7,6 +7,7 @@ import { findActorAsNamed } from './actorResolution';
 import type { ErasurePayload } from './channelErasure';
 import type { QueueItem } from './queue';
 import { removeSession } from './sessions';
+import { findRenewalBlocker } from './subscriptionRenewals';
 import {
   releaseConversationDirectory,
   releaseSystemFiles,
@@ -45,7 +46,8 @@ const eraseSession = async (args: {
 
 /**
  * The minted actor, unless an address was given it as its own since or it was
- * joined into another, whose data its id would reach.
+ * joined into another, whose data its id would reach, or its gateway still
+ * renews a subscription of it.
  */
 const eraseActor = async (args: {
   projectId: number;
@@ -54,11 +56,15 @@ const eraseActor = async (args: {
   const actor = await findActorAsNamed({ id: args.publicId });
   if (!actor || actor.projectId !== args.projectId) return;
   if (actor.mergedIntoId !== null) return;
-  const speaking = await db.Address.count({
-    where: { actorId: actor.id as number },
-  });
+  const actorDbId = actor.id as number;
+  const speaking = await db.Address.count({ where: { actorId: actorDbId } });
   if (speaking > 0) return;
-  if (await countOwnedActors({ actorDbId: actor.id as number })) return;
+  if (await countOwnedActors({ actorDbId })) return;
+  const renews = await findRenewalBlocker({
+    label: `Actor '${args.publicId}'`,
+    subscriber: { actorDbId },
+  });
+  if (renews) return;
   await removeActor({ actor });
 };
 

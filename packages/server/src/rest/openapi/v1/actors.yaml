@@ -314,7 +314,8 @@ paths:
         answer counts what was removed. The id of an actor joined into another
         is refused with `ACTOR_JOINED`, naming the actor that stays. An actor
         that owns others is refused with `ACTOR_OWNS_ACTORS` until they are
-        deleted.
+        deleted. One with a subscription its gateway will renew is refused with
+        `SUBSCRIPTION_ACTIVE`, unless `active_subscriptions` is `delete`.
       operationId: deleteActor
       x-raises:
         - ACTOR_JOINED
@@ -329,6 +330,7 @@ paths:
         - PLAYBOOK_CASE_HAS_DEPENDENTS
         - RESOURCE_NOT_FOUND
         - SECRET_NOT_FOUND
+        - SUBSCRIPTION_ACTIVE
         - TOOL_EGRESS_BLOCKED
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
@@ -345,6 +347,18 @@ paths:
           schema:
             type: string
             example: 'actor_V1StGXR8Z5jdHi6B'
+        - name: active_subscriptions
+          in: query
+          required: false
+          description: >-
+            What becomes of subscriptions that have not ended and have no
+            `ends_at`, which the gateway will renew: `refuse` refuses the delete
+            with `SUBSCRIPTION_ACTIVE`; `delete` deletes them with the actor and
+            cancels nothing at the gateway.
+          schema:
+            type: string
+            enum: [refuse, delete]
+            default: refuse
       responses:
         '200':
           description: Actor deleted, with what was removed
@@ -374,8 +388,9 @@ paths:
                 $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '409':
           description: >-
-            The actor was joined into another (`ACTOR_JOINED`) or owns others
-            (`ACTOR_OWNS_ACTORS`) and nothing was deleted; or a write of one of its items conflicted with a
+            The actor was joined into another (`ACTOR_JOINED`), owns others
+            (`ACTOR_OWNS_ACTORS`) or has a subscription that will renew
+            (`SUBSCRIPTION_ACTIVE`) and nothing was deleted; or a write of one of its items conflicted with a
             concurrent one, and what was removed before it stays removed:
             retry the delete.
           content:

@@ -1817,6 +1817,16 @@
         }
       ]
     },
+    "SUBSCRIPTION_ACTIVE": {
+      "http_status": 409,
+      "hint": "End each subscription of `meta.subscription_ids` at its gateway, and delete once its event (`POST /api/v1/subscriptions/events`) states `ended` or an `ends_at`. To delete them without cancelling anything there, send `active_subscriptions=delete`.",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/subscriptions/events"
+        }
+      ]
+    },
     "SUPERVISION_ACTION_OPEN": {
       "http_status": 409,
       "hint": "Wait for the action to be confirmed, or settle it, and close the supervision then.",

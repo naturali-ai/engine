@@ -65,7 +65,7 @@ In a project with an [actor spend binding](./actor-spend-bindings.md#who-pays), 
 
 ### Removing a member
 
-Removing an actor ends the group for it at once. An actor token naming the group is allowed nothing from then on, each refusal a `403 FORBIDDEN` saying the actor is not a member (`Forbidden: actor actor_… is not a member of actor group agrp_…`, `meta.denied_by` `{ "type": "actor_group", "id": "agrp_…", "non_member": "actor_…" }`), a turn of a session in the group is `403 ACTOR_GROUP_MEMBERSHIP_REQUIRED`, and the group's policies stop capping the actor's other calls. Deleting the group does so for every member; the actors stay. Deleting an actor removes its memberships.
+Removing an actor ends the group for it at once. An actor token naming the group is allowed nothing from then on, each refusal a `403 FORBIDDEN` saying the actor is not a member (`Forbidden: actor actor_… is not a member of actor group agrp_…`, `meta.denied_by` `{ "type": "actor_group", "id": "agrp_…", "non_member": "actor_…" }`), a turn of a session in the group is `403 ACTOR_GROUP_MEMBERSHIP_REQUIRED`, and the group's policies stop capping the actor's other calls. Deleting the group does so for every member; the actors stay. A group with a [subscription](./subscriptions.md#deleting-the-subscriber) its gateway will renew is not deleted: `409 SUBSCRIPTION_ACTIVE`. Deleting an actor removes its memberships.
 
 ### Roles
 
@@ -114,6 +114,7 @@ A deployment that [registers actions](./iam.md#deployment-registered-actions) on
 | `ACTOR_GROUP_ADMIN_REQUIRED`      | `403`  | A request serving an actor needs the `admin` role    |
 | `ACTOR_GROUP_POLICIES_FORBIDDEN`  | `403`  | A request serving an actor sent the group's policies |
 | `ACTOR_NOT_FOUND`                 | `400`  | The member is no actor of the group's project        |
+| `SUBSCRIPTION_ACTIVE`             | `409`  | The group deleted has a subscription that will renew |
 
 ## Examples
 

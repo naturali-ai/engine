@@ -438,6 +438,11 @@ export const ERROR_CODES = {
     description:
       "The call reached another project's tool or agent through a share whose `cap` is spent for the current window, so nothing ran and nothing was metered. The response carries a `Retry-After` header, and `meta` names the share, its `calls` and `window`, `resets_at` and `retry_after`.",
   },
+  SUBSCRIPTION_ACTIVE: {
+    httpStatus: 409,
+    description:
+      'The actor or actor group has subscriptions that have not ended and have no end set, which its gateway keeps charging for after the delete. `meta.subscription_ids` lists them.',
+  },
   PLAN_IN_USE: {
     httpStatus: 409,
     description:

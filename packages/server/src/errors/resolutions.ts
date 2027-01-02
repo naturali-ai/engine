@@ -129,6 +129,8 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     'Take each project out of the organization (`{{DELETE /organizations/{organization_id}/projects/{project_id}}}`), then delete the organization.',
   SHARE_CAP_EXCEEDED:
     "Wait `retry_after` seconds for the share's window to reset, or ask the publisher to raise its cap.",
+  SUBSCRIPTION_ACTIVE:
+    'End each subscription of `meta.subscription_ids` at its gateway, and delete once its event (`{{POST /subscriptions/events}}`) states `ended` or an `ends_at`. To delete them without cancelling anything there, send `active_subscriptions=delete`.',
   PLAN_IN_USE:
     'Move each subscription to another plan with an event naming it (`{{POST /subscriptions/events}}`), then delete the plan. To stop offering the plan, keep it and sell it to no one else.',
   SHARE_IN_USE:

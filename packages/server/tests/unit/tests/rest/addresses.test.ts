@@ -343,6 +343,32 @@ describe('Addresses API', () => {
       expect(await statusOf(`/api/v1/channels/${held.channelId}`)).toBe(200);
     });
 
+    test('leaves a minted actor whose gateway will renew a subscription', async () => {
+      const held = await conversation({ bound: false });
+      const plan = { quotas: [], policy_ids: [] };
+      const planId = await project.post('/api/v1/plans', {
+        project_id: project.projectId,
+        name: 'Pro',
+        states: { active: plan, past_due: plan, ended: plan },
+      });
+      const event = await project.admin
+        .post('/api/v1/subscriptions/events')
+        .send({
+          project_id: project.projectId,
+          id: 'event-renews',
+          external_reference: 'ref-renews',
+          occurred_at: new Date().toISOString(),
+          status: 'active',
+          plan_id: planId,
+          actor_id: held.actorId,
+        });
+      expect(event.status).toBe(200);
+      await project.admin.delete(`${ADDRESSES}/${held.addressId}`);
+      await erasuresDone();
+      expect(await statusOf(`/api/v1/sessions/${held.sessionId}`)).toBe(404);
+      expect(await statusOf(`/api/v1/actors/${held.actorId}`)).toBe(200);
+    });
+
     test('deleting the channel takes them and leaves the address', async () => {
       const held = await conversation({ bound: false });
       const res = await project.admin.delete(
