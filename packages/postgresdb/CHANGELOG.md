@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.243.2](https://github.com/naturali-ai/engine/compare/v0.243.1...v0.243.2) (2027-01-02)
+
+### Performance Improvements
+
+* **server:** index the orchestration wake and orphan sweeps ([#3151](https://github.com/naturali-ai/engine/issues/3151)) ([9d8c8a2](https://github.com/naturali-ai/engine/commit/9d8c8a206110fe5726076494d6ba72e2da4fe1e6))
+
 ## [0.243.1](https://github.com/naturali-ai/engine/compare/v0.243.0...v0.243.1) (2027-01-02)
 
 **Note:** Version bump only for package @naturali/engine-postgresdb
