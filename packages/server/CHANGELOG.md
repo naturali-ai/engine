@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.243.0](https://github.com/naturali-ai/engine/compare/v0.242.0...v0.243.0) (2027-01-02)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** DELETE of an actor or an actor group is 409 SUBSCRIPTION_ACTIVE
+  while one of its subscriptions has not ended and has no ends_at. End it at the
+  gateway first, or send active_subscriptions=delete.
+
+### Features
+
+* **server:** deleting a subscriber is refused while its subscription renews ([#3144](https://github.com/naturali-ai/engine/issues/3144)) ([065e9c7](https://github.com/naturali-ai/engine/commit/065e9c72823fec8d8f3528362909769628e3b85a))
+
 ## [0.242.0](https://github.com/naturali-ai/engine/compare/v0.241.0...v0.242.0) (2027-01-01)
 
 ### Features
