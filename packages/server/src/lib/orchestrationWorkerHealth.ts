@@ -37,8 +37,9 @@ export type WorkerHeartbeat = { lastSuccessfulDrainAt: string };
 
 /**
  * Publishes the worker's liveness: the timestamp of its last **successful**
- * queue claim, not merely of the last timer tick — a worker that keeps ticking
- * but can no longer reach the queue must go unhealthy rather than look alive.
+ * poll of the queue, not merely of the last timer tick — a worker that keeps
+ * ticking but can no longer reach the queue must go unhealthy rather than look
+ * alive.
  *
  * A no-op when no heartbeat file is configured, or before the first successful
  * drain (nothing to attest yet — the healthcheck reports the missing file as

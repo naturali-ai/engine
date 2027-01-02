@@ -83,7 +83,7 @@ type ConsumerBase = {
     failures: number;
     error: StoredError | null;
   }) => number;
-  /** A claim reached the database, whether or not it found an item. */
+  /** A poll or a claim reached the database, whether or not it found an item. */
   onPolled?: (args: { at: number }) => void;
   /** The item is done and gone. */
   onCompleted?: (args: { item: QueueItem }) => Promise<void>;

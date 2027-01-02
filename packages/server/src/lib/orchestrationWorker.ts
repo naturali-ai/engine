@@ -61,7 +61,7 @@ export const inFlightTaskCount = (): number => {
 let lastSuccessfulDrainAt: number | null = null;
 
 /**
- * Epoch milliseconds of this process's last successful queue claim, or `null`
+ * Epoch milliseconds of this process's last successful queue poll, or `null`
  * if it has not completed one yet. The liveness signal behind the worker
  * heartbeat file (see {@link writeWorkerHeartbeat}).
  */

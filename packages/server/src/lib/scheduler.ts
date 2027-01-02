@@ -83,6 +83,19 @@ export const createSweep = <M>(config: SweepConfig<M>): Sweep => {
 /** Past this, Node fires a timer at once, and again without end. */
 const MAX_INTERVAL_MS = 2 ** 31 - 1;
 
+/** The explicit override, else the env var, else the default. */
+export const resolveIntervalMs = (args: {
+  intervalMs?: number;
+  envVar?: string;
+  defaultIntervalMs: number;
+}): number => {
+  const fromEnv = args.envVar ? Number(process.env[args.envVar]) : Number.NaN;
+  const intervalMs = args.intervalMs ?? fromEnv;
+  return Number.isFinite(intervalMs) && intervalMs > 0
+    ? Math.min(intervalMs, MAX_INTERVAL_MS)
+    : args.defaultIntervalMs;
+};
+
 type SchedulerConfig = {
   log: Logger;
   defaultIntervalMs: number;
@@ -131,14 +144,11 @@ export const createScheduler = (
       return;
     }
 
-    const envIntervalMs = config.envVar
-      ? Number(process.env[config.envVar])
-      : Number.NaN;
-    const intervalMs = args?.intervalMs ?? envIntervalMs;
-    const resolvedInterval =
-      Number.isFinite(intervalMs) && intervalMs > 0
-        ? Math.min(intervalMs, MAX_INTERVAL_MS)
-        : config.defaultIntervalMs;
+    const resolvedInterval = resolveIntervalMs({
+      intervalMs: args?.intervalMs,
+      envVar: config.envVar,
+      defaultIntervalMs: config.defaultIntervalMs,
+    });
 
     config.log('start: interval=%dms', resolvedInterval);
     timer = setInterval(runSweeps, resolvedInterval);
