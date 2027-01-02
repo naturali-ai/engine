@@ -13,10 +13,12 @@ export const claimInTurn = <T>(claim: () => Promise<T>): Promise<T> => {
   const waited = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, MAX_WAIT_MS);
   });
-  const turn = Promise.race([lastClaim, waited]).then(() => {
+  const claimNow = () => {
     clearTimeout(timer);
     return claim();
-  });
-  lastClaim = turn.catch(() => {});
+  };
+  // Both outcomes lead on: a claim that failed breaks no later one's turn.
+  const turn = Promise.race([lastClaim, waited]).then(claimNow, claimNow);
+  lastClaim = turn;
   return turn;
 };
