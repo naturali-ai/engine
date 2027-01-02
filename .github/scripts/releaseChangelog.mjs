@@ -1,13 +1,16 @@
 /**
  * Refuse a release whose CHANGELOG section does not list every releasable
- * commit of its base since the previous release.
+ * commit of its base since the previous release, whose version is already
+ * tagged, or that changes nothing against its base: `main.yml` would fail
+ * pushing its tag.
  *
  * `main.yml` tags the release's squash commit, so a commit that reached
  * `main` after `lerna version` ran ships in the release unlisted, and the next
  * release starts from that tag and never lists it. HEAD is the commit under
  * test and HEAD^ its base: the merge-queue entry's parent, or the base of a
  * pull request's merge commit. HEAD releases when it changes `lerna.json`'s
- * version. Needs the full history (`fetch-depth: 0`).
+ * version or its subject, or `PR_TITLE` on a pull request, is a release's.
+ * Needs the full history and the tags (`fetch-depth: 0`, `fetch-tags: true`).
  *
  * `tests/harness/releaseChangelog.test.mjs` pins these rules.
  *
@@ -93,11 +96,26 @@ const baseCommits = () => {
     });
 };
 
+const isTagged = (tag) => {
+  return git('tag', '--list', tag).trim() !== '';
+};
+
 const main = () => {
   const version = versionAt('HEAD');
-  if (version === versionAt('HEAD^')) {
+  const title = process.env.PR_TITLE || git('log', '-1', '--format=%s').trim();
+  if (version === versionAt('HEAD^') && !RELEASE_SUBJECT.test(title)) {
     process.stdout.write('Not a release: lerna.json keeps its version.\n');
     return;
+  }
+  if (git('diff', '--name-only', 'HEAD^', 'HEAD').trim() === '') {
+    throw new Error(
+      `Release ${version} has no diff against its base; close it (.claude/rules/release.md).`
+    );
+  }
+  if (isTagged(`v${version}`)) {
+    throw new Error(
+      `v${version} is already tagged; re-cut the release (.claude/rules/release.md).`
+    );
   }
   const section = releaseSection({
     changelog: git('show', 'HEAD:CHANGELOG.md'),

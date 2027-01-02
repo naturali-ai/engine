@@ -75,6 +75,10 @@ git push --force-with-lease origin release/vX.Y.Z
 Re-read the new section, then re-queue the PR; retitle it if the version
 changed.
 
+It also refuses a release whose `v<version>` tag exists, or that has no diff
+against its base: another release cut that version. Close the PR, or re-cut it
+as above when its base holds unreleased commits.
+
 ### `--dry-run` still writes files
 
 It skips only commit/tag/push; `lerna.json`, every `package.json` and

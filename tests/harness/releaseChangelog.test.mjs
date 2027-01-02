@@ -50,6 +50,7 @@ const repository = () => {
       'CHANGELOG.md': '# Change Log\n\n## [0.1.0](x) (2026-01-01)\n',
     },
   });
+  git('tag', 'v0.1.0');
   const fix = commit({ message: 'fix(server): a listed fix (#2)' });
   return { cwd, git, commit, fix };
 };
@@ -71,7 +72,11 @@ const squashRelease = (args) => {
 };
 
 const check = (args) => {
-  return spawnSync('node', [SCRIPT], { cwd: args.cwd, encoding: 'utf-8' });
+  return spawnSync('node', [SCRIPT], {
+    cwd: args.cwd,
+    encoding: 'utf-8',
+    env: { ...process.env, PR_TITLE: args.title ?? '' },
+  });
 };
 
 const listed = (sha) => {
@@ -143,6 +148,48 @@ describe('a release lists every releasable commit of its base', () => {
   });
 });
 
+describe('a release cuts a version not yet released', () => {
+  test('refuses a release whose version is already tagged', () => {
+    const repo = repository();
+    repo.git('tag', 'v0.2.0');
+    squashRelease({ repo, entries: [listed(repo.fix)] });
+
+    const result = check(repo);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /v0\.2\.0/);
+  });
+
+  test('refuses a release commit with no diff against its base', () => {
+    const repo = repository();
+    squashRelease({ repo, entries: [listed(repo.fix)] });
+    repo.commit({ message: 'chore(release): publish 0.2.0 (#10)' });
+
+    const result = check(repo);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /no diff/);
+  });
+
+  test('refuses a release pull request with no diff, by its title', () => {
+    const repo = repository();
+    repo.commit({ message: 'Merge abc into def' });
+
+    const result = check({
+      ...repo,
+      title: 'chore(release): publish packages',
+    });
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /no diff/);
+  });
+
+  test('passes an empty commit that is not a release', () => {
+    const repo = repository();
+    repo.commit({ message: 'Merge abc into def' });
+
+    const result = check({ ...repo, title: 'fix(server): a fix' });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  });
+});
+
 /** The text of one top-level job, from its key to the next job's. */
 const jobBlock = (name) => {
   const start = PR_WORKFLOW.indexOf(`\n  ${name}:\n`);
@@ -161,6 +208,11 @@ describe('pr.yml runs the check on the merge-queue commit', () => {
     const job = jobBlock('release-changelog');
     assert.doesNotMatch(job, /\n {4}if:/);
     assert.match(job, /fetch-depth: 0/);
+    assert.match(job, /fetch-tags: true/);
+    assert.match(
+      job,
+      /PR_TITLE: \$\{\{ github\.event\.pull_request\.title \}\}/
+    );
     assert.match(job, /run: node \.github\/scripts\/releaseChangelog\.mjs/);
   });
 
